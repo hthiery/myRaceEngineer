@@ -316,6 +316,33 @@ def _same_combo(a: dict, b: dict) -> bool:
             and (a.get("track_config") or None) == (b.get("track_config") or None))
 
 
+def lap_stats(laps: list[dict], theoretical_best: float | None = None) -> dict:
+    """Kennzahlen einer Session aus den gültigen Runden.
+
+    consistency: Standardabweichung der Rundenzeiten ohne Ausreißer (Runden mehr als 5 %
+    über der Bestzeit, z. B. Verkehr), in Sekunden – je kleiner, desto gleichmäßiger.
+    """
+    times = [l["lap_time"] for l in laps if l.get("valid") and l.get("lap_time")]
+    fuel = [l["fuel"] for l in laps if l.get("fuel")]
+    result = {"valid_laps": len(times), "average": None, "median": None, "consistency": None,
+              "potential": None, "fuel_per_lap": sum(fuel) / len(fuel) if fuel else None,
+              "incidents": sum(l.get("incidents") or 0 for l in laps)}
+    if not times:
+        return result
+    best = min(times)
+    core = [t for t in times if t <= best * 1.05]
+    result["average"] = sum(core) / len(core)
+    srt = sorted(core)
+    mid = len(srt) // 2
+    result["median"] = srt[mid] if len(srt) % 2 else (srt[mid - 1] + srt[mid]) / 2
+    if len(core) >= 2:
+        mean = result["average"]
+        result["consistency"] = (sum((t - mean) ** 2 for t in core) / (len(core) - 1)) ** 0.5
+    if theoretical_best is not None:
+        result["potential"] = max(0.0, best - theoretical_best)
+    return result
+
+
 def sector_summary(laps: list[dict], sectors: int = DEFAULT_SECTORS) -> dict:
     """Beste Sektoren und theoretische Bestzeit aus einer Liste von Runden mit 'sectors'."""
     best: list[float | None] = [None] * sectors
@@ -324,4 +351,5 @@ def sector_summary(laps: list[dict], sectors: int = DEFAULT_SECTORS) -> dict:
             if best[i] is None or t < best[i]:
                 best[i] = t
     theoretical = sum(best) if laps and all(b is not None for b in best) else None
-    return {"sector_count": sectors, "laps": laps, "best_sectors": best, "theoretical_best": theoretical}
+    return {"sector_count": sectors, "laps": laps, "best_sectors": best, "theoretical_best": theoretical,
+            "stats": lap_stats(laps, theoretical)}

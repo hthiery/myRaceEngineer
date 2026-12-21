@@ -20,13 +20,8 @@ class FuelTracker:
 
     def on_lap(self, lap: Lap) -> float | None:
         """Verbrauch der Runde in Litern, oder None (Box, Nachtanken, keine Daten)."""
-        if not lap.samples or lap.pit or not lap.complete:
-            return None
-        start, end = lap.samples[0].fuel_level, lap.samples[-1].fuel_level
-        if start is None or end is None or end > start:
-            return None  # keine Daten oder nachgetankt
-        used = start - end
-        if used <= 0:
+        used = fuel_used(lap)
+        if used is None:
             return None
         self.usage.append(used)
         if lap.valid:
@@ -56,6 +51,16 @@ class FuelTracker:
     @property
     def lap_time(self) -> float | None:
         return sum(self.lap_times) / len(self.lap_times) if self.lap_times else None
+
+
+def fuel_used(lap: Lap) -> float | None:
+    """Verbrauch einer vollständigen Runde ohne Box; None bei Nachtanken oder fehlenden Daten."""
+    if not lap.samples or lap.pit or not lap.complete:
+        return None
+    start, end = lap.samples[0].fuel_level, lap.samples[-1].fuel_level
+    if start is None or end is None or end >= start:
+        return None
+    return start - end
 
 
 def laps_to_go(s: TelemetrySample, lap_time: float | None) -> float | None:

@@ -378,6 +378,12 @@ function renderAnalysis() {
   document.getElementById("an-best").textContent = fmtTime(d.best_lap);
   document.getElementById("an-theoretical").textContent = fmtTime(d.theoretical_best);
   document.getElementById("an-count").textContent = String(d.laps.length);
+  const st = d.stats || {};
+  document.getElementById("an-average").textContent = fmtTime(st.average);
+  document.getElementById("an-consistency").textContent = st.consistency == null ? "—" : `± ${fmtNumber(st.consistency, 3)} s`;
+  document.getElementById("an-potential").textContent = st.potential == null ? "—" : `${fmtNumber(st.potential, 3)} s`;
+  document.getElementById("an-fuel").textContent = st.fuel_per_lap == null ? "—" : `${fmtNumber(st.fuel_per_lap, 2)} l`;
+  document.getElementById("an-incidents").textContent = st.incidents == null ? "—" : `${st.incidents}x`;
   document.getElementById("an-track").textContent = `${d.track} · ${d.car}`;
   renderLapTable(document.getElementById("an-laps"), d, {
     pickable: true, selA: analysis.g61 ? null : analysis.a, selB: analysis.b,

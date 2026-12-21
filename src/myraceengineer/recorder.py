@@ -8,6 +8,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from myraceengineer.fuel import fuel_used
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
@@ -43,6 +44,7 @@ class SessionRecorder:
                 "complete": lap.complete,
                 "pit": lap.pit,
                 "incidents": lap.incidents,
+                "fuel": fuel_used(lap),
                 "valid": lap.valid,
                 "samples": len(lap.samples),
                 "file": file.name,

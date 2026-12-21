@@ -171,7 +171,6 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 
 /* Modus-Umschalter */
 .segmented { margin-left: auto; }
-.segmented:not([hidden]) + .tools { margin-left: 0; }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px;
   background: var(--surface-1); }
 .segmented button {

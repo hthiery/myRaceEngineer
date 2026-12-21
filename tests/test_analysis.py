@@ -91,3 +91,41 @@ def test_lap_trace_requires_valid_lap():
 
     with pytest.raises(ValueError):
         LapTrace.from_lap(Lap(number=1))
+
+
+# --- Session-Statistik -------------------------------------------------------------------
+
+from myraceengineer.analysis import lap_stats  # noqa: E402
+
+
+def test_lap_stats_basic():
+    laps = [
+        {"lap_time": 90.0, "valid": True, "fuel": 2.5, "incidents": 0},
+        {"lap_time": 91.0, "valid": True, "fuel": 2.7, "incidents": 0},
+        {"lap_time": 89.0, "valid": True, "fuel": None, "incidents": 0},
+        {"lap_time": 99.0, "valid": True, "incidents": 0},  # Ausreißer (Verkehr), > 5 % über Bestzeit
+        {"lap_time": 85.0, "valid": False, "incidents": 4},  # abgekürzt
+    ]
+    st = lap_stats(laps, theoretical_best=88.4)
+    assert st["valid_laps"] == 4
+    assert st["average"] == 90.0 and st["median"] == 90.0
+    assert abs(st["consistency"] - 1.0) < 1e-9
+    assert abs(st["potential"] - 0.6) < 1e-9
+    assert abs(st["fuel_per_lap"] - 2.6) < 1e-9
+    assert st["incidents"] == 4
+
+
+def test_lap_stats_empty_and_single():
+    assert lap_stats([])["average"] is None
+    st = lap_stats([{"lap_time": 90.0, "valid": True}])
+    assert st["average"] == 90.0 and st["consistency"] is None and st["potential"] is None
+
+
+def test_session_detail_has_stats(recorded_session):
+    from myraceengineer.analysis import SessionStore
+
+    base, sid, live = recorded_session
+    detail = SessionStore(base).session_detail(sid)
+    assert detail["stats"]["valid_laps"] == 3
+    assert detail["stats"]["fuel_per_lap"] is not None
+    assert detail["stats"]["potential"] >= 0
