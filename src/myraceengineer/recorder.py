@@ -1,0 +1,98 @@
+"""Speichert Sessions auf der Festplatte: eine CSV pro Runde plus session.json."""
+
+from __future__ import annotations
+
+import csv
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+
+from myraceengineer.laps import Lap
+from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "_", text).strip("_").lower() or "session"
+
+
+class SessionRecorder:
+    def __init__(self, base_dir: Path, info: SessionInfo, started: datetime | None = None) -> None:
+        started = started or datetime.now()
+        name = f"{started:%Y%m%d_%H%M%S}_{_slug(info.track)}"
+        self.path = Path(base_dir) / name
+        self.path.mkdir(parents=True, exist_ok=True)
+        self.info = info
+        self.started = started
+        self.laps: list[dict] = []
+        self._write_meta()
+
+    def save_lap(self, lap: Lap) -> Path:
+        file = self.path / f"lap_{lap.number:03d}.csv"
+        names = TelemetrySample.field_names()
+        with file.open("w", newline="", encoding="utf-8") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(names)
+            for s in lap.samples:
+                writer.writerow(getattr(s, n) for n in names)
+        self.laps.append(
+            {
+                "number": lap.number,
+                "start_time": lap.start_time,
+                "lap_time": lap.lap_time,
+                "complete": lap.complete,
+                "pit": lap.pit,
+                "valid": lap.valid,
+                "samples": len(lap.samples),
+                "file": file.name,
+            }
+        )
+        self._write_meta()
+        return file
+
+    def _write_meta(self) -> None:
+        valid = [l["lap_time"] for l in self.laps if l["valid"]]
+        meta = {
+            "track": self.info.track,
+            "car": self.info.car,
+            "track_length_m": self.info.track_length_m,
+            "session_type": self.info.session_type,
+            "started": self.started.isoformat(timespec="seconds"),
+            "best_lap": min(valid) if valid else None,
+            "laps": self.laps,
+        }
+        (self.path / "session.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def load_lap(file: Path) -> Lap:
+    """Liest eine gespeicherte Runde wieder ein (Rundenzeit/Status aus session.json)."""
+    file = Path(file)
+    meta = json.loads((file.parent / "session.json").read_text(encoding="utf-8"))
+    entry = next((l for l in meta["laps"] if l["file"] == file.name), None)
+    samples: list[TelemetrySample] = []
+    with file.open(newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            samples.append(
+                TelemetrySample(
+                    session_time=float(row["session_time"]),
+                    lap=int(row["lap"]),
+                    lap_dist_pct=float(row["lap_dist_pct"]),
+                    speed=float(row["speed"]),
+                    throttle=float(row["throttle"]),
+                    brake=float(row["brake"]),
+                    clutch=float(row["clutch"]),
+                    steering=float(row["steering"]),
+                    gear=int(row["gear"]),
+                    rpm=float(row["rpm"]),
+                    lat_accel=float(row["lat_accel"]),
+                    long_accel=float(row["long_accel"]),
+                    on_pit_road=row["on_pit_road"] == "True",
+                )
+            )
+    lap = Lap(number=samples[0].lap if samples else 0, samples=samples)
+    if entry:
+        lap.start_time = entry.get("start_time")
+        lap.lap_time = entry["lap_time"]
+        lap.complete = entry["complete"]
+        lap.pit = entry["pit"]
+    return lap

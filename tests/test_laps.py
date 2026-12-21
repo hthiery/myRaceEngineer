@@ -1,0 +1,95 @@
+import pytest
+
+from myraceengineer.cli import LiveSession
+from myraceengineer.laps import LapDetector, ReferenceLap
+from myraceengineer.telemetry.models import TelemetrySample
+from myraceengineer.telemetry.simulated import SimulatedSource
+
+
+def sample(t: float, pct: float, lap: int = 1, pit: bool = False) -> TelemetrySample:
+    return TelemetrySample(
+        session_time=t, lap=lap, lap_dist_pct=pct, speed=50.0, throttle=1.0, brake=0.0,
+        clutch=1.0, steering=0.0, gear=4, rpm=6000.0, lat_accel=0.0, long_accel=0.0,
+        on_pit_road=pit,
+    )
+
+
+def run_laps(n: int, seed: int = 1, start_pct: float = 0.0):
+    det = LapDetector()
+    laps = []
+    for s in SimulatedSource(laps=n, realtime=False, seed=seed, start_pct=start_pct).samples():
+        done = det.feed(s)
+        if done:
+            laps.append(done)
+    return laps
+
+
+def test_simulated_laps_are_detected_and_complete():
+    laps = run_laps(3)
+    assert [l.number for l in laps] == [1, 2, 3]
+    assert all(l.valid for l in laps)
+    for l in laps:
+        assert 60 < l.lap_time < 120
+
+
+def test_lap_time_matches_sample_span():
+    lap = run_laps(2)[0]
+    span = lap.samples[-1].session_time - lap.samples[0].session_time
+    assert lap.lap_time == pytest.approx(span, abs=1 / 30)
+
+
+def test_out_lap_started_mid_track_is_incomplete():
+    laps = run_laps(2, start_pct=0.5)
+    assert laps[0].complete is False
+    assert laps[0].lap_time is None
+    assert laps[1].valid
+
+
+def test_crossing_time_is_interpolated():
+    det = LapDetector()
+    det.feed(sample(0.0, 0.0))
+    det.feed(sample(50.0, 0.98))
+    lap = det.feed(sample(51.0, 0.02, lap=2))  # Linie genau in der Mitte
+    assert lap.lap_time == pytest.approx(50.5)
+    assert det.current.start_time == pytest.approx(50.5)
+
+
+def test_pit_lap_is_not_valid():
+    det = LapDetector()
+    det.feed(sample(0.0, 0.0))
+    det.feed(sample(30.0, 0.5, pit=True))
+    det.feed(sample(59.0, 0.99))
+    lap = det.feed(sample(60.0, 0.01, lap=2))
+    assert lap.complete and lap.pit and not lap.valid
+
+
+def test_reference_delta_is_zero_against_itself():
+    lap = run_laps(2)[0]
+    ref = ReferenceLap(lap)
+    for s in lap.samples[::50]:
+        assert ref.delta(s.lap_dist_pct, s.session_time - lap.start_time) == pytest.approx(0, abs=1e-9)
+    assert ref.time_at(1.0) == pytest.approx(lap.lap_time)
+
+
+def test_reference_rejects_invalid_lap():
+    laps = run_laps(2, start_pct=0.5)
+    with pytest.raises(ValueError):
+        ReferenceLap(laps[0])
+
+
+def test_live_session_delta_ends_at_lap_time_difference():
+    session = LiveSession()
+    finished = []
+    last_delta_before_line = None
+    for s in SimulatedSource(laps=3, realtime=False, seed=7).samples():
+        prev_delta = session.delta
+        lap = session.process(s)
+        if lap:
+            finished.append(lap)
+            if len(finished) == 2:
+                last_delta_before_line = prev_delta
+    l1, l2 = finished[:2]
+    assert l1.valid and l2.valid
+    # Delta kurz vor der Linie ≈ Differenz der Rundenzeiten (Runde 1 ist Referenz)
+    assert last_delta_before_line == pytest.approx(l2.lap_time - l1.lap_time, abs=0.05)
+    assert session.best.lap_time == min(l1.lap_time, l2.lap_time, *(l.lap_time for l in finished[2:]))

@@ -1,0 +1,123 @@
+"""Rundenerkennung und Live-Delta zu einer Referenzrunde."""
+
+from __future__ import annotations
+
+from bisect import bisect_left
+from dataclasses import dataclass, field
+
+from myraceengineer.telemetry.models import TelemetrySample
+
+# Eine Runde gilt als vollständig, wenn sie nahe der Ziellinie beginnt und endet.
+_START_TOLERANCE = 0.03
+_END_TOLERANCE = 0.97
+
+
+@dataclass
+class Lap:
+    number: int
+    samples: list[TelemetrySample] = field(default_factory=list)
+    start_time: float | None = None  # interpolierter Zeitpunkt der Linienüberfahrt
+    lap_time: float | None = None  # s, nur bei vollständigen Runden
+    complete: bool = False
+    pit: bool = False
+
+    @property
+    def valid(self) -> bool:
+        """Vollständig und ohne Boxengasse – taugt als Referenz."""
+        return self.complete and not self.pit and self.lap_time is not None
+
+
+def _crossing_time(prev: TelemetrySample, nxt: TelemetrySample) -> float:
+    """Zeitpunkt des Überfahrens der Ziellinie zwischen zwei Samples (linear interpoliert)."""
+    dist_before = 1.0 - prev.lap_dist_pct
+    dist_after = nxt.lap_dist_pct
+    total = dist_before + dist_after
+    if total <= 0:
+        return nxt.session_time
+    frac = dist_before / total
+    return prev.session_time + (nxt.session_time - prev.session_time) * frac
+
+
+class LapDetector:
+    """Zerlegt einen Sample-Strom in Runden.
+
+    feed() gibt eine abgeschlossene Runde zurück, sobald die Ziellinie überfahren wird.
+    """
+
+    def __init__(self) -> None:
+        self.current: Lap | None = None
+        self._prev: TelemetrySample | None = None
+
+    def feed(self, s: TelemetrySample) -> Lap | None:
+        finished: Lap | None = None
+        prev = self._prev
+
+        if self.current is None:
+            self._begin(s, start_time=s.session_time if s.lap_dist_pct < _START_TOLERANCE else None)
+        elif self._crossed_line(prev, s):
+            finished = self.current
+            crossing = _crossing_time(prev, s)
+            if finished.start_time is not None and prev.lap_dist_pct >= _END_TOLERANCE:
+                finished.complete = True
+                finished.lap_time = crossing - finished.start_time
+            self._begin(s, start_time=crossing)
+        elif s.session_time < prev.session_time:
+            # Reset / neue Session: laufende Runde verwerfen
+            self._begin(s, start_time=None)
+
+        self.current.samples.append(s)
+        self.current.pit |= s.on_pit_road
+        self._prev = s
+        return finished
+
+    def elapsed(self, s: TelemetrySample) -> float | None:
+        """Zeit seit Beginn der laufenden Runde (None, wenn Rundenstart unbekannt)."""
+        if self.current is None or self.current.start_time is None:
+            return None
+        return s.session_time - self.current.start_time
+
+    def _begin(self, s: TelemetrySample, start_time: float | None) -> None:
+        self.current = Lap(number=s.lap, start_time=start_time)
+
+    @staticmethod
+    def _crossed_line(prev: TelemetrySample, s: TelemetrySample) -> bool:
+        # Großer Sprung von ~1.0 auf ~0.0 = Ziellinie. Rundenzähler allein ist
+        # unzuverlässig (Box, Reset), daher auf die Position schauen.
+        return prev.lap_dist_pct - s.lap_dist_pct > 0.5
+
+
+class ReferenceLap:
+    """Referenzrunde für Live-Delta: Zeit über Rundenanteil."""
+
+    def __init__(self, lap: Lap) -> None:
+        if not lap.valid:
+            raise ValueError("Referenzrunde muss vollständig und gültig sein")
+        self.lap = lap
+        start = lap.start_time if lap.start_time is not None else lap.samples[0].session_time
+        self._pct: list[float] = []
+        self._t: list[float] = []
+        last = -1.0
+        for s in lap.samples:
+            if s.lap_dist_pct > last:  # streng monoton halten
+                self._pct.append(s.lap_dist_pct)
+                self._t.append(s.session_time - start)
+                last = s.lap_dist_pct
+
+    @property
+    def lap_time(self) -> float:
+        return self.lap.lap_time  # type: ignore[return-value]
+
+    def time_at(self, pct: float) -> float:
+        """Interpolierte Rundenzeit der Referenz an Position pct."""
+        p, t = self._pct, self._t
+        if pct <= p[0]:
+            return t[0] * (pct / p[0]) if p[0] > 0 else 0.0
+        if pct >= p[-1]:
+            return t[-1] + (self.lap_time - t[-1]) * ((pct - p[-1]) / (1 - p[-1]) if p[-1] < 1 else 0)
+        i = bisect_left(p, pct)
+        p0, p1 = p[i - 1], p[i]
+        return t[i - 1] + (t[i] - t[i - 1]) * (pct - p0) / (p1 - p0)
+
+    def delta(self, pct: float, elapsed: float) -> float:
+        """Positiv = langsamer als Referenz."""
+        return elapsed - self.time_at(pct)

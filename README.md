@@ -1,0 +1,64 @@
+# myRaceEngineer
+
+Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
+
+## Stand
+
+- [x] Live-Telemetrie aus iRacing lesen (`pyirsdk`, 60 Hz)
+- [x] Simulator zum Entwickeln ohne iRacing
+- [x] Rundenerkennung mit interpolierter Rundenzeit, Erkennung von Out-Laps und Boxenrunden
+- [x] Live-Delta zur eigenen Bestzeit
+- [x] Aufzeichnung: eine CSV-Datei pro Runde und eine `session.json`
+- [ ] Runden- und Sektoranalyse mit Dashboard
+- [ ] Vergleich mit Garage61
+- [ ] Sprachansagen
+- [ ] Setup-Vorschläge
+
+## Installation (Entwicklung)
+
+Benötigt Python 3.11 oder neuer.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+```
+
+## Benutzung
+
+```powershell
+mre live            # wartet auf iRacing, zeigt Live-Daten und zeichnet auf
+mre live --sim      # Simulator statt iRacing
+mre live --sim --fast --laps 5   # 5 simulierte Runden ohne Echtzeit
+mre live --no-record             # nur anzeigen
+```
+
+Aufzeichnungen landen in `data/sessions/<datum>_<strecke>/`.
+
+## Tests
+
+```powershell
+pytest
+```
+
+## Paket bauen
+
+```powershell
+pip install build
+python -m build          # erzeugt dist/myraceengineer-<version>-py3-none-any.whl
+```
+
+Auf dem Zielrechner: `pip install myraceengineer-<version>-py3-none-any.whl`.
+Wer dort kein Python haben möchte, baut mit PyInstaller eine `.exe`.
+
+## Aufbau
+
+```
+src/myraceengineer/
+  telemetry/models.py     TelemetrySample, SessionInfo
+  telemetry/iracing.py    Live-Quelle iRacing
+  telemetry/simulated.py  Simulator-Quelle
+  laps.py                 LapDetector, ReferenceLap (Delta)
+  recorder.py             Speichern und Laden von Runden
+  cli.py                  Kommando `mre`
+```

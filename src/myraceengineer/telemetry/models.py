@@ -1,0 +1,43 @@
+"""Datenmodelle für Telemetrie, unabhängig von der Quelle (iRacing, Simulator, Datei)."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, fields
+
+
+@dataclass(frozen=True, slots=True)
+class TelemetrySample:
+    """Ein einzelner Messpunkt (iRacing liefert 60 Hz)."""
+
+    session_time: float  # s seit Session-Start
+    lap: int  # aktuelle Rundennummer
+    lap_dist_pct: float  # 0.0 .. 1.0 Position auf der Runde
+    speed: float  # m/s
+    throttle: float  # 0..1
+    brake: float  # 0..1
+    clutch: float  # 0..1 (1 = Kupplung geschlossen bei iRacing)
+    steering: float  # rad, positiv = links
+    gear: int  # -1 R, 0 N, 1..n
+    rpm: float
+    lat_accel: float  # m/s²
+    long_accel: float  # m/s²
+    on_pit_road: bool = False
+
+    @classmethod
+    def field_names(cls) -> list[str]:
+        return [f.name for f in fields(cls)]
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+    @property
+    def speed_kmh(self) -> float:
+        return self.speed * 3.6
+
+
+@dataclass(frozen=True, slots=True)
+class SessionInfo:
+    track: str
+    car: str
+    track_length_m: float | None = None
+    session_type: str | None = None
