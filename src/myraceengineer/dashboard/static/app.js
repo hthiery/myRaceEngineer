@@ -495,6 +495,19 @@ function renderLive() {
   const trace = s.delta_trace || [];
   live.chart.setData(trace.map((p) => p[0]), [{ name: "Δ", values: trace.map((p) => p[1]), color: "--series-2" }]);
 
+  const callouts = s.callouts || [];
+  const calloutKey = `${getLang()}|${callouts.length}|${callouts[0]?.time ?? ""}`;
+  if (calloutKey !== live.calloutKey) {
+    live.calloutKey = calloutKey;
+    document.getElementById("live-no-callouts").hidden = callouts.length > 0;
+    document.getElementById("live-callouts").replaceChildren(...callouts.map((c) =>
+      el("li", {}, [
+        el("span", { class: "callout-time num", text: new Date(c.time * 1000).toLocaleTimeString(getLang()) }),
+        el("span", { class: "callout-kind", text: t(`callout.${c.kind}`) }),
+        el("span", { class: "callout-text", text: c.text }),
+      ])));
+  }
+
   const key = `${getLang()}|${s.laps.length}|${s.sector_count}`;
   if (key !== live.lapsKey) {
     live.lapsKey = key;
@@ -554,6 +567,7 @@ onLangChange(() => {
   renderCompare(document.getElementById("compare-charts"));
   if (live.chart) { live.group.clear(); live.chart = null; }
   live.lapsKey = null;
+  live.calloutKey = null;
   renderLive();
 });
 

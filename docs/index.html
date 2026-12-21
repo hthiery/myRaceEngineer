@@ -91,6 +91,7 @@
       <li><a href="#quickstart"><span lang="de">Schnellstart</span><span lang="en">Quick start</span></a></li>
       <li><a href="#commands"><span lang="de">Befehle</span><span lang="en">Commands</span></a></li>
       <li><a href="#dashboard">Dashboard</a></li>
+      <li><a href="#voice"><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></a></li>
       <li><a href="#concepts"><span lang="de">Funktionsweise</span><span lang="en">How it works</span></a></li>
       <li><a href="#data"><span lang="de">Datenformat</span><span lang="en">Data format</span></a></li>
       <li><a href="#api"><span lang="de">HTTP-API</span><span lang="en">HTTP API</span></a></li>
@@ -122,6 +123,7 @@
           <li>Live-Delta zur eigenen Bestzeit, in der Konsole und im Dashboard</li>
           <li>Aufzeichnung als CSV pro Runde plus <code>session.json</code></li>
           <li>Web-Dashboard (Deutsch/Englisch, Hell/Dunkel) mit Live-Ansicht und Rundenanalyse</li>
+          <li>Sprachansagen wie vom Renningenieur: Sektor-Deltas, Rundenzeiten, Kurve mit dem größten Zeitverlust</li>
           <li>Simulator zum Ausprobieren ohne laufendes iRacing</li>
         </ul>
       </div>
@@ -138,6 +140,7 @@
           <li>Live delta to your own best lap, in the console and in the dashboard</li>
           <li>Recording as one CSV per lap plus <code>session.json</code></li>
           <li>Web dashboard (German/English, light/dark) with live view and lap analysis</li>
+          <li>Race-engineer voice callouts: sector deltas, lap times, the corner where you lost the most time</li>
           <li>Simulator to try everything without iRacing running</li>
         </ul>
       </div>
@@ -174,7 +177,7 @@ pip install -e ".[dev]"</code></pre>
       <h2><span lang="de">Schnellstart</span><span lang="en">Quick start</span></h2>
       <h3 lang="de">Ohne iRacing ausprobieren</h3>
       <h3 lang="en">Try it without iRacing</h3>
-<pre><code>mre live --sim --dashboard</code></pre>
+<pre><code>mre live --sim --dashboard --voice</code></pre>
       <p lang="de">Der Simulator fährt Runden auf einer erfundenen 4-km-Strecke. Der Browser öffnet die Live-Ansicht;
         nach einigen Runden findest du die Session auch unter <b>Analyse</b>. Mit <kbd>Strg</kbd>+<kbd>C</kbd> beenden.</p>
       <p lang="en">The simulator drives laps on a made-up 4 km track. The browser opens the live view; after a
@@ -182,7 +185,7 @@ pip install -e ".[dev]"</code></pre>
 
       <h3 lang="de">Mit iRacing</h3>
       <h3 lang="en">With iRacing</h3>
-<pre><code>mre live --dashboard</code></pre>
+<pre><code>mre live --dashboard --voice</code></pre>
       <p lang="de">Das Programm wartet, bis iRacing läuft und du im Auto sitzt. Gespeichert wird nach
         <code>data/sessions/</code>.</p>
       <p lang="en">The program waits until iRacing is running and you are in the car. Data is saved to
@@ -208,6 +211,12 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td><code>3</code></td></tr>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
+          <tr><td><code>--voice</code></td><td lang="de">Sprachansagen einschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn on voice callouts (see <a href="#voice">Voice callouts</a>)</td><td>–</td></tr>
+          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen: <code>sectors</code>, <code>laps</code>, <code>corners</code>, kommagetrennt</td><td lang="en">Which callouts: <code>sectors</code>, <code>laps</code>, <code>corners</code>, comma-separated</td><td lang="de">alle</td><td lang="en">all</td></tr>
+          <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td><code>de</code></td></tr>
+          <tr><td><code>--voice-name NAME</code></td><td lang="de">Bestimmte Stimme, z. B. <code>Hedda</code> (sonst die erste passende zur Sprache)</td><td lang="en">Specific voice, e.g. <code>Zira</code> (otherwise the first one matching the language)</td><td>–</td></tr>
+          <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
+          <tr><td><code>--speaker auto|windows|print</code></td><td lang="de"><code>print</code> schreibt Ansagen nur in die Konsole</td><td lang="en"><code>print</code> only writes callouts to the console</td><td><code>auto</code></td></tr>
           <tr><td><code>--sim</code></td><td lang="de">Simulator statt iRacing</td><td lang="en">Use the simulator instead of iRacing</td><td>–</td></tr>
           <tr><td><code>--laps N</code></td><td lang="de">(Simulator) nach N Runden beenden</td><td lang="en">(Simulator) stop after N laps</td><td lang="de">endlos</td><td lang="en">endless</td></tr>
           <tr><td><code>--fast</code></td><td lang="de">(Simulator) so schnell wie möglich statt Echtzeit</td><td lang="en">(Simulator) as fast as possible instead of real time</td><td>–</td></tr>
@@ -230,6 +239,15 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
         </tbody>
       </table>
+      <h3><code>mre voices</code></h3>
+      <p lang="de">Listet die installierten Windows-Stimmen mit Sprache auf.</p>
+      <p lang="en">Lists the installed Windows voices with their language.</p>
+      <h3><code>mre say TEXT</code></h3>
+      <p lang="de">Spricht einen Text zum Testen von Stimme, Tempo und Lautsprecher. Versteht dieselben Stimm-Optionen wie
+        <code>mre live</code>, z. B. <code>mre say --voice-lang en "Box this lap"</code>.</p>
+      <p lang="en">Speaks a text to test voice, rate and speakers. Takes the same voice options as <code>mre live</code>,
+        e.g. <code>mre say --voice-lang en "Box this lap"</code>.</p>
+
       <p class="note" lang="de">Das Dashboard lauscht nur auf <code>127.0.0.1</code>, ist also nur auf deinem Rechner erreichbar.</p>
       <p class="note" lang="en">The dashboard only listens on <code>127.0.0.1</code>, so it is reachable from your own computer only.</p>
     </section>
@@ -250,6 +268,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Gas und Bremse</b> als Balken.</li>
           <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
+          <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen (mit <code>--voice</code>).</li>
           <li>Der Link <b>In der Analyse öffnen</b> springt zur laufenden Session in der Analyse.</li>
         </ul>
       </div>
@@ -261,6 +280,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Throttle and brake</b> as bars.</li>
           <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
+          <li><b>Race engineer callouts</b>: the latest voice callouts (with <code>--voice</code>).</li>
           <li>The link <b>Open in analysis</b> jumps to the running session in the analysis view.</li>
         </ul>
       </div>
@@ -300,6 +320,70 @@ pip install -e ".[dev]"</code></pre>
             Dashed lines mark the sector boundaries.</li>
         </ol>
         <p>The address contains the selected session (<code>#analysis/&lt;id&gt;</code>) and can be bookmarked.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="voice">
+      <h2><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></h2>
+<pre><code>mre live --voice
+mre live --voice --voice-lang en --callouts laps,corners</code></pre>
+      <div lang="de">
+        <p>Mit <code>--voice</code> spricht ein Renningenieur über die Windows-Sprachausgabe mit dir. Es werden die
+          Stimmen genutzt, die in Windows installiert sind (z. B. Hedda für Deutsch, Zira für Englisch); zusätzliche
+          Software ist nicht nötig. Weitere Stimmen installierst du unter <i>Einstellungen → Zeit und Sprache → Sprache</i>.</p>
+        <table>
+          <thead><tr><th>Ansage</th><th>Wann</th><th>Beispiel</th></tr></thead>
+          <tbody>
+            <tr><td><code>sectors</code></td><td>An jeder Sektorgrenze, sobald es eine Bestzeit gibt. Angesagt wird das
+              aufgelaufene Delta zur Bestzeit an dieser Stelle.</td><td>„Sektor 2: 3 Zehntel schneller.“</td></tr>
+            <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit.</td>
+              <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller.“</td></tr>
+            <tr><td><code>corners</code></td><td>Nach jeder gültigen Runde die Kurve mit dem größten Zeitverlust gegenüber der
+              bisherigen Bestzeit, wenn er mindestens 0,1 s beträgt. Details nur, wenn sie deutlich sind
+              (Scheitel ≥ 2 km/h, Bremspunkt ≥ 5 m).</td>
+              <td>„Kurve 3: 2 Zehntel verloren. Scheitel 6 km/h langsamer, 12 Meter früher gebremst.“</td></tr>
+          </tbody>
+        </table>
+        <h3>Kurvenerkennung</h3>
+        <p>Kurven werden automatisch aus dem Geschwindigkeitsverlauf der Bestzeit-Runde erkannt: Jede Stelle, an der die
+          Geschwindigkeit um mindestens 15 km/h einbricht und danach wieder um 15 km/h steigt, ist eine Kurve. Gezählt wird
+          in Fahrtrichtung ab der Ziellinie, die Nummern können also von der offiziellen Kurvennummerierung der Strecke
+          abweichen. Schnelle Kurven ohne deutlichen Geschwindigkeitseinbruch werden nicht als eigene Kurve erkannt.
+          Der Bremspunkt ist der Beginn der Bremszone vor dem Scheitel (Bremsdruck ab 10 %).</p>
+        <h3>Ablauf</h3>
+        <p>Ansagen laufen über eine Warteschlange und blockieren die Telemetrie nie. Rundenansagen haben Vorrang vor
+          Kurven- und Sektoransagen. Wartet eine Ansage länger als 8 Sekunden, wird sie verworfen, damit du nichts
+          Veraltetes hörst. In der Live-Ansicht des Dashboards stehen die letzten Ansagen zum Nachlesen; die Texte
+          erscheinen dort in der Sprache der Ansagen.</p>
+      </div>
+      <div lang="en">
+        <p>With <code>--voice</code> a race engineer talks to you through Windows speech output. It uses the voices
+          installed in Windows (e.g. Hedda for German, Zira for English); no extra software is needed. You can install more
+          voices under <i>Settings → Time &amp; language → Language</i>.</p>
+        <table>
+          <thead><tr><th>Callout</th><th>When</th><th>Example</th></tr></thead>
+          <tbody>
+            <tr><td><code>sectors</code></td><td>At every sector boundary, once a best lap exists. It announces the running
+              delta to the best lap at that point.</td><td>“Sector 2: 3 tenths faster.”</td></tr>
+            <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap.</td>
+              <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster.”</td></tr>
+            <tr><td><code>corners</code></td><td>After every valid lap, the corner where you lost the most time against the
+              previous best lap, if it is at least 0.1 s. Details only when they are clear
+              (apex ≥ 2 km/h, brake point ≥ 5 m).</td>
+              <td>“Turn 3: 2 tenths lost. Apex 6 km/h slower, braked 12 metres earlier.”</td></tr>
+          </tbody>
+        </table>
+        <h3>Corner detection</h3>
+        <p>Corners are detected automatically from the speed trace of the best lap: every place where speed drops by at
+          least 15 km/h and then rises by 15 km/h again is a corner. They are numbered in driving direction from the finish
+          line, so the numbers can differ from the track's official turn numbers. Fast corners without a clear drop in speed
+          are not detected as separate corners. The brake point is the start of the braking zone before the apex
+          (brake pressure from 10 %).</p>
+        <h3>Flow</h3>
+        <p>Callouts go through a queue and never block telemetry. Lap callouts take priority over corner and sector
+          callouts. A callout that waits longer than 8 seconds is dropped so you never hear stale information. The live view
+          of the dashboard lists the latest callouts; their text appears in the callout language.</p>
       </div>
     </section>
 
@@ -411,7 +495,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>GET /api/sessions/&lt;id&gt;?sectors=3</code></td><td lang="de">Runden mit Sektorzeiten, beste Sektoren, theoretische Bestzeit</td><td lang="en">Laps with sector times, best sectors, theoretical best</td></tr>
           <tr><td><code>GET /api/sessions/&lt;id&gt;/laps/&lt;n&gt;?points=500</code></td><td lang="de">Kanäle einer gültigen Runde, gleichmäßig über die Distanz verteilt</td><td lang="en">Channels of a valid lap, evenly spaced over distance</td></tr>
           <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
-          <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand; <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state; <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
+          <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
         </tbody>
       </table>
       <p lang="de">Fehler kommen als <code>{"error": "…"}</code> mit Status 400 (ungültiger Parameter), 404 (nicht gefunden) oder 422 (Runde nicht auswertbar, z. B. Out-Lap).</p>
@@ -430,7 +514,10 @@ pip install -e ".[dev]"</code></pre>
   laps.py           Lap, LapDetector, ReferenceLap
   live.py           LiveSession
   recorder.py       SessionRecorder, load_lap
-  analysis.py       LapTrace, compare, SessionStore, sector_summary
+  analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
+  engineer.py       RaceEngineer
+  voice/
+    speaker.py      WindowsSpeaker, PrintSpeaker, list_voices
   dashboard/
     server.py       DashboardServer
     static/         index.html, app.js, i18n.js, style.css
@@ -445,7 +532,9 @@ docs/index.html</code></pre>
             <tr><td><code>laps</code></td><td>Zerlegt den Sample-Strom in Runden, berechnet Rundenzeiten und das Live-Delta.</td></tr>
             <tr><td><code>live</code></td><td>Verbindet Rundenerkennung, Aufzeichnung und Bestzeit; stellt thread-sicher einen Schnappschuss fürs Dashboard bereit.</td></tr>
             <tr><td><code>recorder</code></td><td>Schreibt und liest CSV und <code>session.json</code>.</td></tr>
-            <tr><td><code>analysis</code></td><td>Runden als Funktion der Distanz: Interpolation, Sektorzeiten, Resampling, Vergleich. <code>SessionStore</code> lässt nur echte Session-Ordner zu.</td></tr>
+            <tr><td><code>analysis</code></td><td>Runden als Funktion der Distanz: Interpolation, Sektorzeiten, Resampling, Vergleich, Kurvenerkennung. <code>SessionStore</code> lässt nur echte Session-Ordner zu.</td></tr>
+            <tr><td><code>engineer</code></td><td>Entscheidet, was wann angesagt wird, und formuliert es auf Deutsch oder Englisch.</td></tr>
+            <tr><td><code>voice</code></td><td>Sprachausgabe: ein PowerShell-Hintergrundprozess mit System.Speech, angesteuert über eine Warteschlange mit Prioritäten.</td></tr>
             <tr><td><code>dashboard</code></td><td>HTTP-Server aus der Standardbibliothek plus statische Oberfläche; Diagramme mit Canvas, ohne externe Bibliotheken oder Internetzugriff.</td></tr>
             <tr><td><code>cli</code></td><td>Kommandozeile <code>mre</code>.</td></tr>
           </tbody>
@@ -460,7 +549,9 @@ docs/index.html</code></pre>
             <tr><td><code>laps</code></td><td>Splits the sample stream into laps, computes lap times and the live delta.</td></tr>
             <tr><td><code>live</code></td><td>Ties together lap detection, recording and best lap; provides a thread-safe snapshot for the dashboard.</td></tr>
             <tr><td><code>recorder</code></td><td>Writes and reads CSV and <code>session.json</code>.</td></tr>
-            <tr><td><code>analysis</code></td><td>Laps as a function of distance: interpolation, sector times, resampling, comparison. <code>SessionStore</code> only allows real session folders.</td></tr>
+            <tr><td><code>analysis</code></td><td>Laps as a function of distance: interpolation, sector times, resampling, comparison, corner detection. <code>SessionStore</code> only allows real session folders.</td></tr>
+            <tr><td><code>engineer</code></td><td>Decides what to announce and when, and phrases it in German or English.</td></tr>
+            <tr><td><code>voice</code></td><td>Speech output: a background PowerShell process using System.Speech, fed by a priority queue.</td></tr>
             <tr><td><code>dashboard</code></td><td>HTTP server from the standard library plus a static UI; canvas charts, no external libraries or internet access.</td></tr>
             <tr><td><code>cli</code></td><td>The <code>mre</code> command line.</td></tr>
           </tbody>
@@ -511,6 +602,8 @@ python -m build</code></pre>
             <tr><td>Live-Ansicht zeigt „Keine Live-Daten“</td><td>Mit <code>mre live --dashboard</code> starten, nicht mit <code>mre dashboard</code>.</td></tr>
             <tr><td>Erste Runde ist „unvollständig“</td><td>Normal: Die Out-Lap beginnt in der Box bzw. mitten auf der Strecke.</td></tr>
             <tr><td>Vergleich leer</td><td>Es werden zwei verschiedene gültige Runden gebraucht.</td></tr>
+            <tr><td>Keine Sprachansagen zu hören</td><td>Mit <code>mre say Test</code> prüfen. <code>mre voices</code> zeigt, ob eine Stimme für die gewählte Sprache installiert ist. Die Ausgabe geht an das Standard-Audiogerät von Windows.</td></tr>
+            <tr><td>Keine Sektor- oder Kurvenansagen</td><td>Beide brauchen eine gültige Bestzeit als Referenz, kommen also erst ab der zweiten gültigen Runde.</td></tr>
             <tr><td><code>python</code> nicht gefunden</td><td>Neues Terminal öffnen, damit der neue PATH gilt, oder <code>.venv\Scripts\mre.exe</code> direkt aufrufen.</td></tr>
           </tbody>
         </table>
@@ -524,6 +617,8 @@ python -m build</code></pre>
             <tr><td>Live view says “No live data”</td><td>Start with <code>mre live --dashboard</code>, not <code>mre dashboard</code>.</td></tr>
             <tr><td>First lap is “incomplete”</td><td>Expected: the out-lap starts in the pits or mid-track.</td></tr>
             <tr><td>Comparison empty</td><td>Two different valid laps are needed.</td></tr>
+            <tr><td>No voice callouts audible</td><td>Check with <code>mre say Test</code>. <code>mre voices</code> shows whether a voice for the chosen language is installed. Output goes to the Windows default audio device.</td></tr>
+            <tr><td>No sector or corner callouts</td><td>Both need a valid best lap as reference, so they start from the second valid lap.</td></tr>
             <tr><td><code>python</code> not found</td><td>Open a new terminal so the new PATH applies, or call <code>.venv\Scripts\mre.exe</code> directly.</td></tr>
           </tbody>
         </table>
@@ -538,7 +633,7 @@ python -m build</code></pre>
         <li class="status-done">Live-Telemetrie, Rundenerkennung, Aufzeichnung</li>
         <li class="status-done">Runden- und Sektoranalyse im Dashboard, Live-Ansicht</li>
         <li class="status-open">Vergleich mit Referenzrunden aus Garage61</li>
-        <li class="status-open">Sprachansagen während der Fahrt</li>
+        <li class="status-done">Sprachansagen während der Fahrt</li>
         <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
         <li class="status-open">Streckenbegrenzungen/Incidents berücksichtigen</li>
       </ul>
@@ -546,7 +641,7 @@ python -m build</code></pre>
         <li class="status-done">Live telemetry, lap detection, recording</li>
         <li class="status-done">Lap and sector analysis in the dashboard, live view</li>
         <li class="status-open">Comparison with reference laps from Garage61</li>
-        <li class="status-open">Voice callouts while driving</li>
+        <li class="status-done">Voice callouts while driving</li>
         <li class="status-open">Setup suggestions based on telemetry</li>
         <li class="status-open">Take track limits/incidents into account</li>
       </ul>

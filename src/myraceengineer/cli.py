@@ -8,7 +8,9 @@ import time
 import webbrowser
 from pathlib import Path
 
+from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.live import LiveSession
+from myraceengineer.voice import list_voices, make_speaker
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.telemetry.source import TelemetrySource
 
@@ -53,7 +55,21 @@ def run_live(args: argparse.Namespace) -> int:
     if recorder:
         print(f"Aufzeichnung nach: {recorder.path}")
 
-    session = LiveSession(recorder, info=info, sectors=args.sectors)
+    engineer = None
+    speaker = None
+    if args.voice:
+        speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate)
+        engineer = RaceEngineer(
+            speaker,
+            lang=args.voice_lang,
+            sectors=args.sectors,
+            callouts=_parse_callouts(args.callouts),
+            track_length_m=info.track_length_m,
+        )
+        print(f"Sprachansagen: {getattr(speaker, 'voice_name', args.speaker)} ({args.callouts})")
+        engineer.greet()
+
+    session = LiveSession(recorder, info=info, sectors=args.sectors, engineer=engineer)
     server = None
     if args.dashboard:
         from myraceengineer.dashboard import DashboardServer
@@ -92,8 +108,47 @@ def run_live(args: argparse.Namespace) -> int:
         source.close()
         if server is not None:
             server.stop()
+        if speaker is not None:
+            speaker.close()
         print("\nBeendet.")
     return 0
+
+
+def _parse_callouts(value: str) -> frozenset[str]:
+    items = {v.strip() for v in value.split(",") if v.strip()}
+    unknown = items - ALL_CALLOUTS
+    if unknown:
+        raise SystemExit(f"Unbekannte Ansagen: {', '.join(sorted(unknown))} (erlaubt: {', '.join(sorted(ALL_CALLOUTS))})")
+    return frozenset(items)
+
+
+def run_voices(args: argparse.Namespace) -> int:
+    voices = list_voices()
+    if not voices:
+        print("Keine Windows-Stimmen gefunden.")
+        return 1
+    for v in voices:
+        print(f"{v['name']:<32} {v['culture']:<8} {v['gender']}")
+    return 0
+
+
+def run_say(args: argparse.Namespace) -> int:
+    speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate)
+    speaker.say(" ".join(args.text))
+    if hasattr(speaker, "wait_idle"):
+        speaker.wait_idle()
+    speaker.close()
+    return 0
+
+
+def _add_voice_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--voice-lang", choices=["de", "en"], default="de", help="Sprache der Ansagen")
+    p.add_argument("--voice-name", default="", help="Teil des Stimmennamens, z. B. Hedda (siehe `mre voices`)")
+    p.add_argument("--voice-rate", type=int, default=1, help="Sprechtempo -10..10")
+    p.add_argument(
+        "--speaker", choices=["auto", "windows", "print"], default="auto",
+        help="auto = Windows-Stimme, sonst Konsole; print = nur in der Konsole ausgeben",
+    )
 
 
 def run_dashboard(args: argparse.Namespace) -> int:
@@ -128,7 +183,21 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--dashboard", action="store_true", help="Web-Dashboard mit Live-Ansicht starten")
     live.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
     live.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    live.add_argument("--voice", action="store_true", help="Sprachansagen des Renningenieurs einschalten")
+    live.add_argument(
+        "--callouts", default="sectors,laps,corners",
+        help="Welche Ansagen, kommagetrennt: sectors, laps, corners",
+    )
+    _add_voice_options(live)
     live.set_defaults(func=run_live)
+
+    voices = sub.add_parser("voices", help="Installierte Windows-Stimmen auflisten")
+    voices.set_defaults(func=run_voices)
+
+    say = sub.add_parser("say", help="Text zum Test sprechen lassen")
+    say.add_argument("text", nargs="+", help="zu sprechender Text")
+    _add_voice_options(say)
+    say.set_defaults(func=run_say)
 
     dash = sub.add_parser("dashboard", help="Web-Dashboard für gespeicherte Sessions")
     dash.add_argument("--data-dir", default="data/sessions", help="Ordner mit Aufzeichnungen")

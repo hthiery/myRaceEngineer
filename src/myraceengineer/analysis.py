@@ -97,6 +97,117 @@ def _lerp(x0: float, x1: float, y0: float, y1: float, x: float) -> float:
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
 
 
+@dataclass(frozen=True)
+class Corner:
+    """Eine Kurve: Scheitelpunkt (langsamste Stelle) und ihr Abschnitt auf der Runde."""
+
+    number: int  # 1..n in Fahrtrichtung
+    apex_pct: float
+    start_pct: float
+    end_pct: float
+    min_speed_kmh: float
+
+
+def detect_corners(trace: LapTrace, min_drop_kmh: float = 15.0, points: int = 1000) -> list[Corner]:
+    """Findet Kurven als Geschwindigkeitsminima mit mindestens `min_drop_kmh` Einbruch.
+
+    Hysterese: Ein Minimum zählt erst, wenn danach wieder um `min_drop_kmh` beschleunigt
+    wird, und davor muss die Geschwindigkeit ebenso hoch gewesen sein. Rauschen und kleine
+    Lupfer werden so ignoriert. Jede Kurve bekommt den Abschnitt bis zur Mitte zwischen
+    den Nachbarkurven; die erste beginnt bei 0, die letzte endet bei 1.
+    """
+    grid = [i / (points - 1) for i in range(points)]
+    speed = [trace.channel_at("speed_kmh", x) for x in grid]
+    apexes: list[int] = []
+    seeking_min = False
+    peak = speed[0]
+    low_idx = 0
+    for i, v in enumerate(speed):
+        if seeking_min:
+            if v < speed[low_idx]:
+                low_idx = i
+            elif v > speed[low_idx] + min_drop_kmh:
+                apexes.append(low_idx)
+                seeking_min = False
+                peak = v
+        else:
+            if v > peak:
+                peak = v
+            elif v < peak - min_drop_kmh:
+                seeking_min = True
+                low_idx = i
+    if not apexes:
+        return []
+    apex_pcts = [grid[i] for i in apexes]
+    bounds = [0.0] + [(a + b) / 2 for a, b in zip(apex_pcts, apex_pcts[1:])] + [1.0]
+    return [
+        Corner(
+            number=n + 1,
+            apex_pct=apex_pcts[n],
+            start_pct=bounds[n],
+            end_pct=bounds[n + 1],
+            min_speed_kmh=speed[apexes[n]],
+        )
+        for n in range(len(apexes))
+    ]
+
+
+@dataclass(frozen=True)
+class CornerComparison:
+    corner: Corner
+    time_loss: float  # s, positiv = Runde langsamer als Referenz in diesem Abschnitt
+    min_speed_diff: float  # km/h, Runde − Referenz
+    brake_diff_m: float | None  # m, positiv = später gebremst; None = in einer Runde nicht gebremst
+
+
+def _min_speed(trace: LapTrace, start: float, end: float, steps: int = 60) -> float:
+    return min(trace.channel_at("speed_kmh", start + (end - start) * i / steps) for i in range(steps + 1))
+
+
+def _brake_point(trace: LapTrace, start: float, apex: float, threshold: float = 10.0) -> float | None:
+    """Beginn der Bremszone vor dem Scheitel.
+
+    Vom Scheitel rückwärts bis zum letzten Bremsdruck ≥ threshold %, dann weiter zurück,
+    solange noch mindestens halb so fest gebremst wird. So zählt nur die Bremszone dieser
+    Kurve, nicht ein früheres Bremsen im selben Abschnitt.
+    """
+    pct, brake = trace.pct, trace.channels["brake"]
+    i = bisect_left(pct, apex)
+    i = min(i, len(pct) - 1)
+    while i >= 0 and pct[i] >= start and brake[i] < threshold:
+        i -= 1
+    if i < 0 or pct[i] < start:
+        return None
+    while i > 0 and pct[i - 1] >= start and brake[i - 1] >= threshold / 2:
+        i -= 1
+    return pct[i]
+
+
+def compare_corners(
+    reference: LapTrace, lap: LapTrace, corners: list[Corner], track_length_m: float | None
+) -> list[CornerComparison]:
+    """Vergleicht eine Runde Kurve für Kurve mit der Referenz."""
+    result = []
+    for c in corners:
+        ref_t = reference.time_at(c.end_pct) - reference.time_at(c.start_pct)
+        lap_t = lap.time_at(c.end_pct) - lap.time_at(c.start_pct)
+        brake_diff = None
+        if track_length_m:
+            bp_ref = _brake_point(reference, c.start_pct, c.apex_pct)
+            bp_lap = _brake_point(lap, c.start_pct, c.apex_pct)
+            if bp_ref is not None and bp_lap is not None:
+                brake_diff = (bp_lap - bp_ref) * track_length_m
+        result.append(
+            CornerComparison(
+                corner=c,
+                time_loss=lap_t - ref_t,
+                min_speed_diff=_min_speed(lap, c.start_pct, c.end_pct) - _min_speed(reference, c.start_pct, c.end_pct),
+                brake_diff_m=brake_diff,
+            )
+        )
+    return result
+
+
 def compare(a: LapTrace, b: LapTrace, points: int = 500) -> dict[str, list[float]]:
     """Delta von b gegenüber a über die Runde (positiv = b langsamer)."""
     grid = [i / (points - 1) for i in range(points)]

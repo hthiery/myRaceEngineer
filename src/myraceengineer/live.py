@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
+from myraceengineer.engineer import RaceEngineer
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -20,11 +21,13 @@ class LiveSession:
         recorder: SessionRecorder | None = None,
         info: SessionInfo | None = None,
         sectors: int = DEFAULT_SECTORS,
+        engineer: RaceEngineer | None = None,
     ) -> None:
         self.detector = LapDetector()
         self.recorder = recorder
         self.info = info
         self.sectors = sectors
+        self.engineer = engineer
         self.best: ReferenceLap | None = None
         self.last_lap: Lap | None = None
         self.delta: float | None = None
@@ -46,6 +49,8 @@ class LiveSession:
             else:
                 self.delta = None
             self._last = s
+            if self.engineer is not None:
+                self.engineer.on_sample(s, self.delta)
         return finished
 
     def _finish_lap(self, lap: Lap) -> None:
@@ -64,8 +69,11 @@ class LiveSession:
                 "sectors": sectors,
             }
         )
+        previous_best = self.best
         if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
+        if self.engineer is not None:
+            self.engineer.on_lap(lap, previous_best)
 
     def snapshot(self) -> dict:
         """JSON-fähiger Zustand für das Dashboard (thread-sicher)."""
@@ -90,5 +98,6 @@ class LiveSession:
                 "best_lap": self.best.lap_time if self.best else None,
                 "last_lap": self.last_lap.lap_time if self.last_lap else None,
                 "delta_trace": [list(p) for p in self._delta_trace],
+                "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,
             }
