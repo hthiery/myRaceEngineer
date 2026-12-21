@@ -224,6 +224,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
           <tr><td><code>--speaker auto|windows|print</code></td><td lang="de"><code>print</code> schreibt Ansagen nur in die Konsole</td><td lang="en"><code>print</code> only writes callouts to the console</td><td><code>auto</code></td></tr>
           <tr><td><code>--sim</code></td><td lang="de">Simulator statt iRacing</td><td lang="en">Use the simulator instead of iRacing</td><td>–</td></tr>
+          <tr><td><code>--sim-session</code>, <code>--sim-minutes</code>, <code>--sim-fuel</code>, <code>--sim-incidents</code></td><td lang="de">(Simulator) Sessionart (z. B. <code>Race</code>), Dauer in Minuten, Liter zu Beginn, Incident-Wahrscheinlichkeit pro Runde</td><td lang="en">(Simulator) session type (e.g. <code>Race</code>), duration in minutes, litres at start, incident probability per lap</td><td><code>Practice</code>, –, <code>60</code>, <code>0</code></td></tr>
           <tr><td><code>--laps N</code></td><td lang="de">(Simulator) nach N Runden beenden</td><td lang="en">(Simulator) stop after N laps</td><td lang="de">endlos</td><td lang="en">endless</td></tr>
           <tr><td><code>--fast</code></td><td lang="de">(Simulator) so schnell wie möglich statt Echtzeit</td><td lang="en">(Simulator) as fast as possible instead of real time</td><td>–</td></tr>
           <tr><td><code>--seed N</code></td><td lang="de">(Simulator) reproduzierbare Rundenzeiten</td><td lang="en">(Simulator) reproducible lap times</td><td>–</td></tr>
@@ -350,6 +351,12 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               kannst. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
               Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m.</td>
               <td>„Kurve 3: 12 Meter später bremsen, 6 km/h mehr Speed am Scheitel, 20 Meter früher aufs Gas.“</td></tr>
+            <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
+              bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
+              und ohne Nachtanken, gemittelt über die letzten 5.</td>
+              <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
+            <tr><td><code>incidents</code></td><td>Sofort bei neuen Incident-Punkten. Die Runde zählt dann nicht als Bestzeit.</td>
+              <td>„Incident, 2x. Jetzt 6x. Runde zählt nicht.“</td></tr>
           </tbody>
         </table>
         <h3>Kurvenerkennung</h3>
@@ -382,6 +389,12 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               right away. Alternatively right after the lap (settings page). Hints only when they are clear:
               brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m.</td>
               <td>“Turn 3: brake 12 metres later, carry 6 km/h more to the apex, back on throttle 20 metres earlier.”</td></tr>
+            <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
+              missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
+              or refuelling, averaged over the last 5.</td>
+              <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
+            <tr><td><code>incidents</code></td><td>Immediately on new incident points. The lap then does not count as best lap.</td>
+              <td>“Incident, 2x. Now at 6x. Lap won't count.”</td></tr>
           </tbody>
         </table>
         <h3>Corner detection</h3>
@@ -539,10 +552,16 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           Linienüberfahrt wird zwischen den beiden Messpunkten linear interpoliert, die Rundenzeit ist also genauer als
           das Messintervall von 1/60 s. Eine Runde ist
           <b>vollständig</b>, wenn sie an der Linie beginnt und endet, und <b>gültig</b>, wenn sie zusätzlich nicht durch die
-          Boxengasse führt. Nur gültige Runden zählen für Bestzeit, Sektoren und Vergleiche.
+          Boxengasse führt und kein Incident dazukam (z. B. Abkürzen). Nur gültige Runden zählen für Bestzeit, Sektoren und Vergleiche.
           Springt die Sitzungszeit zurück (Reset), wird die laufende Runde verworfen.</p>
-        <p class="note">Streckenbegrenzungs-Verstöße (Incidents) wertet das Programm noch nicht aus. Eine Runde mit Cut kann
-          also als gültig gelten.</p>
+        <h3>Referenz</h3>
+        <p>Für Live-Delta und Kurven-Tipps wählst du auf der Einstellungsseite: Bestzeit dieser Session, <b>persönliche Bestzeit
+          aller Sessions</b> (gleiches Auto, gleiche Strecke; wird die Session-Bestzeit schneller, übernimmt sie) oder eine
+          Garage61-Runde. Fährst du schneller als je zuvor, sagt der Renningenieur „Persönliche Bestzeit“ an.</p>
+        <h3>Statistik</h3>
+        <p>Die Analyse zeigt je Session: Ø Rundenzeit und <b>Konstanz</b> (Standardabweichung) der gültigen Runden ohne Ausreißer
+          (mehr als 5 % über der Bestzeit, z. B. Verkehr), das <b>Potenzial</b> (Bestzeit − theoretische Bestzeit), Sprit pro Runde
+          und Incidents.</p>
         <h3>Delta</h3>
         <p>Die beste gültige Runde dient als Referenz. Für jede Position wird ihre Rundenzeit an derselben Stelle
           interpoliert; das Delta ist <i>eigene Zeit − Referenzzeit</i> an dieser Position.</p>
@@ -559,10 +578,18 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <h3>Lap detection</h3>
         <p>A new lap starts when the position jumps from almost 100 % to almost 0 %. The exact moment of crossing the line
           is linearly interpolated between the two samples, so lap times are more precise than the 1/60 s sample interval.
-          A lap is <b>complete</b> when it starts and ends at the line, and <b>valid</b> when it also does not go through the pit lane.
+          A lap is <b>complete</b> when it starts and ends at the line, and <b>valid</b> when it also does not go through the pit lane
+          and no incident was added (e.g. a cut).
           Only valid laps count for best lap, sectors and comparisons. If the session time jumps back (reset), the current
           lap is discarded.</p>
-        <p class="note">Track-limit violations (incidents) are not evaluated yet, so a lap with a cut can still count as valid.</p>
+        <h3>Reference</h3>
+        <p>For the live delta and corner tips you choose on the settings page: best lap of this session, <b>personal best of
+          all sessions</b> (same car, same track; if your session best gets faster, it takes over) or a Garage61 lap.
+          When you are faster than ever before, the race engineer calls out “personal best”.</p>
+        <h3>Statistics</h3>
+        <p>The analysis shows per session: average lap and <b>consistency</b> (standard deviation) of valid laps without outliers
+          (more than 5 % above the best lap, e.g. traffic), the <b>potential</b> (best lap − theoretical best), fuel per lap
+          and incidents.</p>
         <h3>Delta</h3>
         <p>The best valid lap is the reference. For each position its lap time at the same spot is interpolated; the
           delta is <i>own time − reference time</i> at that position.</p>
@@ -600,6 +627,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>rpm</code></td><td lang="de">U/min</td><td lang="en">rev/min</td></tr>
           <tr><td><code>lat_accel</code>, <code>long_accel</code></td><td>m/s²</td></tr>
           <tr><td><code>on_pit_road</code></td><td><code>True</code> / <code>False</code></td></tr>
+          <tr><td><code>fuel_level</code></td><td lang="de">l im Tank</td><td lang="en">litres in the tank</td></tr>
+          <tr><td><code>incidents</code></td><td lang="de">Incident-Punkte der Session</td><td lang="en">incident points in the session</td></tr>
+          <tr><td><code>session_time_remain</code>, <code>session_laps_remain</code></td><td lang="de">Restzeit (s) / Restrunden; leer = unbegrenzt</td><td lang="en">time (s) / laps remaining; empty = unlimited</td></tr>
         </tbody>
       </table>
       <h3><code>session.json</code></h3>
@@ -781,9 +811,11 @@ python -m build</code></pre>
         <li class="status-done">Einstellungsseite im Dashboard</li>
         <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
         <li class="status-done">Umschaltbar: Training / Rennen / automatisch</li>
+        <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
+        <li class="status-open">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>
         <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
-        <li class="status-open">Streckenbegrenzungen/Incidents berücksichtigen</li>
+
       </ul>
       <ul lang="en">
         <li class="status-done">Live telemetry, lap detection, recording</li>
@@ -792,9 +824,11 @@ python -m build</code></pre>
         <li class="status-done">Settings page in the dashboard</li>
         <li class="status-done">Corner coaching against faster drivers (team/Garage61)</li>
         <li class="status-done">Switchable: practice / race / automatic</li>
+        <li class="status-done">Personal best across sessions, fuel calculator, incidents, session statistics</li>
+        <li class="status-open">Gaps to the cars ahead and behind in a race</li>
         <li class="status-done">Voice callouts while driving</li>
         <li class="status-open">Setup suggestions based on telemetry</li>
-        <li class="status-open">Take track limits/incidents into account</li>
+
       </ul>
     </section>
 

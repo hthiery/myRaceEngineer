@@ -14,6 +14,11 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Einstellungsseite im Dashboard (wirkt sofort in der laufenden Session)
 - [x] Vergleich mit Garage61 (Analyse und Live-Delta; Team, Fahrer oder feste Runde als Referenz)
 - [x] Modus Training / Rennen (umschaltbar oder automatisch nach Sessionart)
+- [x] Persönliche Bestzeit über alle Sessions als Referenz
+- [x] Sprit-Rechner (Reichweite, Bedarf bis ins Ziel) mit Ansagen
+- [x] Incidents: Ansage, Runde zählt nicht als Bestzeit
+- [x] Session-Statistik: Ø, Konstanz, Potenzial
+- [ ] Abstände zu Vorder-/Hintermann im Rennen
 - [ ] Setup-Vorschläge
 
 ## Installation (Entwicklung)
