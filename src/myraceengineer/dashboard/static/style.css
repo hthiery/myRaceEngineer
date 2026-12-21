@@ -64,7 +64,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 
 /* Kopfzeile */
 .topbar {
-  display: flex; align-items: center; gap: 24px;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px;
   padding: 10px 24px; background: var(--surface-1); border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 5;
 }
@@ -120,16 +120,6 @@ select {
 .delta-faster { color: var(--good); }
 .delta-slower { color: var(--bad); }
 
-/* Pedale */
-.pedals { display: flex; flex-direction: column; gap: 10px; }
-.pedal { display: grid; grid-template-columns: 90px 1fr 56px; align-items: center; gap: 12px; }
-.pedal-label { color: var(--text-secondary); }
-.pedal-value { text-align: right; }
-.bar { height: 14px; border-radius: 4px; background: var(--grid); overflow: hidden; }
-.bar-fill { height: 100%; width: 0; border-radius: 4px; transition: width 80ms linear; }
-.bar-fill.throttle { background: var(--throttle); }
-.bar-fill.brake { background: var(--brake); }
-
 /* Rundentabelle */
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
@@ -179,12 +169,60 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .tooltip .tt-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .tooltip .tt-name { display: inline-flex; align-items: center; gap: 6px; }
 
+/* Modus-Umschalter */
+.segmented { margin-left: auto; }
+.segmented:not([hidden]) + .tools { margin-left: 0; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px;
+  background: var(--surface-1); }
+.segmented button {
+  font: inherit; font-weight: 600; font-size: 13px; color: var(--text-secondary); background: transparent;
+  border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; white-space: nowrap;
+}
+.segmented button:hover { color: var(--text-primary); }
+.segmented button[aria-checked="true"] { color: #fff; background: var(--series-1); }
+
+/* Knöpfe, Meldungen */
+.btn {
+  font: inherit; font-weight: 600; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--axis); border-radius: 6px; padding: 6px 14px; cursor: pointer;
+}
+.btn:hover:not(:disabled) { background: var(--accent-wash); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-primary { background: var(--series-1); border-color: var(--series-1); color: #fff; }
+.btn-primary:hover:not(:disabled) { background: var(--series-1); filter: brightness(1.08); }
+.btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.btn-quiet { border-color: transparent; color: var(--text-secondary); }
+.notice-error { border-style: solid; border-color: var(--bad); color: var(--text-primary); }
+.notice-ok { border-style: solid; border-color: var(--good); color: var(--text-primary); }
+.error-text { color: var(--bad); }
+.small { font-size: 12px; }
+.tile-sub { font-size: 12px; margin-top: 4px; }
+
+/* Einstellungen */
+.settings { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+.settings fieldset { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.settings fieldset > .btn { align-self: flex-start; }
+.settings legend { padding: 0; float: left; width: 100%; }
+.settings legend h2 { margin: 0; }
+.settings p { margin: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 20px; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
+.form-grid label output { color: var(--text-primary); }
+.form-grid input[type="number"], .form-grid input[type="password"], .form-grid select { width: 100%; }
+input[type="number"], input[type="password"] {
+  font: inherit; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+}
+input[type="range"] { accent-color: var(--series-1); width: 100%; }
+.check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.check input { accent-color: var(--series-1); width: 16px; height: 16px; }
+.field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.field-label { color: var(--text-secondary); font-size: 12px; width: 100%; }
+.form-actions { display: flex; align-items: center; gap: 16px; }
+
 @media (max-width: 720px) {
   .tile-wide { grid-column: auto; }
   #session-select { min-width: 0; width: 100%; }
   .topbar { padding: 10px 12px; gap: 12px; }
   main { padding: 16px 12px; }
-}
-@media (forced-colors: active) {
-  .bar-fill { forced-color-adjust: none; }
 }

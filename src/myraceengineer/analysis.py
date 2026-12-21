@@ -158,6 +158,8 @@ class CornerComparison:
     time_loss: float  # s, positiv = Runde langsamer als Referenz in diesem Abschnitt
     min_speed_diff: float  # km/h, Runde − Referenz
     brake_diff_m: float | None  # m, positiv = später gebremst; None = in einer Runde nicht gebremst
+    throttle_diff_m: float | None = None  # m, positiv = später wieder voll aufs Gas
+    ref_brake_pct: float | None = None  # Bremspunkt der Referenz (Rundenanteil), für Ansagen davor
 
 
 def _min_speed(trace: LapTrace, start: float, end: float, steps: int = 60) -> float:
@@ -183,6 +185,17 @@ def _brake_point(trace: LapTrace, start: float, apex: float, threshold: float = 
     return pct[i]
 
 
+def _throttle_point(trace: LapTrace, apex: float, end: float, threshold: float = 80.0) -> float | None:
+    """Erster Punkt nach dem Scheitel, ab dem wieder mindestens threshold % Gas anliegt."""
+    pct, throttle = trace.pct, trace.channels["throttle"]
+    i = bisect_left(pct, apex)
+    while i < len(pct) and pct[i] <= end:
+        if throttle[i] >= threshold:
+            return pct[i]
+        i += 1
+    return None
+
+
 def compare_corners(
     reference: LapTrace, lap: LapTrace, corners: list[Corner], track_length_m: float | None
 ) -> list[CornerComparison]:
@@ -191,18 +204,24 @@ def compare_corners(
     for c in corners:
         ref_t = reference.time_at(c.end_pct) - reference.time_at(c.start_pct)
         lap_t = lap.time_at(c.end_pct) - lap.time_at(c.start_pct)
-        brake_diff = None
+        brake_diff = throttle_diff = None
+        bp_ref = _brake_point(reference, c.start_pct, c.apex_pct)
         if track_length_m:
-            bp_ref = _brake_point(reference, c.start_pct, c.apex_pct)
             bp_lap = _brake_point(lap, c.start_pct, c.apex_pct)
             if bp_ref is not None and bp_lap is not None:
                 brake_diff = (bp_lap - bp_ref) * track_length_m
+            tp_ref = _throttle_point(reference, c.apex_pct, c.end_pct)
+            tp_lap = _throttle_point(lap, c.apex_pct, c.end_pct)
+            if tp_ref is not None and tp_lap is not None:
+                throttle_diff = (tp_lap - tp_ref) * track_length_m
         result.append(
             CornerComparison(
                 corner=c,
                 time_loss=lap_t - ref_t,
                 min_speed_diff=_min_speed(lap, c.start_pct, c.end_pct) - _min_speed(reference, c.start_pct, c.end_pct),
                 brake_diff_m=brake_diff,
+                throttle_diff_m=throttle_diff,
+                ref_brake_pct=bp_ref,
             )
         )
     return result

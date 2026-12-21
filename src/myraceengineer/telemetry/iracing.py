@@ -34,23 +34,32 @@ class IRacingSource:
         weekend = self._ir["WeekendInfo"] or {}
         driver_info = self._ir["DriverInfo"] or {}
         car = "unbekannt"
+        car_id = None
         idx = driver_info.get("DriverCarIdx")
         for drv in driver_info.get("Drivers", []):
             if drv.get("CarIdx") == idx:
                 car = drv.get("CarScreenName", car)
+                car_id = drv.get("CarID")
                 break
         length = _parse_km(weekend.get("TrackLength"))
-        session_type = None
-        sessions = (self._ir["SessionInfo"] or {}).get("Sessions", [])
-        num = self._ir["SessionNum"]
-        if num is not None and 0 <= num < len(sessions):
-            session_type = sessions[num].get("SessionType")
+        session_type = self.current_session_type()
         return SessionInfo(
             track=weekend.get("TrackDisplayName", "unbekannt"),
             car=car,
             track_length_m=length * 1000 if length else None,
             session_type=session_type,
+            car_id=_to_int(car_id),
+            track_id=_to_int(weekend.get("TrackID")),
+            track_config=weekend.get("TrackConfigName") or None,
         )
+
+    def current_session_type(self) -> str | None:
+        """Art der laufenden Session ("Practice", "Qualify", "Race", …); ändert sich im Rennwochenende."""
+        sessions = (self._ir["SessionInfo"] or {}).get("Sessions", [])
+        num = self._ir["SessionNum"]
+        if num is not None and 0 <= num < len(sessions):
+            return sessions[num].get("SessionType")
+        return None
 
     def samples(self) -> Iterator[TelemetrySample]:
         ir = self._ir
@@ -79,6 +88,13 @@ class IRacingSource:
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _to_int(value) -> int | None:
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _parse_km(value: str | None) -> float | None:

@@ -92,6 +92,9 @@
       <li><a href="#commands"><span lang="de">Befehle</span><span lang="en">Commands</span></a></li>
       <li><a href="#dashboard">Dashboard</a></li>
       <li><a href="#voice"><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></a></li>
+      <li><a href="#settings"><span lang="de">Einstellungen</span><span lang="en">Settings</span></a></li>
+      <li><a href="#modes"><span lang="de">Training / Rennen</span><span lang="en">Practice / race</span></a></li>
+      <li><a href="#garage61">Garage 61</a></li>
       <li><a href="#concepts"><span lang="de">Funktionsweise</span><span lang="en">How it works</span></a></li>
       <li><a href="#data"><span lang="de">Datenformat</span><span lang="en">Data format</span></a></li>
       <li><a href="#api"><span lang="de">HTTP-API</span><span lang="en">HTTP API</span></a></li>
@@ -123,7 +126,7 @@
           <li>Live-Delta zur eigenen Bestzeit, in der Konsole und im Dashboard</li>
           <li>Aufzeichnung als CSV pro Runde plus <code>session.json</code></li>
           <li>Web-Dashboard (Deutsch/Englisch, Hell/Dunkel) mit Live-Ansicht und Rundenanalyse</li>
-          <li>Sprachansagen wie vom Renningenieur: Sektor-Deltas, Rundenzeiten, Kurve mit dem größten Zeitverlust</li>
+          <li>Sprachansagen wie vom Renningenieur: Sektor-Deltas, Rundenzeiten, Kurven-Tipps vor der Kurve (später bremsen, mehr Speed, früher aufs Gas)</li>
           <li>Simulator zum Ausprobieren ohne laufendes iRacing</li>
         </ul>
       </div>
@@ -140,7 +143,7 @@
           <li>Live delta to your own best lap, in the console and in the dashboard</li>
           <li>Recording as one CSV per lap plus <code>session.json</code></li>
           <li>Web dashboard (German/English, light/dark) with live view and lap analysis</li>
-          <li>Race-engineer voice callouts: sector deltas, lap times, the corner where you lost the most time</li>
+          <li>Race-engineer voice callouts: sector deltas, lap times, corner tips before the corner (brake later, carry more speed, throttle earlier)</li>
           <li>Simulator to try everything without iRacing running</li>
         </ul>
       </div>
@@ -207,13 +210,16 @@ pip install -e ".[dev]"</code></pre>
         <tbody>
           <tr><td><code>--dashboard</code></td><td lang="de">Web-Dashboard mit Live-Ansicht starten</td><td lang="en">Start the web dashboard with live view</td><td>–</td></tr>
           <tr><td><code>--port N</code></td><td lang="de">Port des Dashboards</td><td lang="en">Dashboard port</td><td><code>8765</code></td></tr>
+          <tr><td><code>--host IP</code></td><td lang="de"><code>0.0.0.0</code> = im ganzen Netzwerk erreichbar (z. B. Tablet neben dem Rig), sonst nur dieser Rechner</td><td lang="en"><code>0.0.0.0</code> = reachable from the whole network (e.g. a tablet next to the rig), otherwise this computer only</td><td><code>127.0.0.1</code></td></tr>
           <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
-          <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td><code>3</code></td></tr>
+          <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td lang="de">Einstellung (3)</td><td lang="en">setting (3)</td></tr>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
           <tr><td><code>--voice</code></td><td lang="de">Sprachansagen einschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn on voice callouts (see <a href="#voice">Voice callouts</a>)</td><td>–</td></tr>
-          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen: <code>sectors</code>, <code>laps</code>, <code>corners</code>, kommagetrennt</td><td lang="en">Which callouts: <code>sectors</code>, <code>laps</code>, <code>corners</code>, comma-separated</td><td lang="de">alle</td><td lang="en">all</td></tr>
-          <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td><code>de</code></td></tr>
+          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen: <code>sectors</code>, <code>laps</code>, <code>corners</code>, kommagetrennt</td><td lang="en">Which callouts: <code>sectors</code>, <code>laps</code>, <code>corners</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
+          <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
+          <tr><td><code>--mode auto|training|race</code></td><td lang="de">Training (volle Analyse) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (full analysis) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
+          <tr><td><code>--config <span lang="de">DATEI</span><span lang="en">FILE</span></code></td><td lang="de">Einstellungsdatei (siehe <a href="#settings">Einstellungen</a>)</td><td lang="en">Settings file (see <a href="#settings">Settings</a>)</td><td><code>data/settings.json</code></td></tr>
           <tr><td><code>--voice-name NAME</code></td><td lang="de">Bestimmte Stimme, z. B. <code>Hedda</code> (sonst die erste passende zur Sprache)</td><td lang="en">Specific voice, e.g. <code>Zira</code> (otherwise the first one matching the language)</td><td>–</td></tr>
           <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
           <tr><td><code>--speaker auto|windows|print</code></td><td lang="de"><code>print</code> schreibt Ansagen nur in die Konsole</td><td lang="en"><code>print</code> only writes callouts to the console</td><td><code>auto</code></td></tr>
@@ -236,6 +242,7 @@ pip install -e ".[dev]"</code></pre>
         <tbody>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Ordner mit Aufzeichnungen</td><td lang="en">Folder with recordings</td><td><code>data/sessions</code></td></tr>
           <tr><td><code>--port N</code></td><td lang="de">Port</td><td lang="en">Port</td><td><code>8765</code></td></tr>
+          <tr><td><code>--host IP</code></td><td lang="de"><code>0.0.0.0</code> = im ganzen Netzwerk erreichbar (z. B. Tablet neben dem Rig), sonst nur dieser Rechner</td><td lang="en"><code>0.0.0.0</code> = reachable from the whole network (e.g. a tablet next to the rig), otherwise this computer only</td><td><code>127.0.0.1</code></td></tr>
           <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
         </tbody>
       </table>
@@ -248,8 +255,8 @@ pip install -e ".[dev]"</code></pre>
       <p lang="en">Speaks a text to test voice, rate and speakers. Takes the same voice options as <code>mre live</code>,
         e.g. <code>mre say --voice-lang en "Box this lap"</code>.</p>
 
-      <p class="note" lang="de">Das Dashboard lauscht nur auf <code>127.0.0.1</code>, ist also nur auf deinem Rechner erreichbar.</p>
-      <p class="note" lang="en">The dashboard only listens on <code>127.0.0.1</code>, so it is reachable from your own computer only.</p>
+      <p class="note" lang="de">Standardmäßig lauscht das Dashboard nur auf <code>127.0.0.1</code>, ist also nur auf deinem Rechner erreichbar. Mit <code>--host 0.0.0.0</code> erreichen es alle Geräte im selben Netzwerk über die IP dieses Rechners; <code>mre</code> zeigt die Adresse beim Start an. Es gibt kein Passwort – nutze das nur in einem vertrauenswürdigen Netz, nicht in öffentlichen WLANs. Beim ersten Start fragt die Windows-Firewall, ob Python im Netzwerk erreichbar sein darf; erlaube nur <i>Private Netzwerke</i>.</p>
+      <p class="note" lang="en">By default the dashboard only listens on <code>127.0.0.1</code>, so it is reachable from your own computer only. With <code>--host 0.0.0.0</code> every device on the same network can reach it via this computer's IP; <code>mre</code> prints the address at startup. There is no password – only use this on a trusted network, not on public Wi-Fi. On first start Windows Firewall asks whether Python may accept network connections; allow <i>private networks</i> only.</p>
     </section>
 
     <!-- ================================================================ -->
@@ -265,7 +272,6 @@ pip install -e ".[dev]"</code></pre>
         <ul>
           <li><b>Delta zur Bestzeit</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen.</li>
           <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
-          <li><b>Gas und Bremse</b> als Balken.</li>
           <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen (mit <code>--voice</code>).</li>
@@ -277,7 +283,6 @@ pip install -e ".[dev]"</code></pre>
         <ul>
           <li><b>Delta to best lap</b>: negative (green) = faster, positive (red) = slower, always with a sign.</li>
           <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
-          <li><b>Throttle and brake</b> as bars.</li>
           <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts (with <code>--voice</code>).</li>
@@ -339,10 +344,12 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               aufgelaufene Delta zur Bestzeit an dieser Stelle.</td><td>„Sektor 2: 3 Zehntel schneller.“</td></tr>
             <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit.</td>
               <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller.“</td></tr>
-            <tr><td><code>corners</code></td><td>Nach jeder gültigen Runde die Kurve mit dem größten Zeitverlust gegenüber der
-              bisherigen Bestzeit, wenn er mindestens 0,1 s beträgt. Details nur, wenn sie deutlich sind
-              (Scheitel ≥ 2 km/h, Bremspunkt ≥ 5 m).</td>
-              <td>„Kurve 3: 2 Zehntel verloren. Scheitel 6 km/h langsamer, 12 Meter früher gebremst.“</td></tr>
+            <tr><td><code>corners</code></td><td>Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
+              (eigene Bestzeit oder <a href="#garage61">Garage61-Runde</a>), ab 0,1 s Verlust, höchstens 2 pro Runde.
+              Standard: in der <b>nächsten Runde etwa 150 m vor dem Bremspunkt</b> der Referenz, damit du den Tipp gleich umsetzen
+              kannst. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
+              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m.</td>
+              <td>„Kurve 3: 12 Meter später bremsen, 6 km/h mehr Speed am Scheitel, 20 Meter früher aufs Gas.“</td></tr>
           </tbody>
         </table>
         <h3>Kurvenerkennung</h3>
@@ -350,7 +357,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           Geschwindigkeit um mindestens 15 km/h einbricht und danach wieder um 15 km/h steigt, ist eine Kurve. Gezählt wird
           in Fahrtrichtung ab der Ziellinie, die Nummern können also von der offiziellen Kurvennummerierung der Strecke
           abweichen. Schnelle Kurven ohne deutlichen Geschwindigkeitseinbruch werden nicht als eigene Kurve erkannt.
-          Der Bremspunkt ist der Beginn der Bremszone vor dem Scheitel (Bremsdruck ab 10 %).</p>
+          Der Bremspunkt ist der Beginn der Bremszone vor dem Scheitel (Bremsdruck ab 10 %), der Gas-Punkt die Stelle
+          nach dem Scheitel, ab der wieder mindestens 80 % Gas anliegen.</p>
         <h3>Ablauf</h3>
         <p>Ansagen laufen über eine Warteschlange und blockieren die Telemetrie nie. Rundenansagen haben Vorrang vor
           Kurven- und Sektoransagen. Wartet eine Ansage länger als 8 Sekunden, wird sie verworfen, damit du nichts
@@ -368,10 +376,12 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               delta to the best lap at that point.</td><td>“Sector 2: 3 tenths faster.”</td></tr>
             <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap.</td>
               <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster.”</td></tr>
-            <tr><td><code>corners</code></td><td>After every valid lap, the corner where you lost the most time against the
-              previous best lap, if it is at least 0.1 s. Details only when they are clear
-              (apex ≥ 2 km/h, brake point ≥ 5 m).</td>
-              <td>“Turn 3: 2 tenths lost. Apex 6 km/h slower, braked 12 metres earlier.”</td></tr>
+            <tr><td><code>corners</code></td><td>Corner tips for the corners where you lost the most time against the reference
+              (your best lap or a <a href="#garage61">Garage61 lap</a>), from 0.1 s loss, at most 2 per lap.
+              By default in the <b>next lap about 150 m before the reference brake point</b>, so you can act on the tip
+              right away. Alternatively right after the lap (settings page). Hints only when they are clear:
+              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m.</td>
+              <td>“Turn 3: brake 12 metres later, carry 6 km/h more to the apex, back on throttle 20 metres earlier.”</td></tr>
           </tbody>
         </table>
         <h3>Corner detection</h3>
@@ -379,11 +389,139 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           least 15 km/h and then rises by 15 km/h again is a corner. They are numbered in driving direction from the finish
           line, so the numbers can differ from the track's official turn numbers. Fast corners without a clear drop in speed
           are not detected as separate corners. The brake point is the start of the braking zone before the apex
-          (brake pressure from 10 %).</p>
+          (brake pressure from 10 %); the throttle point is where you are back on at least 80 % throttle after the apex.</p>
         <h3>Flow</h3>
         <p>Callouts go through a queue and never block telemetry. Lap callouts take priority over corner and sector
           callouts. A callout that waits longer than 8 seconds is dropped so you never hear stale information. The live view
           of the dashboard lists the latest callouts; their text appears in the callout language.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="settings">
+      <h2><span lang="de">Einstellungen</span><span lang="en">Settings</span></h2>
+      <div lang="de">
+        <p>Der Reiter <b>Einstellungen</b> im Dashboard bündelt alles, was sich während der Fahrt ändern lässt.
+          Läuft <code>mre live --dashboard</code>, wirkt <b>Speichern</b> sofort in der laufenden Session; sonst beim nächsten Start.</p>
+        <ul>
+          <li><b>Sprachansagen:</b> ein/aus, Sprache, Stimme, Tempo, Lautstärke, welche Ansagen. <b>Testansage</b> spricht einen kurzen Satz.</li>
+          <li><b>Renningenieur:</b> Anzahl Sektoren (die Sektorzeiten bisheriger Runden werden neu berechnet), ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde.</li>
+          <li><b>Garage 61:</b> Zugangstoken, Referenz fürs Live-Delta, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
+        </ul>
+        <p>Gespeichert wird in <code>data/settings.json</code> (änderbar mit <code>--config</code>). Optionen auf der Kommandozeile
+          (z. B. <code>--voice</code>, <code>--sectors 5</code>) gelten nur für diesen Lauf und überschreiben die Datei nicht.</p>
+        <p><b>Sicherheit:</b> Änderungen werden nur als JSON vom Dashboard selbst angenommen (Schutz gegen fremde Webseiten).
+          Mit <code>--host 0.0.0.0</code> kann aber jedes Gerät im Netzwerk die Einstellungen ändern. Der Garage61-Token liegt im
+          Klartext in der Einstellungsdatei und wird nie vollständig an den Browser geschickt.</p>
+      </div>
+      <div lang="en">
+        <p>The <b>Settings</b> tab in the dashboard collects everything you can change while driving.
+          While <code>mre live --dashboard</code> runs, <b>Save</b> applies immediately to the running session; otherwise at the next start.</p>
+        <ul>
+          <li><b>Voice callouts:</b> on/off, language, voice, rate, volume, which callouts. <b>Test callout</b> speaks a short sentence.</li>
+          <li><b>Race engineer:</b> number of sectors (sector times of earlier laps are recomputed), from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap.</li>
+          <li><b>Garage 61:</b> access token, reference for the live delta, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
+        </ul>
+        <p>Settings are stored in <code>data/settings.json</code> (change with <code>--config</code>). Command-line options
+          (e.g. <code>--voice</code>, <code>--sectors 5</code>) apply to that run only and do not overwrite the file.</p>
+        <p><b>Security:</b> changes are only accepted as JSON from the dashboard itself (protection against other websites).
+          With <code>--host 0.0.0.0</code>, however, any device on the network can change settings. The Garage61 token is stored in
+          plain text in the settings file and is never sent to the browser in full.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="modes">
+      <h2><span lang="de">Training / Rennen</span><span lang="en">Practice / race</span></h2>
+      <div lang="de">
+        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Rennen</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
+          der Renningenieur bestätigt sie per Funk.</p>
+        <table>
+          <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
+          <tbody>
+            <tr><td>Training</td><td>„Ansagen im Training“ (Standard: Sektoren, Runden, Kurven-Tipps)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Rennen</td><td>„Ansagen im Rennen“ (Standard: nur Rundenzeiten)</td><td>immer eigene Bestzeit</td></tr>
+            <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Wechselt das Wochenende vom
+              Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
+          </tbody>
+        </table>
+        <p>Welche Ansagen im Rennen kommen, legst du auf der Einstellungsseite fest. Eine geladene Garage61-Runde bleibt im Rennen
+          geparkt und gilt nach der Rückkehr ins Training wieder.</p>
+      </div>
+      <div lang="en">
+        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Race</b> and <b>Auto</b>. The switch applies
+          immediately and the race engineer confirms it over the radio.</p>
+        <table>
+          <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
+          <tbody>
+            <tr><td>Practice</td><td>“Callouts in practice” (default: sectors, laps, corner tips)</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Race</td><td>“Callouts in a race” (default: lap times only)</td><td>always your own best lap</td></tr>
+            <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. When the weekend moves
+              from practice to the race, the app follows within about 2 seconds.</td></tr>
+          </tbody>
+        </table>
+        <p>You choose the race callouts on the settings page. A loaded Garage61 lap is parked during the race and applies again
+          when you are back in practice.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="garage61">
+      <h2>Garage 61</h2>
+      <div lang="de">
+        <p>Über die offizielle <a href="https://garage61.net/developer">Garage61-API</a> vergleicht myRaceEngineer deine Runden mit
+          den schnellsten Runden für dasselbe Auto auf derselben Strecke.</p>
+        <h3>Einrichten</h3>
+        <ol>
+          <li>Unter <a href="https://garage61.net/developer/applications">My applications</a> eine API-Anwendung beantragen.
+            Die Berechtigung <code>driving_data</code> muss Garage61 freischalten, und du musst ihr zustimmen.</li>
+          <li>In der Anwendung den <b>persönlichen Zugangstoken</b> anzeigen lassen und auf der Einstellungsseite einfügen.</li>
+          <li><b>Verbindung prüfen</b> zeigt Benutzer, Plan und Berechtigungen des Tokens.</li>
+        </ol>
+        <h3>Was geht mit welchem Plan?</h3>
+        <p>Laut Garage61-Doku sieht eine Anwendung standardmäßig nur deine Runden und die deiner Teamkollegen (sofern diese
+          ihre Daten im Team teilen). Unter „Garage61-Runden von“ wählst du alle sichtbaren Fahrer, <b>ein Team</b> oder nur dich. Rundenzeiten gibt es
+          ohne Abo; die <b>Telemetrie</b> fremder Runden setzt einen <b>Pro-Plan</b> voraus. Runden ohne sichtbare Telemetrie stehen
+          in der Liste, lassen sich aber nicht vergleichen.</p>
+        <h3>Nutzung</h3>
+        <ul>
+          <li><b>Analyse:</b> In der Karte „Vergleich mit Garage61“ die Runden laden, eine als A wählen; sie wird mit deiner Runde B verglichen.</li>
+          <li><b>Live:</b> Mit „Live-Delta gegen: Garage61-Runde“ lädt <code>mre live</code> die schnellste Runde mit sichtbarer
+            Telemetrie, oder die Runde, die du in der Analyse mit <b>„Als Live-Referenz“</b> festgelegt hast (gilt nur für dasselbe
+            Auto auf derselben Strecke). Live-Delta und Kurven-Tipps beziehen sich dann auf diese Runde – so sagt dir der
+            Renningenieur, wo der schnellere Fahrer später bremst, mehr Speed mitnimmt oder früher aufs Gas geht. Die Rundenansage
+            nennt weiter deine eigene Bestzeit.</li>
+        </ul>
+        <p>Auto und Strecke werden über die iRacing-IDs bzw. den Namen zugeordnet. Geladene Telemetrie wird in
+          <code>data/garage61/</code> zwischengespeichert, um das Anfragelimit zu schonen. Das CSV-Format der Telemetrie ist nicht
+          dokumentiert; erkannt werden übliche Spaltennamen (z. B. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>).</p>
+      </div>
+      <div lang="en">
+        <p>Using the official <a href="https://garage61.net/developer">Garage61 API</a>, myRaceEngineer compares your laps with
+          the fastest laps for the same car on the same track.</p>
+        <h3>Setup</h3>
+        <ol>
+          <li>Request an API application under <a href="https://garage61.net/developer/applications">My applications</a>.
+            Garage61 has to enable the <code>driving_data</code> permission, and you have to accept it.</li>
+          <li>Reveal the <b>personal access token</b> of the application and paste it on the settings page.</li>
+          <li><b>Check connection</b> shows the user, plan and permissions of the token.</li>
+        </ol>
+        <h3>What works with which plan?</h3>
+        <p>According to the Garage61 docs, an application by default only sees your laps and those of your teammates (if they
+          share their data with the team). Under “Garage61 laps from” you choose all visible drivers, <b>one team</b> or just you. Lap times are
+          available without a subscription; the <b>telemetry</b> of other drivers' laps needs a <b>Pro plan</b>. Laps without visible
+          telemetry are listed but cannot be compared.</p>
+        <h3>Usage</h3>
+        <ul>
+          <li><b>Analysis:</b> In the “Compare with Garage61” card, load the laps and pick one as A; it is compared with your lap B.</li>
+          <li><b>Live:</b> With “Live delta against: Garage61 lap”, <code>mre live</code> loads the fastest lap with visible
+            telemetry, or the lap you set with <b>“Use as live reference”</b> in the analysis (only for the same car on the same
+            track). The live delta and corner tips then refer to that lap – the race engineer tells you where the faster driver
+            brakes later, carries more speed or gets back on the throttle earlier. The lap callout still uses your own best lap.</li>
+        </ul>
+        <p>Car and track are matched by iRacing ID or name. Downloaded telemetry is cached in <code>data/garage61/</code> to
+          stay within the rate limit. The telemetry CSV format is not documented; common column names
+          (e.g. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>) are recognized.</p>
       </div>
     </section>
 
@@ -496,6 +634,11 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>GET /api/sessions/&lt;id&gt;/laps/&lt;n&gt;?points=500</code></td><td lang="de">Kanäle einer gültigen Runde, gleichmäßig über die Distanz verteilt</td><td lang="en">Channels of a valid lap, evenly spaced over distance</td></tr>
           <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
           <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
+          <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
+          <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
+          <tr><td><code>GET /api/garage61/status</code></td><td lang="de">Token prüfen: Benutzer, Plan, Berechtigungen</td><td lang="en">Check the token: user, plan, permissions</td></tr>
+          <tr><td><code>GET /api/garage61/laps?session=&lt;id&gt;</code></td><td lang="de">Schnellste Garage61-Runden für Auto/Strecke der Session</td><td lang="en">Fastest Garage61 laps for the session's car/track</td></tr>
+          <tr><td><code>GET /api/garage61/compare?session=&lt;id&gt;&amp;b=&lt;n&gt;&amp;lap=&lt;id&gt;&amp;lap_time=&lt;s&gt;</code></td><td lang="de">Delta eigene Runde B gegen Garage61-Runde; Kanäle über <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td><td lang="en">Delta of your lap B vs a Garage61 lap; channels via <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td></tr>
         </tbody>
       </table>
       <p lang="de">Fehler kommen als <code>{"error": "…"}</code> mit Status 400 (ungültiger Parameter), 404 (nicht gefunden) oder 422 (Runde nicht auswertbar, z. B. Out-Lap).</p>
@@ -598,6 +741,7 @@ python -m build</code></pre>
           <thead><tr><th>Problem</th><th>Lösung</th></tr></thead>
           <tbody>
             <tr><td>„Warte auf iRacing …“ endet nicht</td><td>iRacing muss laufen und du musst im Auto sitzen (nicht nur im Menü). Der Hintergrunddienst allein reicht nicht.</td></tr>
+            <tr><td>Dashboard von Tablet/Handy nicht erreichbar</td><td>Mit <code>--host 0.0.0.0</code> starten, die angezeigte Netzwerk-Adresse verwenden, beide Geräte im selben Netz, und in der Windows-Firewall Python für private Netzwerke erlauben.</td></tr>
             <tr><td>Port 8765 belegt</td><td><code>--port 8766</code> verwenden.</td></tr>
             <tr><td>Live-Ansicht zeigt „Keine Live-Daten“</td><td>Mit <code>mre live --dashboard</code> starten, nicht mit <code>mre dashboard</code>.</td></tr>
             <tr><td>Erste Runde ist „unvollständig“</td><td>Normal: Die Out-Lap beginnt in der Box bzw. mitten auf der Strecke.</td></tr>
@@ -613,6 +757,7 @@ python -m build</code></pre>
           <thead><tr><th>Problem</th><th>Solution</th></tr></thead>
           <tbody>
             <tr><td>“Warte auf iRacing …” never ends</td><td>iRacing must be running and you must be in the car (not just in the menus). The background service alone is not enough.</td></tr>
+            <tr><td>Dashboard not reachable from tablet/phone</td><td>Start with <code>--host 0.0.0.0</code>, use the printed network address, keep both devices on the same network, and allow Python for private networks in Windows Firewall.</td></tr>
             <tr><td>Port 8765 in use</td><td>Use <code>--port 8766</code>.</td></tr>
             <tr><td>Live view says “No live data”</td><td>Start with <code>mre live --dashboard</code>, not <code>mre dashboard</code>.</td></tr>
             <tr><td>First lap is “incomplete”</td><td>Expected: the out-lap starts in the pits or mid-track.</td></tr>
@@ -632,7 +777,10 @@ python -m build</code></pre>
       <ul lang="de">
         <li class="status-done">Live-Telemetrie, Rundenerkennung, Aufzeichnung</li>
         <li class="status-done">Runden- und Sektoranalyse im Dashboard, Live-Ansicht</li>
-        <li class="status-open">Vergleich mit Referenzrunden aus Garage61</li>
+        <li class="status-done">Vergleich mit Referenzrunden aus Garage61</li>
+        <li class="status-done">Einstellungsseite im Dashboard</li>
+        <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
+        <li class="status-done">Umschaltbar: Training / Rennen / automatisch</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>
         <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
         <li class="status-open">Streckenbegrenzungen/Incidents berücksichtigen</li>
@@ -640,7 +788,10 @@ python -m build</code></pre>
       <ul lang="en">
         <li class="status-done">Live telemetry, lap detection, recording</li>
         <li class="status-done">Lap and sector analysis in the dashboard, live view</li>
-        <li class="status-open">Comparison with reference laps from Garage61</li>
+        <li class="status-done">Comparison with reference laps from Garage61</li>
+        <li class="status-done">Settings page in the dashboard</li>
+        <li class="status-done">Corner coaching against faster drivers (team/Garage61)</li>
+        <li class="status-done">Switchable: practice / race / automatic</li>
         <li class="status-done">Voice callouts while driving</li>
         <li class="status-open">Setup suggestions based on telemetry</li>
         <li class="status-open">Take track limits/incidents into account</li>

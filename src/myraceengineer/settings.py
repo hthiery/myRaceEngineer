@@ -1,0 +1,212 @@
+"""Einstellungen: Datenmodell, Prüfung, Speichern als JSON und Benachrichtigung bei Änderungen."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import threading
+from collections.abc import Callable
+from pathlib import Path
+
+CALLOUT_KINDS = ("sectors", "laps", "corners")
+MODES = ("auto", "training", "race")
+
+
+def effective_mode(active: str, session_type: str | None) -> str:
+    """Tatsächlicher Modus: bei "auto" Rennen, wenn iRacing eine Rennsession meldet, sonst Training."""
+    if active != "auto":
+        return active
+    return "race" if session_type and "race" in session_type.lower() else "training"
+
+DEFAULTS: dict = {
+    "voice": {
+        "enabled": False,
+        "lang": "de",
+        "name": "",  # leer = erste Stimme passend zur Sprache
+        "rate": 1,
+        "volume": 100,
+        "callouts": list(CALLOUT_KINDS),
+    },
+    "engineer": {
+        "sectors": 3,
+        "min_corner_loss": 0.1,  # s
+        "corner_timing": "before",  # Kurven-Tipps: "before" = vor der Kurve, "after" = nach der Runde
+        "corner_tips": 2,  # höchstens so viele Kurven-Tipps pro Runde
+    },
+    "mode": {
+        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training" oder "race"
+        # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
+        "race_callouts": ["laps"],
+    },
+    "garage61": {
+        "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
+        "reference": "own",  # "own" = eigene Bestzeit, "garage61" = Garage61-Runde
+        "drivers": "visible",  # "me" = nur eigene, "team" = ein Team, "visible" = alles Sichtbare
+        "team": "",  # Team-Slug bei drivers = "team"
+        # Fest gewählte Referenzrunde (leer = schnellste Runde mit sichtbarer Telemetrie)
+        "lap_id": "",
+        "lap_time": 0.0,
+        "lap_driver": "",
+        "lap_car": 0,  # Garage61-Auto-ID der gewählten Runde
+        "lap_track": 0,  # Garage61-Strecken-ID der gewählten Runde
+    },
+}
+
+SECRET_FIELDS = {("garage61", "token")}
+
+
+def public_view(settings: dict) -> dict:
+    """Einstellungen für den Browser: Geheimnisse maskiert."""
+    view = copy.deepcopy(settings)
+    for section, key in SECRET_FIELDS:
+        value = view[section][key]
+        view[section][key] = ""
+        view[section][f"{key}_set"] = bool(value)
+        view[section][f"{key}_hint"] = f"…{value[-4:]}" if len(value) >= 8 else ""
+    return view
+
+
+class SettingsError(ValueError):
+    pass
+
+
+def _int(value, name: str, lo: int, hi: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value:
+        raise SettingsError(f"{name}: ganze Zahl erwartet")
+    if not lo <= value <= hi:
+        raise SettingsError(f"{name}: erlaubt {lo} bis {hi}")
+    return int(value)
+
+
+def _float(value, name: str, lo: float, hi: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SettingsError(f"{name}: Zahl erwartet")
+    if not lo <= value <= hi:
+        raise SettingsError(f"{name}: erlaubt {lo} bis {hi}")
+    return float(value)
+
+
+def validate(data: dict, base: dict | None = None) -> dict:
+    """Prüft (Teil-)Einstellungen und liefert vollständige, bereinigte Einstellungen.
+
+    Fehlende Werte kommen aus `base` (sonst Standard). Unbekannte Schlüssel sind ein Fehler,
+    damit Tippfehler nicht still verloren gehen.
+    """
+    if not isinstance(data, dict):
+        raise SettingsError("Objekt erwartet")
+    result = copy.deepcopy(base or DEFAULTS)
+    for section, values in data.items():
+        if section not in DEFAULTS:
+            raise SettingsError(f"Unbekannter Bereich: {section}")
+        if not isinstance(values, dict):
+            raise SettingsError(f"{section}: Objekt erwartet")
+        values = dict(values)
+        for section_key, key in SECRET_FIELDS:
+            if section_key == section:
+                # Anzeige-Hilfsfelder aus public_view() ignorieren
+                values.pop(f"{key}_set", None)
+                values.pop(f"{key}_hint", None)
+        for key in values:
+            if key not in DEFAULTS[section]:
+                raise SettingsError(f"Unbekannte Einstellung: {section}.{key}")
+        result[section].update(values)
+
+    v = result["voice"]
+    if not isinstance(v["enabled"], bool):
+        raise SettingsError("voice.enabled: true/false erwartet")
+    if v["lang"] not in ("de", "en"):
+        raise SettingsError("voice.lang: de oder en")
+    if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
+        raise SettingsError("voice.name: ungültiger Stimmenname")
+    v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
+    v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
+    if not isinstance(v["callouts"], list) or any(c not in CALLOUT_KINDS for c in v["callouts"]):
+        raise SettingsError(f"voice.callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
+    v["callouts"] = [c for c in CALLOUT_KINDS if c in v["callouts"]]  # sortiert, ohne Doppelte
+
+    e = result["engineer"]
+    e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
+    e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
+    if e["corner_timing"] not in ("before", "after"):
+        raise SettingsError("engineer.corner_timing: before oder after")
+    e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
+
+    m = result["mode"]
+    if m["active"] not in MODES:
+        raise SettingsError(f"mode.active: {', '.join(MODES)}")
+    if not isinstance(m["race_callouts"], list) or any(c not in CALLOUT_KINDS for c in m["race_callouts"]):
+        raise SettingsError(f"mode.race_callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
+    m["race_callouts"] = [c for c in CALLOUT_KINDS if c in m["race_callouts"]]
+
+    g = result["garage61"]
+    if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
+        raise SettingsError("garage61.token: ungültiger Token")
+    if g["reference"] not in ("own", "garage61"):
+        raise SettingsError("garage61.reference: own oder garage61")
+    if g["drivers"] not in ("me", "team", "visible"):
+        raise SettingsError("garage61.drivers: me, team oder visible")
+    if not isinstance(g["team"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", g["team"]):
+        raise SettingsError("garage61.team: ungültiger Team-Slug")
+    if g["drivers"] == "team" and not g["team"]:
+        raise SettingsError("garage61.team: bitte ein Team wählen")
+    if not isinstance(g["lap_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", g["lap_id"]):
+        raise SettingsError("garage61.lap_id: ungültige Runden-ID")
+    g["lap_time"] = _float(g["lap_time"], "garage61.lap_time", 0.0, 3600.0)
+    if not isinstance(g["lap_driver"], str) or len(g["lap_driver"]) > 120:
+        raise SettingsError("garage61.lap_driver: ungültig")
+    g["lap_car"] = _int(g["lap_car"], "garage61.lap_car", 0, 10**9)
+    g["lap_track"] = _int(g["lap_track"], "garage61.lap_track", 0, 10**9)
+    if g["lap_id"] and g["lap_time"] <= 0:
+        raise SettingsError("garage61.lap_time: fehlt für die gewählte Runde")
+    if not g["lap_id"]:
+        g.update(lap_time=0.0, lap_driver="", lap_car=0, lap_track=0)
+    return result
+
+
+class SettingsStore:
+    """Hält die aktuellen Einstellungen, speichert sie und benachrichtigt Abonnenten."""
+
+    def __init__(self, path: Path | None) -> None:
+        self.path = Path(path) if path else None
+        self._lock = threading.Lock()
+        self._listeners: list[Callable[[dict, dict], None]] = []
+        self._data = self._load()
+
+    def _load(self) -> dict:
+        if self.path is None or not self.path.is_file():
+            return copy.deepcopy(DEFAULTS)
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+            return validate(raw)
+        except (OSError, json.JSONDecodeError, SettingsError) as exc:
+            print(f"Einstellungen in {self.path} ungültig ({exc}) – verwende Standardwerte.")
+            return copy.deepcopy(DEFAULTS)
+
+    def get(self) -> dict:
+        with self._lock:
+            return copy.deepcopy(self._data)
+
+    def update(self, changes: dict, persist: bool = True) -> dict:
+        """Änderungen prüfen, übernehmen, speichern und Abonnenten informieren."""
+        with self._lock:
+            old = self._data
+            new = validate(changes, old)
+            self._data = new
+            if persist:
+                self._save(new)
+            listeners = list(self._listeners)
+        for fn in listeners:
+            fn(copy.deepcopy(old), copy.deepcopy(new))
+        return copy.deepcopy(new)
+
+    def subscribe(self, fn: Callable[[dict, dict], None]) -> None:
+        self._listeners.append(fn)
+
+    def _save(self, data: dict) -> None:
+        if self.path is None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self.path)

@@ -75,6 +75,29 @@ def test_live_unavailable_without_session(recorded_session):
         srv.stop()
 
 
+def test_urls_local_only(server):
+    srv, _ = server
+    assert not srv.public
+    assert srv.urls() == [srv.url]
+    assert srv.url.startswith("http://127.0.0.1:")
+
+
+def test_urls_all_interfaces(recorded_session):
+    base, _, _ = recorded_session
+    srv = DashboardServer(base, host="0.0.0.0", port=0)
+    srv.start()
+    try:
+        assert srv.public
+        assert srv.url.startswith("http://127.0.0.1:")
+        urls = srv.urls()
+        assert urls[0] == srv.url
+        assert all(u.endswith(f":{srv.port}/") for u in urls)
+        status, _ = get_json(srv, "/api/sessions")  # lokal weiterhin erreichbar
+        assert status == 200
+    finally:
+        srv.stop()
+
+
 def test_errors(server):
     srv, sid = server
     assert error_status(srv, "/api/sessions/gibtsnicht") == 404

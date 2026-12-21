@@ -41,3 +41,6 @@ class SessionInfo:
     car: str
     track_length_m: float | None = None
     session_type: str | None = None
+    car_id: int | None = None  # iRacing CarID
+    track_id: int | None = None  # iRacing TrackID
+    track_config: str | None = None  # Streckenvariante, z. B. "Road Course"

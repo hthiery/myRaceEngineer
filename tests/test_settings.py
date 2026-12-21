@@ -1,0 +1,282 @@
+import json
+import urllib.error
+import urllib.request
+
+import pytest
+
+from myraceengineer.controller import LiveController
+from myraceengineer.dashboard import DashboardServer
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.live import LiveSession
+from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, public_view, validate
+from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
+
+
+# --- Modell -------------------------------------------------------------------------
+
+def test_validate_defaults_and_partial():
+    full = validate({})
+    assert full == DEFAULTS
+    changed = validate({"voice": {"rate": 3}}, full)
+    assert changed["voice"]["rate"] == 3 and changed["voice"]["lang"] == "de"
+
+
+@pytest.mark.parametrize("bad", [
+    {"voice": {"rate": 99}},
+    {"voice": {"lang": "fr"}},
+    {"voice": {"callouts": ["sectors", "jokes"]}},
+    {"voice": {"name": "Hedda'; rm"}},
+    {"engineer": {"sectors": 0}},
+    {"garage61": {"reference": "fastest"}},
+    {"garage61": {"token": "has space"}},
+    {"unknown": {}},
+    {"voice": {"pitch": 1}},
+    {"engineer": {"corner_timing": "during"}},
+    {"engineer": {"corner_tips": 9}},
+    {"garage61": {"drivers": "team"}},
+    {"garage61": {"team": "../x"}},
+    {"garage61": {"lap_id": "abc"}},
+])
+def test_validate_rejects(bad):
+    with pytest.raises(SettingsError):
+        validate(bad)
+
+
+def test_public_view_masks_token():
+    data = validate({"garage61": {"token": "abcdefgh12345678"}})
+    view = public_view(data)
+    assert view["garage61"]["token"] == ""
+    assert view["garage61"]["token_set"] is True
+    assert view["garage61"]["token_hint"] == "…5678"
+    # Zurückgesendete Anzeige-Felder stören nicht und löschen den Token nicht
+    again = validate({"garage61": {k: v for k, v in view["garage61"].items() if k != "token"}}, data)
+    assert again["garage61"]["token"] == "abcdefgh12345678"
+
+
+def test_store_persists_and_notifies(tmp_path):
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    seen = []
+    store.subscribe(lambda old, new: seen.append((old["engineer"]["sectors"], new["engineer"]["sectors"])))
+    store.update({"engineer": {"sectors": 5}})
+    assert seen == [(3, 5)]
+    assert json.loads(path.read_text(encoding="utf-8"))["engineer"]["sectors"] == 5
+    assert SettingsStore(path).get()["engineer"]["sectors"] == 5
+    store.update({"engineer": {"sectors": 7}}, persist=False)
+    assert SettingsStore(path).get()["engineer"]["sectors"] == 5
+
+
+def test_store_ignores_broken_file(tmp_path, capsys):
+    path = tmp_path / "settings.json"
+    path.write_text("{kaputt", encoding="utf-8")
+    assert SettingsStore(path).get() == DEFAULTS
+    assert "Standardwerte" in capsys.readouterr().out
+
+
+# --- Übernahme in die laufende Session -----------------------------------------------
+
+def _run_laps(live, laps=3, seed=5):
+    src = SimulatedSource(laps=laps, realtime=False, seed=seed)
+    for s in src.samples():
+        live.process(s)
+    return src
+
+
+def test_controller_applies_voice_and_sectors(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    spoken = []
+    factory_calls = []
+
+    def factory(v):
+        factory_calls.append(dict(v))
+        return CallbackSpeaker(lambda text, prio: spoken.append(text))
+
+    info = SimulatedSource().session_info()
+    engineer = RaceEngineer(NullSpeaker(), sectors=3)
+    live = LiveSession(info=info, sectors=3, engineer=engineer)
+    ctl = LiveController(store, live, engineer, info, factory)
+    ctl.start()
+    assert isinstance(ctl.speaker, NullSpeaker) and factory_calls == []
+
+    _run_laps(live)
+    assert spoken == []
+    assert len(live.snapshot()["best_sectors"]) == 3
+
+    store.update({"voice": {"enabled": True, "lang": "en"}, "engineer": {"sectors": 5}})
+    assert factory_calls[-1]["lang"] == "en"
+    assert engineer.speaker is ctl.speaker and engineer.lang == "en"
+    snap = live.snapshot()
+    assert snap["sector_count"] == 5 and len(snap["best_sectors"]) == 5
+    assert all(len(l["sectors"]) == 5 for l in snap["laps"] if l["valid"])
+
+    engineer.greet()
+    assert len(spoken) == 1
+
+    store.update({"voice": {"enabled": False}})
+    assert isinstance(engineer.speaker, NullSpeaker)
+
+
+def test_controller_reference_without_token(tmp_path):
+    store = SettingsStore(None)
+    info = SimulatedSource().session_info()
+    engineer = RaceEngineer(NullSpeaker())
+    live = LiveSession(info=info, engineer=engineer)
+    ctl = LiveController(store, live, engineer, info, lambda v: NullSpeaker(), garage61=None)
+    ctl.start()
+    store.update({"garage61": {"reference": "garage61"}})
+    assert ctl.reference_status["state"] == "error"
+    assert live.external is None
+
+
+def test_external_reference_drives_delta():
+    src = SimulatedSource(laps=2, realtime=False, seed=3)
+    live = LiveSession(info=src.session_info())
+    for s in src.samples():
+        live.process(s)
+    own_best = live.best
+    other = LiveSession(info=src.session_info())
+    other.set_external_reference(own_best.lap, {"driver": "Ghost"})
+    assert other.snapshot()["reference"]["source"] == "garage61"
+    for s in SimulatedSource(laps=1, realtime=False, seed=4).samples():
+        other.process(s)
+    snap = other.snapshot()
+    assert snap["reference"]["source"] == "garage61" and snap["reference"]["driver"] == "Ghost"
+    assert snap["delta"] is not None
+    other.set_external_reference(None)
+    assert other.snapshot()["reference"]["source"] == "own"
+
+
+# --- API ------------------------------------------------------------------------------
+
+@pytest.fixture
+def api(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    said = []
+    srv = DashboardServer(tmp_path, port=0, settings=store, voices=lambda: [{"name": "Test", "culture": "de-DE"}],
+                          voice_test=lambda text: said.append(text))
+    srv.start()
+    yield srv, store, said
+    srv.stop()
+
+
+def request(srv, method, path, payload=None, headers=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    hdrs = {"Content-Type": "application/json"}
+    hdrs.update(headers or {})
+    req = urllib.request.Request(srv.url.rstrip("/") + path, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, json.loads(res.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, json.loads(exc.read() or b"{}")
+
+
+def test_api_get_and_put_settings(api):
+    srv, store, _ = api
+    status, body = request(srv, "GET", "/api/settings")
+    assert status == 200 and body["settings"]["voice"]["enabled"] is False and body["live"] is False
+    status, body = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}, "garage61": {"token": "secret-token-1234"}})
+    assert status == 200
+    assert body["settings"]["voice"]["enabled"] is True
+    assert body["settings"]["garage61"]["token"] == "" and body["settings"]["garage61"]["token_set"]
+    assert "secret-token-1234" not in json.dumps(body)
+    assert store.get()["garage61"]["token"] == "secret-token-1234"
+
+
+def test_api_put_rejects_invalid(api):
+    srv, store, _ = api
+    status, body = request(srv, "PUT", "/api/settings", {"voice": {"rate": 50}})
+    assert status == 400 and "rate" in body["error"]
+    assert store.get()["voice"]["rate"] == 1
+
+
+def test_api_put_blocks_foreign_origin_and_non_json(api):
+    srv, store, _ = api
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+                        headers={"Origin": "http://evil.example"})
+    assert status == 403
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+                        headers={"Content-Type": "text/plain"})
+    assert status == 415
+    assert store.get()["voice"]["enabled"] is False
+    host = srv.url.split("//")[1].rstrip("/")
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+                        headers={"Origin": f"http://{host}"})
+    assert status == 200
+
+
+def test_api_voices_and_voice_test(api):
+    srv, _, said = api
+    assert request(srv, "GET", "/api/voices") == (200, [{"name": "Test", "culture": "de-DE"}])
+    status, _ = request(srv, "POST", "/api/voice-test", {"text": "Hallo"})
+    assert status == 200 and said == ["Hallo"]
+    status, _ = request(srv, "POST", "/api/voice-test", {"text": "x" * 500})
+    assert status == 400
+
+
+def test_fixed_lap_and_reset():
+    data = validate({"garage61": {"lap_id": "abc", "lap_time": 88.5, "lap_driver": "Ana", "lap_car": 7,
+                                  "lap_track": 42, "drivers": "team", "team": "my-team"}})
+    assert data["garage61"]["lap_id"] == "abc" and data["garage61"]["team"] == "my-team"
+    reset = validate({"garage61": {"lap_id": ""}}, data)
+    assert reset["garage61"]["lap_time"] == 0 and reset["garage61"]["lap_driver"] == ""
+
+
+# --- Modus Training / Rennen ---------------------------------------------------------
+
+from myraceengineer.settings import effective_mode  # noqa: E402
+
+
+@pytest.mark.parametrize("active,session,expected", [
+    ("auto", "Race", "race"),
+    ("auto", "Practice", "training"),
+    ("auto", "Lone Qualify", "training"),
+    ("auto", None, "training"),
+    ("race", "Practice", "race"),
+    ("training", "Race", "training"),
+])
+def test_effective_mode(active, session, expected):
+    assert effective_mode(active, session) == expected
+
+
+def test_mode_validation():
+    assert validate({"mode": {"race_callouts": ["laps", "sectors", "laps"]}})["mode"]["race_callouts"] == ["sectors", "laps"]
+    with pytest.raises(SettingsError):
+        validate({"mode": {"active": "qualifying"}})
+
+
+def test_controller_switches_mode_on_session_change(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    store.update({"voice": {"enabled": True}})
+    spoken = []
+    info = SimulatedSource().session_info()  # "Practice"
+    engineer = RaceEngineer(NullSpeaker())
+    live = LiveSession(info=info, engineer=engineer)
+    ctl = LiveController(store, live, engineer, info,
+                         lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
+    ctl.start()
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "corners"}
+
+    # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
+    src = SimulatedSource(laps=1, realtime=False, seed=2)
+    ref_session = LiveSession(info=info)
+    for s in src.samples():
+        ref_session.process(s)
+    ctl._g61_ref = (ref_session.best.lap, {"driver": "Ana"})
+    ctl._apply_external()
+    assert live.external is not None
+
+    ctl.set_session_type("Race")
+    assert ctl.mode == "race" and engineer.callouts == {"laps"}
+    assert live.external is None
+    assert spoken[-1].startswith("Rennmodus")
+    assert ctl.status()["mode"] == "race"
+
+    store.update({"mode": {"active": "training"}})  # manuell zurück
+    assert ctl.mode == "training" and live.external is not None
+    assert spoken[-1].startswith("Trainingsmodus")
+
+    n = len(spoken)
+    ctl.set_session_type("Practice")  # manueller Modus bleibt, keine neue Ansage
+    assert ctl.mode == "training" and len(spoken) == n

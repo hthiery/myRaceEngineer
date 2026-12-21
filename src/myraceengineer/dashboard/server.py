@@ -1,17 +1,26 @@
 """Lokaler Webserver für das Dashboard (nur Standardbibliothek).
 
 API:
-  GET /api/sessions                              Liste aller Sessions
-  GET /api/sessions/<id>?sectors=3               Runden, Sektorzeiten, theoretische Bestzeit
-  GET /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
-  GET /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
-  GET /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
+  GET  /api/sessions                              Liste aller Sessions
+  GET  /api/sessions/<id>?sectors=3               Runden, Sektorzeiten, theoretische Bestzeit
+  GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
+  GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
+  GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
+  GET  /api/settings                              Einstellungen (Token maskiert)
+  PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
+  GET  /api/voices                                Installierte Windows-Stimmen
+  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
+  GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
+  GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
+  GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
+  GET  /api/garage61/compare?session=<id>&b=<n>&lap=<lapId>&lap_time=<s>   Delta eigene Runde gegen Garage61
 """
 
 from __future__ import annotations
 
 import json
 import mimetypes
+import socket
 import threading
 from collections.abc import Callable
 from http import HTTPStatus
@@ -20,10 +29,13 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from myraceengineer.analysis import DEFAULT_SECTORS, SessionStore, compare
+from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
+from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js"}
+MAX_BODY = 16 * 1024
 
 
 class _ApiError(Exception):
@@ -47,6 +59,30 @@ def _int_param(query: dict, name: str, default: int | None = None, lo: int = 1, 
     return value
 
 
+def _float_param(query: dict, name: str, lo: float, hi: float) -> float:
+    raw = query.get(name, [None])[0]
+    if raw is None:
+        raise _ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' fehlt")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise _ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' muss eine Zahl sein") from None
+    if not lo <= value <= hi:
+        raise _ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' außerhalb {lo}..{hi}")
+    return value
+
+
+def _str_param(query: dict, name: str) -> str:
+    value = query.get(name, [None])[0]
+    if not value:
+        raise _ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' fehlt")
+    return value
+
+
+_G61_STATUS = {401: HTTPStatus.BAD_GATEWAY, 403: HTTPStatus.FORBIDDEN, 404: HTTPStatus.NOT_FOUND,
+               429: HTTPStatus.TOO_MANY_REQUESTS}
+
+
 class DashboardServer:
     """Startet den HTTP-Server in einem Hintergrund-Thread."""
 
@@ -56,18 +92,48 @@ class DashboardServer:
         host: str = "127.0.0.1",
         port: int = 8765,
         live_snapshot: Callable[[], dict] | None = None,
+        settings: SettingsStore | None = None,
+        garage61: Garage61Service | None = None,
+        voices: Callable[[], list[dict]] | None = None,
+        voice_test: Callable[[str | None], None] | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
+        self.settings = settings
+        self.garage61 = garage61
+        self._voices_fn = voices
+        self._voices_cache: list[dict] | None = None
+        self.voice_test = voice_test
         handler = self._make_handler()
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
         self._thread: threading.Thread | None = None
 
     @property
+    def host(self) -> str:
+        return str(self.httpd.server_address[0])
+
+    @property
+    def port(self) -> int:
+        return int(self.httpd.server_address[1])
+
+    @property
+    def public(self) -> bool:
+        """True, wenn der Server nicht nur auf diesem Rechner erreichbar ist."""
+        return not self.host.startswith("127.") and self.host not in ("localhost", "::1")
+
+    @property
     def url(self) -> str:
-        host, port = self.httpd.server_address[:2]
-        return f"http://{host}:{port}/"
+        """Adresse für den Browser auf diesem Rechner."""
+        host = "127.0.0.1" if self.host in ("0.0.0.0", "") else self.host
+        return f"http://{host}:{self.port}/"
+
+    def urls(self) -> list[str]:
+        """Lokale Adresse zuerst, danach die Adressen für andere Geräte im Netzwerk."""
+        urls = [self.url]
+        if self.host in ("0.0.0.0", ""):
+            urls += [f"http://{ip}:{self.port}/" for ip in lan_addresses()]
+        return list(dict.fromkeys(urls))
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self.httpd.serve_forever, name="dashboard", daemon=True)
@@ -82,37 +148,111 @@ class DashboardServer:
 
     # --- Routing -----------------------------------------------------------------
 
-    def handle_api(self, path: str, query: dict) -> object:
+    def handle_api(self, method: str, path: str, query: dict, body: object = None) -> object:
         parts = [p for p in path.split("/") if p][1:]  # ohne "api"
         store = self.store
         try:
-            if parts == ["sessions"]:
-                return store.list_sessions()
-            if len(parts) == 2 and parts[0] == "sessions":
-                sectors = _int_param(query, "sectors", DEFAULT_SECTORS, 1, 20)
-                return store.session_detail(parts[1], sectors)
-            if len(parts) == 4 and parts[0] == "sessions" and parts[2] == "laps":
-                points = _int_param(query, "points", 500, 10, 5000)
-                trace = store.trace(parts[1], _lap_number(parts[3]))
-                return {"lap_time": trace.lap_time, **trace.resample(points)}
-            if parts == ["compare"]:
-                session_a = query.get("session", [None])[0]
-                if not session_a:
-                    raise _ApiError(HTTPStatus.BAD_REQUEST, "Parameter 'session' fehlt")
-                session_b = query.get("session_b", [session_a])[0]
-                a = store.trace(session_a, _int_param(query, "a"))
-                b = store.trace(session_b, _int_param(query, "b"))
-                points = _int_param(query, "points", 500, 10, 5000)
-                return {"lap_time_a": a.lap_time, "lap_time_b": b.lap_time, **compare(a, b, points)}
-            if parts == ["live"]:
-                if self.live_snapshot is None:
-                    return {"available": False}
-                return {"available": True, **self.live_snapshot()}
+            if method == "GET":
+                if parts == ["sessions"]:
+                    return store.list_sessions()
+                if len(parts) == 2 and parts[0] == "sessions":
+                    sectors = _int_param(query, "sectors", DEFAULT_SECTORS, 1, 20)
+                    return store.session_detail(parts[1], sectors)
+                if len(parts) == 4 and parts[0] == "sessions" and parts[2] == "laps":
+                    points = _int_param(query, "points", 500, 10, 5000)
+                    trace = store.trace(parts[1], _lap_number(parts[3]))
+                    return {"lap_time": trace.lap_time, **trace.resample(points)}
+                if parts == ["compare"]:
+                    session_a = _str_param(query, "session")
+                    session_b = query.get("session_b", [session_a])[0]
+                    a = store.trace(session_a, _int_param(query, "a"))
+                    b = store.trace(session_b, _int_param(query, "b"))
+                    points = _int_param(query, "points", 500, 10, 5000)
+                    return {"lap_time_a": a.lap_time, "lap_time_b": b.lap_time, **compare(a, b, points)}
+                if parts == ["live"]:
+                    if self.live_snapshot is None:
+                        return {"available": False}
+                    return {"available": True, **self.live_snapshot()}
+                if parts == ["settings"]:
+                    return self._settings_view()
+                if parts == ["voices"]:
+                    return self._voices()
+                if parts and parts[0] == "garage61":
+                    return self._garage61_get(parts[1:], query)
+            if method == "PUT" and parts == ["settings"]:
+                if self.settings is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
+                if not isinstance(body, dict):
+                    raise _ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
+                self.settings.update(body)
+                return self._settings_view()
+            if method == "POST" and parts == ["voice-test"]:
+                if self.voice_test is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Sprachausgabe nicht verfügbar")
+                text = body.get("text") if isinstance(body, dict) else None
+                if text is not None and (not isinstance(text, str) or len(text) > 200):
+                    raise _ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
+                self.voice_test(text)
+                return {"ok": True}
+        except SettingsError as exc:
+            raise _ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+        except Garage61Error as exc:
+            raise _ApiError(_G61_STATUS.get(exc.status or 0, HTTPStatus.BAD_GATEWAY), str(exc)) from None
         except KeyError as exc:
             raise _ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
         except ValueError as exc:
             raise _ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
+        if method != "GET" and parts in (["settings"], ["voice-test"]):
+            raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+
+    def _settings_view(self) -> dict:
+        if self.settings is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
+        return {
+            "settings": public_view(self.settings.get()),
+            "live": self.live_snapshot is not None,
+            "voice_test": self.voice_test is not None,
+            "path": str(self.settings.path) if self.settings.path else None,
+        }
+
+    def _voices(self) -> list[dict]:
+        if self._voices_fn is None:
+            return []
+        if self._voices_cache is None:
+            self._voices_cache = self._voices_fn()
+        return self._voices_cache
+
+    def _garage61_get(self, parts: list[str], query: dict) -> object:
+        if self.garage61 is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Garage61 nicht verfügbar")
+        if parts == ["status"]:
+            return self.garage61.status(force=query.get("refresh", ["0"])[0] == "1")
+        if not self.garage61.configured:
+            raise _ApiError(HTTPStatus.CONFLICT, "Kein Garage61-Token eingetragen")
+        if parts == ["laps"]:
+            meta = self._session_meta(_str_param(query, "session"))
+            g61 = self.settings.get()["garage61"] if self.settings else {"drivers": "visible", "team": ""}
+            return self.garage61.reference_laps(meta, drivers=g61["drivers"], team=g61["team"])
+        if len(parts) == 2 and parts[0] == "laps":
+            lap_time = _float_param(query, "lap_time", 1, 3600)
+            points = _int_param(query, "points", 500, 10, 5000)
+            trace = LapTrace.from_lap(self.garage61.load_lap(parts[1], lap_time))
+            return {"lap_time": trace.lap_time, **trace.resample(points)}
+        if parts == ["compare"]:
+            sid = _str_param(query, "session")
+            meta = self._session_meta(sid)
+            ref = LapTrace.from_lap(self.garage61.load_lap(
+                _str_param(query, "lap"), _float_param(query, "lap_time", 1, 3600), meta.get("track_length_m")
+            ))
+            own = self.store.trace(sid, _int_param(query, "b"))
+            points = _int_param(query, "points", 500, 10, 5000)
+            return {"lap_time_a": ref.lap_time, "lap_time_b": own.lap_time, **compare(ref, own, points)}
+        raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+
+    def _session_meta(self, session_id: str) -> dict:
+        path = self.store.session_dir(session_id) / "session.json"
+        return json.loads(path.read_text(encoding="utf-8"))
 
     def _make_handler(self) -> type[BaseHTTPRequestHandler]:
         server = self
@@ -121,11 +261,7 @@ class DashboardServer:
             def do_GET(self) -> None:  # noqa: N802 (http.server-API)
                 url = urlparse(self.path)
                 if url.path.startswith("/api/"):
-                    try:
-                        payload = server.handle_api(url.path, parse_qs(url.query))
-                        self._send_json(HTTPStatus.OK, payload)
-                    except _ApiError as exc:
-                        self._send_json(exc.status, {"error": str(exc)})
+                    self._api("GET", url)
                     return
                 name = STATIC_FILES.get(url.path)
                 if name is None:
@@ -133,9 +269,49 @@ class DashboardServer:
                     return
                 body = resources.files("myraceengineer.dashboard").joinpath("static", name).read_bytes()
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
-                if ctype.startswith("text/") or name.endswith(".js"):
-                    ctype = ("text/javascript" if name.endswith(".js") else ctype) + "; charset=utf-8"
-                self._send(HTTPStatus.OK, body, ctype)
+                if name.endswith(".js"):
+                    ctype = "text/javascript"
+                self._send(HTTPStatus.OK, body, ctype + "; charset=utf-8")
+
+            def do_PUT(self) -> None:  # noqa: N802
+                self._write("PUT")
+
+            def do_POST(self) -> None:  # noqa: N802
+                self._write("POST")
+
+            def _write(self, method: str) -> None:
+                url = urlparse(self.path)
+                if not url.path.startswith("/api/"):
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})
+                    return
+                # Schutz gegen fremde Webseiten (CSRF): nur JSON und nur vom eigenen Ursprung
+                origin = self.headers.get("Origin")
+                if origin and urlparse(origin).netloc != self.headers.get("Host"):
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Fremder Ursprung"})
+                    return
+                if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON erwartet"})
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = -1
+                if not 0 <= length <= MAX_BODY:
+                    self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Anfrage zu groß"})
+                    return
+                try:
+                    body = json.loads(self.rfile.read(length) or b"{}")
+                except ValueError:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Ungültiges JSON"})
+                    return
+                self._api(method, url, body)
+
+            def _api(self, method: str, url, body: object = None) -> None:
+                try:
+                    payload = server.handle_api(method, url.path, parse_qs(url.query), body)
+                    self._send_json(HTTPStatus.OK, payload)
+                except _ApiError as exc:
+                    self._send_json(exc.status, {"error": str(exc)})
 
             def _send_json(self, status: HTTPStatus, payload: object) -> None:
                 body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -146,6 +322,7 @@ class DashboardServer:
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -153,6 +330,27 @@ class DashboardServer:
                 pass  # Konsole frei halten für die Live-Anzeige
 
         return Handler
+
+
+def lan_addresses() -> list[str]:
+    """IPv4-Adressen dieses Rechners im lokalen Netz (ohne Loopback).
+
+    Der UDP-"connect" sendet keine Daten; er fragt nur das Betriebssystem, über welche
+    Schnittstelle ausgehender Verkehr liefe – das ist in der Regel die WLAN/LAN-Adresse.
+    """
+    found: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # TEST-NET-1, wird nie kontaktiert
+            found.append(s.getsockname()[0])
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            found.append(info[4][0])
+    except OSError:
+        pass
+    return [ip for ip in dict.fromkeys(found) if not ip.startswith("127.") and not ip.startswith("169.254.")]
 
 
 def _lap_number(raw: str) -> int:

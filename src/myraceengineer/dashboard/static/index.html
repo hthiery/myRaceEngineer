@@ -12,7 +12,13 @@
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live" data-i18n="nav.live">Live</button>
       <button class="tab" role="tab" data-view="analysis" data-i18n="nav.analysis">Analyse</button>
+      <button class="tab" role="tab" data-view="settings" data-i18n="nav.settings">Einstellungen</button>
     </nav>
+    <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
+      <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
+      <button type="button" role="radio" data-mode="race" data-i18n="mode.race"></button>
+      <button type="button" role="radio" data-mode="auto" data-i18n="mode.auto"></button>
+    </div>
     <div class="tools">
       <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
       <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">◐</button>
@@ -36,6 +42,7 @@
           <div class="tile tile-hero">
             <div class="tile-label" data-i18n="live.delta"></div>
             <div class="tile-value" id="live-delta">—</div>
+            <div class="tile-sub muted" id="live-reference"></div>
           </div>
           <div class="tile">
             <div class="tile-label"><span data-i18n="live.current"></span> <span id="live-lap"></span></div>
@@ -56,18 +63,6 @@
           <div class="tile">
             <div class="tile-label" data-i18n="live.gear"></div>
             <div class="tile-value num" id="live-gear">—</div>
-          </div>
-        </div>
-        <div class="pedals card">
-          <div class="pedal">
-            <span class="pedal-label" data-i18n="live.throttle"></span>
-            <div class="bar"><div class="bar-fill throttle" id="live-throttle"></div></div>
-            <span class="pedal-value num" id="live-throttle-v">0%</span>
-          </div>
-          <div class="pedal">
-            <span class="pedal-label" data-i18n="live.brake"></span>
-            <div class="bar"><div class="bar-fill brake" id="live-brake"></div></div>
-            <span class="pedal-value num" id="live-brake-v">0%</span>
           </div>
         </div>
         <div class="card">
@@ -125,15 +120,128 @@
           <p class="muted" data-i18n="analysis.compareHint"></p>
           <div id="an-laps"></div>
         </div>
+        <div class="card" id="g61-card" hidden>
+          <div class="card-head">
+            <h2 data-i18n="g61.title"></h2>
+            <button id="g61-load" class="btn" data-i18n="g61.load"></button>
+          </div>
+          <p class="muted" data-i18n="g61.hint"></p>
+          <div id="g61-status" class="notice" hidden></div>
+          <div id="g61-laps"></div>
+        </div>
         <div class="card">
           <div class="card-head">
             <h2 data-i18n="analysis.compare"></h2>
             <div id="compare-legend" class="legend"></div>
           </div>
           <div id="compare-empty" class="notice" hidden data-i18n="analysis.needTwo"></div>
+          <div id="compare-error" class="notice notice-error" hidden></div>
           <div id="compare-charts" class="charts"></div>
         </div>
       </div>
+    </section>
+    <!-- Einstellungen -->
+    <section id="view-settings" class="view" hidden>
+      <div id="set-unavailable" class="notice" hidden data-i18n="set.unavailable"></div>
+      <form id="settings-form" class="settings" autocomplete="off" hidden>
+        <p id="set-offline" class="notice" hidden data-i18n="set.offline"></p>
+
+        <fieldset class="card">
+          <legend><h2 data-i18n="set.voice"></h2></legend>
+          <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
+          <div class="form-grid">
+            <label><span data-i18n="set.voiceLang"></span>
+              <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
+            </label>
+            <label><span data-i18n="set.voiceName"></span>
+              <select name="voice.name" id="set-voice-name"></select>
+            </label>
+            <label><span data-i18n="set.voiceRate"></span> <output id="out-rate" class="num"></output>
+              <input type="range" name="voice.rate" min="-10" max="10" step="1">
+            </label>
+            <label><span data-i18n="set.voiceVolume"></span> <output id="out-volume" class="num"></output>
+              <input type="range" name="voice.volume" min="0" max="100" step="5">
+            </label>
+          </div>
+          <div class="field-group">
+            <span class="field-label" data-i18n="set.callouts"></span>
+            <label class="check"><input type="checkbox" name="voice.callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
+            <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
+            <label class="check"><input type="checkbox" name="voice.callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
+          </div>
+          <div class="field-group">
+            <span class="field-label" data-i18n="set.raceCallouts"></span>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
+            <span class="muted small" data-i18n="set.raceHint"></span>
+          </div>
+          <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend><h2 data-i18n="set.engineer"></h2></legend>
+          <div class="form-grid">
+            <label><span data-i18n="set.sectors"></span>
+              <input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num">
+            </label>
+            <label><span data-i18n="set.minCornerLoss"></span>
+              <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
+            </label>
+            <label><span data-i18n="set.cornerTiming"></span>
+              <select name="engineer.corner_timing">
+                <option value="before" data-i18n="set.timingBefore"></option>
+                <option value="after" data-i18n="set.timingAfter"></option>
+              </select>
+            </label>
+            <label><span data-i18n="set.cornerTips"></span>
+              <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="card">
+          <legend><h2>Garage 61</h2></legend>
+          <p class="muted"><span data-i18n="set.g61Help"></span>
+            <a href="https://garage61.net/developer/applications" target="_blank" rel="noopener noreferrer" class="link">garage61.net/developer</a></p>
+          <div class="form-grid">
+            <label><span data-i18n="set.g61Token"></span>
+              <input type="password" name="garage61.token" id="set-g61-token" spellcheck="false">
+            </label>
+            <label><span data-i18n="set.g61Reference"></span>
+              <select name="garage61.reference">
+                <option value="own" data-i18n="set.refOwn"></option>
+                <option value="garage61" data-i18n="set.refG61"></option>
+              </select>
+            </label>
+            <label><span data-i18n="set.g61Drivers"></span>
+              <select name="garage61.drivers">
+                <option value="visible" data-i18n="set.driversVisible"></option>
+                <option value="team" data-i18n="set.driversTeam"></option>
+                <option value="me" data-i18n="set.driversMe"></option>
+              </select>
+            </label>
+            <label id="set-team-wrap"><span data-i18n="set.team"></span>
+              <select name="garage61.team" id="set-team"></select>
+            </label>
+          </div>
+          <div class="field-group" id="set-g61-lap" hidden>
+            <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
+            <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
+          </div>
+          <div class="field-group">
+            <button type="button" id="set-g61-check" class="btn" data-i18n="set.g61Check"></button>
+            <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
+          </div>
+          <div id="set-g61-status" class="notice" hidden></div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" data-i18n="set.save"></button>
+          <span id="set-message" class="muted" role="status"></span>
+        </div>
+        <p class="muted small" id="set-path"></p>
+      </form>
     </section>
   </main>
 

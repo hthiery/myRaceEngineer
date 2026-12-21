@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
 import time
 import webbrowser
 from pathlib import Path
 
+from myraceengineer.controller import LiveController
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.garage61 import Garage61Service
 from myraceengineer.live import LiveSession
 from myraceengineer.voice import list_voices, make_speaker
+from myraceengineer.voice.speaker import NullSpeaker
 from myraceengineer.recorder import SessionRecorder
+from myraceengineer.settings import SettingsError, SettingsStore
 from myraceengineer.telemetry.source import TelemetrySource
 
 __all__ = ["LiveSession", "main"]
@@ -43,11 +48,115 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
     return IRacingSource()
 
 
+def _load_settings(args: argparse.Namespace) -> SettingsStore:
+    """Einstellungen aus der Datei laden; Kommandozeilen-Optionen gelten nur für diesen Lauf."""
+    store = SettingsStore(Path(args.config) if args.config else None)
+    overrides: dict = {"voice": {}, "engineer": {}, "mode": {}}
+    if getattr(args, "voice", False):
+        overrides["voice"]["enabled"] = True
+    for attr, key in (("voice_lang", "lang"), ("voice_name", "name"), ("voice_rate", "rate")):
+        if getattr(args, attr, None) is not None:
+            overrides["voice"][key] = getattr(args, attr)
+    if getattr(args, "callouts", None) is not None:
+        overrides["voice"]["callouts"] = sorted(_parse_callouts(args.callouts))
+    if getattr(args, "sectors", None) is not None:
+        overrides["engineer"]["sectors"] = args.sectors
+    if getattr(args, "mode", None) is not None:
+        overrides["mode"] = {"active": args.mode}
+    overrides = {k: v for k, v in overrides.items() if v}
+    if overrides:
+        try:
+            store.update(overrides, persist=False)
+        except SettingsError as exc:
+            raise SystemExit(str(exc)) from None
+    return store
+
+
+def _speaker_factory(args: argparse.Namespace):
+    kind = getattr(args, "speaker", None) or "auto"
+    return lambda v: make_speaker(kind, lang=v["lang"], voice=v["name"], rate=v["rate"], volume=v["volume"])
+
+
+def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service:
+    cache = Path(args.config).parent / "garage61" if args.config else None
+    return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=cache)
+
+
+def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
+    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
+    def test(text: str | None) -> None:
+        v = store.get()["voice"]
+        text = text or ("Funkcheck." if v["lang"] == "de" else "Radio check.")
+        speaker = current_speaker()
+        if speaker is not None and not isinstance(speaker, NullSpeaker):
+            speaker.say(text, priority=3)
+            return
+
+        def run() -> None:
+            tmp = factory(v)
+            try:
+                tmp.say(text, priority=3)
+                if hasattr(tmp, "wait_idle"):
+                    tmp.wait_idle()
+            finally:
+                tmp.close()
+
+        threading.Thread(target=run, name="voice-test", daemon=True).start()
+    return test
+
+
+def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
+                     live_snapshot=None, voice_test=None):
+    from myraceengineer.dashboard import DashboardServer
+
+    server = DashboardServer(
+        Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
+        settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test,
+    )
+    _print_dashboard_urls(server)
+    return server
+
+
+def _print_dashboard_urls(server) -> None:
+    urls = server.urls()
+    print(f"Dashboard: {urls[0]}")
+    for url in urls[1:]:
+        print(f"           {url}  (im Netzwerk)")
+    if server.public:
+        print("Hinweis: Das Dashboard ist ohne Passwort für alle Geräte im Netzwerk erreichbar.")
+
+
 def run_live(args: argparse.Namespace) -> int:
+    store = _load_settings(args)
+    factory = _speaker_factory(args)
+    garage61 = _garage61(store, args)
     source = _make_source(args)
+    holder: dict = {}
+    server = None
+    if args.dashboard:
+        # Dashboard sofort starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie".
+        def snapshot() -> dict:
+            if "session" not in holder:
+                return {"connected": False}
+            return {**holder["session"].snapshot(), **holder["controller"].status()}
+
+        server = _start_dashboard(
+            args, store, garage61, snapshot,
+            voice_test=_voice_tester(store, factory, lambda: getattr(holder.get("controller"), "speaker", None)),
+        )
+        server.start()
+        if not args.no_browser:
+            webbrowser.open(server.url + "#live")
+
     print("Warte auf iRacing …" if not args.sim else "Starte Simulator …", flush=True)
-    while not source.connect():
-        time.sleep(1.0)
+    try:
+        while not source.connect():
+            time.sleep(1.0)
+    except KeyboardInterrupt:
+        if server is not None:
+            server.stop()
+        print("\nBeendet.")
+        return 0
 
     info = source.session_info()
     print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
@@ -55,34 +164,42 @@ def run_live(args: argparse.Namespace) -> int:
     if recorder:
         print(f"Aufzeichnung nach: {recorder.path}")
 
-    engineer = None
-    speaker = None
-    if args.voice:
-        speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate)
-        engineer = RaceEngineer(
-            speaker,
-            lang=args.voice_lang,
-            sectors=args.sectors,
-            callouts=_parse_callouts(args.callouts),
-            track_length_m=info.track_length_m,
-        )
-        print(f"Sprachansagen: {getattr(speaker, 'voice_name', args.speaker)} ({args.callouts})")
+    settings = store.get()
+    # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
+    # kann über die Einstellungsseite jederzeit eingeschaltet werden.
+    engineer = RaceEngineer(
+        NullSpeaker(),
+        lang=settings["voice"]["lang"],
+        sectors=settings["engineer"]["sectors"],
+        callouts=frozenset(settings["voice"]["callouts"]),
+        track_length_m=info.track_length_m,
+        min_corner_loss=settings["engineer"]["min_corner_loss"],
+        corner_timing=settings["engineer"]["corner_timing"],
+        corner_tips=settings["engineer"]["corner_tips"],
+    )
+    session = LiveSession(recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+    controller = LiveController(store, session, engineer, info, factory, garage61)
+    controller.start()
+    holder["controller"] = controller
+    holder["session"] = session
+    if settings["voice"]["enabled"]:
+        callouts = ",".join(settings["voice"]["callouts"])
+        print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
-
-    session = LiveSession(recorder, info=info, sectors=args.sectors, engineer=engineer)
-    server = None
-    if args.dashboard:
-        from myraceengineer.dashboard import DashboardServer
-
-        server = DashboardServer(Path(args.data_dir), port=args.port, live_snapshot=session.snapshot)
-        server.start()
-        print(f"Dashboard: {server.url}")
-        if not args.no_browser:
-            webbrowser.open(server.url + "#live")
+    mode_name = "Rennen" if controller.mode == "race" else "Training"
+    auto = " (automatisch nach Sessionart)" if settings["mode"]["active"] == "auto" else ""
+    print(f"Modus: {mode_name}{auto}")
+    if settings["garage61"]["reference"] == "garage61":
+        print("Garage61-Referenz wird geladen …")
     last_print = 0.0
+    last_session_check = time.monotonic()
+    session_type_fn = getattr(source, "current_session_type", None)
     try:
         for s in source.samples():
             finished = session.process(s)
+            if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
+                last_session_check = time.monotonic()
+                controller.set_session_type(session_type_fn())
             if finished is not None:
                 status = "gültig" if finished.valid else ("Box" if finished.pit else "unvollständig")
                 best = session.best.lap_time if session.best else None
@@ -108,8 +225,7 @@ def run_live(args: argparse.Namespace) -> int:
         source.close()
         if server is not None:
             server.stop()
-        if speaker is not None:
-            speaker.close()
+        controller.close()
         print("\nBeendet.")
     return 0
 
@@ -141,10 +257,12 @@ def run_say(args: argparse.Namespace) -> int:
     return 0
 
 
-def _add_voice_options(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--voice-lang", choices=["de", "en"], default="de", help="Sprache der Ansagen")
-    p.add_argument("--voice-name", default="", help="Teil des Stimmennamens, z. B. Hedda (siehe `mre voices`)")
-    p.add_argument("--voice-rate", type=int, default=1, help="Sprechtempo -10..10")
+def _add_voice_options(p: argparse.ArgumentParser, defaults: bool = True) -> None:
+    # Bei `mre live` sind die Standardwerte None: dann gelten die gespeicherten Einstellungen.
+    p.add_argument("--voice-lang", choices=["de", "en"], default="de" if defaults else None, help="Sprache der Ansagen")
+    p.add_argument("--voice-name", default="" if defaults else None,
+                   help="Teil des Stimmennamens, z. B. Hedda (siehe `mre voices`)")
+    p.add_argument("--voice-rate", type=int, default=1 if defaults else None, help="Sprechtempo -10..10")
     p.add_argument(
         "--speaker", choices=["auto", "windows", "print"], default="auto",
         help="auto = Windows-Stimme, sonst Konsole; print = nur in der Konsole ausgeben",
@@ -152,10 +270,10 @@ def _add_voice_options(p: argparse.ArgumentParser) -> None:
 
 
 def run_dashboard(args: argparse.Namespace) -> int:
-    from myraceengineer.dashboard import DashboardServer
-
-    server = DashboardServer(Path(args.data_dir), port=args.port)
-    print(f"Dashboard: {server.url}  (Beenden mit Strg+C)")
+    store = _load_settings(args)
+    server = _start_dashboard(args, store, _garage61(store, args),
+                              voice_test=_voice_tester(store, _speaker_factory(args)))
+    print("Beenden mit Strg+C")
     if not args.no_browser:
         webbrowser.open(server.url + "#analysis")
     try:
@@ -166,6 +284,15 @@ def run_dashboard(args: argparse.Namespace) -> int:
         server.httpd.server_close()
         print("\nBeendet.")
     return 0
+
+
+_CONFIG = "data/settings.json"
+_CONFIG_HELP = "Einstellungsdatei (wird von der Einstellungsseite geschrieben)"
+
+_HOST_HELP = (
+    "Adresse des Dashboards: 127.0.0.1 = nur dieser Rechner (Standard), "
+    "0.0.0.0 = alle Netzwerkschnittstellen, oder eine bestimmte IP dieses Rechners"
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -179,16 +306,23 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--seed", type=int, default=None, help="(Simulator) Zufallsstartwert")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
-    live.add_argument("--sectors", type=int, default=3, help="Anzahl Sektoren für die Live-Tabelle")
+    live.add_argument("--sectors", type=int, default=None,
+                      help="Anzahl Sektoren (Standard: Einstellungen, sonst 3)")
     live.add_argument("--dashboard", action="store_true", help="Web-Dashboard mit Live-Ansicht starten")
     live.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
+    live.add_argument("--host", default="127.0.0.1", help=_HOST_HELP)
     live.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
     live.add_argument("--voice", action="store_true", help="Sprachansagen des Renningenieurs einschalten")
     live.add_argument(
-        "--callouts", default="sectors,laps,corners",
-        help="Welche Ansagen, kommagetrennt: sectors, laps, corners",
+        "--callouts", default=None,
+        help="Welche Ansagen, kommagetrennt: sectors, laps, corners (Standard: Einstellungen)",
     )
-    _add_voice_options(live)
+    live.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
+    live.add_argument(
+        "--mode", choices=["auto", "training", "race"], default=None,
+        help="Training (volle Analyse) oder Rennen (wenige Ansagen); auto = nach iRacing-Sessionart",
+    )
+    _add_voice_options(live, defaults=False)
     live.set_defaults(func=run_live)
 
     voices = sub.add_parser("voices", help="Installierte Windows-Stimmen auflisten")
@@ -202,7 +336,9 @@ def build_parser() -> argparse.ArgumentParser:
     dash = sub.add_parser("dashboard", help="Web-Dashboard für gespeicherte Sessions")
     dash.add_argument("--data-dir", default="data/sessions", help="Ordner mit Aufzeichnungen")
     dash.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
+    dash.add_argument("--host", default="127.0.0.1", help=_HOST_HELP)
     dash.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    dash.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
     dash.set_defaults(func=run_dashboard)
     return parser
 

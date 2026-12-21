@@ -10,8 +10,10 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Live-Delta zur eigenen Bestzeit
 - [x] Aufzeichnung: eine CSV-Datei pro Runde und eine `session.json`
 - [x] Web-Dashboard (Deutsch/Englisch): Live-Ansicht, Runden- und Sektoranalyse, Rundenvergleich
-- [x] Sprachansagen (Deutsch/Englisch): Sektor-Deltas, Rundenzeiten, Kurve mit dem größten Zeitverlust
-- [ ] Vergleich mit Garage61
+- [x] Sprachansagen (Deutsch/Englisch): Sektor-Deltas, Rundenzeiten, Kurven-Tipps vor der Kurve (später bremsen, mehr Speed am Scheitel, früher aufs Gas)
+- [x] Einstellungsseite im Dashboard (wirkt sofort in der laufenden Session)
+- [x] Vergleich mit Garage61 (Analyse und Live-Delta; Team, Fahrer oder feste Runde als Referenz)
+- [x] Modus Training / Rennen (umschaltbar oder automatisch nach Sessionart)
 - [ ] Setup-Vorschläge
 
 ## Installation (Entwicklung)

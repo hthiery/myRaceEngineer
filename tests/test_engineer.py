@@ -117,7 +117,8 @@ def test_engineer_new_best_and_corner_message():
             assert "über Bestzeit" in msg
     corner_msgs = [t for t in texts if t.startswith("Kurve")]
     assert corner_msgs, texts
-    assert all("verloren" in t for t in corner_msgs)
+    words = ("verloren", "bremsen", "Scheitel", "aufs Gas")
+    assert all(any(w in t for w in words) for t in corner_msgs)
 
 
 def test_engineer_english_and_filter():
@@ -164,3 +165,76 @@ def test_windows_speaker_roundtrip():
         assert speaker.spoken == 1
     finally:
         speaker.close()
+
+
+# --- Kurven-Tipps ------------------------------------------------------------------------
+
+from myraceengineer.analysis import Corner, CornerComparison  # noqa: E402
+from myraceengineer.telemetry.models import TelemetrySample  # noqa: E402
+
+
+def _cmp(brake=None, apex=0.0, throttle=None, loss=0.3):
+    corner = Corner(number=3, apex_pct=0.5, start_pct=0.4, end_pct=0.6, min_speed_kmh=80)
+    return CornerComparison(corner, loss, apex, brake, throttle, 0.45)
+
+
+@pytest.mark.parametrize("comparison,de,en", [
+    (_cmp(brake=-12), "12 Meter später bremsen", "brake 12 metres later"),
+    (_cmp(brake=20), "20 Meter früher bremsen", "brake 20 metres earlier"),
+    (_cmp(apex=-8), "8 km/h mehr Speed am Scheitel", "carry 8 km/h more to the apex"),
+    (_cmp(apex=6), "am Scheitel 6 km/h weniger", "6 km/h less at the apex"),
+    (_cmp(throttle=25), "25 Meter früher aufs Gas", "back on throttle 25 metres earlier"),
+])
+def test_tip_wording(comparison, de, en):
+    assert RaceEngineer(CallbackSpeaker(lambda *a: None))._tip_parts(comparison) == [de]
+    assert RaceEngineer(CallbackSpeaker(lambda *a: None), lang="en")._tip_parts(comparison) == [en]
+
+
+def test_tip_ignores_small_differences():
+    assert RaceEngineer(CallbackSpeaker(lambda *a: None))._tip_parts(_cmp(brake=-3, apex=1, throttle=-30)) == []
+
+
+def _sample(pct, lap=2):
+    return TelemetrySample(session_time=0, lap=lap, lap_dist_pct=pct, speed=50, throttle=1, brake=0, clutch=1,
+                           steering=0, gear=4, rpm=7000, lat_accel=0, long_accel=0)
+
+
+def test_tip_spoken_once_per_lap_before_corner():
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"corners"})
+    eng.pending_tips = [[0.42, "Kurve 3: 10 Meter später bremsen.", 3, False],
+                        [0.98, "Kurve 1: früher aufs Gas.", 1, False]]
+    for pct in (0.30, 0.41, 0.43, 0.60, 0.97, 0.99, 0.01, 0.41, 0.43):
+        eng.on_sample(_sample(pct), None)
+    assert said == ["Kurve 3: 10 Meter später bremsen.", "Kurve 1: früher aufs Gas.",
+                    "Kurve 3: 10 Meter später bremsen."]
+
+
+def run_laps(laps, seed):
+    session = LiveSession()
+    done = []
+    for smp in SimulatedSource(laps=laps, realtime=False, seed=seed).samples():
+        lap = session.process(smp)
+        if lap is not None and lap.valid:
+            done.append(lap)
+    return done
+
+
+def test_corner_tips_limit_and_timing():
+    from myraceengineer.laps import ReferenceLap
+
+    fast, slow = sorted(run_laps(3, 4), key=lambda l: l.lap_time)[:2]
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"corners"},
+                       track_length_m=4000.0, min_corner_loss=0.01, corner_tips=2)
+    ref = ReferenceLap(fast)
+    tips = eng.corner_tips_for(slow, ref)
+    assert 1 <= len(tips) <= 2
+    assert tips == sorted(tips, key=lambda t: -t[0].time_loss)
+
+    eng.on_lap(slow, ref)
+    assert said == [] and len(eng.pending_tips) == len(tips)  # "before": erst in der nächsten Runde
+
+    eng.configure(corner_timing="after")
+    eng.on_lap(slow, ref)
+    assert len(said) == len(tips) and all(t.startswith("Kurve") for t in said)

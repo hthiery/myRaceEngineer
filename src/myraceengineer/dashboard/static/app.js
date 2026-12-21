@@ -35,11 +35,14 @@ function el(tag, attrs = {}, children = []) {
   for (const c of [].concat(children)) if (c != null) node.append(c);
   return node;
 }
-async function getJSON(url) {
-  const res = await fetch(url);
-  const body = await res.json();
+async function getJSON(url, options = {}) {
+  const res = await fetch(url, options);
+  const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
+}
+function sendJSON(url, method, payload) {
+  return getJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 }
 
 // ---------- Diagramme --------------------------------------------------------------
@@ -330,6 +333,8 @@ const analysis = {
   b: null,
   group: new ChartGroup(),
   compareData: null,
+  g61: null,      // gewählte Garage61-Runde als A
+  g61List: null,  // Ergebnis von /api/garage61/laps für die aktuelle Session
 };
 
 async function loadSessions(preferId) {
@@ -360,7 +365,9 @@ async function loadSession(id) {
     analysis.b = other?.number ?? null;
   }
   if (location.hash !== `#analysis/${id}`) history.replaceState(null, "", `#analysis/${id}`);
+  if (analysis.g61List?.session !== id) { analysis.g61 = null; analysis.g61List = null; }
   renderAnalysis();
+  renderG61Laps();
   await loadCompare();
 }
 
@@ -372,30 +379,130 @@ function renderAnalysis() {
   document.getElementById("an-count").textContent = String(d.laps.length);
   document.getElementById("an-track").textContent = `${d.track} · ${d.car}`;
   renderLapTable(document.getElementById("an-laps"), d, {
-    pickable: true, selA: analysis.a, selB: analysis.b,
-    onPick: (key, n) => { analysis[key] = n; loadCompare(); },
+    pickable: true, selA: analysis.g61 ? null : analysis.a, selB: analysis.b,
+    onPick: (key, n) => { analysis[key] = n; if (key === "a") analysis.g61 = null; renderG61Laps(); loadCompare(); },
   });
 }
 
 async function loadCompare() {
-  const { sessionId: id, a, b } = analysis;
+  const { sessionId: id, a, b, g61 } = analysis;
   const chartsEl = document.getElementById("compare-charts");
-  const ok = a != null && b != null && a !== b;
+  const errEl = document.getElementById("compare-error");
+  errEl.hidden = true;
+  const ok = b != null && (g61 ? true : a != null && a !== b);
   document.getElementById("compare-empty").hidden = ok;
-  if (!ok) {
+  const clear = () => {
     analysis.group.clear();
     analysis.compareData = null;
     document.getElementById("compare-legend").replaceChildren();
-    return;
+  };
+  if (!ok) { clear(); return; }
+  const sid = encodeURIComponent(id);
+  const base = `/api/sessions/${sid}/laps`;
+  try {
+    let la, lb, cmp;
+    if (g61) {
+      const q = `lap_time=${g61.lap_time}&points=600`;
+      [la, lb, cmp] = await Promise.all([
+        getJSON(`/api/garage61/laps/${encodeURIComponent(g61.id)}?${q}`),
+        getJSON(`${base}/${b}?points=600`),
+        getJSON(`/api/garage61/compare?session=${sid}&b=${b}&lap=${encodeURIComponent(g61.id)}&${q}`),
+      ]);
+    } else {
+      [la, lb, cmp] = await Promise.all([
+        getJSON(`${base}/${a}?points=600`),
+        getJSON(`${base}/${b}?points=600`),
+        getJSON(`/api/compare?session=${sid}&a=${a}&b=${b}&points=600`),
+      ]);
+    }
+    analysis.compareData = { la, lb, cmp };
+    renderCompare(chartsEl);
+  } catch (err) {
+    clear();
+    errEl.textContent = String(err.message || err);
+    errEl.hidden = false;
   }
-  const base = `/api/sessions/${encodeURIComponent(id)}/laps`;
-  const [la, lb, cmp] = await Promise.all([
-    getJSON(`${base}/${a}?points=600`),
-    getJSON(`${base}/${b}?points=600`),
-    getJSON(`/api/compare?session=${encodeURIComponent(id)}&a=${a}&b=${b}&points=600`),
+}
+
+// ---------- Garage61 in der Analyse ---------------------------------------------------
+
+async function loadG61Laps() {
+  const id = analysis.sessionId;
+  const status = document.getElementById("g61-status");
+  status.hidden = false;
+  status.className = "notice";
+  status.textContent = t("g61.loading");
+  try {
+    const data = await getJSON(`/api/garage61/laps?session=${encodeURIComponent(id)}`);
+    const cur = await getJSON("/api/settings").catch(() => null);
+    analysis.g61LiveId = cur?.settings.garage61.lap_id || null;
+    analysis.g61List = { session: id, ...data };
+    status.hidden = true;
+  } catch (err) {
+    analysis.g61List = null;
+    status.className = "notice notice-error";
+    status.textContent = String(err.message || err);
+  }
+  renderG61Laps();
+}
+
+async function useAsLiveReference(lap, list) {
+  const status = document.getElementById("g61-status");
+  try {
+    await sendJSON("/api/settings", "PUT", { garage61: {
+      reference: "garage61", lap_id: lap.id, lap_time: lap.lap_time, lap_driver: lap.driver || "",
+      lap_car: list.car_id, lap_track: list.track_id,
+    } });
+    analysis.g61LiveId = lap.id;
+    status.className = "notice notice-ok";
+    status.textContent = t("g61.liveSet");
+  } catch (err) {
+    status.className = "notice notice-error";
+    status.textContent = String(err.message || err);
+  }
+  status.hidden = false;
+  renderG61Laps();
+}
+
+function renderG61Laps() {
+  const box = document.getElementById("g61-laps");
+  const list = analysis.g61List;
+  if (!list || list.session !== analysis.sessionId) { box.replaceChildren(); return; }
+  if (!list.laps.length) { box.replaceChildren(el("p", { class: "muted", text: t("g61.none") })); return; }
+  const best = list.laps[0].lap_time;
+  const head = el("tr", {}, [
+    el("th", { class: "pick", text: "A" }),
+    el("th", { text: t("g61.driver") }),
+    el("th", { text: t("table.time") }),
+    el("th", { text: "Δ" }),
+    el("th", { text: t("g61.date") }),
+    el("th", { class: "status", text: t("g61.telemetry") }),
+    el("th"),
   ]);
-  analysis.compareData = { la, lb, cmp };
-  renderCompare(chartsEl);
+  const rows = list.laps.map((lap) => el("tr", { class: lap.telemetry ? "" : "invalid" }, [
+    el("td", { class: "pick" }, [el("input", {
+      type: "radio", name: "pick-a", class: "pick-a", "aria-label": `A ${lap.driver}`,
+      disabled: !lap.telemetry, checked: analysis.g61?.id === lap.id,
+      onchange: () => {
+        analysis.g61 = lap;
+        renderAnalysis();
+        loadCompare();
+      },
+    })]),
+    el("td", { text: lap.driver || "—" }),
+    el("td", { class: "time", text: fmtTime(lap.lap_time) }),
+    el("td", { class: "time", text: lap.lap_time === best ? "" : fmtDelta(lap.lap_time - best) }),
+    el("td", { text: lap.date ? new Date(lap.date).toLocaleDateString(getLang()) : "—" }),
+    el("td", { class: "status", text: lap.telemetry ? "✓" : t("g61.noTelemetry") }),
+    el("td", {}, [lap.telemetry ? (analysis.g61LiveId === lap.id
+      ? el("span", { class: "muted small", text: `★ ${t("g61.isLive")}` })
+      : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"),
+          onclick: () => useAsLiveReference(lap, list) })) : null]),
+  ]));
+  box.replaceChildren(
+    el("p", { class: "muted small", text: `${t("g61.total")}: ${list.total}` }),
+    el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, head), el("tbody", {}, rows)])]),
+  );
 }
 
 function renderCompare(chartsEl) {
@@ -405,7 +512,8 @@ function renderCompare(chartsEl) {
   const { a, b } = analysis;
   const n = analysis.detail.sector_count;
   const markers = Array.from({ length: n - 1 }, (_, i) => (i + 1) / n);
-  const nameA = `A · ${t("table.lap")} ${a}`;
+  const g61 = analysis.g61;
+  const nameA = g61 ? `A · Garage61 · ${g61.driver || "?"}` : `A · ${t("table.lap")} ${a}`;
   const nameB = `B · ${t("table.lap")} ${b}`;
 
   document.getElementById("compare-legend").replaceChildren(
@@ -459,6 +567,7 @@ async function pollLive() {
     s = { available: false };
   }
   live.last = s;
+  if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
 }
 
@@ -478,18 +587,16 @@ function renderLive() {
   const deltaEl = document.getElementById("live-delta");
   deltaEl.textContent = fmtDelta(s.delta);
   deltaEl.className = "tile-value num " + (s.delta == null ? "" : s.delta <= 0 ? "delta-faster" : "delta-slower");
+  const ref = s.reference;
+  document.getElementById("live-reference").textContent = !ref ? "" : ref.source === "garage61"
+    ? `${t("live.refG61")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
+    : `${t("live.refOwn")} · ${fmtTime(ref.lap_time)}`;
   document.getElementById("live-lap").textContent = s.lap ?? "";
   document.getElementById("live-elapsed").textContent = fmtTime(s.elapsed);
   document.getElementById("live-last").textContent = fmtTime(s.last_lap);
   document.getElementById("live-best").textContent = fmtTime(s.best_lap);
   document.getElementById("live-speed").textContent = fmtNumber(s.speed_kmh, 0);
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
-  const thr = Math.round((s.throttle ?? 0) * 100);
-  const brk = Math.round((s.brake ?? 0) * 100);
-  document.getElementById("live-throttle").style.width = `${thr}%`;
-  document.getElementById("live-brake").style.width = `${brk}%`;
-  document.getElementById("live-throttle-v").textContent = `${thr}%`;
-  document.getElementById("live-brake-v").textContent = `${brk}%`;
 
   ensureLiveChart();
   const trace = s.delta_trace || [];
@@ -525,16 +632,245 @@ function stopLive() {
   live.timer = null;
 }
 
+// ---------- Einstellungen -------------------------------------------------------------
+
+const settingsUI = { data: null, voices: null, loaded: false };
+const form = document.getElementById("settings-form");
+
+function field(name) { return form.elements.namedItem(name); }
+
+async function loadSettings() {
+  let data;
+  try {
+    data = await getJSON("/api/settings");
+  } catch {
+    document.getElementById("set-unavailable").hidden = false;
+    form.hidden = true;
+    return;
+  }
+  if (!settingsUI.voices) settingsUI.voices = await getJSON("/api/voices").catch(() => []);
+  settingsUI.data = data;
+  settingsUI.loaded = true;
+  if (data.settings.garage61.token_set && !settingsUI.teams) {
+    const st = await getJSON("/api/garage61/status").catch(() => null);
+    if (st?.ok) settingsUI.teams = st.teams || [];
+  }
+  document.getElementById("set-unavailable").hidden = true;
+  form.hidden = false;
+  fillSettings();
+}
+
+function fillVoiceOptions(current) {
+  const sel = document.getElementById("set-voice-name");
+  const lang = field("voice.lang").value;
+  const voices = (settingsUI.voices || []).filter((v) => !v.culture || v.culture.toLowerCase().startsWith(lang));
+  sel.replaceChildren(
+    el("option", { value: "", text: t("set.voiceAuto") }),
+    ...voices.map((v) => el("option", { value: v.name, text: `${v.name} (${v.culture})` })),
+  );
+  if (current && !voices.some((v) => v.name === current)) sel.append(el("option", { value: current, text: current }));
+  sel.value = current || "";
+}
+
+function fillSettings() {
+  const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
+  document.getElementById("set-offline").hidden = isLive;
+  field("voice.enabled").checked = st.voice.enabled;
+  field("voice.lang").value = st.voice.lang;
+  fillVoiceOptions(st.voice.name);
+  field("voice.rate").value = st.voice.rate;
+  field("voice.volume").value = st.voice.volume;
+  form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
+  form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
+  field("engineer.sectors").value = st.engineer.sectors;
+  field("engineer.min_corner_loss").value = st.engineer.min_corner_loss;
+  field("engineer.corner_timing").value = st.engineer.corner_timing;
+  field("engineer.corner_tips").value = st.engineer.corner_tips;
+  const token = field("garage61.token");
+  token.value = "";
+  token.placeholder = st.garage61.token_set ? `${t("set.g61TokenSet")} ${st.garage61.token_hint}` : t("set.g61TokenNew");
+  document.getElementById("set-g61-clear").hidden = !st.garage61.token_set;
+  field("garage61.reference").value = st.garage61.reference;
+  field("garage61.drivers").value = st.garage61.drivers;
+  fillTeams(st.garage61.team);
+  const lapBox = document.getElementById("set-g61-lap");
+  lapBox.hidden = !st.garage61.lap_id;
+  document.getElementById("set-g61-lap-text").textContent = st.garage61.lap_id
+    ? `${st.garage61.lap_driver || "?"} · ${fmtTime(st.garage61.lap_time)}` : "";
+  const testBtn = document.getElementById("set-voice-test");
+  testBtn.disabled = !canTest;
+  testBtn.title = canTest ? "" : t("set.voiceTestNA");
+  document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
+  updateOutputs();
+}
+
+function fillTeams(current) {
+  const sel = document.getElementById("set-team");
+  const teams = settingsUI.teams || [];
+  sel.replaceChildren(...(teams.length
+    ? teams.map((tm) => el("option", { value: tm.slug, text: tm.name }))
+    : [el("option", { value: "", text: t("set.teamNone") })]));
+  if (current && !teams.some((tm) => tm.slug === current)) sel.append(el("option", { value: current, text: current }));
+  sel.value = current || (teams[0]?.slug ?? "");
+  document.getElementById("set-team-wrap").hidden = field("garage61.drivers").value !== "team";
+}
+
+function updateOutputs() {
+  document.getElementById("out-rate").textContent = field("voice.rate").value;
+  document.getElementById("out-volume").textContent = `${field("voice.volume").value} %`;
+}
+
+function collectSettings() {
+  const payload = {
+    voice: {
+      enabled: field("voice.enabled").checked,
+      lang: field("voice.lang").value,
+      name: field("voice.name").value,
+      rate: Number(field("voice.rate").value),
+      volume: Number(field("voice.volume").value),
+      callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
+    },
+    mode: {
+      race_callouts: [...form.querySelectorAll('input[name="mode.race_callouts"]:checked')].map((cb) => cb.value),
+    },
+    engineer: {
+      sectors: Number(field("engineer.sectors").value),
+      min_corner_loss: Number(field("engineer.min_corner_loss").value),
+      corner_timing: field("engineer.corner_timing").value,
+      corner_tips: Number(field("engineer.corner_tips").value),
+    },
+    garage61: {
+      reference: field("garage61.reference").value,
+      drivers: field("garage61.drivers").value,
+      team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
+    },
+  };
+  const token = field("garage61.token").value.trim();
+  if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
+  return payload;
+}
+
+function setMessage(text, error = false) {
+  const msg = document.getElementById("set-message");
+  msg.textContent = text;
+  msg.className = error ? "error-text" : "muted";
+}
+
+async function saveSettings(payload) {
+  try {
+    settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
+    fillSettings();
+    modeUI.setting = settingsUI.data.settings.mode.active;
+    renderMode();
+    setMessage(settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
+    return true;
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+    return false;
+  }
+}
+
+async function checkG61() {
+  const box = document.getElementById("set-g61-status");
+  box.hidden = false;
+  box.className = "notice";
+  box.textContent = t("g61.loading");
+  let st;
+  try {
+    st = await getJSON("/api/garage61/status?refresh=1");
+  } catch (err) {
+    st = { configured: true, ok: false, error: String(err.message || err) };
+  }
+  if (!st.configured) { box.className = "notice notice-error"; box.textContent = t("g61.noToken"); return; }
+  if (!st.ok) { box.className = "notice notice-error"; box.textContent = st.error; return; }
+  settingsUI.teams = st.teams || [];
+  fillTeams(field("garage61.team").value || settingsUI.data?.settings.garage61.team);
+  box.className = st.driving_data ? "notice notice-ok" : "notice notice-error";
+  const lines = [
+    `${t("set.g61Ok")} ${st.user} · ${t("set.g61Plan")}: ${st.plan ?? "—"}`,
+    `${t("set.g61Perms")}: ${st.permissions.length ? st.permissions.join(", ") : "—"}`,
+  ];
+  if (!st.driving_data) lines.push(t("set.g61NoDriving"));
+  box.replaceChildren(...lines.map((l) => el("div", { text: l })));
+}
+
+form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
+form.addEventListener("input", (e) => {
+  if (e.target.type === "range") updateOutputs();
+  setMessage("");
+});
+field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
+field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
+document.getElementById("set-g61-lap-clear").addEventListener("click", () => saveSettings({ garage61: { lap_id: "" } }));
+document.getElementById("set-voice-test").addEventListener("click", async () => {
+  if (!(await saveSettings(collectSettings()))) return;
+  try {
+    await sendJSON("/api/voice-test", "POST", { text: t("set.voiceTestText") });
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+});
+document.getElementById("set-g61-check").addEventListener("click", async () => {
+  if (field("garage61.token").value.trim() && !(await saveSettings(collectSettings()))) return;
+  checkG61();
+});
+document.getElementById("set-g61-clear").addEventListener("click", async () => {
+  await saveSettings({ garage61: { token: "", reference: "own" } });
+  document.getElementById("set-g61-status").hidden = true;
+});
+
+// ---------- Modus-Umschalter (Training / Rennen / Auto) --------------------------------
+
+const modeUI = { setting: null, effective: null };
+const modeSwitch = document.getElementById("mode-switch");
+
+function renderMode() {
+  if (!modeUI.setting) return;
+  modeSwitch.hidden = false;
+  modeSwitch.querySelectorAll("button").forEach((b) => {
+    const on = b.dataset.mode === modeUI.setting;
+    b.setAttribute("aria-checked", on);
+    if (b.dataset.mode === "auto") {
+      b.textContent = on && modeUI.effective
+        ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto");
+    }
+  });
+}
+
+async function loadMode() {
+  const data = await getJSON("/api/settings").catch(() => null);
+  if (!data) return;
+  modeUI.setting = data.settings.mode.active;
+  renderMode();
+}
+
+modeSwitch.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+  try {
+    const data = await sendJSON("/api/settings", "PUT", { mode: { active: b.dataset.mode } });
+    modeUI.setting = data.settings.mode.active;
+    // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
+    modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
+    if (settingsUI.loaded) { settingsUI.data = data; fillSettings(); }
+    renderMode();
+  } catch (err) {
+    console.error(err);
+  }
+}));
+
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
   const [view, id] = location.hash.replace(/^#/, "").split("/");
-  const current = view === "analysis" ? "analysis" : "live";
+  const current = ["analysis", "settings"].includes(view) ? view : "live";
   document.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-selected", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
   document.getElementById("view-analysis").hidden = current !== "analysis";
+  document.getElementById("view-settings").hidden = current !== "settings";
   if (current === "live") {
     startLive();
+  } else if (current === "settings") {
+    stopLive();
+    loadSettings();
   } else {
     stopLive();
     const wanted = id ? decodeURIComponent(id) : analysis.sessionId;
@@ -555,6 +891,7 @@ window.addEventListener("hashchange", route);
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;
 });
+document.getElementById("g61-load").addEventListener("click", () => loadG61Laps());
 document.getElementById("sector-select").addEventListener("change", () => {
   if (analysis.sessionId) loadSession(analysis.sessionId).catch(showError);
 });
@@ -564,7 +901,10 @@ langBtn.addEventListener("click", () => setLang(getLang() === "de" ? "en" : "de"
 onLangChange(() => {
   langBtn.textContent = getLang().toUpperCase();
   renderAnalysis();
+  renderG61Laps();
   renderCompare(document.getElementById("compare-charts"));
+  if (settingsUI.loaded) fillSettings();
+  renderMode();
   if (live.chart) { live.group.clear(); live.chart = null; }
   live.lapsKey = null;
   live.calloutKey = null;
@@ -595,6 +935,10 @@ document.documentElement.dataset.theme = localStorage.getItem(THEME_KEY) || "";
 if (!document.documentElement.dataset.theme) delete document.documentElement.dataset.theme;
 
 (async () => {
+  loadMode();
+  getJSON("/api/garage61/status").then(() => {
+    document.getElementById("g61-card").hidden = false;
+  }).catch(() => {});
   if (!location.hash) {
     const s = await getJSON("/api/live").catch(() => ({ available: false }));
     history.replaceState(null, "", s.available ? "#live" : "#analysis");

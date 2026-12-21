@@ -1,0 +1,419 @@
+"""Anbindung an Garage 61 (https://garage61.net/developer).
+
+- Zugang über einen persönlichen Token (Header `Authorization: Bearer …`).
+- Runden suchen (`GET /laps`) und Telemetrie als CSV laden (`GET /laps/{id}/csv`).
+  Beides braucht die Berechtigung `driving_data`; fremde Telemetrie zusätzlich einen Pro-Plan.
+- Standardmäßig sieht eine Anwendung nur eigene Runden und die von Teamkollegen.
+
+Die Spalten der Telemetrie-CSV sind nicht dokumentiert. Der Import erkennt daher übliche
+Namen (iRacing-Kanalnamen und Varianten) und rechnet Einheiten um, wo das eindeutig ist.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+from myraceengineer.laps import Lap
+from myraceengineer.telemetry.models import TelemetrySample
+
+DEFAULT_BASE_URL = "https://garage61.net/api/v1"
+USER_AGENT = "myRaceEngineer/0.1 (+https://garage61.net/developer)"
+MAX_AUTO_RETRY_WAIT = 10.0  # s; längere Wartezeiten werden als Fehler gemeldet
+
+
+class Garage61Error(Exception):
+    def __init__(self, message: str, status: int | None = None, code: str | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+class Garage61Client:
+    def __init__(self, token: str, base_url: str = DEFAULT_BASE_URL, timeout: float = 20.0) -> None:
+        if not token:
+            raise Garage61Error("Kein Garage61-Token eingetragen", code="no_token")
+        self.token = token
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    # --- HTTP --------------------------------------------------------------------
+
+    def _request(self, path: str, params: dict | None = None, accept: str = "application/json") -> bytes:
+        query = ""
+        if params:
+            clean = {}
+            for k, v in params.items():
+                if v is None:
+                    continue
+                if isinstance(v, (list, tuple)):
+                    v = ",".join(str(x) for x in v)
+                elif isinstance(v, bool):
+                    v = "true" if v else "false"
+                clean[k] = v
+            query = "?" + urllib.parse.urlencode(clean)
+        url = f"{self.base_url}{path}{query}"
+        for attempt in range(2):
+            req = urllib.request.Request(url, headers={
+                "Authorization": f"Bearer {self.token}",
+                "Accept": accept,
+                "User-Agent": USER_AGENT,
+            })
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as res:
+                    return res.read()
+            except urllib.error.HTTPError as exc:
+                body = exc.read()
+                message, code, retry = _error_details(exc, body)
+                if exc.code == 429 and attempt == 0 and retry is not None and retry <= MAX_AUTO_RETRY_WAIT:
+                    time.sleep(retry)
+                    continue
+                raise Garage61Error(_friendly(exc.code, message, retry), status=exc.code, code=code) from None
+            except urllib.error.URLError as exc:
+                raise Garage61Error(f"Garage61 nicht erreichbar: {exc.reason}", code="network") from None
+        raise Garage61Error("Garage61: zu viele Anfragen", status=429, code="rate_limited")
+
+    def _json(self, path: str, params: dict | None = None):
+        return json.loads(self._request(path, params).decode("utf-8"))
+
+    # --- Endpunkte --------------------------------------------------------------
+
+    def me(self) -> dict:
+        return self._json("/me")
+
+    def cars(self) -> list[dict]:
+        return self._json("/cars").get("items", [])
+
+    def tracks(self) -> list[dict]:
+        return self._json("/tracks").get("items", [])
+
+    def find_laps(self, **params) -> dict:
+        return self._json("/laps", params)
+
+    def lap_csv(self, lap_id: str) -> str:
+        _check_id(lap_id)
+        return self._request(f"/laps/{lap_id}/csv", accept="text/csv").decode("utf-8-sig")
+
+
+def _check_id(lap_id: str) -> None:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(lap_id)):
+        raise Garage61Error("Ungültige Runden-ID", code="bad_id")
+
+
+def _error_details(exc: urllib.error.HTTPError, body: bytes) -> tuple[str, str | None, float | None]:
+    message, code, retry = "", None, None
+    try:
+        data = json.loads(body.decode("utf-8"))
+        message = data.get("message", "")
+        code = data.get("code")
+        retry = (data.get("details") or {}).get("retryAfterSeconds")
+    except (ValueError, AttributeError):
+        pass
+    header = exc.headers.get("Retry-After") if exc.headers else None
+    if retry is None and header:
+        try:
+            retry = float(header)
+        except ValueError:
+            pass
+    return message, code, float(retry) if retry is not None else None
+
+
+def _friendly(status: int, message: str, retry: float | None) -> str:
+    if status == 401:
+        return "Garage61-Token ungültig oder abgelaufen"
+    if status == 403:
+        return ("Keine Berechtigung bei Garage61 (driving_data freigeschaltet und zugestimmt? "
+                "Für fremde Telemetrie ist ein Pro-Plan nötig)")
+    if status == 404:
+        return "Bei Garage61 nicht gefunden"
+    if status == 429:
+        return f"Garage61-Anfragelimit erreicht, bitte {int(retry or 60)} s warten"
+    return f"Garage61-Fehler {status}: {message or 'unbekannt'}"
+
+
+# --- Telemetrie-CSV → Lap ------------------------------------------------------------
+
+_COLUMNS = {
+    "pct": ["lapdistpct", "lapdistancepct", "distancepct", "distpct", "lappct", "pct"],
+    "dist": ["lapdist", "lapdistance", "distance", "dist"],
+    "time": ["sessiontime", "time", "laptime", "lapcurrentlaptime", "elapsed", "t"],
+    "speed": ["speed", "speedms", "velocity", "vel"],
+    "throttle": ["throttle", "throttleraw"],
+    "brake": ["brake", "brakeraw"],
+    "clutch": ["clutch"],
+    "steering": ["steeringwheelangle", "steering", "steer", "steeringangle"],
+    "gear": ["gear"],
+    "rpm": ["rpm", "enginerpm"],
+    "lat_accel": ["lataccel", "latacc", "lateralacceleration", "glat"],
+    "long_accel": ["longaccel", "longacc", "longitudinalacceleration", "glong"],
+    "position_type": ["positiontype"],
+}
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower().split("(")[0])
+
+
+def _find_columns(header: list[str]) -> dict[str, str]:
+    normalized = {_norm(h): h for h in header}
+    found = {}
+    for key, candidates in _COLUMNS.items():
+        for c in candidates:
+            if c in normalized:
+                found[key] = normalized[c]
+                break
+    return found
+
+
+def _num(value: str, default: float = 0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_m: float | None = None) -> Lap:
+    """Wandelt eine Garage61-Telemetrie-CSV in eine gültige Lap um.
+
+    Fehlt eine Zeitspalte, wird die Zeit aus Geschwindigkeit und Distanz integriert und auf
+    die bekannte Rundenzeit skaliert.
+    """
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise Garage61Error("Leere Telemetrie-CSV", code="bad_csv")
+    cols = _find_columns(reader.fieldnames)
+    if "speed" not in cols or ("pct" not in cols and "dist" not in cols):
+        raise Garage61Error(
+            "Unbekanntes CSV-Format (Spalten: " + ", ".join(reader.fieldnames[:20]) + ")", code="bad_csv"
+        )
+    rows = list(reader)
+    if len(rows) < 10:
+        raise Garage61Error("Zu wenig Telemetrie-Daten", code="bad_csv")
+
+    def col(key: str, default: float = 0.0) -> list[float]:
+        name = cols.get(key)
+        return [_num(r.get(name), default) if name else default for r in rows]
+
+    speed = col("speed")
+    if max(speed) > 120:  # offenbar km/h statt m/s
+        speed = [v / 3.6 for v in speed]
+
+    if "pct" in cols:
+        pct = col("pct")
+        if max(pct) > 1.5:  # Prozent statt Anteil
+            pct = [p / 100 for p in pct]
+    else:
+        dist = col("dist")
+        total = track_length_m or max(dist)
+        pct = [d / total for d in dist]
+
+    throttle = col("throttle")
+    brake = col("brake")
+    clutch = col("clutch", 1.0)
+    for series in (throttle, brake, clutch):
+        if max(series) > 1.5:
+            series[:] = [v / 100 for v in series]
+    steering = col("steering")
+    if max(abs(v) for v in steering) > 12:  # Grad statt rad
+        steering = [v * 3.141592653589793 / 180 for v in steering]
+    gear = col("gear")
+    rpm = col("rpm")
+    lat = col("lat_accel")
+    lon = col("long_accel")
+    pos_type = col("position_type", 3.0)
+
+    if "time" in cols:
+        t = col("time")
+        t0 = t[0]
+        times = [x - t0 for x in t]
+    else:
+        times = [0.0]
+        for i in range(1, len(rows)):
+            dp = max(0.0, pct[i] - pct[i - 1])
+            v = max(1.0, (speed[i] + speed[i - 1]) / 2)
+            times.append(times[-1] + dp / v)
+        scale = lap_time / times[-1] if times[-1] > 0 else 1.0
+        times = [x * scale for x in times]
+
+    samples = [
+        TelemetrySample(
+            session_time=times[i],
+            lap=lap_number,
+            lap_dist_pct=min(max(pct[i], 0.0), 1.0),
+            speed=speed[i],
+            throttle=throttle[i],
+            brake=brake[i],
+            clutch=clutch[i],
+            steering=steering[i],
+            gear=int(gear[i]),
+            rpm=rpm[i],
+            lat_accel=lat[i],
+            long_accel=lon[i],
+            on_pit_road=pos_type[i] in (1.0, 2.0),
+        )
+        for i in range(len(rows))
+    ]
+    lap = Lap(number=lap_number, samples=samples, start_time=0.0, lap_time=lap_time, complete=True)
+    return lap
+
+
+# --- Hilfen für Zuordnung und Anzeige ------------------------------------------------
+
+def driver_name(item: dict) -> str:
+    d = item.get("driver") or {}
+    if not isinstance(d, dict):
+        return ""
+    name = " ".join(p for p in (d.get("firstName"), d.get("lastName")) if p)
+    return d.get("nickName") or name or d.get("slug") or ""
+
+
+def _same(a: str | None, b: str | None) -> bool:
+    return bool(a) and bool(b) and re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
+
+
+def match_id(items: list[dict], platform_id: int | None, name: str | None, variant: str | None = None) -> int | None:
+    """Garage61-ID zu einem iRacing-Auto oder einer iRacing-Strecke finden."""
+    iracing = [i for i in items if str(i.get("platform", "")).lower() == "iracing"] or items
+    if platform_id is not None:
+        for i in iracing:
+            if str(i.get("platform_id")) == str(platform_id):
+                return i.get("id")
+    if name:
+        candidates = [i for i in iracing if _same(i.get("name"), name)]
+        if variant:
+            exact = [i for i in candidates if _same(i.get("variant"), variant)]
+            candidates = exact or candidates
+        if candidates:
+            return candidates[0].get("id")
+    return None
+
+
+class Garage61Service:
+    """Komfortschicht: Zuordnung, Caching und Laden von Referenzrunden."""
+
+    CONTENT_TTL = 24 * 3600
+
+    def __init__(self, token_getter, cache_dir: Path | None = None, base_url: str = DEFAULT_BASE_URL) -> None:
+        self._token_getter = token_getter
+        self.cache_dir = Path(cache_dir) if cache_dir else None
+        self.base_url = base_url
+        self._content: dict[str, tuple[float, list[dict]]] = {}
+        self._status: tuple[float, str, dict] | None = None
+
+    def client(self) -> Garage61Client:
+        return Garage61Client(self._token_getter(), base_url=self.base_url)
+
+    @property
+    def configured(self) -> bool:
+        return bool(self._token_getter())
+
+    def status(self, force: bool = False) -> dict:
+        token = self._token_getter()
+        if not token:
+            return {"configured": False}
+        if not force and self._status and self._status[1] == token and time.time() - self._status[0] < 300:
+            return self._status[2]
+        try:
+            me = self.client().me()
+            perms = me.get("apiPermissions", [])
+            result = {
+                "configured": True,
+                "ok": True,
+                "user": " ".join(p for p in (me.get("firstName"), me.get("lastName")) if p) or me.get("slug"),
+                "plan": me.get("subscriptionPlan"),
+                "permissions": perms,
+                "driving_data": "driving_data" in perms,
+                "teams": [
+                    {"slug": t.get("slug"), "name": t.get("name") or t.get("slug")}
+                    for t in me.get("teams") or [] if isinstance(t, dict) and t.get("slug")
+                ],
+            }
+        except Garage61Error as exc:
+            result = {"configured": True, "ok": False, "error": str(exc)}
+        self._status = (time.time(), token, result)
+        return result
+
+    def _cached_content(self, kind: str) -> list[dict]:
+        hit = self._content.get(kind)
+        if hit and time.time() - hit[0] < self.CONTENT_TTL:
+            return hit[1]
+        client = self.client()
+        items = client.cars() if kind == "cars" else client.tracks()
+        self._content[kind] = (time.time(), items)
+        return items
+
+    def resolve(self, meta: dict) -> tuple[int | None, int | None]:
+        car = match_id(self._cached_content("cars"), meta.get("car_id"), meta.get("car"))
+        track = match_id(
+            self._cached_content("tracks"), meta.get("track_id"), meta.get("track"), meta.get("track_config")
+        )
+        return car, track
+
+    def reference_laps(self, meta: dict, drivers: str = "visible", limit: int = 25, team: str = "") -> dict:
+        """Schnellste Runden für Auto/Strecke aus `meta` (session.json oder SessionInfo-Felder).
+
+        drivers: "me" = nur eigene, "team" = Teamkollegen aus `team` (Slug), "visible" = alles Sichtbare.
+        """
+        car, track = self.resolve(meta)
+        if car is None or track is None:
+            missing = [n for n, v in (("Auto", car), ("Strecke", track)) if v is None]
+            raise Garage61Error(f"{' und '.join(missing)} bei Garage61 nicht gefunden", code="no_match")
+        params = {"cars": [car], "tracks": [track], "group": "driver", "limit": 200}
+        if drivers == "me":
+            params["drivers"] = ["me"]
+        elif drivers == "team" and team:
+            params["teams"] = [team]
+        data = self.client().find_laps(**params)
+        items = [i for i in data.get("items", []) if i.get("lapTime") and not i.get("incomplete")]
+        items.sort(key=lambda i: i["lapTime"])
+        laps = [
+            {
+                "id": i.get("id"),
+                "lap_time": i.get("lapTime"),
+                "driver": driver_name(i),
+                "date": i.get("startTime"),
+                "telemetry": bool(i.get("canViewTelemetry")),
+                "clean": bool(i.get("clean")),
+                "driver_rating": i.get("driverRating"),
+            }
+            for i in items[:limit]
+        ]
+        return {"car_id": car, "track_id": track, "total": data.get("total", len(items)), "laps": laps}
+
+    def chosen_reference(self, meta: dict, g61: dict) -> tuple[dict, Lap] | None:
+        """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste."""
+        if g61.get("lap_id"):
+            car, track = self.resolve(meta)
+            if (car, track) == (g61.get("lap_car"), g61.get("lap_track")):
+                entry = {"id": g61["lap_id"], "lap_time": g61["lap_time"], "driver": g61.get("lap_driver", "")}
+                return entry, self.load_lap(g61["lap_id"], g61["lap_time"], meta.get("track_length_m"))
+        return self.fastest_reference(meta, drivers=g61.get("drivers", "visible"), team=g61.get("team", ""))
+
+    def load_lap(self, lap_id: str, lap_time: float, track_length_m: float | None = None) -> Lap:
+        """Telemetrie einer Garage61-Runde laden (mit Festplatten-Cache)."""
+        _check_id(lap_id)
+        text = None
+        cache = self.cache_dir / f"{lap_id}.csv" if self.cache_dir else None
+        if cache and cache.is_file():
+            text = cache.read_text(encoding="utf-8")
+        if text is None:
+            text = self.client().lap_csv(lap_id)
+            if cache:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_text(text, encoding="utf-8")
+        return parse_lap_csv(text, lap_time=lap_time, track_length_m=track_length_m)
+
+    def fastest_reference(self, meta: dict, drivers: str = "visible", team: str = "") -> tuple[dict, Lap] | None:
+        """Schnellste Runde mit sichtbarer Telemetrie laden, oder None."""
+        result = self.reference_laps(meta, drivers=drivers, limit=50, team=team)
+        for entry in result["laps"]:
+            if entry["telemetry"]:
+                return entry, self.load_lap(entry["id"], entry["lap_time"], meta.get("track_length_m"))
+        return None

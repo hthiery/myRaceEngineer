@@ -1,0 +1,176 @@
+"""Verbindet Einstellungen mit der laufenden Session: Stimme, Ingenieur, Sektoren, Garage61-Referenz."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.live import LiveSession
+from myraceengineer.settings import SettingsStore, effective_mode
+from myraceengineer.telemetry.models import SessionInfo
+from myraceengineer.voice.speaker import NullSpeaker, Speaker
+
+SpeakerFactory = Callable[[dict], Speaker]
+
+_VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume")
+
+
+class LiveController:
+    def __init__(
+        self,
+        store: SettingsStore,
+        session: LiveSession,
+        engineer: RaceEngineer,
+        info: SessionInfo,
+        speaker_factory: SpeakerFactory,
+        garage61: Garage61Service | None = None,
+    ) -> None:
+        self.store = store
+        self.session = session
+        self.engineer = engineer
+        self.info = info
+        self.speaker_factory = speaker_factory
+        self.garage61 = garage61
+        self.speaker: Speaker = NullSpeaker()
+        self.reference_status: dict = {"state": "off"}
+        self.session_type = info.session_type
+        self.mode = effective_mode(store.get()["mode"]["active"], self.session_type)
+        self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
+        self._ref_thread: threading.Thread | None = None
+        self._ref_generation = 0
+        self._lock = threading.Lock()
+
+    # --- Start / Ende --------------------------------------------------------------
+
+    def start(self) -> None:
+        settings = self.store.get()
+        self._apply_voice(settings["voice"])
+        self._apply_engineer(settings)
+        self._apply_reference(settings["garage61"])
+        self.store.subscribe(self._on_change)
+
+    def close(self) -> None:
+        self.speaker.close()
+
+    def status(self) -> dict:
+        return {
+            "voice_name": getattr(self.speaker, "voice_name", None),
+            "reference_status": self.reference_status,
+            "mode": self.mode,
+            "mode_setting": self.store.get()["mode"]["active"],
+            "session_type": self.session_type,
+        }
+
+    # --- Modus -----------------------------------------------------------------------
+
+    def set_session_type(self, session_type: str | None) -> None:
+        """Von der Telemetrie-Schleife aufgerufen, wenn iRacing die Session wechselt."""
+        if session_type == self.session_type:
+            return
+        self.session_type = session_type
+        self._update_mode(self.store.get())
+
+    def _update_mode(self, settings: dict, announce: bool = True) -> None:
+        mode = effective_mode(settings["mode"]["active"], self.session_type)
+        changed = mode != self.mode
+        self.mode = mode
+        self._apply_engineer(settings)
+        self._apply_external()
+        if changed and announce:
+            print(f"\nModus: {'Rennen' if mode == 'race' else 'Training'}")
+            if settings["voice"]["enabled"]:
+                self.engineer.announce_mode(mode)
+
+    def _apply_external(self) -> None:
+        """Garage61-Referenz nur im Training verwenden; im Rennen zählt die eigene Bestzeit."""
+        if self.mode == "training" and self._g61_ref is not None:
+            self.session.set_external_reference(*self._g61_ref)
+        else:
+            self.session.set_external_reference(None)
+
+    # --- Änderungen ------------------------------------------------------------------
+
+    def _on_change(self, old: dict, new: dict) -> None:
+        if any(old["voice"][k] != new["voice"][k] for k in _VOICE_KEYS):
+            self._apply_voice(new["voice"])
+        self._update_mode(new)
+        if old["engineer"]["sectors"] != new["engineer"]["sectors"]:
+            self.session.set_sectors(new["engineer"]["sectors"])
+        if any(old["garage61"][k] != new["garage61"][k] for k in new["garage61"] if k != "token") or (
+            new["garage61"]["reference"] == "garage61" and old["garage61"]["token"] != new["garage61"]["token"]
+        ):
+            self._apply_reference(new["garage61"])
+
+    def _apply_voice(self, voice: dict) -> None:
+        with self._lock:
+            old = self.speaker
+            try:
+                self.speaker = self.speaker_factory(voice) if voice["enabled"] else NullSpeaker()
+            except Exception as exc:  # Sprachausgabe darf die Session nie stoppen
+                print(f"\nSprachausgabe nicht verfügbar: {exc}")
+                self.speaker = NullSpeaker()
+            self.engineer.configure(speaker=self.speaker)
+            old.close()
+
+    def _apply_engineer(self, settings: dict) -> None:
+        v, e = settings["voice"], settings["engineer"]
+        callouts = settings["mode"]["race_callouts"] if self.mode == "race" else v["callouts"]
+        self.engineer.configure(
+            lang=v["lang"], callouts=callouts, min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
+            corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
+        )
+
+    def _apply_reference(self, g61: dict) -> None:
+        """Garage61-Referenz im Hintergrund laden; bis dahin gilt die eigene Bestzeit."""
+        self._ref_generation += 1
+        generation = self._ref_generation
+        if g61["reference"] != "garage61":
+            self._g61_ref = None
+            self._apply_external()
+            self.reference_status = {"state": "off"}
+            return
+        if self.garage61 is None or not g61["token"]:
+            self._g61_ref = None
+            self._apply_external()
+            self.reference_status = {"state": "error", "message": "Kein Garage61-Token eingetragen"}
+            return
+        self.reference_status = {"state": "loading"}
+
+        def load() -> None:
+            meta = {
+                "car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
+                "track_id": self.info.track_id, "track_config": self.info.track_config,
+                "track_length_m": self.info.track_length_m,
+            }
+            try:
+                found = self.garage61.chosen_reference(meta, g61)
+            except Garage61Error as exc:
+                status, lap, info = {"state": "error", "message": str(exc)}, None, None
+            except Exception as exc:  # unerwartetes CSV o. Ä.
+                status, lap, info = {"state": "error", "message": f"Referenz nicht ladbar: {exc}"}, None, None
+            else:
+                if found is None:
+                    status = {"state": "error", "message": "Keine Garage61-Runde mit sichtbarer Telemetrie gefunden"}
+                    lap, info = None, None
+                else:
+                    entry, lap = found
+                    info = {"driver": entry["driver"], "lap_id": entry["id"]}
+                    status = {"state": "ok", **info, "lap_time": entry["lap_time"]}
+            if generation != self._ref_generation:
+                return  # inzwischen wieder geändert
+            self._g61_ref = (lap, info) if lap is not None else None
+            self._apply_external()
+            self.reference_status = status
+            if status["state"] == "ok":
+                print(f"\nGarage61-Referenz: {status['driver']} {status['lap_time']:.3f} s")
+            else:
+                print(f"\nGarage61-Referenz: {status['message']}")
+
+        self._ref_thread = threading.Thread(target=load, name="garage61-reference", daemon=True)
+        self._ref_thread.start()
+
+    def wait_reference(self, timeout: float = 30.0) -> None:
+        if self._ref_thread is not None:
+            self._ref_thread.join(timeout)

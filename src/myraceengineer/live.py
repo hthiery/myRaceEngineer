@@ -14,7 +14,11 @@ _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
 
 class LiveSession:
-    """Verarbeitet den Sample-Strom und hält einen Schnappschuss für die Anzeige bereit."""
+    """Verarbeitet den Sample-Strom und hält einen Schnappschuss für die Anzeige bereit.
+
+    Das Live-Delta bezieht sich auf die Referenz: eine externe Runde (z. B. Garage61), wenn
+    gesetzt, sonst die eigene Bestzeit dieser Session.
+    """
 
     def __init__(
         self,
@@ -29,12 +33,19 @@ class LiveSession:
         self.sectors = sectors
         self.engineer = engineer
         self.best: ReferenceLap | None = None
+        self.external: ReferenceLap | None = None
+        self.external_info: dict | None = None
         self.last_lap: Lap | None = None
         self.delta: float | None = None
         self.laps: list[dict] = []
+        self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._last: TelemetrySample | None = None
         self._lock = threading.Lock()
+
+    @property
+    def reference(self) -> ReferenceLap | None:
+        return self.external or self.best
 
     def process(self, s: TelemetrySample) -> Lap | None:
         finished = self.detector.feed(s)
@@ -42,8 +53,9 @@ class LiveSession:
             if finished is not None:
                 self._finish_lap(finished)
             elapsed = self.detector.elapsed(s)
-            if self.best is not None and elapsed is not None:
-                self.delta = self.best.delta(s.lap_dist_pct, elapsed)
+            ref = self.reference
+            if ref is not None and elapsed is not None:
+                self.delta = ref.delta(s.lap_dist_pct, elapsed)
                 if not self._delta_trace or s.lap_dist_pct - self._delta_trace[-1][0] >= _DELTA_STEP:
                     self._delta_trace.append((s.lap_dist_pct, self.delta))
             else:
@@ -58,7 +70,11 @@ class LiveSession:
         self._delta_trace = []
         if self.recorder is not None and len(lap.samples) > 1:
             self.recorder.save_lap(lap)
-        sectors = LapTrace.from_lap(lap).sector_times(self.sectors) if lap.valid else None
+        sectors = None
+        if lap.valid:
+            trace = LapTrace.from_lap(lap)
+            self._valid_traces[len(self.laps)] = trace
+            sectors = trace.sector_times(self.sectors)
         self.laps.append(
             {
                 "number": lap.number,
@@ -73,7 +89,26 @@ class LiveSession:
         if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
         if self.engineer is not None:
-            self.engineer.on_lap(lap, previous_best)
+            self.engineer.on_lap(lap, previous_best, self.external)
+
+    # --- Einstellungen während der Fahrt ------------------------------------------
+
+    def set_sectors(self, sectors: int) -> None:
+        """Sektoranzahl ändern; Sektorzeiten bisheriger Runden werden neu berechnet."""
+        with self._lock:
+            self.sectors = sectors
+            for idx, trace in self._valid_traces.items():
+                self.laps[idx]["sectors"] = trace.sector_times(sectors)
+            if self.engineer is not None:
+                self.engineer.configure(sectors=sectors)
+
+    def set_external_reference(self, lap: Lap | None, info: dict | None = None) -> None:
+        """Externe Referenzrunde setzen (None = wieder eigene Bestzeit)."""
+        ref = ReferenceLap(lap) if lap is not None else None
+        with self._lock:
+            self.external = ref
+            self.external_info = info if ref is not None else None
+            self._delta_trace = []
 
     def snapshot(self) -> dict:
         """JSON-fähiger Zustand für das Dashboard (thread-sicher)."""
@@ -81,6 +116,13 @@ class LiveSession:
             s = self._last
             info = self.info
             summary = sector_summary(list(self.laps), self.sectors)
+            ref = self.reference
+            if self.external is not None:
+                reference = {"source": "garage61", "lap_time": self.external.lap_time, **(self.external_info or {})}
+            elif self.best is not None:
+                reference = {"source": "own", "lap_time": self.best.lap_time}
+            else:
+                reference = None
             return {
                 "connected": s is not None,
                 "track": info.track if info else None,
@@ -93,10 +135,9 @@ class LiveSession:
                 "speed_kmh": s.speed_kmh if s else None,
                 "gear": s.gear if s else None,
                 "rpm": s.rpm if s else None,
-                "throttle": s.throttle if s else None,
-                "brake": s.brake if s else None,
                 "best_lap": self.best.lap_time if self.best else None,
                 "last_lap": self.last_lap.lap_time if self.last_lap else None,
+                "reference": reference if ref is not None else None,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,
