@@ -9,7 +9,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Rundenerkennung mit interpolierter Rundenzeit, Erkennung von Out-Laps und Boxenrunden
 - [x] Live-Delta zur eigenen Bestzeit
 - [x] Aufzeichnung: eine CSV-Datei pro Runde und eine `session.json`
-- [ ] Runden- und Sektoranalyse mit Dashboard
+- [x] Web-Dashboard (Deutsch/Englisch): Live-Ansicht, Runden- und Sektoranalyse, Rundenvergleich
 - [ ] Vergleich mit Garage61
 - [ ] Sprachansagen
 - [ ] Setup-Vorschläge
@@ -31,7 +31,11 @@ mre live            # wartet auf iRacing, zeigt Live-Daten und zeichnet auf
 mre live --sim      # Simulator statt iRacing
 mre live --sim --fast --laps 5   # 5 simulierte Runden ohne Echtzeit
 mre live --no-record             # nur anzeigen
+mre live --dashboard             # zusätzlich Web-Dashboard mit Live-Ansicht
+mre dashboard                    # gespeicherte Sessions auswerten
 ```
+
+Die vollständige Dokumentation (Deutsch/Englisch) liegt in [docs/index.html](docs/index.html).
 
 Aufzeichnungen landen in `data/sessions/<datum>_<strecke>/`.
 
@@ -59,6 +63,9 @@ src/myraceengineer/
   telemetry/iracing.py    Live-Quelle iRacing
   telemetry/simulated.py  Simulator-Quelle
   laps.py                 LapDetector, ReferenceLap (Delta)
+  live.py                 LiveSession (Live-Zustand fürs Dashboard)
   recorder.py             Speichern und Laden von Runden
+  analysis.py             Sektoren, Resampling, Rundenvergleich
+  dashboard/              Webserver und Oberfläche
   cli.py                  Kommando `mre`
 ```

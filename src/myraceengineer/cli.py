@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+import webbrowser
 from pathlib import Path
 
-from myraceengineer.laps import Lap, LapDetector, ReferenceLap
+from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder
-from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.telemetry.source import TelemetrySource
+
+__all__ = ["LiveSession", "main"]
 
 
 _STATUS_WIDTH = 100  # Zeilenbreite, damit \r alte Ausgaben vollständig überschreibt
@@ -27,29 +29,6 @@ def fmt_delta(delta: float | None) -> str:
     if delta is None:
         return "  ---  "
     return f"{delta:+.3f}"
-
-
-class LiveSession:
-    """Verarbeitet den Sample-Strom: Runden erkennen, speichern, Delta zur Bestzeit."""
-
-    def __init__(self, recorder: SessionRecorder | None = None) -> None:
-        self.detector = LapDetector()
-        self.recorder = recorder
-        self.best: ReferenceLap | None = None
-        self.last_lap: Lap | None = None
-        self.delta: float | None = None
-
-    def process(self, s: TelemetrySample) -> Lap | None:
-        finished = self.detector.feed(s)
-        if finished is not None:
-            self.last_lap = finished
-            if self.recorder is not None and len(finished.samples) > 1:
-                self.recorder.save_lap(finished)
-            if finished.valid and (self.best is None or finished.lap_time < self.best.lap_time):
-                self.best = ReferenceLap(finished)
-        elapsed = self.detector.elapsed(s)
-        self.delta = self.best.delta(s.lap_dist_pct, elapsed) if self.best and elapsed is not None else None
-        return finished
 
 
 def _make_source(args: argparse.Namespace) -> TelemetrySource:
@@ -74,7 +53,16 @@ def run_live(args: argparse.Namespace) -> int:
     if recorder:
         print(f"Aufzeichnung nach: {recorder.path}")
 
-    session = LiveSession(recorder)
+    session = LiveSession(recorder, info=info, sectors=args.sectors)
+    server = None
+    if args.dashboard:
+        from myraceengineer.dashboard import DashboardServer
+
+        server = DashboardServer(Path(args.data_dir), port=args.port, live_snapshot=session.snapshot)
+        server.start()
+        print(f"Dashboard: {server.url}")
+        if not args.no_browser:
+            webbrowser.open(server.url + "#live")
     last_print = 0.0
     try:
         for s in source.samples():
@@ -102,6 +90,25 @@ def run_live(args: argparse.Namespace) -> int:
         pass
     finally:
         source.close()
+        if server is not None:
+            server.stop()
+        print("\nBeendet.")
+    return 0
+
+
+def run_dashboard(args: argparse.Namespace) -> int:
+    from myraceengineer.dashboard import DashboardServer
+
+    server = DashboardServer(Path(args.data_dir), port=args.port)
+    print(f"Dashboard: {server.url}  (Beenden mit Strg+C)")
+    if not args.no_browser:
+        webbrowser.open(server.url + "#analysis")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.httpd.server_close()
         print("\nBeendet.")
     return 0
 
@@ -117,7 +124,17 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--seed", type=int, default=None, help="(Simulator) Zufallsstartwert")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
+    live.add_argument("--sectors", type=int, default=3, help="Anzahl Sektoren für die Live-Tabelle")
+    live.add_argument("--dashboard", action="store_true", help="Web-Dashboard mit Live-Ansicht starten")
+    live.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
+    live.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
     live.set_defaults(func=run_live)
+
+    dash = sub.add_parser("dashboard", help="Web-Dashboard für gespeicherte Sessions")
+    dash.add_argument("--data-dir", default="data/sessions", help="Ordner mit Aufzeichnungen")
+    dash.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
+    dash.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
+    dash.set_defaults(func=run_dashboard)
     return parser
 
 

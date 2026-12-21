@@ -1,0 +1,94 @@
+"""Live-Verarbeitung: Runden erkennen, speichern, Delta berechnen, Zustand fürs Dashboard bereitstellen."""
+
+from __future__ import annotations
+
+import threading
+
+from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
+from myraceengineer.laps import Lap, LapDetector, ReferenceLap
+from myraceengineer.recorder import SessionRecorder
+from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+
+_DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
+
+
+class LiveSession:
+    """Verarbeitet den Sample-Strom und hält einen Schnappschuss für die Anzeige bereit."""
+
+    def __init__(
+        self,
+        recorder: SessionRecorder | None = None,
+        info: SessionInfo | None = None,
+        sectors: int = DEFAULT_SECTORS,
+    ) -> None:
+        self.detector = LapDetector()
+        self.recorder = recorder
+        self.info = info
+        self.sectors = sectors
+        self.best: ReferenceLap | None = None
+        self.last_lap: Lap | None = None
+        self.delta: float | None = None
+        self.laps: list[dict] = []
+        self._delta_trace: list[tuple[float, float]] = []
+        self._last: TelemetrySample | None = None
+        self._lock = threading.Lock()
+
+    def process(self, s: TelemetrySample) -> Lap | None:
+        finished = self.detector.feed(s)
+        with self._lock:
+            if finished is not None:
+                self._finish_lap(finished)
+            elapsed = self.detector.elapsed(s)
+            if self.best is not None and elapsed is not None:
+                self.delta = self.best.delta(s.lap_dist_pct, elapsed)
+                if not self._delta_trace or s.lap_dist_pct - self._delta_trace[-1][0] >= _DELTA_STEP:
+                    self._delta_trace.append((s.lap_dist_pct, self.delta))
+            else:
+                self.delta = None
+            self._last = s
+        return finished
+
+    def _finish_lap(self, lap: Lap) -> None:
+        self.last_lap = lap
+        self._delta_trace = []
+        if self.recorder is not None and len(lap.samples) > 1:
+            self.recorder.save_lap(lap)
+        sectors = LapTrace.from_lap(lap).sector_times(self.sectors) if lap.valid else None
+        self.laps.append(
+            {
+                "number": lap.number,
+                "lap_time": lap.lap_time,
+                "valid": lap.valid,
+                "pit": lap.pit,
+                "complete": lap.complete,
+                "sectors": sectors,
+            }
+        )
+        if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
+            self.best = ReferenceLap(lap)
+
+    def snapshot(self) -> dict:
+        """JSON-fähiger Zustand für das Dashboard (thread-sicher)."""
+        with self._lock:
+            s = self._last
+            info = self.info
+            summary = sector_summary(list(self.laps), self.sectors)
+            return {
+                "connected": s is not None,
+                "track": info.track if info else None,
+                "car": info.car if info else None,
+                "session_id": self.recorder.path.name if self.recorder else None,
+                "lap": s.lap if s else None,
+                "pct": s.lap_dist_pct if s else None,
+                "elapsed": self.detector.elapsed(s) if s else None,
+                "delta": self.delta,
+                "speed_kmh": s.speed_kmh if s else None,
+                "gear": s.gear if s else None,
+                "rpm": s.rpm if s else None,
+                "throttle": s.throttle if s else None,
+                "brake": s.brake if s else None,
+                "best_lap": self.best.lap_time if self.best else None,
+                "last_lap": self.last_lap.lap_time if self.last_lap else None,
+                "delta_trace": [list(p) for p in self._delta_trace],
+                **summary,
+            }

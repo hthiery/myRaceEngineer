@@ -1,0 +1,93 @@
+import pytest
+
+from myraceengineer.analysis import LapTrace, SessionStore, compare
+
+
+def test_sector_times_sum_to_lap_time(recorded_session):
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    trace = store.trace(sid, 2)
+    for n in (1, 3, 7):
+        sectors = trace.sector_times(n)
+        assert len(sectors) == n
+        assert sum(sectors) == pytest.approx(trace.lap_time, abs=1e-9)
+        assert all(s > 0 for s in sectors)
+
+
+def test_time_at_bounds(recorded_session):
+    base, sid, _ = recorded_session
+    trace = SessionStore(base).trace(sid, 3)
+    assert trace.time_at(0.0) == pytest.approx(0.0, abs=0.02)
+    assert trace.time_at(1.0) == pytest.approx(trace.lap_time)
+    assert trace.time_at(0.25) < trace.time_at(0.5) < trace.time_at(0.75)
+
+
+def test_resample_shape(recorded_session):
+    base, sid, _ = recorded_session
+    data = SessionStore(base).trace(sid, 2).resample(100)
+    assert len(data["pct"]) == 100
+    assert data["pct"][0] == 0 and data["pct"][-1] == 1
+    for key in ("time", "speed_kmh", "throttle", "brake", "gear", "steering", "rpm"):
+        assert len(data[key]) == 100
+    assert max(data["throttle"]) <= 100 and min(data["brake"]) >= 0
+
+
+def test_compare_delta_ends_at_lap_time_difference(recorded_session):
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    a, b = store.trace(sid, 2), store.trace(sid, 3)
+    result = compare(a, b, 200)
+    assert result["delta"][0] == pytest.approx(0, abs=0.02)
+    assert result["delta"][-1] == pytest.approx(b.lap_time - a.lap_time)
+    assert compare(a, a, 50)["delta"] == pytest.approx([0] * 50, abs=1e-9)
+
+
+def test_session_detail_and_theoretical_best(recorded_session):
+    base, sid, _ = recorded_session
+    detail = SessionStore(base).session_detail(sid, sectors=3)
+    assert detail["track"] == "Simulator Ring"
+    laps = detail["laps"]
+    assert [l["number"] for l in laps] == [1, 2, 3, 4]
+    assert laps[0]["valid"] is False and laps[0]["sectors"] is None  # Out-Lap
+    valid = [l for l in laps if l["valid"]]
+    assert len(valid) == 3
+    for i in range(3):
+        assert detail["best_sectors"][i] == pytest.approx(min(l["sectors"][i] for l in valid))
+    assert detail["theoretical_best"] <= min(l["lap_time"] for l in valid) + 1e-9
+
+
+def test_store_rejects_unknown_and_traversal(recorded_session):
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    with pytest.raises(KeyError):
+        store.session_dir("..")
+    with pytest.raises(KeyError):
+        store.load_lap(sid, 99)
+    with pytest.raises(ValueError):
+        store.trace(sid, 1)  # Out-Lap ist nicht auswertbar
+
+
+def test_list_sessions(recorded_session):
+    base, sid, _ = recorded_session
+    sessions = SessionStore(base).list_sessions()
+    assert [s["id"] for s in sessions] == [sid]
+    assert sessions[0]["laps"] == 4
+    assert SessionStore(base / "fehlt").list_sessions() == []
+
+
+def test_live_snapshot(recorded_session):
+    _, sid, live = recorded_session
+    snap = live.snapshot()
+    assert snap["connected"] and snap["session_id"] == sid
+    assert snap["track"] == "Simulator Ring"
+    assert len(snap["laps"]) == 4
+    assert snap["best_lap"] == pytest.approx(min(l["lap_time"] for l in snap["laps"] if l["valid"]))
+    assert snap["theoretical_best"] is not None
+    assert isinstance(snap["delta_trace"], list)
+
+
+def test_lap_trace_requires_valid_lap():
+    from myraceengineer.laps import Lap
+
+    with pytest.raises(ValueError):
+        LapTrace.from_lap(Lap(number=1))

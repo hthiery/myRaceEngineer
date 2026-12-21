@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myRaceEngineer</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="viz-root">
+  <header class="topbar">
+    <div class="brand" data-i18n="app.title">myRaceEngineer</div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-view="live" data-i18n="nav.live">Live</button>
+      <button class="tab" role="tab" data-view="analysis" data-i18n="nav.analysis">Analyse</button>
+    </nav>
+    <div class="tools">
+      <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
+      <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">◐</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Live-Ansicht -->
+    <section id="view-live" class="view" hidden>
+      <div id="live-unavailable" class="notice" hidden>
+        <span data-i18n="live.unavailable"></span>
+        <code>mre live --dashboard</code>
+      </div>
+      <div id="live-waiting" class="notice" hidden data-i18n="live.waiting"></div>
+      <div id="live-content" hidden>
+        <div class="live-head">
+          <div id="live-session" class="muted"></div>
+          <a id="live-open-analysis" href="#" class="link" data-i18n="live.openAnalysis" hidden></a>
+        </div>
+        <div class="tiles live-tiles">
+          <div class="tile tile-hero">
+            <div class="tile-label" data-i18n="live.delta"></div>
+            <div class="tile-value" id="live-delta">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label"><span data-i18n="live.current"></span> <span id="live-lap"></span></div>
+            <div class="tile-value num" id="live-elapsed">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="live.last"></div>
+            <div class="tile-value num" id="live-last">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="live.best"></div>
+            <div class="tile-value num" id="live-best">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="live.speed"></div>
+            <div class="tile-value num"><span id="live-speed">—</span> <small>km/h</small></div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="live.gear"></div>
+            <div class="tile-value num" id="live-gear">—</div>
+          </div>
+        </div>
+        <div class="pedals card">
+          <div class="pedal">
+            <span class="pedal-label" data-i18n="live.throttle"></span>
+            <div class="bar"><div class="bar-fill throttle" id="live-throttle"></div></div>
+            <span class="pedal-value num" id="live-throttle-v">0%</span>
+          </div>
+          <div class="pedal">
+            <span class="pedal-label" data-i18n="live.brake"></span>
+            <div class="bar"><div class="bar-fill brake" id="live-brake"></div></div>
+            <span class="pedal-value num" id="live-brake-v">0%</span>
+          </div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="live.deltaTrace"></h2>
+          <div id="live-delta-chart"></div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="analysis.laps"></h2>
+          <div id="live-laps"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Analyse-Ansicht -->
+    <section id="view-analysis" class="view" hidden>
+      <div class="filters">
+        <label><span data-i18n="analysis.session"></span>
+          <select id="session-select"></select>
+        </label>
+        <label><span data-i18n="analysis.sectors"></span>
+          <select id="sector-select">
+            <option value="3">3</option>
+            <option value="5">5</option>
+            <option value="10">10</option>
+          </select>
+        </label>
+      </div>
+      <div id="no-sessions" class="notice" hidden data-i18n="analysis.noSessions"></div>
+      <div id="analysis-content" hidden>
+        <div class="tiles">
+          <div class="tile">
+            <div class="tile-label" data-i18n="analysis.bestLap"></div>
+            <div class="tile-value num" id="an-best">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="analysis.theoretical"></div>
+            <div class="tile-value num" id="an-theoretical">—</div>
+          </div>
+          <div class="tile">
+            <div class="tile-label" data-i18n="analysis.lapCount"></div>
+            <div class="tile-value num" id="an-count">—</div>
+          </div>
+          <div class="tile tile-wide">
+            <div class="tile-label" data-i18n="analysis.track"></div>
+            <div class="tile-value tile-text" id="an-track">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <h2 data-i18n="analysis.laps"></h2>
+          <p class="muted" data-i18n="analysis.compareHint"></p>
+          <div id="an-laps"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h2 data-i18n="analysis.compare"></h2>
+            <div id="compare-legend" class="legend"></div>
+          </div>
+          <div id="compare-empty" class="notice" hidden data-i18n="analysis.needTwo"></div>
+          <div id="compare-charts" class="charts"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

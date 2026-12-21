@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="de" data-lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>myRaceEngineer – Dokumentation / Documentation</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --line: #e7e7e7; --accent: #257de0; --code-bg: #f1f3f6; --border: rgba(11,11,11,.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --line: #303030; --accent: #338ced; --code-bg: #232323; --border: rgba(255,255,255,.10);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  /* Sprachumschaltung: nur Blöcke der aktiven Sprache zeigen */
+  html[data-lang="de"] [lang="en"]:not(html), html[data-lang="en"] [lang="de"]:not(html) { display: none !important; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--border);
+           display: flex; align-items: center; gap: 16px; padding: 10px 24px; }
+  header .brand { font-weight: 700; font-size: 16px; }
+  header .sub { color: var(--ink2); }
+  .lang { margin-left: auto; display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .lang button { border: 0; background: var(--surface); color: var(--ink2); font: inherit; font-weight: 600;
+                 padding: 5px 12px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px;
+            max-width: 1180px; margin: 0 auto; padding: 24px; }
+  nav.toc { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 96px); overflow: auto; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc a { display: block; padding: 4px 10px; border-radius: 6px; color: var(--ink2); text-decoration: none; }
+  nav.toc a:hover { background: var(--code-bg); color: var(--ink); }
+
+  main { min-width: 0; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+            padding: 8px 28px 20px; margin-bottom: 20px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 20px 0 8px; scroll-margin-top: 80px; }
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  p, li { max-width: 78ch; }
+  a { color: var(--accent); }
+  .lead { color: var(--ink2); font-size: 16px; margin-top: 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px;
+         background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink2); font-weight: 600; font-size: 13px; }
+  td code { white-space: nowrap; }
+  .note { border-left: 3px solid var(--accent); background: var(--code-bg); padding: 8px 14px; border-radius: 0 8px 8px 0; }
+  .status-done::before { content: "✔ "; }
+  .status-open::before { content: "○ "; color: var(--ink2); }
+  footer { color: var(--ink2); text-align: center; padding: 8px 0 32px; font-size: 13px; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; max-height: none; }
+    section { padding: 4px 16px 16px; }
+  }
+  @media print {
+    header, nav.toc { display: none; }
+    .layout { display: block; }
+    section { border: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">myRaceEngineer</span>
+  <span class="sub" lang="de">Dokumentation</span><span class="sub" lang="en">Documentation</span>
+  <div class="lang" role="group" aria-label="Sprache / Language">
+    <button type="button" data-set-lang="de">Deutsch</button>
+    <button type="button" data-set-lang="en">English</button>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="Inhalt / Contents">
+    <ol>
+      <li><a href="#overview"><span lang="de">Überblick</span><span lang="en">Overview</span></a></li>
+      <li><a href="#install"><span lang="de">Installation</span><span lang="en">Installation</span></a></li>
+      <li><a href="#quickstart"><span lang="de">Schnellstart</span><span lang="en">Quick start</span></a></li>
+      <li><a href="#commands"><span lang="de">Befehle</span><span lang="en">Commands</span></a></li>
+      <li><a href="#dashboard">Dashboard</a></li>
+      <li><a href="#concepts"><span lang="de">Funktionsweise</span><span lang="en">How it works</span></a></li>
+      <li><a href="#data"><span lang="de">Datenformat</span><span lang="en">Data format</span></a></li>
+      <li><a href="#api"><span lang="de">HTTP-API</span><span lang="en">HTTP API</span></a></li>
+      <li><a href="#architecture"><span lang="de">Aufbau des Codes</span><span lang="en">Code structure</span></a></li>
+      <li><a href="#development"><span lang="de">Entwicklung &amp; Tests</span><span lang="en">Development &amp; tests</span></a></li>
+      <li><a href="#packaging"><span lang="de">Paket bauen</span><span lang="en">Packaging</span></a></li>
+      <li><a href="#troubleshooting"><span lang="de">Fehlerbehebung</span><span lang="en">Troubleshooting</span></a></li>
+      <li><a href="#roadmap">Roadmap</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <!-- ================================================================ -->
+    <section id="overview">
+      <h1>myRaceEngineer</h1>
+      <p class="lead" lang="de">Live-Telemetrie-Analyse für iRacing, geschrieben in Python.</p>
+      <p class="lead" lang="en">Live telemetry analysis for iRacing, written in Python.</p>
+
+      <div lang="de">
+        <p>myRaceEngineer liest während der Fahrt die Telemetrie deines Autos aus iRacing, erkennt Runden,
+          zeigt dir live dein Delta zur Bestzeit und speichert jede Runde. Im Web-Dashboard vergleichst du
+          anschließend zwei Runden Kurve für Kurve: Geschwindigkeit, Gas, Bremse, Gang und Lenkung über die
+          Rundendistanz, dazu Sektorzeiten und die theoretische Bestzeit.</p>
+        <h3>Funktionen</h3>
+        <ul>
+          <li>Live-Telemetrie aus iRacing (60 Hz) über die offizielle Shared-Memory-Schnittstelle</li>
+          <li>Rundenerkennung mit auf die Ziellinie interpolierter Rundenzeit</li>
+          <li>Erkennung von Out-Laps und Boxenrunden (zählen nicht als gültig)</li>
+          <li>Live-Delta zur eigenen Bestzeit, in der Konsole und im Dashboard</li>
+          <li>Aufzeichnung als CSV pro Runde plus <code>session.json</code></li>
+          <li>Web-Dashboard (Deutsch/Englisch, Hell/Dunkel) mit Live-Ansicht und Rundenanalyse</li>
+          <li>Simulator zum Ausprobieren ohne laufendes iRacing</li>
+        </ul>
+      </div>
+      <div lang="en">
+        <p>myRaceEngineer reads your car's telemetry from iRacing while you drive, detects laps, shows your
+          live delta to your best lap and records every lap. In the web dashboard you then compare two laps
+          corner by corner: speed, throttle, brake, gear and steering over lap distance, plus sector times
+          and the theoretical best lap.</p>
+        <h3>Features</h3>
+        <ul>
+          <li>Live telemetry from iRacing (60 Hz) via the official shared-memory interface</li>
+          <li>Lap detection with lap times interpolated to the finish line</li>
+          <li>Out-lap and pit-lap detection (not counted as valid)</li>
+          <li>Live delta to your own best lap, in the console and in the dashboard</li>
+          <li>Recording as one CSV per lap plus <code>session.json</code></li>
+          <li>Web dashboard (German/English, light/dark) with live view and lap analysis</li>
+          <li>Simulator to try everything without iRacing running</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="install">
+      <h2><span lang="de">Installation</span><span lang="en">Installation</span></h2>
+      <div lang="de">
+        <p>Voraussetzungen: Windows (iRacing läuft nur dort) und Python 3.11 oder neuer. Für die Analyse
+          gespeicherter Sessions und den Simulator reicht jedes Betriebssystem.</p>
+        <p>Im Projektordner eine virtuelle Umgebung anlegen und das Projekt installieren:</p>
+      </div>
+      <div lang="en">
+        <p>Requirements: Windows (iRacing only runs there) and Python 3.11 or newer. Analysing recorded
+          sessions and the simulator work on any operating system.</p>
+        <p>In the project folder, create a virtual environment and install the project:</p>
+      </div>
+<pre><code>python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"</code></pre>
+      <p lang="de">Danach steht der Befehl <code>mre</code> zur Verfügung, solange die Umgebung aktiv ist.
+        Ohne Aktivierung: <code>.venv\Scripts\mre.exe</code>.</p>
+      <p lang="en">After that the <code>mre</code> command is available while the environment is active.
+        Without activating it: <code>.venv\Scripts\mre.exe</code>.</p>
+      <p class="note" lang="de">Wenn PowerShell das Aktivierungsskript blockiert:
+        <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code>, oder <code>mre.exe</code> direkt mit Pfad aufrufen.</p>
+      <p class="note" lang="en">If PowerShell blocks the activation script:
+        <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code>, or call <code>mre.exe</code> by its path.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="quickstart">
+      <h2><span lang="de">Schnellstart</span><span lang="en">Quick start</span></h2>
+      <h3 lang="de">Ohne iRacing ausprobieren</h3>
+      <h3 lang="en">Try it without iRacing</h3>
+<pre><code>mre live --sim --dashboard</code></pre>
+      <p lang="de">Der Simulator fährt Runden auf einer erfundenen 4-km-Strecke. Der Browser öffnet die Live-Ansicht;
+        nach einigen Runden findest du die Session auch unter <b>Analyse</b>. Mit <kbd>Strg</kbd>+<kbd>C</kbd> beenden.</p>
+      <p lang="en">The simulator drives laps on a made-up 4 km track. The browser opens the live view; after a
+        few laps the session also appears under <b>Analysis</b>. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+
+      <h3 lang="de">Mit iRacing</h3>
+      <h3 lang="en">With iRacing</h3>
+<pre><code>mre live --dashboard</code></pre>
+      <p lang="de">Das Programm wartet, bis iRacing läuft und du im Auto sitzt. Gespeichert wird nach
+        <code>data/sessions/</code>.</p>
+      <p lang="en">The program waits until iRacing is running and you are in the car. Data is saved to
+        <code>data/sessions/</code>.</p>
+
+      <h3 lang="de">Gespeicherte Sessions auswerten</h3>
+      <h3 lang="en">Analyse recorded sessions</h3>
+<pre><code>mre dashboard</code></pre>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="commands">
+      <h2><span lang="de">Befehle</span><span lang="en">Commands</span></h2>
+      <h3><code>mre live</code></h3>
+      <p lang="de">Liest Live-Telemetrie, zeigt eine Statuszeile in der Konsole und zeichnet Runden auf.</p>
+      <p lang="en">Reads live telemetry, shows a status line in the console and records laps.</p>
+      <table>
+        <thead><tr><th>Option</th><th lang="de">Bedeutung</th><th lang="en">Meaning</th><th lang="de">Standard</th><th lang="en">Default</th></tr></thead>
+        <tbody>
+          <tr><td><code>--dashboard</code></td><td lang="de">Web-Dashboard mit Live-Ansicht starten</td><td lang="en">Start the web dashboard with live view</td><td>–</td></tr>
+          <tr><td><code>--port N</code></td><td lang="de">Port des Dashboards</td><td lang="en">Dashboard port</td><td><code>8765</code></td></tr>
+          <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
+          <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td><code>3</code></td></tr>
+          <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
+          <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
+          <tr><td><code>--sim</code></td><td lang="de">Simulator statt iRacing</td><td lang="en">Use the simulator instead of iRacing</td><td>–</td></tr>
+          <tr><td><code>--laps N</code></td><td lang="de">(Simulator) nach N Runden beenden</td><td lang="en">(Simulator) stop after N laps</td><td lang="de">endlos</td><td lang="en">endless</td></tr>
+          <tr><td><code>--fast</code></td><td lang="de">(Simulator) so schnell wie möglich statt Echtzeit</td><td lang="en">(Simulator) as fast as possible instead of real time</td><td>–</td></tr>
+          <tr><td><code>--seed N</code></td><td lang="de">(Simulator) reproduzierbare Rundenzeiten</td><td lang="en">(Simulator) reproducible lap times</td><td>–</td></tr>
+        </tbody>
+      </table>
+      <p lang="de">Die Statuszeile zeigt Runde, Position in %, laufende Rundenzeit, Delta zur Bestzeit,
+        Geschwindigkeit, Gang, Gas und Bremse. Nach jeder Runde erscheint eine Zeile mit Rundenzeit und Status.</p>
+      <p lang="en">The status line shows lap, position in %, current lap time, delta to best, speed, gear,
+        throttle and brake. After each lap a line with the lap time and status is printed.</p>
+
+      <h3><code>mre dashboard</code></h3>
+      <p lang="de">Startet nur das Web-Dashboard für gespeicherte Sessions (ohne Live-Daten).</p>
+      <p lang="en">Starts only the web dashboard for recorded sessions (no live data).</p>
+      <table>
+        <thead><tr><th>Option</th><th lang="de">Bedeutung</th><th lang="en">Meaning</th><th lang="de">Standard</th><th lang="en">Default</th></tr></thead>
+        <tbody>
+          <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Ordner mit Aufzeichnungen</td><td lang="en">Folder with recordings</td><td><code>data/sessions</code></td></tr>
+          <tr><td><code>--port N</code></td><td lang="de">Port</td><td lang="en">Port</td><td><code>8765</code></td></tr>
+          <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
+        </tbody>
+      </table>
+      <p class="note" lang="de">Das Dashboard lauscht nur auf <code>127.0.0.1</code>, ist also nur auf deinem Rechner erreichbar.</p>
+      <p class="note" lang="en">The dashboard only listens on <code>127.0.0.1</code>, so it is reachable from your own computer only.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="dashboard">
+      <h2>Dashboard</h2>
+      <p lang="de">Oben rechts schaltest du die Sprache (DE/EN) und Hell/Dunkel um; beides wird im Browser gespeichert.</p>
+      <p lang="en">In the top right you switch the language (DE/EN) and light/dark; both are remembered by the browser.</p>
+
+      <h3 lang="de">Live-Ansicht</h3>
+      <h3 lang="en">Live view</h3>
+      <div lang="de">
+        <p>Nur verfügbar mit <code>mre live --dashboard</code>. Aktualisiert sich viermal pro Sekunde.</p>
+        <ul>
+          <li><b>Delta zur Bestzeit</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen.</li>
+          <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
+          <li><b>Gas und Bremse</b> als Balken.</li>
+          <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
+          <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
+          <li>Der Link <b>In der Analyse öffnen</b> springt zur laufenden Session in der Analyse.</li>
+        </ul>
+      </div>
+      <div lang="en">
+        <p>Only available with <code>mre live --dashboard</code>. Updates four times per second.</p>
+        <ul>
+          <li><b>Delta to best lap</b>: negative (green) = faster, positive (red) = slower, always with a sign.</li>
+          <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
+          <li><b>Throttle and brake</b> as bars.</li>
+          <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
+          <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
+          <li>The link <b>Open in analysis</b> jumps to the running session in the analysis view.</li>
+        </ul>
+      </div>
+
+      <h3 lang="de">Analyse</h3>
+      <h3 lang="en">Analysis</h3>
+      <div lang="de">
+        <ol>
+          <li><b>Session</b> und Anzahl <b>Sektoren</b> (3, 5 oder 10 gleich lange Abschnitte) wählen.</li>
+          <li>Kacheln: Bestzeit, <b>theoretische Bestzeit</b> (Summe der besten Sektoren), Rundenanzahl, Strecke und Auto.</li>
+          <li>In der Rundentabelle über die Spalten <b>A</b> (Referenz, blau) und <b>B</b> (Vergleich, orange) zwei gültige Runden wählen.
+            Vorauswahl: A = Bestzeit, B = letzte andere gültige Runde.</li>
+          <li>Die Diagramme zeigen über die Rundendistanz (0–100 %):
+            <ul>
+              <li><b>Delta B gegen A</b>: steigt die Kurve, verliert B dort Zeit; fällt sie, gewinnt B.</li>
+              <li><b>Geschwindigkeit</b>, <b>Gas</b>, <b>Bremse</b>, <b>Gang</b>, <b>Lenkung</b> beider Runden übereinander.</li>
+            </ul>
+          </li>
+          <li>Mit der Maus über ein Diagramm fahren: Ein Fadenkreuz läuft synchron durch alle Diagramme, der Tooltip zeigt die Werte.
+            Gestrichelte Linien markieren die Sektorgrenzen.</li>
+        </ol>
+        <p>Die Adresse enthält die gewählte Session (<code>#analysis/&lt;id&gt;</code>) und lässt sich als Lesezeichen speichern.</p>
+      </div>
+      <div lang="en">
+        <ol>
+          <li>Choose the <b>session</b> and the number of <b>sectors</b> (3, 5 or 10 equal-length parts).</li>
+          <li>Tiles: best lap, <b>theoretical best</b> (sum of the best sectors), lap count, track and car.</li>
+          <li>In the lap table pick two valid laps via columns <b>A</b> (reference, blue) and <b>B</b> (comparison, orange).
+            Preselection: A = best lap, B = most recent other valid lap.</li>
+          <li>The charts show over lap distance (0–100 %):
+            <ul>
+              <li><b>Delta B vs A</b>: where the line rises, B loses time; where it falls, B gains time.</li>
+              <li><b>Speed</b>, <b>throttle</b>, <b>brake</b>, <b>gear</b>, <b>steering</b> of both laps overlaid.</li>
+            </ul>
+          </li>
+          <li>Hover a chart: a crosshair moves through all charts in sync and the tooltip shows the values.
+            Dashed lines mark the sector boundaries.</li>
+        </ol>
+        <p>The address contains the selected session (<code>#analysis/&lt;id&gt;</code>) and can be bookmarked.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="concepts">
+      <h2><span lang="de">Funktionsweise</span><span lang="en">How it works</span></h2>
+      <div lang="de">
+        <h3>Telemetrie</h3>
+        <p>iRacing stellt Telemetrie über einen Shared-Memory-Bereich bereit. Die Bibliothek <code>pyirsdk</code> liest ihn aus;
+          myRaceEngineer übernimmt pro neuem Datensatz (60 pro Sekunde) Position auf der Runde (<code>LapDistPct</code>),
+          Sitzungszeit, Geschwindigkeit, Pedale, Lenkung, Gang, Drehzahl, Beschleunigungen und den Boxengassen-Status.
+          Gelesen wird nur, wenn du auf der Strecke bist.</p>
+        <h3>Rundenerkennung</h3>
+        <p>Eine neue Runde beginnt, wenn die Position von fast 100 % auf fast 0 % springt. Der genaue Zeitpunkt der
+          Linienüberfahrt wird zwischen den beiden Messpunkten linear interpoliert, die Rundenzeit ist also genauer als
+          das Messintervall von 1/60 s. Eine Runde ist
+          <b>vollständig</b>, wenn sie an der Linie beginnt und endet, und <b>gültig</b>, wenn sie zusätzlich nicht durch die
+          Boxengasse führt. Nur gültige Runden zählen für Bestzeit, Sektoren und Vergleiche.
+          Springt die Sitzungszeit zurück (Reset), wird die laufende Runde verworfen.</p>
+        <p class="note">Streckenbegrenzungs-Verstöße (Incidents) wertet das Programm noch nicht aus. Eine Runde mit Cut kann
+          also als gültig gelten.</p>
+        <h3>Delta</h3>
+        <p>Die beste gültige Runde dient als Referenz. Für jede Position wird ihre Rundenzeit an derselben Stelle
+          interpoliert; das Delta ist <i>eigene Zeit − Referenzzeit</i> an dieser Position.</p>
+        <h3>Sektoren</h3>
+        <p>Die Runde wird in N gleich lange Abschnitte geteilt. Sektorzeit = Differenz der interpolierten Zeiten an den
+          Grenzen. Die Summe der Sektoren ergibt exakt die Rundenzeit. Die theoretische Bestzeit ist die Summe der
+          besten Sektoren aller gültigen Runden.</p>
+      </div>
+      <div lang="en">
+        <h3>Telemetry</h3>
+        <p>iRacing provides telemetry through a shared-memory area. The <code>pyirsdk</code> library reads it;
+          for each new record (60 per second) myRaceEngineer takes the lap position (<code>LapDistPct</code>), session
+          time, speed, pedals, steering, gear, RPM, accelerations and pit-road state. Data is only read while you are on track.</p>
+        <h3>Lap detection</h3>
+        <p>A new lap starts when the position jumps from almost 100 % to almost 0 %. The exact moment of crossing the line
+          is linearly interpolated between the two samples, so lap times are more precise than the 1/60 s sample interval.
+          A lap is <b>complete</b> when it starts and ends at the line, and <b>valid</b> when it also does not go through the pit lane.
+          Only valid laps count for best lap, sectors and comparisons. If the session time jumps back (reset), the current
+          lap is discarded.</p>
+        <p class="note">Track-limit violations (incidents) are not evaluated yet, so a lap with a cut can still count as valid.</p>
+        <h3>Delta</h3>
+        <p>The best valid lap is the reference. For each position its lap time at the same spot is interpolated; the
+          delta is <i>own time − reference time</i> at that position.</p>
+        <h3>Sectors</h3>
+        <p>The lap is split into N equal-length parts. Sector time = difference of the interpolated times at the boundaries.
+          The sectors add up exactly to the lap time. The theoretical best is the sum of the best sectors of all valid laps.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="data">
+      <h2><span lang="de">Datenformat</span><span lang="en">Data format</span></h2>
+      <p lang="de">Jede Session bekommt einen eigenen Ordner:</p>
+      <p lang="en">Each session gets its own folder:</p>
+<pre><code>data/sessions/
+  20261221_200000_simulator_ring/
+    session.json
+    lap_001.csv
+    lap_002.csv
+    …</code></pre>
+      <h3><code>lap_NNN.csv</code></h3>
+      <p lang="de">Ein Messpunkt pro Zeile (60 Hz), Spalten:</p>
+      <p lang="en">One sample per row (60 Hz), columns:</p>
+      <table>
+        <thead><tr><th lang="de">Spalte</th><th lang="en">Column</th><th lang="de">Einheit / Bedeutung</th><th lang="en">Unit / meaning</th></tr></thead>
+        <tbody>
+          <tr><td><code>session_time</code></td><td lang="de">s seit Session-Start</td><td lang="en">s since session start</td></tr>
+          <tr><td><code>lap</code></td><td lang="de">Rundennummer laut iRacing</td><td lang="en">lap number from iRacing</td></tr>
+          <tr><td><code>lap_dist_pct</code></td><td lang="de">Position auf der Runde, 0…1</td><td lang="en">position on the lap, 0…1</td></tr>
+          <tr><td><code>speed</code></td><td>m/s</td></tr>
+          <tr><td><code>throttle</code>, <code>brake</code></td><td>0…1</td></tr>
+          <tr><td><code>clutch</code></td><td lang="de">0…1 (1 = Kupplung geschlossen)</td><td lang="en">0…1 (1 = clutch engaged)</td></tr>
+          <tr><td><code>steering</code></td><td lang="de">rad, positiv = links</td><td lang="en">rad, positive = left</td></tr>
+          <tr><td><code>gear</code></td><td lang="de">−1 R, 0 N, 1…n</td><td lang="en">−1 R, 0 N, 1…n</td></tr>
+          <tr><td><code>rpm</code></td><td lang="de">U/min</td><td lang="en">rev/min</td></tr>
+          <tr><td><code>lat_accel</code>, <code>long_accel</code></td><td>m/s²</td></tr>
+          <tr><td><code>on_pit_road</code></td><td><code>True</code> / <code>False</code></td></tr>
+        </tbody>
+      </table>
+      <h3><code>session.json</code></h3>
+<pre><code>{
+  "track": "Simulator Ring",
+  "car": "Simulator GT3",
+  "track_length_m": 4000.0,
+  "session_type": "Practice",
+  "started": "2026-12-21T20:00:00",
+  "best_lap": 87.536,
+  "laps": [
+    { "number": 1, "start_time": 0.0, "lap_time": 88.286, "complete": true,
+      "pit": false, "valid": true, "samples": 5298, "file": "lap_001.csv" }
+  ]
+}</code></pre>
+      <p lang="de"><code>start_time</code> ist der interpolierte Zeitpunkt der Linienüberfahrt in Sitzungszeit.
+        Die CSV-Dateien lassen sich direkt in Excel, pandas o. Ä. öffnen.</p>
+      <p lang="en"><code>start_time</code> is the interpolated line-crossing moment in session time.
+        The CSV files open directly in Excel, pandas and similar tools.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="api">
+      <h2><span lang="de">HTTP-API</span><span lang="en">HTTP API</span></h2>
+      <p lang="de">Das Dashboard nutzt eine kleine JSON-API, die du auch selbst abfragen kannst (z. B. für eigene Overlays).</p>
+      <p lang="en">The dashboard uses a small JSON API that you can also query yourself (e.g. for your own overlays).</p>
+      <table>
+        <thead><tr><th lang="de">Pfad</th><th lang="en">Path</th><th lang="de">Liefert</th><th lang="en">Returns</th></tr></thead>
+        <tbody>
+          <tr><td><code>GET /api/sessions</code></td><td lang="de">Liste aller Sessions (neueste zuerst)</td><td lang="en">All sessions (newest first)</td></tr>
+          <tr><td><code>GET /api/sessions/&lt;id&gt;?sectors=3</code></td><td lang="de">Runden mit Sektorzeiten, beste Sektoren, theoretische Bestzeit</td><td lang="en">Laps with sector times, best sectors, theoretical best</td></tr>
+          <tr><td><code>GET /api/sessions/&lt;id&gt;/laps/&lt;n&gt;?points=500</code></td><td lang="de">Kanäle einer gültigen Runde, gleichmäßig über die Distanz verteilt</td><td lang="en">Channels of a valid lap, evenly spaced over distance</td></tr>
+          <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
+          <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand; <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state; <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
+        </tbody>
+      </table>
+      <p lang="de">Fehler kommen als <code>{"error": "…"}</code> mit Status 400 (ungültiger Parameter), 404 (nicht gefunden) oder 422 (Runde nicht auswertbar, z. B. Out-Lap).</p>
+      <p lang="en">Errors come as <code>{"error": "…"}</code> with status 400 (bad parameter), 404 (not found) or 422 (lap cannot be analysed, e.g. an out-lap).</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="architecture">
+      <h2><span lang="de">Aufbau des Codes</span><span lang="en">Code structure</span></h2>
+<pre><code>src/myraceengineer/
+  telemetry/
+    models.py       TelemetrySample, SessionInfo
+    source.py       TelemetrySource (Protocol)
+    iracing.py      IRacingSource – pyirsdk
+    simulated.py    SimulatedSource
+  laps.py           Lap, LapDetector, ReferenceLap
+  live.py           LiveSession
+  recorder.py       SessionRecorder, load_lap
+  analysis.py       LapTrace, compare, SessionStore, sector_summary
+  dashboard/
+    server.py       DashboardServer
+    static/         index.html, app.js, i18n.js, style.css
+  cli.py            mre
+tests/
+docs/index.html</code></pre>
+      <div lang="de">
+        <table>
+          <thead><tr><th>Modul</th><th>Aufgabe</th></tr></thead>
+          <tbody>
+            <tr><td><code>telemetry</code></td><td>Einheitliches Datenmodell; jede Quelle implementiert <code>connect()</code>, <code>session_info()</code>, <code>samples()</code>, <code>close()</code>. Eine neue Quelle (z. B. IBT-Dateien) muss nur diese Schnittstelle erfüllen.</td></tr>
+            <tr><td><code>laps</code></td><td>Zerlegt den Sample-Strom in Runden, berechnet Rundenzeiten und das Live-Delta.</td></tr>
+            <tr><td><code>live</code></td><td>Verbindet Rundenerkennung, Aufzeichnung und Bestzeit; stellt thread-sicher einen Schnappschuss fürs Dashboard bereit.</td></tr>
+            <tr><td><code>recorder</code></td><td>Schreibt und liest CSV und <code>session.json</code>.</td></tr>
+            <tr><td><code>analysis</code></td><td>Runden als Funktion der Distanz: Interpolation, Sektorzeiten, Resampling, Vergleich. <code>SessionStore</code> lässt nur echte Session-Ordner zu.</td></tr>
+            <tr><td><code>dashboard</code></td><td>HTTP-Server aus der Standardbibliothek plus statische Oberfläche; Diagramme mit Canvas, ohne externe Bibliotheken oder Internetzugriff.</td></tr>
+            <tr><td><code>cli</code></td><td>Kommandozeile <code>mre</code>.</td></tr>
+          </tbody>
+        </table>
+        <p>Einzige Laufzeitabhängigkeit ist <code>pyirsdk</code> (mit PyYAML).</p>
+      </div>
+      <div lang="en">
+        <table>
+          <thead><tr><th>Module</th><th>Responsibility</th></tr></thead>
+          <tbody>
+            <tr><td><code>telemetry</code></td><td>Common data model; every source implements <code>connect()</code>, <code>session_info()</code>, <code>samples()</code>, <code>close()</code>. A new source (e.g. IBT files) only has to fulfil this interface.</td></tr>
+            <tr><td><code>laps</code></td><td>Splits the sample stream into laps, computes lap times and the live delta.</td></tr>
+            <tr><td><code>live</code></td><td>Ties together lap detection, recording and best lap; provides a thread-safe snapshot for the dashboard.</td></tr>
+            <tr><td><code>recorder</code></td><td>Writes and reads CSV and <code>session.json</code>.</td></tr>
+            <tr><td><code>analysis</code></td><td>Laps as a function of distance: interpolation, sector times, resampling, comparison. <code>SessionStore</code> only allows real session folders.</td></tr>
+            <tr><td><code>dashboard</code></td><td>HTTP server from the standard library plus a static UI; canvas charts, no external libraries or internet access.</td></tr>
+            <tr><td><code>cli</code></td><td>The <code>mre</code> command line.</td></tr>
+          </tbody>
+        </table>
+        <p>The only runtime dependency is <code>pyirsdk</code> (with PyYAML).</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="development">
+      <h2><span lang="de">Entwicklung &amp; Tests</span><span lang="en">Development &amp; tests</span></h2>
+<pre><code>pytest</code></pre>
+      <p lang="de">Die Tests laufen vollständig mit dem Simulator und brauchen kein iRacing. Sie prüfen Rundenerkennung,
+        Interpolation, Delta, Sektoren, Speichern/Laden, die HTTP-API (inklusive Fehlerfälle und Schutz gegen Pfad-Tricks)
+        und die Kommandozeile.</p>
+      <p lang="en">The tests run entirely on the simulator and need no iRacing. They cover lap detection, interpolation,
+        delta, sectors, saving/loading, the HTTP API (including error cases and path-traversal protection) and the command line.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="packaging">
+      <h2><span lang="de">Paket bauen</span><span lang="en">Packaging</span></h2>
+      <h3 lang="de">Wheel für <code>pip</code></h3>
+      <h3 lang="en">Wheel for <code>pip</code></h3>
+<pre><code>pip install build
+python -m build</code></pre>
+      <p lang="de">Erzeugt <code>dist/myraceengineer-&lt;version&gt;-py3-none-any.whl</code>. Auf dem Zielrechner (mit Python):
+        <code>pip install myraceengineer-&lt;version&gt;-py3-none-any.whl</code>. Die Dashboard-Dateien sind im Paket enthalten.</p>
+      <p lang="en">Creates <code>dist/myraceengineer-&lt;version&gt;-py3-none-any.whl</code>. On the target machine (with Python):
+        <code>pip install myraceengineer-&lt;version&gt;-py3-none-any.whl</code>. The dashboard files are included in the package.</p>
+      <h3 lang="de">Eigenständige .exe</h3>
+      <h3 lang="en">Standalone .exe</h3>
+      <p lang="de">Soll der Zielrechner ohne Python auskommen, lässt sich mit PyInstaller eine <code>.exe</code> bauen.
+        Ein fertiges Build-Skript dafür gibt es noch nicht.</p>
+      <p lang="en">If the target machine should not need Python, PyInstaller can build an <code>.exe</code>.
+        A ready-made build script for this does not exist yet.</p>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="troubleshooting">
+      <h2><span lang="de">Fehlerbehebung</span><span lang="en">Troubleshooting</span></h2>
+      <div lang="de">
+        <table>
+          <thead><tr><th>Problem</th><th>Lösung</th></tr></thead>
+          <tbody>
+            <tr><td>„Warte auf iRacing …“ endet nicht</td><td>iRacing muss laufen und du musst im Auto sitzen (nicht nur im Menü). Der Hintergrunddienst allein reicht nicht.</td></tr>
+            <tr><td>Port 8765 belegt</td><td><code>--port 8766</code> verwenden.</td></tr>
+            <tr><td>Live-Ansicht zeigt „Keine Live-Daten“</td><td>Mit <code>mre live --dashboard</code> starten, nicht mit <code>mre dashboard</code>.</td></tr>
+            <tr><td>Erste Runde ist „unvollständig“</td><td>Normal: Die Out-Lap beginnt in der Box bzw. mitten auf der Strecke.</td></tr>
+            <tr><td>Vergleich leer</td><td>Es werden zwei verschiedene gültige Runden gebraucht.</td></tr>
+            <tr><td><code>python</code> nicht gefunden</td><td>Neues Terminal öffnen, damit der neue PATH gilt, oder <code>.venv\Scripts\mre.exe</code> direkt aufrufen.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div lang="en">
+        <table>
+          <thead><tr><th>Problem</th><th>Solution</th></tr></thead>
+          <tbody>
+            <tr><td>“Warte auf iRacing …” never ends</td><td>iRacing must be running and you must be in the car (not just in the menus). The background service alone is not enough.</td></tr>
+            <tr><td>Port 8765 in use</td><td>Use <code>--port 8766</code>.</td></tr>
+            <tr><td>Live view says “No live data”</td><td>Start with <code>mre live --dashboard</code>, not <code>mre dashboard</code>.</td></tr>
+            <tr><td>First lap is “incomplete”</td><td>Expected: the out-lap starts in the pits or mid-track.</td></tr>
+            <tr><td>Comparison empty</td><td>Two different valid laps are needed.</td></tr>
+            <tr><td><code>python</code> not found</td><td>Open a new terminal so the new PATH applies, or call <code>.venv\Scripts\mre.exe</code> directly.</td></tr>
+          </tbody>
+        </table>
+        <p class="note">Console messages of <code>mre</code> are currently in German only.</p>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <section id="roadmap">
+      <h2>Roadmap</h2>
+      <ul lang="de">
+        <li class="status-done">Live-Telemetrie, Rundenerkennung, Aufzeichnung</li>
+        <li class="status-done">Runden- und Sektoranalyse im Dashboard, Live-Ansicht</li>
+        <li class="status-open">Vergleich mit Referenzrunden aus Garage61</li>
+        <li class="status-open">Sprachansagen während der Fahrt</li>
+        <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
+        <li class="status-open">Streckenbegrenzungen/Incidents berücksichtigen</li>
+      </ul>
+      <ul lang="en">
+        <li class="status-done">Live telemetry, lap detection, recording</li>
+        <li class="status-done">Lap and sector analysis in the dashboard, live view</li>
+        <li class="status-open">Comparison with reference laps from Garage61</li>
+        <li class="status-open">Voice callouts while driving</li>
+        <li class="status-open">Setup suggestions based on telemetry</li>
+        <li class="status-open">Take track limits/incidents into account</li>
+      </ul>
+    </section>
+
+    <footer>myRaceEngineer 0.1.0</footer>
+  </main>
+</div>
+
+<script>
+  (function () {
+    var KEY = "mre.docs.lang";
+    function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+    function setLang(lang) {
+      document.documentElement.dataset.lang = lang;
+      document.documentElement.lang = lang;
+      document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.dataset.setLang === lang));
+      });
+      try { localStorage.setItem(KEY, lang); } catch (e) {}
+    }
+    var initial = stored() || ((navigator.language || "de").toLowerCase().indexOf("de") === 0 ? "de" : "en");
+    setLang(initial);
+    document.querySelectorAll("[data-set-lang]").forEach(function (b) {
+      b.addEventListener("click", function () { setLang(b.dataset.setLang); });
+    });
+  })();
+</script>
+</body>
+</html>
