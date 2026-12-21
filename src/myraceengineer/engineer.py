@@ -35,6 +35,7 @@ _TEXT = {
         "new_best": "Neue Bestzeit, {amount} schneller.",
         "new_best_even": "Neue Bestzeit.",
         "off_best": "{amount} über Bestzeit.",
+        "personal_best": "Persönliche Bestzeit, {amount} schneller als je zuvor!",
         "corner": "Kurve {n}: {amount} verloren.",
         "tip": "Kurve {n}: {tips}.",
         "tip_brake_later": "{m} Meter später bremsen",
@@ -63,6 +64,7 @@ _TEXT = {
         "new_best": "New best lap, {amount} faster.",
         "new_best_even": "New best lap.",
         "off_best": "{amount} off your best.",
+        "personal_best": "Personal best, {amount} faster than ever before!",
         "corner": "Turn {n}: {amount} lost.",
         "tip": "Turn {n}: {tips}.",
         "tip_brake_later": "brake {m} metres later",
@@ -227,7 +229,10 @@ class RaceEngineer:
             if prev_pct < boundary <= pct:
                 self._sector_callout(k, delta)
 
-    def on_lap(self, lap: Lap, previous_best: ReferenceLap | None, reference: ReferenceLap | None = None) -> None:
+    def on_lap(
+        self, lap: Lap, previous_best: ReferenceLap | None, reference: ReferenceLap | None = None,
+        personal_best: float | None = None,
+    ) -> None:
         """Aufruf nach jeder abgeschlossenen Runde.
 
         previous_best: eigene Bestzeit *vor* dieser Runde (für die Rundenansage).
@@ -236,7 +241,7 @@ class RaceEngineer:
         if not lap.valid:
             return
         if "laps" in self.callouts:
-            self._lap_callout(lap, previous_best)
+            self._lap_callout(lap, previous_best, personal_best)
         corner_ref = reference or previous_best
         if "corners" in self.callouts and corner_ref is not None:
             self._corner_callout(lap, corner_ref)
@@ -253,10 +258,12 @@ class RaceEngineer:
             text = t["sector_slower"].format(n=k, amount=speak_amount(delta, self.lang))
         self._say(text, PRIO_SECTOR, "sector")
 
-    def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None) -> None:
+    def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None, personal_best: float | None = None) -> None:
         t = self._t
         parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap.lap_time, self.lang))]
-        if previous_best is None:
+        if personal_best is not None and lap.lap_time < personal_best:
+            parts.append(t["personal_best"].format(amount=speak_amount(lap.lap_time - personal_best, self.lang)))
+        elif previous_best is None:
             parts.append(t["first_lap"])
         else:
             gap = lap.lap_time - previous_best.lap_time

@@ -11,6 +11,8 @@ from pathlib import Path
 
 CALLOUT_KINDS = ("sectors", "laps", "corners")
 MODES = ("auto", "training", "race")
+# Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
+REFERENCES = ("own", "alltime", "garage61")
 
 
 def effective_mode(active: str, session_type: str | None) -> str:
@@ -41,7 +43,7 @@ DEFAULTS: dict = {
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
-        "reference": "own",  # "own" = eigene Bestzeit, "garage61" = Garage61-Runde
+        "reference": "own",  # "own" = Session-Bestzeit, "alltime" = persönliche Bestzeit, "garage61"
         "drivers": "visible",  # "me" = nur eigene, "team" = ein Team, "visible" = alles Sichtbare
         "team": "",  # Team-Slug bei drivers = "team"
         # Fest gewählte Referenzrunde (leer = schnellste Runde mit sichtbarer Telemetrie)
@@ -142,8 +144,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
     g = result["garage61"]
     if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
         raise SettingsError("garage61.token: ungültiger Token")
-    if g["reference"] not in ("own", "garage61"):
-        raise SettingsError("garage61.reference: own oder garage61")
+    if g["reference"] not in REFERENCES:
+        raise SettingsError(f"garage61.reference: {', '.join(REFERENCES)}")
     if g["drivers"] not in ("me", "team", "visible"):
         raise SettingsError("garage61.drivers: me, team oder visible")
     if not isinstance(g["team"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", g["team"]):

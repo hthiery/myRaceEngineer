@@ -178,7 +178,10 @@ def run_live(args: argparse.Namespace) -> int:
         corner_tips=settings["engineer"]["corner_tips"],
     )
     session = LiveSession(recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
-    controller = LiveController(store, session, engineer, info, factory, garage61)
+    from myraceengineer.analysis import SessionStore
+
+    controller = LiveController(store, session, engineer, info, factory, garage61,
+                                history=SessionStore(Path(args.data_dir)))
     controller.start()
     holder["controller"] = controller
     holder["session"] = session

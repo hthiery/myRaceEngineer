@@ -588,8 +588,9 @@ function renderLive() {
   deltaEl.textContent = fmtDelta(s.delta);
   deltaEl.className = "tile-value num " + (s.delta == null ? "" : s.delta <= 0 ? "delta-faster" : "delta-slower");
   const ref = s.reference;
-  document.getElementById("live-reference").textContent = !ref ? "" : ref.source === "garage61"
-    ? `${t("live.refG61")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
+  document.getElementById("live-reference").textContent = !ref ? ""
+    : ref.source === "garage61" ? `${t("live.refG61")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
+    : ref.source === "alltime" ? `${t("live.refAlltime")} · ${fmtTime(ref.lap_time)}`
     : `${t("live.refOwn")} · ${fmtTime(ref.lap_time)}`;
   document.getElementById("live-lap").textContent = s.lap ?? "";
   document.getElementById("live-elapsed").textContent = fmtTime(s.elapsed);

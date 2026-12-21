@@ -268,6 +268,25 @@ class SessionStore:
             raise KeyError(session_id)
         return self.base_dir / session_id
 
+    def personal_best(self, meta: dict, exclude: str | None = None) -> dict | None:
+        """Schnellste gültige Runde aller gespeicherten Sessions mit demselben Auto auf derselben Strecke.
+
+        Zuordnung über die iRacing-IDs, wenn beide Seiten sie haben, sonst über die Namen
+        (und die Streckenvariante).
+        """
+        best = None
+        for s in self.list_sessions():
+            if s["id"] == exclude:
+                continue
+            other = json.loads((self.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+            if not _same_combo(meta, other):
+                continue
+            for lap in other.get("laps", []):
+                if lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"]):
+                    best = {"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"],
+                            "started": other.get("started")}
+        return best
+
     def load_lap(self, session_id: str, number: int) -> Lap:
         path = self.session_dir(session_id) / f"lap_{int(number):03d}.csv"
         if not path.is_file():
@@ -288,6 +307,13 @@ class SessionStore:
                 row["sectors"] = self.trace(session_id, entry["number"]).sector_times(sectors)
             laps.append(row)
         return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, sectors)}
+
+
+def _same_combo(a: dict, b: dict) -> bool:
+    if a.get("car_id") and b.get("car_id") and a.get("track_id") and b.get("track_id"):
+        return a["car_id"] == b["car_id"] and a["track_id"] == b["track_id"]
+    return (a.get("car") == b.get("car") and a.get("track") == b.get("track")
+            and (a.get("track_config") or None) == (b.get("track_config") or None))
 
 
 def sector_summary(laps: list[dict], sectors: int = DEFAULT_SECTORS) -> dict:

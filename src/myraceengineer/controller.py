@@ -26,6 +26,7 @@ class LiveController:
         info: SessionInfo,
         speaker_factory: SpeakerFactory,
         garage61: Garage61Service | None = None,
+        history=None,
     ) -> None:
         self.store = store
         self.session = session
@@ -33,6 +34,7 @@ class LiveController:
         self.info = info
         self.speaker_factory = speaker_factory
         self.garage61 = garage61
+        self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
         self.session_type = info.session_type
@@ -126,6 +128,9 @@ class LiveController:
         """Garage61-Referenz im Hintergrund laden; bis dahin gilt die eigene Bestzeit."""
         self._ref_generation += 1
         generation = self._ref_generation
+        if g61["reference"] == "alltime":
+            self._load_alltime()
+            return
         if g61["reference"] != "garage61":
             self._g61_ref = None
             self._apply_external()
@@ -170,6 +175,26 @@ class LiveController:
 
         self._ref_thread = threading.Thread(target=load, name="garage61-reference", daemon=True)
         self._ref_thread.start()
+
+    def _load_alltime(self) -> None:
+        self._g61_ref = None
+        best = None
+        if self.history is not None:
+            meta = {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
+                    "track_id": self.info.track_id, "track_config": self.info.track_config}
+            current = self.session.recorder.path.name if self.session.recorder else None
+            best = self.history.personal_best(meta, exclude=current)
+        if best is None:
+            self.reference_status = {"state": "error", "message": "Noch keine frühere Runde mit diesem Auto auf dieser Strecke"}
+            print("\nReferenz: noch keine frühere Runde mit diesem Auto auf dieser Strecke – nutze Session-Bestzeit")
+        else:
+            lap = self.history.load_lap(best["session"], best["number"])
+            lap.lap_time, lap.complete = best["lap_time"], True
+            self._g61_ref = (lap, {"source": "alltime", "session": best["session"], "lap_number": best["number"]})
+            self.reference_status = {"state": "ok", "source": "alltime", "lap_time": best["lap_time"],
+                                     "session": best["session"]}
+            print(f"\nReferenz: persönliche Bestzeit {best['lap_time']:.3f} s ({best['session']})")
+        self._apply_external()
 
     def wait_reference(self, timeout: float = 30.0) -> None:
         if self._ref_thread is not None:

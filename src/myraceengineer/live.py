@@ -45,7 +45,16 @@ class LiveSession:
 
     @property
     def reference(self) -> ReferenceLap | None:
-        return self.external or self.best
+        """Externe Referenz; eine persönliche Bestzeit (alle Sessions) gilt nur, solange sie schneller ist."""
+        ext = self.external
+        if ext is not None and self._external_source() == "alltime" and self.best is not None:
+            return self.best if self.best.lap_time < ext.lap_time else ext
+        return ext or self.best
+
+    def _external_source(self) -> str | None:
+        if self.external is None:
+            return None
+        return (self.external_info or {}).get("source", "garage61")
 
     def process(self, s: TelemetrySample) -> Lap | None:
         finished = self.detector.feed(s)
@@ -89,7 +98,11 @@ class LiveSession:
         if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
         if self.engineer is not None:
-            self.engineer.on_lap(lap, previous_best, self.external)
+            alltime = self.external.lap_time if self._external_source() == "alltime" else None
+            corner_ref = self.reference if self.external is not None else None
+            if corner_ref is self.best and previous_best is not None:
+                corner_ref = previous_best  # nicht mit sich selbst vergleichen
+            self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime)
 
     # --- Einstellungen während der Fahrt ------------------------------------------
 
@@ -117,8 +130,8 @@ class LiveSession:
             info = self.info
             summary = sector_summary(list(self.laps), self.sectors)
             ref = self.reference
-            if self.external is not None:
-                reference = {"source": "garage61", "lap_time": self.external.lap_time, **(self.external_info or {})}
+            if ref is not None and ref is self.external:
+                reference = {"source": "garage61", **(self.external_info or {}), "lap_time": ref.lap_time}
             elif self.best is not None:
                 reference = {"source": "own", "lap_time": self.best.lap_time}
             else:
