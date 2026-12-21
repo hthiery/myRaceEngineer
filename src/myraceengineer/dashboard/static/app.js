@@ -268,6 +268,30 @@ function hideTooltip() { tooltip.hidden = true; }
 
 // ---------- Rundentabelle ------------------------------------------------------------
 
+function renderGaps(g) {
+  document.getElementById("live-pos-tile").hidden = !(g && g.position);
+  if (g && g.position) document.getElementById("live-pos").textContent = `P${g.position}`;
+  for (const key of ["ahead", "behind"]) {
+    const car = g ? g[key] : null;
+    document.getElementById(`live-${key}-tile`).hidden = !car;
+    if (!car) continue;
+    const value = car.laps ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps))
+                           : `${key === "ahead" ? "+" : "−"}${fmtNumber(car.gap, 1)} s`;
+    document.getElementById(`live-${key}`).textContent = value;
+    const parts = [`#${car.number} ${car.name}`.trim()];
+    let cls = "muted";
+    if (car.trend != null && Math.abs(car.trend) >= 0.05 && !car.laps) {
+      const closer = car.trend < 0;
+      parts.push(t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1)));
+      const good = key === "ahead" ? closer : !closer;
+      cls = good ? "good-text" : "error-text";
+    }
+    const sub = document.getElementById(`live-${key}-sub`);
+    sub.textContent = parts.join(" · ");
+    sub.className = "tile-sub " + cls;
+  }
+}
+
 function statusText(lap) {
   if (lap.valid) return t("status.valid");
   if (lap.incidents > 0) return t("status.incident").replace("{n}", lap.incidents);
@@ -606,6 +630,7 @@ function renderLive() {
   document.getElementById("live-speed").textContent = fmtNumber(s.speed_kmh, 0);
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
+  renderGaps(s.gaps);
   document.getElementById("live-inc-tile").hidden = s.incidents == null;
   document.getElementById("live-inc").textContent = s.incidents == null ? "—" : `${s.incidents}x`;
   const fuel = s.fuel;

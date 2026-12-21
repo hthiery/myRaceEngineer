@@ -7,6 +7,7 @@ import threading
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.fuel import FuelTracker
+from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -40,6 +41,7 @@ class LiveSession:
         self.delta: float | None = None
         self.laps: list[dict] = []
         self.fuel = FuelTracker()
+        self.gaps = GapTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._last: TelemetrySample | None = None
@@ -110,6 +112,25 @@ class LiveSession:
             self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
                                  fuel=self.fuel.status(lap.samples[-1] if lap.samples else None))
 
+    def update_cars(self, cars: list[CarState], player_idx: int) -> None:
+        """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
+        with self._lock:
+            events = self.gaps.update(cars, player_idx, self._gap_lap_time())
+            if self.engineer is not None:
+                self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
+
+    def _gap_lap_time(self) -> float | None:
+        """Rundenzeit zum Umrechnen von Runden in Sekunden; vor der ersten Runde geschätzt."""
+        if self.best is not None:
+            return self.best.lap_time
+        if self.last_lap is not None and self.last_lap.lap_time:
+            return self.last_lap.lap_time
+        s = self._last
+        elapsed = self.detector.elapsed(s) if s else None
+        if s is not None and elapsed and s.lap_dist_pct > 0.2:
+            return elapsed / s.lap_dist_pct
+        return None
+
     # --- Einstellungen während der Fahrt ------------------------------------------
 
     def set_sectors(self, sectors: int) -> None:
@@ -159,6 +180,7 @@ class LiveSession:
                 "last_lap": self.last_lap.lap_time if self.last_lap else None,
                 "reference": reference if ref is not None else None,
                 "fuel": self.fuel.status(s),
+                "gaps": self.gaps.status(),
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

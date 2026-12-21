@@ -19,13 +19,16 @@ from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
 PRIO_LAP = 3
 PRIO_FUEL = 2
 PRIO_INCIDENT = 3
+PRIO_GAP = 2
+PRIO_CLOSE = 3
+GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
 
 _TEXT = {
@@ -58,6 +61,17 @@ _TEXT = {
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "Incident, {n}x. Jetzt {total}x. Runde zählt nicht.",
+        "gap_pos": "P{p}.",
+        "gap_ahead": "Vorne {gap}",
+        "gap_behind": "Hinten {gap}",
+        "gap_lapped": "{n} Runden",
+        "gap_lapped_1": "1 Runde",
+        "gap_ahead_closer": "{amount} aufgeholt",
+        "gap_ahead_away": "{amount} verloren",
+        "gap_behind_away": "{amount} rausgefahren",
+        "gap_behind_closer": "kommt {amount} näher",
+        "close_behind_race": "Achtung, hinten dran, {gap}.",
+        "close_behind": "Auto direkt hinter dir.",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -92,6 +106,17 @@ _TEXT = {
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
         "incident": "Incident, {n}x. Now at {total}x. Lap won't count.",
+        "gap_pos": "P{p}.",
+        "gap_ahead": "Ahead {gap}",
+        "gap_behind": "Behind {gap}",
+        "gap_lapped": "{n} laps",
+        "gap_lapped_1": "1 lap",
+        "gap_ahead_closer": "gained {amount}",
+        "gap_ahead_away": "lost {amount}",
+        "gap_behind_away": "pulled {amount}",
+        "gap_behind_closer": "closing by {amount}",
+        "close_behind_race": "Heads up, car right behind, {gap}.",
+        "close_behind": "Car right behind you.",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -297,6 +322,38 @@ class RaceEngineer:
             else:
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
         self._say(" ".join(parts), PRIO_LAP, "lap")
+
+    def on_gaps(self, status: dict | None, line: bool = False, close_behind=None) -> None:
+        """Abstände: nach jeder eigenen Linienüberfahrt im Rennen, und wenn jemand dicht auffährt."""
+        if "gaps" not in self.callouts or status is None:
+            return
+        t = self._t
+        if close_behind is not None:
+            text = (t["close_behind_race"].format(gap=_num(close_behind.gap, 1, self.lang))
+                    if status["race"] else t["close_behind"])
+            self._say(text, PRIO_CLOSE, "gap")
+        if not (line and status["race"]):
+            return
+        parts = [t["gap_pos"].format(p=status["position"])] if status.get("position") else []
+        for key, closer, away in (("ahead", "gap_ahead_closer", "gap_ahead_away"),
+                                  ("behind", "gap_behind_closer", "gap_behind_away")):
+            g = status.get(key)
+            if not g:
+                continue
+            if g["laps"]:
+                gap = t["gap_lapped_1"] if g["laps"] == 1 else t["gap_lapped"].format(n=g["laps"])
+            else:
+                gap = _num(g["gap"], 1, self.lang)
+            text = t[f"gap_{key}"].format(gap=gap)
+            trend = g.get("trend")
+            if trend is not None and abs(trend) >= GAP_TREND_MIN and not g["laps"]:
+                # vorne: kleiner werdender Abstand ist gut; hinten: größer werdender
+                good = trend < 0 if key == "ahead" else trend > 0
+                word = (closer if key == "ahead" else away) if good else (away if key == "ahead" else closer)
+                text += t["join"] + t[word].format(amount=speak_amount(trend, self.lang))
+            parts.append(text + ".")
+        if len(parts) > 1 or (parts and not status.get("position")):
+            self._say(" ".join(parts), PRIO_GAP, "gap")
 
     def _fuel_callout(self, fuel: dict) -> None:
         t = self._t

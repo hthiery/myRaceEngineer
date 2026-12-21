@@ -18,7 +18,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Sprit-Rechner (Reichweite, Bedarf bis ins Ziel) mit Ansagen
 - [x] Incidents: Ansage, Runde zählt nicht als Bestzeit
 - [x] Session-Statistik: Ø, Konstanz, Potenzial
-- [ ] Abstände zu Vorder-/Hintermann im Rennen
+- [x] Abstände zu Vorder-/Hintermann im Rennen
 - [ ] Setup-Vorschläge
 
 ## Installation (Entwicklung)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterator
 
+from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 
@@ -89,6 +90,45 @@ class IRacingSource:
                 )
             ir.unfreeze_var_buffer_latest()
             time.sleep(self._interval)
+
+    def cars(self) -> tuple[list[CarState], int] | None:
+        """Alle Autos im Feld (ohne Pace-Car und Zuschauer) und der Index des Spielers.
+
+        Rennpositionen nur in Rennsessions – im Training sortiert iRacing nach Bestzeit,
+        dort zählt die Reihenfolge auf der Strecke.
+        """
+        ir = self._ir
+        if not self.connected:
+            return None
+        driver_info = ir["DriverInfo"] or {}
+        player = driver_info.get("DriverCarIdx")
+        laps, pcts = ir["CarIdxLap"], ir["CarIdxLapDistPct"]
+        if player is None or not laps or not pcts:
+            return None
+        race = "race" in (self.current_session_type() or "").lower()
+        positions = ir["CarIdxPosition"] or []
+        class_positions = ir["CarIdxClassPosition"] or []
+        classes = ir["CarIdxClass"] or []
+        pit = ir["CarIdxOnPitRoad"] or []
+        cars = []
+        for drv in driver_info.get("Drivers", []):
+            idx = drv.get("CarIdx")
+            if idx is None or idx >= len(laps) or drv.get("CarIsPaceCar") or drv.get("IsSpectator"):
+                continue
+            if pcts[idx] < 0:  # nicht auf der Strecke
+                continue
+            cars.append(CarState(
+                idx=idx,
+                number=str(drv.get("CarNumber", "")),
+                name=drv.get("UserName", ""),
+                lap=int(laps[idx]),
+                pct=float(pcts[idx]),
+                position=int(positions[idx]) if race and idx < len(positions) else 0,
+                class_position=int(class_positions[idx]) if race and idx < len(class_positions) else 0,
+                class_id=int(classes[idx]) if idx < len(classes) else 0,
+                on_pit_road=bool(pit[idx]) if idx < len(pit) else False,
+            ))
+        return cars, int(player)
 
     def close(self) -> None:
         self._ir.shutdown()

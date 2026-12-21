@@ -225,6 +225,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--speaker auto|windows|print</code></td><td lang="de"><code>print</code> schreibt Ansagen nur in die Konsole</td><td lang="en"><code>print</code> only writes callouts to the console</td><td><code>auto</code></td></tr>
           <tr><td><code>--sim</code></td><td lang="de">Simulator statt iRacing</td><td lang="en">Use the simulator instead of iRacing</td><td>–</td></tr>
           <tr><td><code>--sim-session</code>, <code>--sim-minutes</code>, <code>--sim-fuel</code>, <code>--sim-incidents</code></td><td lang="de">(Simulator) Sessionart (z. B. <code>Race</code>), Dauer in Minuten, Liter zu Beginn, Incident-Wahrscheinlichkeit pro Runde</td><td lang="en">(Simulator) session type (e.g. <code>Race</code>), duration in minutes, litres at start, incident probability per lap</td><td><code>Practice</code>, –, <code>60</code>, <code>0</code></td></tr>
+          <tr><td><code>--sim-opponents</code></td><td lang="de">(Simulator) Anzahl Gegner auf der Strecke</td><td lang="en">(Simulator) number of opponents on track</td><td><code>0</code></td></tr>
           <tr><td><code>--laps N</code></td><td lang="de">(Simulator) nach N Runden beenden</td><td lang="en">(Simulator) stop after N laps</td><td lang="de">endlos</td><td lang="en">endless</td></tr>
           <tr><td><code>--fast</code></td><td lang="de">(Simulator) so schnell wie möglich statt Echtzeit</td><td lang="en">(Simulator) as fast as possible instead of real time</td><td>–</td></tr>
           <tr><td><code>--seed N</code></td><td lang="de">(Simulator) reproduzierbare Rundenzeiten</td><td lang="en">(Simulator) reproducible lap times</td><td>–</td></tr>
@@ -357,6 +358,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
             <tr><td><code>incidents</code></td><td>Sofort bei neuen Incident-Punkten. Die Runde zählt dann nicht als Bestzeit.</td>
               <td>„Incident, 2x. Jetzt 6x. Runde zählt nicht.“</td></tr>
+            <tr><td><code>gaps</code></td><td>Im Rennen nach jeder Runde: Position, Abstand zu Vorder- und Hintermann (in deiner Klasse)
+              und wie sich der Abstand in der Runde verändert hat. Zusätzlich eine Warnung, wenn jemand bis auf 0,8 s auffährt
+              (nicht in der ersten Runde, einmal pro Annäherung). Im Training nur die Warnung, gezählt nach Reihenfolge auf der Strecke.</td>
+              <td>„P5. Vorne 1,0, 1,2 Sekunden aufgeholt. Hinten 2,6, 1,3 Sekunden rausgefahren.“</td></tr>
           </tbody>
         </table>
         <h3>Kurvenerkennung</h3>
@@ -395,6 +400,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
             <tr><td><code>incidents</code></td><td>Immediately on new incident points. The lap then does not count as best lap.</td>
               <td>“Incident, 2x. Now at 6x. Lap won't count.”</td></tr>
+            <tr><td><code>gaps</code></td><td>In a race after every lap: position, gap to the car ahead and behind (in your class)
+              and how the gap changed over the lap. Plus a warning when someone closes to within 0.8 s (not on the first lap,
+              once per approach). In practice only the warning, based on the order on track.</td>
+              <td>“P5. Ahead 1.0, gained 1.2 seconds. Behind 2.6, pulled 1.3 seconds.”</td></tr>
           </tbody>
         </table>
         <h3>Corner detection</h3>
@@ -812,7 +821,7 @@ python -m build</code></pre>
         <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
         <li class="status-done">Umschaltbar: Training / Rennen / automatisch</li>
         <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
-        <li class="status-open">Abstände zu Vorder- und Hintermann im Rennen</li>
+        <li class="status-done">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>
         <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
 
@@ -825,7 +834,7 @@ python -m build</code></pre>
         <li class="status-done">Corner coaching against faster drivers (team/Garage61)</li>
         <li class="status-done">Switchable: practice / race / automatic</li>
         <li class="status-done">Personal best across sessions, fuel calculator, incidents, session statistics</li>
-        <li class="status-open">Gaps to the cars ahead and behind in a race</li>
+        <li class="status-done">Gaps to the cars ahead and behind in a race</li>
         <li class="status-done">Voice callouts while driving</li>
         <li class="status-open">Setup suggestions based on telemetry</li>
 

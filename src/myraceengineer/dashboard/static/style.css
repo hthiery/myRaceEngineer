@@ -194,6 +194,7 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .notice-error { border-style: solid; border-color: var(--bad); color: var(--text-primary); }
 .notice-ok { border-style: solid; border-color: var(--good); color: var(--text-primary); }
 .error-text { color: var(--bad); }
+.good-text { color: var(--good); }
 .small { font-size: 12px; }
 .tile-sub { font-size: 12px; margin-top: 4px; }
 

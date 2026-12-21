@@ -45,7 +45,7 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
         return SimulatedSource(
             laps=args.laps, realtime=not args.fast, seed=args.seed, fuel=args.sim_fuel,
             race_seconds=args.sim_minutes * 60 if args.sim_minutes else None,
-            incident_rate=args.sim_incidents, session_type=args.sim_session,
+            incident_rate=args.sim_incidents, session_type=args.sim_session, opponents=args.sim_opponents,
         )
     from myraceengineer.telemetry.iracing import IRacingSource
 
@@ -190,7 +190,7 @@ def run_live(args: argparse.Namespace) -> int:
     holder["controller"] = controller
     holder["session"] = session
     if settings["voice"]["enabled"]:
-        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents") if c in engineer.callouts)
+        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents", "gaps") if c in engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
     mode_name = "Rennen" if controller.mode == "race" else "Training"
@@ -201,9 +201,16 @@ def run_live(args: argparse.Namespace) -> int:
     last_print = 0.0
     last_session_check = time.monotonic()
     session_type_fn = getattr(source, "current_session_type", None)
+    cars_fn = getattr(source, "cars", None)
+    last_cars = -1.0
     try:
         for s in source.samples():
             finished = session.process(s)
+            if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
+                last_cars = s.session_time
+                cars = cars_fn()
+                if cars is not None:
+                    session.update_cars(*cars)
             if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
                 last_session_check = time.monotonic()
                 controller.set_session_type(session_type_fn())
@@ -322,6 +329,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--sim-incidents", type=float, default=0.0,
                       help="(Simulator) Wahrscheinlichkeit pro Runde für einen Incident, 0..1")
     live.add_argument("--sim-session", default="Practice", help="(Simulator) Sessionart, z. B. Race")
+    live.add_argument("--sim-opponents", type=int, default=0, help="(Simulator) Anzahl Gegner auf der Strecke")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
     live.add_argument("--sectors", type=int, default=None,

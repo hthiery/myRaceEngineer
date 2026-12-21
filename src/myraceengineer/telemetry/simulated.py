@@ -7,6 +7,7 @@ import random
 import time
 from collections.abc import Iterator
 
+from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 # Geschwindigkeitsprofil einer fiktiven Strecke: (Rundenanteil, Zielgeschwindigkeit km/h)
@@ -27,6 +28,34 @@ def _target_kmh(pct: float) -> float:
     return _PROFILE[-1][1]
 
 
+def _time_to_pct_table(steps: int = 400) -> list[float]:
+    """Zeitanteil der Runde (0..1, gleichmäßig in steps) -> Rundenanteil, nach dem Speedprofil."""
+    cum = [0.0]
+    for i in range(steps):
+        cum.append(cum[-1] + 1.0 / _target_kmh((i + 0.5) / steps))
+    total = cum[-1]
+    table, j = [], 0
+    for k in range(steps + 1):
+        target = k / steps * total
+        while j < steps and cum[j + 1] < target:
+            j += 1
+        seg = cum[j + 1] - cum[j]
+        table.append((j + (target - cum[j]) / seg) / steps if seg else j / steps)
+    return table
+
+
+_TIME_TO_PCT = _time_to_pct_table()
+
+
+def _pct_at(time_frac: float) -> float:
+    """Position auf der Runde für einen Zeitanteil 0..1 (linear interpoliert)."""
+    x = (time_frac % 1.0) * (len(_TIME_TO_PCT) - 1)
+    i = int(x)
+    if i >= len(_TIME_TO_PCT) - 1:
+        return _TIME_TO_PCT[-1]
+    return _TIME_TO_PCT[i] + (_TIME_TO_PCT[i + 1] - _TIME_TO_PCT[i]) * (x - i)
+
+
 class SimulatedSource:
     """Fährt Runden auf einer fiktiven 4-km-Strecke mit leichter Streuung pro Runde."""
 
@@ -43,11 +72,14 @@ class SimulatedSource:
         race_seconds: float | None = None,
         incident_rate: float = 0.0,
         session_type: str = "Practice",
+        opponents: int = 0,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
         incident_rate: Wahrscheinlichkeit pro Runde für einen Incident (eigener Zufall,
         ändert die Rundenzeiten nicht).
+        opponents: Anzahl Gegner; sie starten in einer Reihe um dich herum und fahren
+        gleichmäßige Rundenzeiten um 1:28 (eigener Zufall, ändert deine Runden nicht).
         """
         self._laps = laps
         self._dt = 1.0 / hz
@@ -59,6 +91,13 @@ class SimulatedSource:
         self._incident_rate = incident_rate
         self._incident_rng = random.Random(None if seed is None else seed + 1000)
         self._session_type = session_type
+        orng = random.Random(None if seed is None else seed + 2000)
+        # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
+        self._opponents = [
+            ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0), orng.uniform(86.5, 90.5), orng.uniform(0, 6.28))
+            for i in range(opponents)
+        ]
+        self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
 
     def connect(self) -> bool:
         return True
@@ -117,6 +156,7 @@ class SimulatedSource:
                 incidents=incidents,
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
             )
+            self._state = (t, lap, pct)
             if final:
                 break
 
@@ -139,6 +179,25 @@ class SimulatedSource:
                 sleep = next_wall - time.perf_counter()
                 if sleep > 0:
                     time.sleep(sleep)
+
+    def cars(self) -> tuple[list[CarState], int]:
+        """Alle Autos zum Zeitpunkt des letzten Samples; Spieler hat Index 0."""
+        t, lap, pct = self._state
+        progress = [(0, lap + pct)]
+        for i, (start, lap_time, phase) in enumerate(self._opponents, start=1):
+            # Zeitanteil -> Position nach dem Speedprofil; etwas Schwankung, damit Abstände atmen
+            laps_done = start + t / lap_time + 0.002 * math.sin(t / lap_time * 6.28 + phase)
+            whole = math.floor(laps_done)
+            p = 1 + whole + _pct_at(laps_done - whole) + self._start_pct
+            progress.append((i, p))
+        race = "race" in self._session_type.lower()
+        order = {idx: pos for pos, (idx, _) in enumerate(sorted(progress, key=lambda x: -x[1]), start=1)}
+        cars = []
+        for idx, p in progress:
+            pos = order[idx] if race else 0
+            cars.append(CarState(idx=idx, number=str(idx if idx else 7), name="Du" if idx == 0 else f"Fahrer {idx}",
+                                 lap=int(p), pct=p % 1.0, position=pos, class_position=pos))
+        return cars, 0
 
     def _next_incident(self) -> float | None:
         if self._incident_rng.random() < self._incident_rate:
