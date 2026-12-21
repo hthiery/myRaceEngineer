@@ -190,7 +190,7 @@ def run_live(args: argparse.Namespace) -> int:
     holder["controller"] = controller
     holder["session"] = session
     if settings["voice"]["enabled"]:
-        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel") if c in engineer.callouts)
+        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents") if c in engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
     mode_name = "Rennen" if controller.mode == "race" else "Training"
@@ -208,7 +208,12 @@ def run_live(args: argparse.Namespace) -> int:
                 last_session_check = time.monotonic()
                 controller.set_session_type(session_type_fn())
             if finished is not None:
-                status = "gültig" if finished.valid else ("Box" if finished.pit else "unvollständig")
+                if finished.valid:
+                    status = "gültig"
+                elif finished.incidents:
+                    status = f"Incident {finished.incidents}x"
+                else:
+                    status = "Box" if finished.pit else "unvollständig"
                 best = session.best.lap_time if session.best else None
                 line = (
                     f"Runde {finished.number:3d}: {fmt_time(finished.lap_time)} ({status})"

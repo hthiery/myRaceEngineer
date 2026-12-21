@@ -64,6 +64,10 @@
             <div class="tile-label" data-i18n="live.gear"></div>
             <div class="tile-value num" id="live-gear">—</div>
           </div>
+          <div class="tile" id="live-inc-tile" hidden>
+            <div class="tile-label" data-i18n="live.incidents"></div>
+            <div class="tile-value num" id="live-inc">—</div>
+          </div>
           <div class="tile" id="live-fuel-tile" hidden>
             <div class="tile-label" data-i18n="live.fuel"></div>
             <div class="tile-value num"><span id="live-fuel">—</span> <small>l</small></div>
@@ -174,6 +178,7 @@
             <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
+            <label class="check"><input type="checkbox" name="voice.callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
           </div>
           <div class="field-group">
             <span class="field-label" data-i18n="set.raceCallouts"></span>
@@ -181,6 +186,7 @@
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
             <span class="muted small" data-i18n="set.raceHint"></span>
           </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>

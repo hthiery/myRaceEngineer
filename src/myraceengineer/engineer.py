@@ -19,12 +19,13 @@ from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
 PRIO_LAP = 3
 PRIO_FUEL = 2
+PRIO_INCIDENT = 3
 FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
 
 _TEXT = {
@@ -56,6 +57,7 @@ _TEXT = {
         "ready": "Funk steht. Viel Erfolg.",
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
+        "incident": "Incident, {n}x. Jetzt {total}x. Runde zählt nicht.",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -89,6 +91,7 @@ _TEXT = {
         "ready": "Radio check. Good luck out there.",
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
+        "incident": "Incident, {n}x. Now at {total}x. Lap won't count.",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -166,6 +169,7 @@ class RaceEngineer:
         self.history: deque[dict] = deque(maxlen=history)
         self._t = _TEXT[lang]
         self._prev_pct: float | None = None
+        self._prev_incidents: int | None = None
         self._prev_lap: int | None = None
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
@@ -216,6 +220,11 @@ class RaceEngineer:
     def on_sample(self, s: TelemetrySample, delta: float | None) -> None:
         prev_pct, prev_lap = self._prev_pct, self._prev_lap
         self._prev_pct, self._prev_lap = s.lap_dist_pct, s.lap
+        if s.incidents is not None:
+            prev_inc, self._prev_incidents = self._prev_incidents, s.incidents
+            if prev_inc is not None and s.incidents > prev_inc and "incidents" in self.callouts:
+                self._say(self._t["incident"].format(n=s.incidents - prev_inc, total=s.incidents),
+                          PRIO_INCIDENT, "incident")
         if prev_pct is None or s.on_pit_road:
             return
         pct = s.lap_dist_pct

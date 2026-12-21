@@ -270,6 +270,7 @@ function hideTooltip() { tooltip.hidden = true; }
 
 function statusText(lap) {
   if (lap.valid) return t("status.valid");
+  if (lap.incidents > 0) return t("status.incident").replace("{n}", lap.incidents);
   if (lap.pit) return t("status.pit");
   return t("status.incomplete");
 }
@@ -599,6 +600,8 @@ function renderLive() {
   document.getElementById("live-speed").textContent = fmtNumber(s.speed_kmh, 0);
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
+  document.getElementById("live-inc-tile").hidden = s.incidents == null;
+  document.getElementById("live-inc").textContent = s.incidents == null ? "—" : `${s.incidents}x`;
   const fuel = s.fuel;
   document.getElementById("live-fuel-tile").hidden = !fuel;
   if (fuel) {

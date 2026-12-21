@@ -256,7 +256,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "corners"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "corners", "incidents"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -268,7 +268,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert live.external is not None
 
     ctl.set_session_type("Race")
-    assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel"}
+    assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
     assert ctl.status()["mode"] == "race"

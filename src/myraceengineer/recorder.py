@@ -42,6 +42,7 @@ class SessionRecorder:
                 "lap_time": lap.lap_time,
                 "complete": lap.complete,
                 "pit": lap.pit,
+                "incidents": lap.incidents,
                 "valid": lap.valid,
                 "samples": len(lap.samples),
                 "file": file.name,

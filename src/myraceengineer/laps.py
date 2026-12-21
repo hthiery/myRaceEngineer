@@ -22,9 +22,15 @@ class Lap:
     pit: bool = False
 
     @property
+    def incidents(self) -> int:
+        """Incident-Punkte, die in dieser Runde dazugekommen sind (0, wenn unbekannt)."""
+        counts = [s.incidents for s in self.samples if s.incidents is not None]
+        return max(0, counts[-1] - counts[0]) if len(counts) >= 2 else 0
+
+    @property
     def valid(self) -> bool:
-        """Vollständig und ohne Boxengasse – taugt als Referenz."""
-        return self.complete and not self.pit and self.lap_time is not None
+        """Vollständig, ohne Boxengasse und ohne Incident (z. B. Abkürzen) – taugt als Referenz."""
+        return self.complete and not self.pit and self.lap_time is not None and self.incidents == 0
 
 
 def _crossing_time(prev: TelemetrySample, nxt: TelemetrySample) -> float:
