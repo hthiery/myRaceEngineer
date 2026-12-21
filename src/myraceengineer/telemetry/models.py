@@ -22,6 +22,10 @@ class TelemetrySample:
     lat_accel: float  # m/s²
     long_accel: float  # m/s²
     on_pit_road: bool = False
+    fuel_level: float | None = None  # l im Tank
+    incidents: int | None = None  # Incident-Punkte des Fahrers in dieser Session
+    session_time_remain: float | None = None  # s bis Session-Ende (None = unbegrenzt/unbekannt)
+    session_laps_remain: int | None = None  # Runden bis Session-Ende (None = unbegrenzt/unbekannt)
 
     @classmethod
     def field_names(cls) -> list[str]:

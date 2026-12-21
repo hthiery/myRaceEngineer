@@ -599,6 +599,22 @@ function renderLive() {
   document.getElementById("live-speed").textContent = fmtNumber(s.speed_kmh, 0);
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
+  const fuel = s.fuel;
+  document.getElementById("live-fuel-tile").hidden = !fuel;
+  if (fuel) {
+    document.getElementById("live-fuel").textContent = fmtNumber(fuel.level, 1);
+    const parts = [];
+    if (fuel.laps_left == null) parts.push(t("live.fuelMeasuring"));
+    else {
+      parts.push(t("live.fuelLaps").replace("{n}", fmtNumber(fuel.laps_left, 1)));
+      parts.push(t("live.fuelPerLap").replace("{n}", fmtNumber(fuel.per_lap, 2)));
+      if (fuel.to_add != null) parts.push(fuel.to_add > 0 ? t("live.fuelAdd").replace("{n}", fmtNumber(fuel.to_add, 1)) : t("live.fuelOk"));
+    }
+    const sub = document.getElementById("live-fuel-sub");
+    sub.textContent = parts.join(" · ");
+    sub.className = "tile-sub " + (fuel.to_add > 0 || (fuel.laps_left != null && fuel.laps_left < 2.5) ? "error-text" : "muted");
+  }
+
   ensureLiveChart();
   const trace = s.delta_trace || [];
   live.chart.setData(trace.map((p) => p[0]), [{ name: "Δ", values: trace.map((p) => p[1]), color: "--series-2" }]);

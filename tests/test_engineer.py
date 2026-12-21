@@ -139,7 +139,7 @@ def test_engineer_rejects_unknown_options():
     with pytest.raises(ValueError):
         RaceEngineer(CallbackSpeaker(lambda *a: None), lang="fr")
     with pytest.raises(ValueError):
-        RaceEngineer(CallbackSpeaker(lambda *a: None), callouts={"fuel"})
+        RaceEngineer(CallbackSpeaker(lambda *a: None), callouts={"weather"})
 
 
 # --- Sprachausgabe -------------------------------------------------------------------

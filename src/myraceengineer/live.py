@@ -6,6 +6,7 @@ import threading
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.fuel import FuelTracker
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -38,6 +39,7 @@ class LiveSession:
         self.last_lap: Lap | None = None
         self.delta: float | None = None
         self.laps: list[dict] = []
+        self.fuel = FuelTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._last: TelemetrySample | None = None
@@ -79,6 +81,7 @@ class LiveSession:
         self._delta_trace = []
         if self.recorder is not None and len(lap.samples) > 1:
             self.recorder.save_lap(lap)
+        used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
             trace = LapTrace.from_lap(lap)
@@ -92,6 +95,7 @@ class LiveSession:
                 "pit": lap.pit,
                 "complete": lap.complete,
                 "sectors": sectors,
+                "fuel": used,
             }
         )
         previous_best = self.best
@@ -102,7 +106,8 @@ class LiveSession:
             corner_ref = self.reference if self.external is not None else None
             if corner_ref is self.best and previous_best is not None:
                 corner_ref = previous_best  # nicht mit sich selbst vergleichen
-            self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime)
+            self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
+                                 fuel=self.fuel.status(lap.samples[-1] if lap.samples else None))
 
     # --- Einstellungen während der Fahrt ------------------------------------------
 
@@ -151,6 +156,7 @@ class LiveSession:
                 "best_lap": self.best.lap_time if self.best else None,
                 "last_lap": self.last_lap.lap_time if self.last_lap else None,
                 "reference": reference if ref is not None else None,
+                "fuel": self.fuel.status(s),
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

@@ -64,6 +64,11 @@
             <div class="tile-label" data-i18n="live.gear"></div>
             <div class="tile-value num" id="live-gear">—</div>
           </div>
+          <div class="tile" id="live-fuel-tile" hidden>
+            <div class="tile-label" data-i18n="live.fuel"></div>
+            <div class="tile-value num"><span id="live-fuel">—</span> <small>l</small></div>
+            <div class="tile-sub muted" id="live-fuel-sub"></div>
+          </div>
         </div>
         <div class="card">
           <h2 data-i18n="live.deltaTrace"></h2>
@@ -168,12 +173,14 @@
             <label class="check"><input type="checkbox" name="voice.callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
+            <label class="check"><input type="checkbox" name="voice.callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
           </div>
           <div class="field-group">
             <span class="field-label" data-i18n="set.raceCallouts"></span>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
             <span class="muted small" data-i18n="set.raceHint"></span>
           </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>

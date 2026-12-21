@@ -19,11 +19,13 @@ from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
 PRIO_LAP = 3
+PRIO_FUEL = 2
+FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
 
 _TEXT = {
     "de": {
@@ -53,6 +55,10 @@ _TEXT = {
         "join": ", ",
         "ready": "Funk steht. Viel Erfolg.",
         "mode_race": "Rennmodus. Ich halte mich kurz.",
+        "fuel_laps": "Sprit für {laps} Runden.",
+        "fuel_ok": "Reicht bis ins Ziel.",
+        "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
+        "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
         "mode_training": "Trainingsmodus. Volle Analyse.",
     },
     "en": {
@@ -82,6 +88,10 @@ _TEXT = {
         "join": ", ",
         "ready": "Radio check. Good luck out there.",
         "mode_race": "Race mode. I'll keep it short.",
+        "fuel_laps": "Fuel for {laps} laps.",
+        "fuel_ok": "Enough to the finish.",
+        "fuel_short": "{l} litres short to the finish.",
+        "fuel_low": "Warning, fuel for {laps} laps only.",
         "mode_training": "Practice mode. Full analysis.",
     },
 }
@@ -232,6 +242,7 @@ class RaceEngineer:
     def on_lap(
         self, lap: Lap, previous_best: ReferenceLap | None, reference: ReferenceLap | None = None,
         personal_best: float | None = None,
+        fuel: dict | None = None,
     ) -> None:
         """Aufruf nach jeder abgeschlossenen Runde.
 
@@ -245,6 +256,8 @@ class RaceEngineer:
         corner_ref = reference or previous_best
         if "corners" in self.callouts and corner_ref is not None:
             self._corner_callout(lap, corner_ref)
+        if "fuel" in self.callouts and fuel:
+            self._fuel_callout(fuel)
 
     # --- Ansagen --------------------------------------------------------------------
 
@@ -275,6 +288,18 @@ class RaceEngineer:
             else:
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
         self._say(" ".join(parts), PRIO_LAP, "lap")
+
+    def _fuel_callout(self, fuel: dict) -> None:
+        t = self._t
+        if fuel.get("laps_left") is None:
+            return  # noch keine gemessene Runde
+        laps = _num(fuel["laps_left"], 1, self.lang)
+        low = fuel["laps_left"] < FUEL_LOW_LAPS
+        text = t["fuel_low" if low else "fuel_laps"].format(laps=laps)
+        to_add = fuel.get("to_add")
+        if to_add is not None and (to_add > 0 or not low):
+            text += " " + (t["fuel_ok"] if to_add <= 0 else t["fuel_short"].format(l=_num(to_add, 1, self.lang)))
+        self._say(text, PRIO_FUEL, "fuel")
 
     def corner_tips_for(self, lap: Lap, reference: ReferenceLap) -> list[tuple[CornerComparison, list[str]]]:
         """Kurven mit dem größten Zeitverlust und was dort zu ändern ist (schlimmste zuerst)."""

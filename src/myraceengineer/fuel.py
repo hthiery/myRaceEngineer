@@ -1,0 +1,74 @@
+"""Sprit: Verbrauch pro Runde, Reichweite und was bis zum Ziel fehlt."""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+
+from myraceengineer.laps import Lap
+from myraceengineer.telemetry.models import TelemetrySample
+
+MARGIN_LAPS = 0.3  # Reserve beim Nachtanken
+
+
+class FuelTracker:
+    """Misst den Verbrauch gültiger Runden (ohne Box) und schätzt Reichweite und Bedarf."""
+
+    def __init__(self, window: int = 5) -> None:
+        self.usage: deque[float] = deque(maxlen=window)
+        self.lap_times: deque[float] = deque(maxlen=window)
+
+    def on_lap(self, lap: Lap) -> float | None:
+        """Verbrauch der Runde in Litern, oder None (Box, Nachtanken, keine Daten)."""
+        if not lap.samples or lap.pit or not lap.complete:
+            return None
+        start, end = lap.samples[0].fuel_level, lap.samples[-1].fuel_level
+        if start is None or end is None or end > start:
+            return None  # keine Daten oder nachgetankt
+        used = start - end
+        if used <= 0:
+            return None
+        self.usage.append(used)
+        if lap.valid:
+            self.lap_times.append(lap.lap_time)
+        return used
+
+    @property
+    def per_lap(self) -> float | None:
+        return sum(self.usage) / len(self.usage) if self.usage else None
+
+    def status(self, s: TelemetrySample | None) -> dict | None:
+        if s is None or s.fuel_level is None:
+            return None
+        per_lap = self.per_lap
+        result = {"level": s.fuel_level, "per_lap": per_lap, "laps_left": None, "laps_to_go": None,
+                  "needed": None, "to_add": None}
+        if not per_lap:
+            return result
+        result["laps_left"] = s.fuel_level / per_lap
+        to_go = laps_to_go(s, self.lap_time)
+        if to_go is not None:
+            result["laps_to_go"] = to_go
+            result["needed"] = to_go * per_lap
+            result["to_add"] = max(0.0, (to_go + MARGIN_LAPS) * per_lap - s.fuel_level)
+        return result
+
+    @property
+    def lap_time(self) -> float | None:
+        return sum(self.lap_times) / len(self.lap_times) if self.lap_times else None
+
+
+def laps_to_go(s: TelemetrySample, lap_time: float | None) -> float | None:
+    """Verbleibende Runden inklusive des Rests der laufenden Runde.
+
+    Rundenrennen: direkt aus iRacing. Zeitrennen: die laufende Runde zu Ende, dann jede
+    Runde, die vor Ablauf der Uhr beginnt (sie wird noch zu Ende gefahren).
+    """
+    rest = 1.0 - s.lap_dist_pct
+    if s.session_laps_remain is not None:
+        return max(0.0, s.session_laps_remain - 1 + rest) if s.session_laps_remain > 0 else rest
+    if s.session_time_remain is not None and lap_time:
+        after_current = s.session_time_remain - rest * lap_time
+        full = math.ceil(after_current / lap_time) if after_current > 0 else 0
+        return rest + full
+    return None

@@ -39,12 +39,26 @@ class SimulatedSource:
         realtime: bool = True,
         seed: int | None = None,
         start_pct: float = 0.0,
+        fuel: float = 60.0,
+        race_seconds: float | None = None,
+        incident_rate: float = 0.0,
+        session_type: str = "Practice",
     ) -> None:
+        """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
+        race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
+        incident_rate: Wahrscheinlichkeit pro Runde für einen Incident (eigener Zufall,
+        ändert die Rundenzeiten nicht).
+        """
         self._laps = laps
         self._dt = 1.0 / hz
         self._realtime = realtime
         self._rng = random.Random(seed)
         self._start_pct = start_pct
+        self._fuel = fuel
+        self._race_seconds = race_seconds
+        self._incident_rate = incident_rate
+        self._incident_rng = random.Random(None if seed is None else seed + 1000)
+        self._session_type = session_type
 
     def connect(self) -> bool:
         return True
@@ -54,8 +68,11 @@ class SimulatedSource:
             track="Simulator Ring",
             car="Simulator GT3",
             track_length_m=self.TRACK_LENGTH_M,
-            session_type="Practice",
+            session_type=self._session_type,
         )
+
+    def current_session_type(self) -> str:
+        return self._session_type
 
     def samples(self) -> Iterator[TelemetrySample]:
         dt = self._dt
@@ -66,6 +83,9 @@ class SimulatedSource:
         form = self._rng.uniform(0.97, 1.02)  # Tagesform je Runde
         next_wall = time.perf_counter()
         final = False  # nach der letzten Runde noch ein Sample hinter der Linie liefern
+        fuel = self._fuel
+        incidents = 0
+        incident_at = self._next_incident()
 
         while True:
             target = _target_kmh(pct) / 3.6 * form
@@ -93,16 +113,25 @@ class SimulatedSource:
                 rpm=rpm,
                 lat_accel=speed * speed * curvature / 80.0,
                 long_accel=accel,
+                fuel_level=round(fuel, 4),
+                incidents=incidents,
+                session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
             )
             if final:
                 break
 
             t += dt
+            fuel = max(0.0, fuel - 0.058 * (0.1 + throttle) * dt)  # l/s, abhängig vom Gas
+            prev_pct = pct
             pct += speed * dt / self.TRACK_LENGTH_M
+            if incident_at is not None and prev_pct < incident_at <= pct:
+                incidents += self._incident_rng.choice((1, 2, 4))
+                incident_at = None
             if pct >= 1.0:
                 pct -= 1.0
                 lap += 1
                 form = self._rng.uniform(0.97, 1.02)
+                incident_at = self._next_incident()
                 final = self._laps is not None and lap > self._laps
 
             if self._realtime:
@@ -110,6 +139,11 @@ class SimulatedSource:
                 sleep = next_wall - time.perf_counter()
                 if sleep > 0:
                     time.sleep(sleep)
+
+    def _next_incident(self) -> float | None:
+        if self._incident_rng.random() < self._incident_rate:
+            return self._incident_rng.uniform(0.05, 0.95)
+        return None
 
     def close(self) -> None:
         pass

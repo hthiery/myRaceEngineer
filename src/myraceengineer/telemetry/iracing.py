@@ -82,12 +82,34 @@ class IRacingSource:
                     lat_accel=float(ir["LatAccel"]),
                     long_accel=float(ir["LongAccel"]),
                     on_pit_road=bool(ir["OnPitRoad"]),
+                    fuel_level=_opt_float(ir["FuelLevel"]),
+                    incidents=_to_int(ir["PlayerCarMyIncidentCount"]),
+                    session_time_remain=_remaining(ir["SessionTimeRemain"], 1e6),
+                    session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
                 )
             ir.unfreeze_var_buffer_latest()
             time.sleep(self._interval)
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _opt_float(value) -> float | None:
+    try:
+        return float(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _remaining(value, unlimited: float) -> float | None:
+    """iRacing meldet unbegrenzte Sessions mit sehr großen Werten (z. B. 604800 s, 32767 Runden)."""
+    v = _opt_float(value)
+    return v if v is not None and 0 <= v < unlimited else None
+
+
+def _remaining_int(value, unlimited: int) -> int | None:
+    v = _remaining(value, unlimited)
+    return int(v) if v is not None else None
 
 
 def _to_int(value) -> int | None:

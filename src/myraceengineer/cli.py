@@ -22,7 +22,7 @@ from myraceengineer.telemetry.source import TelemetrySource
 __all__ = ["LiveSession", "main"]
 
 
-_STATUS_WIDTH = 100  # Zeilenbreite, damit \r alte Ausgaben vollständig überschreibt
+_STATUS_WIDTH = 115  # Zeilenbreite, damit \r alte Ausgaben vollständig überschreibt
 
 
 def fmt_time(seconds: float | None) -> str:
@@ -42,7 +42,11 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
     if args.sim:
         from myraceengineer.telemetry.simulated import SimulatedSource
 
-        return SimulatedSource(laps=args.laps, realtime=not args.fast, seed=args.seed)
+        return SimulatedSource(
+            laps=args.laps, realtime=not args.fast, seed=args.seed, fuel=args.sim_fuel,
+            race_seconds=args.sim_minutes * 60 if args.sim_minutes else None,
+            incident_rate=args.sim_incidents, session_type=args.sim_session,
+        )
     from myraceengineer.telemetry.iracing import IRacingSource
 
     return IRacingSource()
@@ -186,7 +190,7 @@ def run_live(args: argparse.Namespace) -> int:
     holder["controller"] = controller
     holder["session"] = session
     if settings["voice"]["enabled"]:
-        callouts = ",".join(settings["voice"]["callouts"])
+        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel") if c in engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
     mode_name = "Rennen" if controller.mode == "race" else "Training"
@@ -219,6 +223,7 @@ def run_live(args: argparse.Namespace) -> int:
                     f"L{s.lap:3d} {s.lap_dist_pct * 100:5.1f}%  {fmt_time(elapsed)}  "
                     f"Δ {fmt_delta(session.delta)}  {s.speed_kmh:5.1f} km/h  G{s.gear}  "
                     f"Gas {s.throttle * 100:3.0f}%  Bremse {s.brake * 100:3.0f}%"
+                    + (f"  Sprit {s.fuel_level:4.1f} l" if s.fuel_level is not None else "")
                 )
                 sys.stdout.write("\r" + status_line.ljust(_STATUS_WIDTH))
                 sys.stdout.flush()
@@ -307,6 +312,11 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--laps", type=int, default=None, help="(Simulator) Anzahl Runden")
     live.add_argument("--fast", action="store_true", help="(Simulator) nicht in Echtzeit laufen")
     live.add_argument("--seed", type=int, default=None, help="(Simulator) Zufallsstartwert")
+    live.add_argument("--sim-fuel", type=float, default=60.0, help="(Simulator) Liter im Tank zu Beginn")
+    live.add_argument("--sim-minutes", type=float, default=None, help="(Simulator) Session-Dauer in Minuten")
+    live.add_argument("--sim-incidents", type=float, default=0.0,
+                      help="(Simulator) Wahrscheinlichkeit pro Runde für einen Incident, 0..1")
+    live.add_argument("--sim-session", default="Practice", help="(Simulator) Sessionart, z. B. Race")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
     live.add_argument("--sectors", type=int, default=None,

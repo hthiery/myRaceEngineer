@@ -34,7 +34,7 @@ class SessionRecorder:
             writer = csv.writer(fh)
             writer.writerow(names)
             for s in lap.samples:
-                writer.writerow(getattr(s, n) for n in names)
+                writer.writerow("" if getattr(s, n) is None else getattr(s, n) for n in names)
         self.laps.append(
             {
                 "number": lap.number,
@@ -67,6 +67,16 @@ class SessionRecorder:
         (self.path / "session.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def _opt(value: str | None, kind):
+    """Optionale Spalte (fehlt in älteren Aufzeichnungen oder ist leer)."""
+    if value in (None, ""):
+        return None
+    try:
+        return kind(float(value)) if kind is int else kind(value)
+    except ValueError:
+        return None
+
+
 def load_lap(file: Path) -> Lap:
     """Liest eine gespeicherte Runde wieder ein (Rundenzeit/Status aus session.json)."""
     file = Path(file)
@@ -90,6 +100,10 @@ def load_lap(file: Path) -> Lap:
                     lat_accel=float(row["lat_accel"]),
                     long_accel=float(row["long_accel"]),
                     on_pit_road=row["on_pit_road"] == "True",
+                    fuel_level=_opt(row.get("fuel_level"), float),
+                    incidents=_opt(row.get("incidents"), int),
+                    session_time_remain=_opt(row.get("session_time_remain"), float),
+                    session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )
             )
     lap = Lap(number=samples[0].lap if samples else 0, samples=samples)
