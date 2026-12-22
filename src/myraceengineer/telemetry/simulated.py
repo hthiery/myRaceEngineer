@@ -20,6 +20,12 @@ _PROFILE: list[tuple[float, float]] = [
 ]
 
 
+SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Strecke
+# Erfunden; ohne Ziffern, weil der Renningenieur nur den Nachnamen sagt
+OPPONENTS = ("Tim Keller", "Jonas Brandt", "Lena Vogel", "Marco Rossi", "Paul Winter", "Nina Berger", "Erik Lund",
+             "Luca Moretti", "Anna Falk", "Ben Harris")
+
+
 def _target_kmh(pct: float) -> float:
     for (p0, v0), (p1, v1) in zip(_PROFILE, _PROFILE[1:]):
         if p0 <= pct <= p1:
@@ -97,6 +103,7 @@ class SimulatedSource:
             ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0), orng.uniform(86.5, 90.5), orng.uniform(0, 6.28))
             for i in range(opponents)
         ]
+        self._opponent_scale = 1.0  # Rundenzeiten der Gegner auf anderen Strecken
         self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
         self._fuel_now = fuel
 
@@ -187,19 +194,23 @@ class SimulatedSource:
         t, lap, pct = self._state
         progress = [(0, lap + pct)]
         for i, (start, lap_time, phase) in enumerate(self._opponents, start=1):
+            lap_time *= self._opponent_scale
             # Zeitanteil -> Position nach dem Speedprofil; etwas Schwankung, damit Abstände atmen
             laps_done = start + t / lap_time + 0.002 * math.sin(t / lap_time * 6.28 + phase)
             whole = math.floor(laps_done)
-            p = 1 + whole + _pct_at(laps_done - whole) + self._start_pct
+            p = 1 + whole + self._opponent_pct(laps_done - whole) + self._start_pct
             progress.append((i, p))
         race = "race" in self._session_type.lower()
         order = {idx: pos for pos, (idx, _) in enumerate(sorted(progress, key=lambda x: -x[1]), start=1)}
         cars = []
         for idx, p in progress:
             pos = order[idx] if race else 0
-            cars.append(CarState(idx=idx, number=str(idx if idx else 7), name="Du" if idx == 0 else f"Fahrer {idx}",
+            cars.append(CarState(idx=idx, number=str(idx if idx else 7), name="Du" if idx == 0 else OPPONENTS[(idx - 1) % len(OPPONENTS)],
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=pos))
         return cars, 0
+
+    def _opponent_pct(self, time_frac: float) -> float:
+        return _pct_at(time_frac)
 
     GRID_SECONDS = 5.0  # so lange gilt der Simulator als "in der Startaufstellung"
 

@@ -1,5 +1,7 @@
 """Simulationsdemo auf Knopfdruck: ein kurzes simuliertes Rennen, solange iRacing nicht läuft.
 
+Gefahren wird auf einer erfundenen Strecke oder mit eigenen aufgezeichneten Runden auf einer echten.
+
 Die Demo nutzt die gespeicherten Einstellungen (Stimme, Ansagen, Modus), zeichnet aber nichts
 auf und fragt Garage61 nicht ab. Verbindet sich iRacing, wird sie beendet.
 """
@@ -9,11 +11,13 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
+from myraceengineer.analysis import SessionStore
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
+from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import SimulatedSource
 
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen.
@@ -27,8 +31,9 @@ class DemoUnavailable(RuntimeError):
 class _PracticeHistory:
     """Ersatz für den SessionStore: ein kurzes simuliertes Training liefert Verbrauch und Bestzeit."""
 
-    def __init__(self) -> None:
-        source = SimulatedSource(laps=2, realtime=False)
+    def __init__(self, source) -> None:
+        practice = getattr(source, "practice", None)
+        source = practice() if practice is not None else SimulatedSource(laps=2, realtime=False)
         self._session = LiveSession(info=source.session_info())
         self._best: Lap | None = None
         for s in source.samples():
@@ -48,14 +53,15 @@ class _PracticeHistory:
 
 
 class _NoGarage61:
-    """Die erfundene Strecke gibt es bei Garage61 nicht – gar nicht erst anfragen."""
+    """Die Demo fragt nie bei Garage61 an."""
 
     def chosen_reference(self, meta: dict, settings: dict) -> None:
         return None
 
 
 class _Run:
-    def __init__(self) -> None:
+    def __init__(self, track: str | None = None) -> None:
+        self.track = track  # Aufzeichnung, None = erfundene Strecke
         self.stop = threading.Event()
         self.live: tuple[LiveSession, LiveController] | None = None
         self.thread: threading.Thread | None = None
@@ -63,10 +69,12 @@ class _Run:
 
 class DemoRunner:
     def __init__(self, store: SettingsStore, speaker_factory: SpeakerFactory,
-                 source_factory: Callable[[], SimulatedSource] | None = None) -> None:
+                 source_factory: Callable[[], SimulatedSource] | None = None,
+                 sessions: SessionStore | None = None) -> None:
         self.store = store
         self.speaker_factory = speaker_factory
         self._source_factory = source_factory or (lambda: SimulatedSource(**RACE))
+        self._sessions = sessions
         self._lock = threading.Lock()
         self._run: _Run | None = None
         self._blocked = False
@@ -81,7 +89,16 @@ class DemoRunner:
         return run.live[1] if run is not None and run.live is not None else None
 
     def status(self) -> dict:
-        return {"available": not self._blocked, "running": self.running}
+        run = self._run
+        return {"available": not self._blocked, "running": run is not None,
+                "recorded": run is not None and run.track is not None}
+
+    def tracks(self) -> list[dict]:
+        """Echte Strecken aus den eigenen Aufzeichnungen, zuletzt gefahrene zuerst."""
+        if self._sessions is None:
+            return []
+        return [{k: t[k] for k in ("id", "track", "config", "car", "count", "best")}
+                for t in recorded_tracks(self._sessions)]
 
     def snapshot(self) -> dict:
         run = self._run
@@ -94,14 +111,16 @@ class DemoRunner:
         run = self._run
         return run.live[0].fast_snapshot() if run is not None and run.live is not None else {}
 
-    def start(self) -> None:
-        """Demo starten; läuft sie schon, passiert nichts."""
+    def start(self, track: str | None = None) -> None:
+        """Demo starten, track = ID aus tracks() oder None; läuft sie schon, passiert nichts."""
+        if track is not None and track not in {t["id"] for t in self.tracks()}:
+            raise KeyError(track)
         with self._lock:
             if self._blocked:
                 raise DemoUnavailable("Demo nicht möglich, solange eine Live-Session läuft")
             if self._run is not None:
                 return
-            run = self._run = _Run()
+            run = self._run = _Run(track)
             run.thread = threading.Thread(target=self._drive, args=(run,), name="demo", daemon=True)
             run.thread.start()
 
@@ -121,13 +140,14 @@ class DemoRunner:
     def _drive(self, run: _Run) -> None:
         source = controller = None
         try:
-            source = self._source_factory()
+            source = (ReplaySource.from_store(self._sessions, run.track) if run.track is not None
+                      else self._source_factory())
             info = source.session_info()
             settings = self.store.get()
             engineer = make_engineer(settings, info)
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
-                                        _NoGarage61(), history=_PracticeHistory())
+                                        _NoGarage61(), history=_PracticeHistory(source))
             controller.start()
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")

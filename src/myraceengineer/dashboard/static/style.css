@@ -215,7 +215,7 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }
 .demo-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
-#imp-driver { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
+#imp-driver, #demo-track { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
 #g61-card h3 { font-size: 14px; margin: 20px 0 8px; }
 #g61-card .notice { margin: 12px 0; }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 16px; }
@@ -317,3 +317,4 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }
 .button-row[hidden] { display: none; }
 .button-row .field-label { flex: 0 1 340px; }
+#demo-track { max-width: 100%; }

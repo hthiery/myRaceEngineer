@@ -728,7 +728,11 @@ function renderLive() {
   document.getElementById("live-waiting").hidden = !s.available || s.connected;
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
-  document.getElementById("demo-offer").hidden = !demo.available || demo.running;
+  const offer = document.getElementById("demo-offer");
+  const offered = demo.available && !demo.running && s.available && !s.connected;
+  if (offered && offer.hidden) loadDemoTracks();
+  offer.hidden = !offered;
+  document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running");
   document.getElementById("demo-banner").hidden = !demo.running;
   if (!s.available || !s.connected) return;
 
@@ -1156,12 +1160,32 @@ form.addEventListener("input", (e) => {
 field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
 document.getElementById("set-g61-lap-clear").addEventListener("click", () => saveSettings({ garage61: { lap_id: "" } }));
+const demoTrack = document.getElementById("demo-track");
+let demoTracks = [];
+async function loadDemoTracks() {
+  demoTracks = (await getJSON("/api/demo").catch(() => ({ tracks: [] }))).tracks;
+  renderDemoTracks();
+}
+function renderDemoTracks() {
+  let saved = null;
+  try { saved = localStorage.getItem("demoTrack"); } catch { /* nicht verfügbar */ }
+  const ids = [...demoTracks.map((d) => d.id), ""];
+  const keep = demoTrack.options.length ? demoTrack.value : saved;
+  demoTrack.replaceChildren(...demoTracks.map((d) => {
+    const name = [d.track, d.config].filter(Boolean).join(", ");
+    return el("option", { value: d.id, text: `${name} · ${d.car} · ${fmtTime(d.best)}` });
+  }), el("option", { value: "", text: t("demo.invented") }));
+  demoTrack.value = ids.includes(keep) ? keep : ids[0]; // sonst die zuletzt gefahrene Strecke
+}
+demoTrack.addEventListener("change", () => {
+  try { localStorage.setItem("demoTrack", demoTrack.value); } catch { /* nicht verfügbar */ }
+});
 async function setDemo(action, button) {
   const error = document.getElementById("demo-error");
   error.hidden = true;
   button.disabled = true;
   try {
-    await sendJSON("/api/demo", "POST", { action });
+    await sendJSON("/api/demo", "POST", action === "start" && demoTrack.value ? { action, track: demoTrack.value } : { action });
     await pollLive();
   } catch (err) {
     error.textContent = String(err.message || err);

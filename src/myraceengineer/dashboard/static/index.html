@@ -37,12 +37,14 @@
       <div id="live-waiting" class="notice" hidden>
         <span data-i18n="live.waiting"></span>
         <div id="demo-offer" class="demo-offer" hidden>
+          <label class="small" for="demo-track" data-i18n="demo.track"></label>
+          <select id="demo-track"></select>
           <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
           <span class="small" data-i18n="demo.hint"></span>
         </div>
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
-        <span data-i18n="demo.running"></span>
+        <span id="demo-running"></span>
         <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>

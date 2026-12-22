@@ -1,0 +1,166 @@
+"""Demo auf echten Strecken: fährt aufgezeichnete Runden nach, mit erfundenen Gegnern.
+
+Position, Tempo, Gas, Bremse und Lenkung stammen aus deinen gültigen Runden. Jede Runde wird
+zeitlich leicht gestreckt oder gestaucht, damit sich Zeiten und Abstände auch bei wenigen
+Aufzeichnungen unterscheiden. Gegner, Sprit und Incidents sind simuliert.
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import time
+from bisect import bisect_right
+from collections.abc import Iterator
+from dataclasses import replace
+
+from myraceengineer.analysis import SessionStore
+from myraceengineer.laps import Lap
+from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.telemetry.simulated import SIM_LAP_TIME, SimulatedSource
+
+MAX_LAPS = 8  # so viele der schnellsten Runden wechseln sich ab
+MAX_SLOWER = 1.05  # langsamere Runden (Verkehr, Fehler) fahren nicht mit
+RACE_SECONDS = 600.0
+FUEL_PER_LAP = 2.6  # l, falls nicht aufgezeichnet
+FUEL_MISSING_LAPS = 0.4  # der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen
+REPORT_TICKS = 6  # iRacing meldet den Grund kurz vor den Punkten
+# (Punkte, Meldung nach irsdk_IncidentFlags, neben der Strecke)
+_INCIDENTS = ((1, 0x02, True), (2, 0x01, False), (4, 0x08, False))
+_LINEAR = ("speed", "throttle", "brake", "clutch", "steering", "rpm", "lat_accel", "long_accel")
+
+
+def recorded_tracks(store: SessionStore) -> list[dict]:
+    """Strecken (je Auto) mit mindestens einer gültigen Runde, zuletzt gefahrene zuerst."""
+    combos: dict[tuple, dict] = {}
+    for s in store.list_sessions():  # neueste zuerst
+        meta = json.loads((store.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+        valid = [(lap["lap_time"], s["id"], lap["number"]) for lap in meta.get("laps", [])
+                 if lap.get("valid") and lap.get("lap_time")]
+        if not valid or not meta.get("track") or not meta.get("track_length_m"):
+            continue
+        key = (meta.get("track_id") or meta["track"], meta.get("track_config"), meta.get("car_id") or meta.get("car"))
+        combo = combos.setdefault(key, {"id": s["id"], "meta": meta, "laps": []})
+        combo["laps"] += valid
+    return [{"id": c["id"], "track": c["meta"]["track"], "config": c["meta"].get("track_config"),
+             "car": c["meta"].get("car"), "count": len(c["laps"]), "best": min(c["laps"])[0],
+             "laps": [x for x in sorted(c["laps"])[:MAX_LAPS] if x[0] <= min(c["laps"])[0] * MAX_SLOWER], "meta": c["meta"]} for c in combos.values()]
+
+
+class _Trace:
+    """Eine Runde als Funktion der Zeit seit der Linie."""
+
+    def __init__(self, lap: Lap) -> None:
+        start = lap.start_time if lap.start_time is not None else lap.samples[0].session_time
+        self.lap_time = lap.lap_time
+        first, last = lap.samples[0], lap.samples[-1]
+        inner = [s for s in lap.samples if 0 < s.session_time - start < lap.lap_time]
+        self.samples = [replace(first, lap_dist_pct=0.0), *inner, replace(last, lap_dist_pct=1.0)]
+        self.times = [0.0, *(s.session_time - start for s in inner), lap.lap_time]
+
+    def at(self, t: float) -> tuple[TelemetrySample, dict]:
+        """Nächstliegender Messpunkt davor und die dazwischen interpolierten Werte."""
+        i = min(max(bisect_right(self.times, t) - 1, 0), len(self.times) - 2)
+        a, b = self.samples[i], self.samples[i + 1]
+        span = self.times[i + 1] - self.times[i]
+        f = min(1.0, max(0.0, (t - self.times[i]) / span)) if span > 0 else 0.0
+        values = {n: getattr(a, n) + (getattr(b, n) - getattr(a, n)) * f for n in (*_LINEAR, "lap_dist_pct")}
+        return a, values
+
+
+class ReplaySource(SimulatedSource):
+    def __init__(self, laps: list[Lap], info: SessionInfo, fuel_per_lap: float | None = None,
+                 realtime: bool = True, seed: int | None = None, race: bool = True, max_laps: int | None = None) -> None:
+        """laps: gültige Runden, die schnellste zuerst. race=False: ohne Gegner und unverändert nachgefahren."""
+        self._recorded = laps
+        self._traces = [_Trace(lap) for lap in laps]
+        self._info = replace(info, session_type="Race" if race else "Practice")
+        self._per_lap = fuel_per_lap or FUEL_PER_LAP
+        typical = sorted(t.lap_time for t in self._traces)[len(self._traces) // 2]
+        race_laps = RACE_SECONDS / typical
+        super().__init__(
+            laps=max_laps or int(race_laps) + 1, realtime=realtime, seed=seed,
+            fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
+            race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
+            session_type=self._info.session_type, opponents=9 if race else 0)
+        self._opponent_scale = typical / SIM_LAP_TIME
+
+    @classmethod
+    def from_store(cls, store: SessionStore, track_id: str, **kwargs) -> ReplaySource:
+        track = next((t for t in recorded_tracks(store) if t["id"] == track_id), None)
+        if track is None:
+            raise KeyError(track_id)
+        meta = track["meta"]
+        info = SessionInfo(track=meta["track"], car=meta.get("car") or "", track_length_m=meta["track_length_m"],
+                           car_id=meta.get("car_id"), track_id=meta.get("track_id"), track_config=meta.get("track_config"))
+        laps = [lap for _, session, number in track["laps"] if (lap := store.load_lap(session, number)).samples]
+        if not laps:
+            raise ValueError("Zu dieser Strecke gibt es keine lesbare Runde")
+        return cls(laps, info, store.fuel_per_lap(meta), **kwargs)
+
+    def practice(self) -> ReplaySource:
+        """Kurzes Training mit der schnellsten Runde: liefert Bestzeit und Verbrauch fürs Briefing."""
+        return ReplaySource(self._recorded[:1], self._info, self._per_lap, realtime=False, race=False, max_laps=1)
+
+    def session_info(self) -> SessionInfo:
+        return self._info
+
+    def setup_info(self) -> None:
+        return None
+
+    def _opponent_pct(self, time_frac: float) -> float:
+        best = self._traces[0]
+        return min(best.at(time_frac % 1.0 * best.lap_time)[1]["lap_dist_pct"], 0.999999)
+
+    def _next_trace(self, before: _Trace | None) -> tuple[_Trace, float]:
+        if "race" not in self._session_type.lower():
+            return self._traces[0], 1.0
+        others = [t for t in self._traces if t is not before] or self._traces
+        return self._rng.choice(others), self._rng.uniform(0.996, 1.008)
+
+    def samples(self) -> Iterator[TelemetrySample]:
+        dt = self._dt
+        t = elapsed = 0.0
+        lap, incidents, fuel = 1, 0, self._fuel
+        trace, stretch = self._next_trace(None)
+        incident_at = self._next_incident()
+        pending: list | None = None  # [Ticks bis zu den Punkten, (Punkte, Meldung, neben der Strecke)]
+        next_wall = time.perf_counter()
+        final = False
+        while True:
+            a, v = trace.at(elapsed / stretch)
+            pct = min(v["lap_dist_pct"], 0.999999)
+            report, off = 0, False
+            if incident_at is not None and pct >= incident_at:
+                incident_at, pending = None, [REPORT_TICKS, self._incident_rng.choice(_INCIDENTS)]
+                report = pending[1][1]
+            if pending is not None:
+                off = pending[1][2]
+                pending[0] -= 1
+                if pending[0] < 0:
+                    incidents += pending[1][0]
+                    pending = None
+            yield TelemetrySample(
+                session_time=t, lap=lap, lap_dist_pct=pct, speed=v["speed"] / stretch,
+                **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
+                incidents=incidents, incident_report=report, off_track=off,
+                session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
+            )
+            self._state, self._fuel_now = (t, lap, pct), fuel
+            if final:
+                break
+            t += dt
+            elapsed += dt
+            lap_time = trace.lap_time * stretch
+            fuel = max(0.0, fuel - self._per_lap * dt / lap_time)
+            if elapsed >= lap_time:
+                elapsed -= lap_time
+                lap += 1
+                trace, stretch = self._next_trace(trace)
+                incident_at = self._next_incident()
+                final = self._laps is not None and lap > self._laps
+            if self._realtime:
+                next_wall += dt
+                sleep = next_wall - time.perf_counter()
+                if sleep > 0:
+                    time.sleep(sleep)

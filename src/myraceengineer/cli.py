@@ -9,6 +9,7 @@ import time
 import webbrowser
 from pathlib import Path
 
+from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
 from myraceengineer.controller import LiveController
 from myraceengineer.demo import DemoRunner
@@ -150,7 +151,7 @@ def run_live(args: argparse.Namespace) -> int:
     garage61 = _garage61(store, args)
     source = _make_source(args)
     holder: dict = {}
-    demo = DemoRunner(store, factory)  # per Knopf im Dashboard, solange iRacing nicht läuft
+    demo = DemoRunner(store, factory, sessions=SessionStore(Path(args.data_dir)))  # per Knopf im Dashboard, solange iRacing nicht läuft
     server = None
 
     def active_controller() -> LiveController | None:
@@ -220,7 +221,6 @@ def run_live(args: argparse.Namespace) -> int:
     # kann über die Einstellungsseite jederzeit eingeschaltet werden.
     engineer = make_engineer(settings, info)
     session = LiveSession(recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
-    from myraceengineer.analysis import SessionStore
 
     controller = LiveController(store, session, engineer, info, factory, garage61,
                                 history=SessionStore(Path(args.data_dir)))
