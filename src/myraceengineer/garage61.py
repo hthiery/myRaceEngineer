@@ -429,10 +429,13 @@ class Garage61Service:
     def chosen_reference(self, meta: dict, g61: dict) -> tuple[dict, Lap] | None:
         """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste."""
         if self.imports is not None:
+            from myraceengineer.imports import other_car  # imports.py braucht selbst dieses Modul
+
             matching = self.imports.list(meta)
             chosen = next((e for e in matching if e["id"] == g61.get("lap_id")), None)
             if chosen is None and matching and not self.configured:
-                chosen = matching[0]  # ohne Token: schnellste importierte Runde für Auto/Strecke
+                # ohne Token: schnellste importierte Runde, solche mit dem eigenen Auto zuerst
+                chosen = min(matching, key=lambda e: (other_car(e, meta), e["lap_time"]))
             if chosen is not None:
                 return chosen, self.imports.load(chosen["id"])
             if not self.configured:

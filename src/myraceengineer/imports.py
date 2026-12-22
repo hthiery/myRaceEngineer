@@ -4,6 +4,10 @@ Jede Runde wird dem Auto und der Strecke der Session zugeordnet, bei der sie imp
 und als `<id>.csv` + `<id>.json` gespeichert. Mit Streckenlänge lässt sich die Rundenzeit aus
 Geschwindigkeit und Position grob nachrechnen; passt sie nicht, gehört die Datei zu einer anderen
 Strecke. Fehlt die Rundenzeit, ergibt sie sich genau aus Anzahl und fester Rate der Messpunkte.
+
+Garage61 schreibt Auto und Strecke in den Dateinamen. Damit findet `find_session` die passende
+Session. Gibt es noch keine, wird die Runde nur mit der Strecke gespeichert (`track_only`) und gilt
+dort später für jedes Auto.
 """
 
 from __future__ import annotations
@@ -14,6 +18,8 @@ import io
 import json
 import math
 import re
+import unicodedata
+from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path
 
@@ -77,8 +83,11 @@ class ImportStore:
             "date": datetime.now().isoformat(timespec="seconds"),
             "filename": filename[:200],
             "telemetry": True,
+            "file_car": name.get("car"),
             **_combo(meta),
         }
+        if meta.get("track_only"):
+            entry |= {"track_only": True, "distance_m": round(_distance(lap), 1)}
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / f"{lap_id}.csv").write_text(table, encoding="utf-8", newline="")
         (self.directory / f"{lap_id}.json").write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -92,7 +101,8 @@ class ImportStore:
                 entry = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if meta is None or _same_combo(entry, meta):
+            entry.setdefault("file_car", _from_filename(entry.get("filename") or "").get("car"))
+            if meta is None or _applies(entry, meta):
                 found.append(entry)
         return sorted(found, key=lambda e: e["lap_time"])
 
@@ -116,6 +126,60 @@ class ImportStore:
         if not re.fullmatch(PREFIX + r"[0-9a-f]{16}", str(lap_id)):
             raise KeyError(lap_id)
         return self.directory / f"{lap_id}.{ext}"
+
+
+def find_session(filename: str, selected: dict | None, others: Iterable[dict]) -> dict:
+    """Session-Daten, zu denen die Datei gehört: laut Dateiname, sonst die gewählte Session."""
+    name = _from_filename(filename)
+    if not name.get("track"):
+        if selected is None:
+            raise ImportFailed(
+                "Strecke nicht erkennbar. Bitte den Dateinamen von Garage61 beibehalten "
+                "oder zuerst eine Runde auf der Strecke fahren"
+            )
+        return selected
+    for meta in ([selected] if selected else []):
+        if _same_track(name, meta):
+            return meta
+    for meta in others:
+        if _same_track(name, meta):
+            return meta
+    return {"car": name.get("car"), "track": name["track"], "track_config": name.get("track_config"),
+            "track_only": True}
+
+
+def other_car(entry: dict, meta: dict) -> bool:
+    """True, wenn die Runde laut Dateiname mit einem anderen Auto gefahren wurde."""
+    return bool(entry.get("file_car") and meta.get("car") and _words(entry["file_car"]) != _words(meta["car"]))
+
+
+def _applies(entry: dict, meta: dict) -> bool:
+    if not entry.get("track_only"):
+        return _same_combo(entry, meta)
+    length, driven = meta.get("track_length_m"), entry.get("distance_m")
+    if length and driven and abs(driven - length) > MAX_TIME_MISMATCH * length:
+        return False  # gleiche Strecke, anderes Layout
+    return _same_track(entry, meta)
+
+
+def _same_track(a: dict, b: dict) -> bool:
+    if not a.get("track") or not b.get("track") or _words(a["track"]) != _words(b["track"]):
+        return False
+    # iRacing nennt nicht immer ein Layout, Garage61 schon (Monza: keins / "Grand Prix")
+    ca, cb = a.get("track_config"), b.get("track_config")
+    return not ca or not cb or _words(ca) == _words(cb)
+
+
+def _words(text: str) -> list[str]:
+    """Für den Namensvergleich: ohne Akzente, Satzzeichen und Groß-/Kleinschreibung."""
+    plain = unicodedata.normalize("NFKD", text)
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    return re.findall(r"[a-z0-9]+", plain.casefold())
+
+
+def _distance(lap: Lap) -> float:
+    return sum((a.speed + b.speed) / 2 * (b.session_time - a.session_time)
+               for a, b in zip(lap.samples, lap.samples[1:]))
 
 
 def _combo(meta: dict) -> dict:
@@ -149,7 +213,10 @@ def _sampled_time(lap: Lap, computed: float | None, length: float | None) -> flo
 
 
 def _from_filename(filename: str) -> dict:
-    """Rundenzeit (01.22.489 / 1:22.489) und Fahrer ("Garage 61 - Fahrer - …") aus dem Dateinamen."""
+    """Rundenzeit (01.22.489 / 1:22.489), Fahrer, Auto und Strecke aus dem Dateinamen.
+
+    Garage61: "Garage 61 - Fahrer - Auto - Strecke (Layout) - 01.22.489 - ID.csv"
+    """
     stem = re.sub(r"\.(csv|json|txt)$", "", filename, flags=re.I)
     out: dict = {}
     m = re.search(r"(?<!\d)(\d{1,2})[.:_](\d{2})[.,_](\d{3})(?!\d)", stem)
@@ -158,6 +225,14 @@ def _from_filename(filename: str) -> dict:
     parts = [p.strip() for p in stem.split(" - ")]
     if len(parts) >= 3 and re.fullmatch(r"garage ?61", parts[0], re.I):
         out["driver"] = parts[1]
+        end = next((i for i, p in enumerate(parts) if re.fullmatch(r"\d{1,2}[.:_]\d{2}[.,_]\d{3}", p)), 0)
+        if end >= 4:
+            out["car"] = parts[2]
+            track = " - ".join(parts[3:end])
+            layout = re.fullmatch(r"(.+?) \((.+)\)", track)
+            out["track"] = layout[1] if layout else track
+            if layout:
+                out["track_config"] = layout[2]
     return out
 
 

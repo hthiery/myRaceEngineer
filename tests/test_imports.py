@@ -7,7 +7,7 @@ import pytest
 from myraceengineer.analysis import LapTrace
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.garage61 import Garage61Service, parse_lap_csv
-from myraceengineer.imports import ImportFailed, ImportStore, _from_filename
+from myraceengineer.imports import ImportFailed, ImportStore, _from_filename, find_session
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -153,6 +153,51 @@ def test_import_is_live_reference_without_token(tmp_path, lap):
     assert service.chosen_reference({**META, "track": "Woanders"}, store.get()["garage61"]) is None
 
 
+MONZA = "Garage 61 - Ana Fast - Huracán GT3 EVO - Simulator Ring (Grand Prix) - {t} - 01ABC.csv"
+
+
+def named(lap, track="Simulator Ring (Grand Prix)"):
+    m, s = divmod(lap.lap_time, 60)
+    return MONZA.format(t=f"{int(m):02d}.{s:06.3f}").replace("Simulator Ring (Grand Prix)", track)
+
+
+def test_filename_gives_car_and_track(lap):
+    name = _from_filename(named(lap))
+    assert (name["car"], name["track"], name["track_config"]) == ("Huracán GT3 EVO", "Simulator Ring", "Grand Prix")
+
+
+def test_import_before_first_visit_applies_once_there(tmp_path, lap):
+    store = ImportStore(tmp_path)
+    meta = find_session(named(lap), None, [{**META, "track": "Woanders"}])
+    assert meta["track_only"]
+    entry = store.add(named(lap), as_csv(lap), meta)
+    assert store.list({**META, "car_id": 7, "track_id": 8}) == [entry]  # iRacing nennt hier kein Layout
+    assert store.list({**META, "track": "Woanders"}) == []
+    assert store.list({**META, "track_config": "Kurz"}) == []
+    assert store.list({**META, "track_length_m": 3000.0}) == []
+    service = Garage61Service(lambda: "", imports=store)
+    assert service.chosen_reference(META, {"lap_id": ""})[0]["id"] == entry["id"]
+
+
+def test_file_goes_to_the_session_of_its_track(lap):
+    here, there = {**META, "track": "Woanders"}, {**META, "id": "x"}
+    assert find_session(named(lap), here, [here, there]) is there
+    assert find_session("runde.csv", here, [there]) is here
+    with pytest.raises(ImportFailed, match="Strecke nicht erkennbar"):
+        find_session("runde.csv", None, [there])
+
+
+def test_own_car_is_preferred_as_reference(tmp_path, lap):
+    store = ImportStore(tmp_path)
+    store.add(named(lap), as_csv(lap), META)
+    m, s = divmod(lap.lap_time + 0.1, 60)
+    slower = MONZA.format(t=f"{int(m):02d}.{s:06.3f}").replace("Huracán GT3 EVO", "Simulator GT3")
+    own = store.add(slower, as_csv(lap, ";"), {**META, "track_length_m": 4001.0})
+    service = Garage61Service(lambda: "", imports=store)
+    assert len(store.list(META)) == 2
+    assert service.chosen_reference(META, {"lap_id": ""})[0]["id"] == own["id"]
+
+
 def test_import_api(tmp_path, lap):
     from datetime import datetime
 
@@ -190,6 +235,13 @@ def test_import_api(tmp_path, lap):
         assert call("imports", {"session": "gibtsnicht", "filename": "x", "text": "a"})[0] == 404
         assert call("imports", {"session": sid, "filename": "x", "text": 5})[0] == 400
         assert call("imports", {"session": sid, "filename": "x.csv", "text": "a,b"})[0] == 422
+        status, later = call("imports", {"session": "", "filename": named(lap, "Neue Strecke"), "text": as_csv(lap)})
+        assert status == 200 and later["track_only"] and later["session"] is None
+        status, routed = call("imports", {"session": "", "filename": named(lap), "text": as_csv(lap)})
+        assert status == 200 and routed["session"] == sid
+        assert len(call("imports")[1]["laps"]) == 2  # dieselbe Runde noch einmal ergibt keinen zweiten Eintrag
+        assert call("imports", {"session": "", "filename": "x.csv", "text": as_csv(lap)})[0] == 422
+        assert "personal_best" in call(f"imports?session={sid}")[1]
         assert call("imports/delete", {"id": entry["id"]})[0] == 200
         assert call("imports/delete", {"id": entry["id"]})[0] == 404
     finally:

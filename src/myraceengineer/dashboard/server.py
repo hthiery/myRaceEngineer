@@ -12,7 +12,7 @@ API:
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"} (nur Live)
-  GET  /api/imports?session=<id>                  Importierte Runden für Auto/Strecke der Session
+  GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import DemoRunner, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
-from myraceengineer.imports import is_import
+from myraceengineer.imports import find_session, is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -190,7 +190,11 @@ class DashboardServer:
                 if parts == ["voices"]:
                     return self._voices()
                 if parts == ["imports"]:
-                    return {"laps": self._imports().list(self._session_meta(_str_param(query, "session")))}
+                    sid = query.get("session", [""])[0]
+                    if not sid:
+                        return {"laps": self._imports().list()}
+                    meta = self._session_meta(sid)
+                    return {"laps": self._imports().list(meta), "personal_best": store.personal_best(meta, exclude=sid)}
                 if parts and parts[0] == "garage61":
                     return self._garage61_get(parts[1:], query)
             if method == "PUT" and parts == ["settings"]:
@@ -217,8 +221,12 @@ class DashboardServer:
                 return {"ok": True, "text": text}
             if method == "POST" and parts == ["imports"]:
                 fields = self._text_fields(body, "session", "filename", "text", "driver")
-                meta = self._session_meta(fields["session"])
-                return self._imports().add(fields["filename"], fields["text"], meta, fields["driver"])
+                imports, sid = self._imports(), fields["session"]
+                selected = {"id": sid, **self._session_meta(sid)} if sid else None
+                others = ({"id": s["id"], **self._session_meta(s["id"])} for s in store.list_sessions())
+                meta = find_session(fields["filename"], selected, others)
+                return {**imports.add(fields["filename"], fields["text"], meta, fields["driver"]),
+                        "session": meta.get("id")}
             if method == "POST" and parts == ["imports", "delete"]:
                 self._imports().delete(self._text_fields(body, "id")["id"])
                 return {"ok": True}
