@@ -9,7 +9,7 @@ from myraceengineer import briefing
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
-from myraceengineer.settings import SettingsStore, effective_mode
+from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
 
@@ -138,13 +138,13 @@ class LiveController:
         self._apply_engineer(settings)
         self._apply_external()
         if changed and announce:
-            print(f"\nModus: {'Rennen' if mode == 'race' else 'Training'}")
+            print(f"\nModus: {MODE_NAMES[mode]}")
             if settings["voice"]["enabled"]:
                 self.engineer.announce_mode(mode)
 
     def _apply_external(self) -> None:
-        """Garage61-Referenz nur im Training verwenden; im Rennen zählt die eigene Bestzeit."""
-        if self.mode == "training" and self._g61_ref is not None:
+        """Garage61-Referenz im Training und Coaching verwenden; im Rennen zählt die eigene Bestzeit."""
+        if self.mode != "race" and self._g61_ref is not None:
             self.session.set_external_reference(*self._g61_ref)
         else:
             self.session.set_external_reference(None)
@@ -175,9 +175,8 @@ class LiveController:
 
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
-        callouts = settings["mode"]["race_callouts"] if self.mode == "race" else v["callouts"]
         self.engineer.configure(
-            lang=v["lang"], callouts=callouts, min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
+            lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"],
         )

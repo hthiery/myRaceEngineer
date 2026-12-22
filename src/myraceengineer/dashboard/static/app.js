@@ -364,14 +364,20 @@ const analysis = {
 };
 
 async function loadSessions(preferId) {
+  const known = analysis.sessions.map((s) => s.id);
   analysis.sessions = await getJSON("/api/sessions");
+  // Inzwischen eine neue Session (z. B. neue Strecke)? Dann diese zeigen statt der alten Auswahl.
+  const newest = analysis.sessions[0]?.id;
+  if (known.length && preferId === analysis.sessionId && newest && !known.includes(newest)) preferId = newest;
   const select = document.getElementById("session-select");
   select.replaceChildren(...analysis.sessions.map((s) =>
     el("option", { value: s.id, text: `${s.started?.replace("T", " ") ?? s.id} · ${s.track} · ${s.car}` })));
   const empty = analysis.sessions.length === 0;
   document.getElementById("no-sessions").hidden = !empty;
-  document.getElementById("analysis-content").hidden = empty;
-  if (empty) return;
+  const content = document.getElementById("analysis-content");
+  content.hidden = false;
+  content.classList.toggle("only-import", empty);  // ohne Session geht nur der Import
+  if (empty) { analysis.sessionId = null; await loadImports(); return; }
   const id = analysis.sessions.some((s) => s.id === preferId) ? preferId : analysis.sessions[0].id;
   select.value = id;
   await loadSession(id);
@@ -488,7 +494,7 @@ async function loadG61Laps() {
 async function loadImports() {
   const id = analysis.sessionId;
   const [data, cur] = await Promise.all([
-    getJSON(`/api/imports?session=${encodeURIComponent(id)}`).catch(() => null),
+    getJSON(id ? `/api/imports?session=${encodeURIComponent(id)}` : "/api/imports").catch(() => null),
     getJSON("/api/settings").catch(() => null),
   ]);
   if (analysis.sessionId !== id) return;
@@ -498,11 +504,19 @@ async function loadImports() {
 }
 
 async function importFiles(files) {
-  const status = document.getElementById("imp-status");
-  const button = document.getElementById("imp-pick");
   const driver = document.getElementById("imp-driver");
-  const session = analysis.sessionId;
+  await runImport(files, analysis.sessionId || "", driver.value, document.getElementById("imp-status"),
+    document.getElementById("imp-pick"), async (target) => {
+      driver.value = "";
+      if (target) await loadSessions(target).catch(showError);
+      else await loadImports();
+    });
+}
+
+// done(target): nach dem Import; target = andere Session, falls die Datei laut Name dorthin gehört
+async function runImport(files, session, driver, status, button, done) {
   const lines = [];
+  let target = null;  // Session, zu der die Datei laut Dateiname gehört
   let failed = false;
   button.disabled = true;
   status.hidden = false;
@@ -511,19 +525,21 @@ async function importFiles(files) {
   for (const file of files) {
     try {
       const lap = await sendJSON("/api/imports", "POST",
-        { session, filename: file.name, text: await file.text(), driver: driver.value });
+        { session, filename: file.name, text: await file.text(), driver });
       lines.push(`${t("imp.done")}: ${lap.driver} · ${fmtTime(lap.lap_time)}`
-        + (lap.lap_time_source === "computed" ? ` (${t("imp.computed")})` : ""));
+        + (lap.lap_time_source === "computed" ? ` (${t("imp.computed")})` : "")
+        + ` · ${lap.track}` + (lap.track_only ? ` – ${t("imp.later")}` : ""));
+      if (lap.session && lap.session !== session) target = lap.session;
     } catch (err) {
       failed = true;
       lines.push(`${file.name}: ${err.message || err}`);
     }
   }
   button.disabled = false;
-  driver.value = "";
+  await done(target);
+  status.hidden = false;
   status.className = `notice ${failed ? "notice-error" : "notice-ok"}`;
   status.replaceChildren(...lines.map((l) => el("div", { text: l })));
-  await loadImports();
 }
 
 async function deleteImport(lap) {
@@ -587,7 +603,8 @@ function renderExternalLaps(box, list) {
         loadCompare();
       },
     })]),
-    el("td", { text: lap.driver || "—" }),
+    el("td", {}, [lap.driver || "—",
+      lap.file_car ? el("div", { class: "muted small", text: lap.file_car + (list.session ? "" : ` · ${lap.track}`) }) : null]),
     el("td", { class: "time", text: fmtTime(lap.lap_time) }),
     el("td", { class: "time", text: lap.lap_time === best ? "" : fmtDelta(lap.lap_time - best) }),
     el("td", { text: lap.date ? new Date(lap.date).toLocaleDateString(getLang()) : "—" }),
@@ -704,6 +721,7 @@ function renderLive() {
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
   renderGaps(s.gaps);
+  renderLiveRefs(s);
   document.getElementById("live-briefing").hidden = !s.briefing_text;
   document.getElementById("live-briefing-text").textContent = s.briefing_text || "";
   document.getElementById("live-inc-tile").hidden = s.incidents == null;
@@ -748,7 +766,79 @@ function renderLive() {
   }
 }
 
+// Vergleichsdaten zur aktuellen Strecke: importierte Runden und eigene Bestzeit aus früheren Sessions
+async function loadLiveRefs(session) {
+  const data = await getJSON(`/api/imports?session=${encodeURIComponent(session)}`).catch(() => null);
+  if (live.refsSession !== session) return;
+  live.refs = data;
+  live.refsKey = null;
+  renderLive();
+}
+
+function renderLiveRefs(s) {
+  const card = document.getElementById("live-refs");
+  const session = s.session_id || null;
+  if (session !== live.refsSession) {
+    live.refsSession = session;
+    live.refs = null;
+    document.getElementById("live-imp-status").hidden = true;
+    if (session) loadLiveRefs(session);
+  }
+  card.hidden = !session || !live.refs;
+  if (card.hidden) return;
+  const status = s.reference_status || {};
+  const active = status.state !== "ok" ? null : status.source === "alltime" ? "alltime" : status.lap_id;
+  const key = `${getLang()}|${session}|${active}|${s.mode}|${s.best_lap}`;
+  if (key === live.refsKey) return;
+  live.refsKey = key;
+  const pb = live.refs.personal_best;
+  const rows = live.refs.laps.map((lap) => ({
+    id: lap.id, name: lap.driver, sub: lap.file_car, time: lap.lap_time,
+    settings: { reference: "garage61", lap_id: lap.id, lap_time: lap.lap_time, lap_driver: lap.driver || "",
+      lap_car: 0, lap_track: 0 },
+  }));
+  if (pb) rows.push({ id: "alltime", name: t("live.refsOwn"), sub: pb.started?.slice(0, 10), time: pb.lap_time,
+    settings: { reference: "alltime" } });
+  rows.sort((a, b) => a.time - b.time);
+  document.getElementById("live-refs-title").textContent = t("live.refs").replace("{track}", s.track ?? "");
+  document.getElementById("live-refs-hint").textContent =
+    t(!rows.length ? "live.refsNone" : s.mode === "race" ? "live.refsRace" : s.mode === "training" ? "live.refsTraining" : "live.refsHint");
+  document.getElementById("live-refs-laps").replaceChildren(...(rows.length ? [el("div", { class: "table-wrap" }, [el("table", {}, [
+    el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("table.time") }),
+      el("th", { text: t("live.refsGap") }), el("th")])),
+    el("tbody", {}, rows.map((r) => el("tr", {}, [
+      el("td", {}, [r.name || "—", r.sub ? el("div", { class: "muted small", text: r.sub }) : null]),
+      el("td", { class: "time", text: fmtTime(r.time) }),
+      el("td", { class: "time", text: s.best_lap ? fmtDelta(s.best_lap - r.time) : "—" }),
+      el("td", {}, [active === r.id ? el("span", { class: "muted small", text: `★ ${t("g61.isLive")}` })
+        : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"), onclick: () => chooseLiveRef(r.settings) })]),
+    ]))),
+  ])])] : []));
+}
+
+async function chooseLiveRef(garage61) {
+  const status = document.getElementById("live-imp-status");
+  try {
+    await sendJSON("/api/settings", "PUT", { garage61 });
+    status.hidden = true;
+  } catch (err) {
+    status.className = "notice notice-error";
+    status.textContent = String(err.message || err);
+    status.hidden = false;
+  }
+}
+
+document.getElementById("live-imp-pick").addEventListener("click", () => document.getElementById("live-imp-file").click());
+document.getElementById("live-imp-file").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  const session = live.refsSession;
+  if (files.length && session) await runImport(files, session, "", document.getElementById("live-imp-status"),
+    document.getElementById("live-imp-pick"), () => loadLiveRefs(session));
+});
+
 function startLive() {
+  live.refsSession = null;  // beim Zurückkehren neu laden (in der Analyse importiert oder gelöscht)
   if (live.timer) return;
   pollLive();
   live.timer = setInterval(pollLive, 250);
@@ -808,6 +898,7 @@ function fillSettings() {
   field("voice.volume").value = st.voice.volume;
   form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
+  form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
   field("engineer.sectors").value = st.engineer.sectors;
   field("engineer.min_corner_loss").value = st.engineer.min_corner_loss;
   field("engineer.corner_timing").value = st.engineer.corner_timing;
@@ -857,6 +948,7 @@ function collectSettings() {
       callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
     },
     mode: {
+      coaching_callouts: [...form.querySelectorAll('input[name="mode.coaching_callouts"]:checked')].map((cb) => cb.value),
       race_callouts: [...form.querySelectorAll('input[name="mode.race_callouts"]:checked')].map((cb) => cb.value),
     },
     engineer: {
@@ -970,7 +1062,7 @@ document.getElementById("set-g61-clear").addEventListener("click", async () => {
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus-Umschalter (Training / Rennen / Auto) --------------------------------
+// ---------- Modus-Umschalter (Training / Coaching / Rennen / Auto) --------------------------------
 
 const modeUI = { setting: null, effective: null };
 const modeSwitch = document.getElementById("mode-switch");
@@ -1025,7 +1117,7 @@ function route() {
   } else {
     stopLive();
     const wanted = id ? decodeURIComponent(id) : analysis.sessionId;
-    if (!analysis.sessions.length || wanted !== analysis.sessionId) loadSessions(wanted).catch(showError);
+    loadSessions(wanted).catch(showError);
   }
 }
 

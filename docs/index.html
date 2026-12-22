@@ -93,7 +93,7 @@
       <li><a href="#dashboard">Dashboard</a></li>
       <li><a href="#voice"><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></a></li>
       <li><a href="#settings"><span lang="de">Einstellungen</span><span lang="en">Settings</span></a></li>
-      <li><a href="#modes"><span lang="de">Training / Rennen</span><span lang="en">Practice / race</span></a></li>
+      <li><a href="#modes"><span lang="de">Training / Coaching / Rennen</span><span lang="en">Practice / coaching / race</span></a></li>
       <li><a href="#garage61">Garage 61</a></li>
       <li><a href="#concepts"><span lang="de">Funktionsweise</span><span lang="en">How it works</span></a></li>
       <li><a href="#data"><span lang="de">Datenformat</span><span lang="en">Data format</span></a></li>
@@ -223,9 +223,9 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
           <tr><td><code>--voice</code></td><td lang="de">Sprachansagen einschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn on voice callouts (see <a href="#voice">Voice callouts</a>)</td><td>–</td></tr>
-          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen: <code>sectors</code>, <code>laps</code>, <code>corners</code>, kommagetrennt</td><td lang="en">Which callouts: <code>sectors</code>, <code>laps</code>, <code>corners</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
+          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
           <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
-          <tr><td><code>--mode auto|training|race</code></td><td lang="de">Training (volle Analyse) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (full analysis) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
+          <tr><td><code>--mode auto|training|coaching|race</code></td><td lang="de">Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
           <tr><td><code>--config <span lang="de">DATEI</span><span lang="en">FILE</span></code></td><td lang="de">Einstellungsdatei (siehe <a href="#settings">Einstellungen</a>)</td><td lang="en">Settings file (see <a href="#settings">Settings</a>)</td><td><code>data/settings.json</code></td></tr>
           <tr><td><code>--voice-name NAME</code></td><td lang="de">Bestimmte Stimme, z. B. <code>Hedda</code> (sonst die erste passende zur Sprache)</td><td lang="en">Specific voice, e.g. <code>Zira</code> (otherwise the first one matching the language)</td><td>–</td></tr>
           <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
@@ -352,17 +352,16 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             <tr><td><code>sectors</code></td><td>An jeder Sektorgrenze, sobald es eine Bestzeit gibt: Gewinn oder Verlust in
               diesem Sektor, ab dem zweiten auch der Gesamtstand der Runde. In Boxenrunden und ab 5 s Rückstand bleibt es still.</td>
               <td>„Sektor 2: 3 Zehntel langsamer, insgesamt 5 Zehntel.“</td></tr>
-            <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit. Hat ein
-              Kurven-Tipp mindestens 1 Zehntel gegenüber der Vorrunde gebracht, wird das gesagt.</td>
-              <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller. Kurve 4 war besser, 2 Zehntel gewonnen.“</td></tr>
-            <tr><td><code>corners</code></td><td>Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
+            <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit.</td>
+              <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller.“</td></tr>
+            <tr><td><code>corners</code></td><td>Nur im <a href="#modes">Coaching</a>: Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
               (eigene Bestzeit oder <a href="#garage61">Garage61-Runde</a>), ab 0,1 s Verlust, höchstens 2 pro Runde.
               Standard: in der <b>nächsten Runde vor der Kurve</b>, so früh, dass der Tipp vor dem Bremspunkt der Referenz
               fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
-              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet. Keine Tipps aus
-              verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren), nicht in
-              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause.</td>
-              <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“</td></tr>
+              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet; über 20 km/h oder 60 m heißt es nur „deutlich“. Keine Tipps aus
+              verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
+              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve entfällt es.</td>
+              <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als vorher.“</td></tr>
             <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
               bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
@@ -406,17 +405,16 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             <tr><td><code>sectors</code></td><td>At every sector boundary, once a best lap exists: time gained or lost in that sector, from the
               second one on also the lap total. Silent on pit laps and when you are more than 5 s down.</td>
               <td>“Sector 2: 3 tenths slower, 5 tenths overall.”</td></tr>
-            <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap. If a corner tip gained
-              at least a tenth over the lap before, it says so.</td>
-              <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster. Turn 4 was better, gained 2 tenths.”</td></tr>
-            <tr><td><code>corners</code></td><td>Corner tips for the corners where you lost the most time against the reference
+            <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap.</td>
+              <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster.”</td></tr>
+            <tr><td><code>corners</code></td><td>Only in <a href="#modes">coaching</a>: corner tips for the corners where you lost the most time against the reference
               (your best lap or a <a href="#garage61">Garage61 lap</a>), from 0.1 s loss, at most 2 per lap.
               By default in the <b>next lap before the corner</b>, early enough to finish speaking before the reference
               brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
-              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5. No tips from
-              botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost), and none on pit laps.
-              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap.</td>
-              <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.”</td></tr>
+              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5; beyond 20 km/h or 60 m it just says “much”. No tips from
+              botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
+              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap. If the next announced corner follows immediately, both results come together after it; there is none after an incident in that corner.</td>
+              <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.” … “Turn 3: 2 tenths better than before.”</td></tr>
             <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
               missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
               or refuelling, averaged over the last 5.</td>
@@ -484,16 +482,17 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
 
     <!-- ================================================================ -->
     <section id="modes">
-      <h2><span lang="de">Training / Rennen</span><span lang="en">Practice / race</span></h2>
+      <h2><span lang="de">Training / Coaching / Rennen</span><span lang="en">Practice / coaching / race</span></h2>
       <div lang="de">
-        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Rennen</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
+        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Coaching</b>, <b>Rennen</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
           der Renningenieur bestätigt sie per Funk.</p>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
-            <tr><td>Training</td><td>„Ansagen im Training“ (Standard: Sektoren, Runden, Kurven-Tipps)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Training</td><td>„Ansagen im Training“ (Standard: Sektoren, Runden, Incidents), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Rennen</td><td>„Ansagen im Rennen“ (Standard: nur Rundenzeiten)</td><td>immer eigene Bestzeit</td></tr>
-            <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Wechselt das Wochenende vom
+            <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
               Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
         </table>
@@ -501,14 +500,15 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
       <div lang="en">
-        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Race</b> and <b>Auto</b>. The switch applies
+        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Coaching</b>, <b>Race</b> and <b>Auto</b>. The switch applies
           immediately and the race engineer confirms it over the radio.</p>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
-            <tr><td>Practice</td><td>“Callouts in practice” (default: sectors, laps, corner tips)</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Practice</td><td>“Callouts in practice” (default: sectors, laps, incidents), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Race</td><td>“Callouts in a race” (default: lap times only)</td><td>always your own best lap</td></tr>
-            <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. When the weekend moves
+            <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. You always pick coaching yourself. When the weekend moves
               from practice to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>
         </table>
@@ -545,15 +545,18 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             nennt weiter deine eigene Bestzeit.</li>
         </ul>
         <h3>Runden aus Datei importieren (ohne Token)</h3>
-        <p>In der Analyse, Karte „Vergleich mit Garage61“: erst eine eigene Session mit dem passenden Auto und der passenden Strecke
-          wählen, dann <b>Datei importieren</b>. Gelesen werden Telemetrie-CSV (Komma, Semikolon oder Tab) und JSON (Liste von Messpunkten,
+        <p>In der Analyse, Karte „Vergleich mit Garage61“: <b>Datei importieren</b> (oder live in der Karte
+          „Vergleichsdaten“). Die Strecke wird am Dateinamen von Garage61 erkannt, den du deshalb nicht ändern solltest. Bist du dort noch nie
+          gefahren, wird die Runde gespeichert und angeboten, sobald du auf die Strecke gehst. Steht keine Strecke im Dateinamen, gilt die gewählte Session. Gelesen werden Telemetrie-CSV (Komma, Semikolon oder Tab) und JSON (Liste von Messpunkten,
           Kanäle als Listen oder <code>columns</code>/<code>rows</code>). Nötig sind Position (<code>LapDistPct</code>) und Geschwindigkeit
           (<code>Speed</code>); Gas und Bremse braucht es für die Tipps. Die Rundenzeit kommt aus der Datei oder dem Dateinamen
           (z. B. <code>01.22.489</code>), sonst aus Anzahl und fester Rate der Messpunkte (z. B. 60 pro Sekunde). Passt sie nicht auf 3 % genau
           zu Streckenlänge und Geschwindigkeit, gehört die Datei zu einer anderen Strecke und wird abgelehnt. Gespeichert wird in <code>data/imports/</code>.</p>
         <p>Importierte Runden lassen sich wie Garage61-Runden vergleichen und mit <b>„Als Live-Referenz“</b> für Delta und Kurven-Tipps
           nutzen. Ohne Token nimmt „Live-Delta gegen: Garage61-Runde“ automatisch die schnellste importierte Runde für Auto und Strecke,
-          wenn keine passende festgelegt ist.</p>
+          wenn keine passende festgelegt ist; Runden mit deinem Auto haben Vorrang vor denen anderer Autos.</p>
+        <p>Gehst du auf einen Server, zeigt die Live-Ansicht unter <b>„Vergleichsdaten“</b>, was es für diese Strecke gibt: importierte Runden
+          und deine Bestzeit aus früheren Sessions. Ein Klick macht eine davon zur Live-Referenz.</p>
         <p>Auto und Strecke werden über die iRacing-IDs bzw. den Namen zugeordnet. Geladene Telemetrie wird in
           <code>data/garage61/</code> zwischengespeichert, um das Anfragelimit zu schonen. Das CSV-Format der Telemetrie ist nicht
           dokumentiert; erkannt werden übliche Spaltennamen (z. B. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>).</p>
@@ -582,15 +585,18 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             brakes later, carries more speed or gets back on the throttle earlier. The lap callout still uses your own best lap.</li>
         </ul>
         <h3>Import laps from a file (no token)</h3>
-        <p>In the analysis, card “Compare with Garage61”: first select one of your sessions with the matching car and track, then
-          <b>Import file</b>. Telemetry CSV (comma, semicolon or tab) and JSON (list of samples, channels as lists, or
+        <p>In the analysis, card “Compare with Garage61”: <b>Import file</b> (or live, in the “Comparison data” card). The track
+          is recognised from the Garage61 file name, so keep that name. If you have never driven there, the lap is stored and offered as soon as you
+          join that track. Without a track in the file name, the selected session applies. Telemetry CSV (comma, semicolon or tab) and JSON (list of samples, channels as lists, or
           <code>columns</code>/<code>rows</code>) are supported. Position (<code>LapDistPct</code>) and speed (<code>Speed</code>) are
           required; tips also need throttle and brake. The lap time comes from the file or its name (e.g. <code>01.22.489</code>),
           otherwise from the number and fixed rate of the samples (e.g. 60 per second). If it does not match track length and speed
           within 3 %, the file belongs to another track and is rejected. Files are stored in <code>data/imports/</code>.</p>
         <p>Imported laps can be compared like Garage61 laps and used for delta and corner tips with <b>“Use as live reference”</b>.
           Without a token, “Garage61 lap” as live reference automatically picks the fastest imported lap for the car and track if no
-          matching one is set.</p>
+          matching one is set; laps in your own car come before those in other cars.</p>
+        <p>When you join a server, the live view lists what is available for that track under <b>“Comparison data”</b>: imported laps and
+          your best from earlier sessions. One click makes one of them the live reference.</p>
         <p>Car and track are matched by iRacing ID or name. Downloaded telemetry is cached in <code>data/garage61/</code> to
           stay within the rate limit. The telemetry CSV format is not documented; common column names
           (e.g. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>) are recognized.</p>
@@ -875,7 +881,7 @@ python -m build</code></pre>
         <li class="status-done">Vergleich mit Referenzrunden aus Garage61</li>
         <li class="status-done">Einstellungsseite im Dashboard</li>
         <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
-        <li class="status-done">Umschaltbar: Training / Rennen / automatisch</li>
+        <li class="status-done">Umschaltbar: Training / Coaching / Rennen / automatisch</li>
         <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
         <li class="status-done">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>

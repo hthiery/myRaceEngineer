@@ -19,7 +19,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.voice import list_voices, make_speaker
 from myraceengineer.voice.speaker import NullSpeaker
 from myraceengineer.recorder import SessionRecorder
-from myraceengineer.settings import SettingsError, SettingsStore
+from myraceengineer.settings import MODE_NAMES, MODES, SettingsError, SettingsStore
 from myraceengineer.telemetry.source import TelemetrySource
 
 __all__ = ["LiveSession", "main"]
@@ -200,9 +200,8 @@ def run_live(args: argparse.Namespace) -> int:
         callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing") if c in engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
-    mode_name = "Rennen" if controller.mode == "race" else "Training"
     auto = " (automatisch nach Sessionart)" if settings["mode"]["active"] == "auto" else ""
-    print(f"Modus: {mode_name}{auto}")
+    print(f"Modus: {MODE_NAMES[controller.mode]}{auto}")
     if settings["garage61"]["reference"] == "garage61":
         print("Garage61-Referenz wird geladen …")
     last_print = 0.0
@@ -335,12 +334,12 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--voice", action="store_true", help="Sprachansagen des Renningenieurs einschalten")
     live.add_argument(
         "--callouts", default=None,
-        help="Welche Ansagen, kommagetrennt: sectors, laps, corners (Standard: Einstellungen)",
+        help="Welche Ansagen, im Training, kommagetrennt: sectors, laps, fuel, incidents, gaps (Standard: Einstellungen)",
     )
     live.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
     live.add_argument(
-        "--mode", choices=["auto", "training", "race"], default=None,
-        help="Training (volle Analyse) oder Rennen (wenige Ansagen); auto = nach iRacing-Sessionart",
+        "--mode", choices=MODES, default=None,
+        help="Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); auto = nach iRacing-Sessionart",
     )
     _add_voice_options(live, defaults=False)
     live.set_defaults(func=run_live)

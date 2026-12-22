@@ -10,13 +10,17 @@ from collections.abc import Callable
 from pathlib import Path
 
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing")
-MODES = ("auto", "training", "race")
+MODES = ("auto", "training", "coaching", "race")
+MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
 REFERENCES = ("own", "alltime", "garage61")
 
 
 def effective_mode(active: str, session_type: str | None) -> str:
-    """Tatsächlicher Modus: bei "auto" Rennen, wenn iRacing eine Rennsession meldet, sonst Training."""
+    """Tatsächlicher Modus: bei "auto" Rennen, wenn iRacing eine Rennsession meldet, sonst Training.
+
+    Coaching wird immer von Hand gewählt.
+    """
     if active != "auto":
         return active
     return "race" if session_type and "race" in session_type.lower() else "training"
@@ -28,7 +32,7 @@ DEFAULTS: dict = {
         "name": "",  # leer = erste Stimme passend zur Sprache
         "rate": 1,
         "volume": 100,
-        "callouts": ["sectors", "laps", "corners", "incidents"],  # Ansagen im Training
+        "callouts": ["sectors", "laps", "incidents"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -37,7 +41,9 @@ DEFAULTS: dict = {
         "corner_tips": 2,  # höchstens so viele Kurven-Tipps pro Runde
     },
     "mode": {
-        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training" oder "race"
+        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
+        # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
+        "coaching_callouts": ["laps", "incidents"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing"],
     },
@@ -56,6 +62,15 @@ DEFAULTS: dict = {
 }
 
 SECRET_FIELDS = {("garage61", "token")}
+
+
+def callouts_for(mode: str, settings: dict) -> list[str]:
+    """Ansagen im jeweiligen Modus. Tipps zur Referenz gehören zum Coaching."""
+    if mode == "race":
+        return settings["mode"]["race_callouts"]
+    if mode == "coaching":
+        return [*settings["mode"]["coaching_callouts"], "corners"]
+    return settings["voice"]["callouts"]
 
 
 def public_view(settings: dict) -> dict:
@@ -125,7 +140,7 @@ def validate(data: dict, base: dict | None = None) -> dict:
     v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
     if not isinstance(v["callouts"], list) or any(c not in CALLOUT_KINDS for c in v["callouts"]):
         raise SettingsError(f"voice.callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
-    v["callouts"] = [c for c in CALLOUT_KINDS if c in v["callouts"]]  # sortiert, ohne Doppelte
+    v["callouts"] = [c for c in CALLOUT_KINDS if c in v["callouts"] and c != "corners"]  # sortiert, ohne Doppelte
 
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
@@ -137,9 +152,11 @@ def validate(data: dict, base: dict | None = None) -> dict:
     m = result["mode"]
     if m["active"] not in MODES:
         raise SettingsError(f"mode.active: {', '.join(MODES)}")
-    if not isinstance(m["race_callouts"], list) or any(c not in CALLOUT_KINDS for c in m["race_callouts"]):
-        raise SettingsError(f"mode.race_callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
-    m["race_callouts"] = [c for c in CALLOUT_KINDS if c in m["race_callouts"]]
+    for key in ("race_callouts", "coaching_callouts"):
+        if not isinstance(m[key], list) or any(c not in CALLOUT_KINDS for c in m[key]):
+            raise SettingsError(f"mode.{key}: Liste aus {', '.join(CALLOUT_KINDS)}")
+        m[key] = [c for c in CALLOUT_KINDS if c in m[key]]
+    m["coaching_callouts"] = [c for c in m["coaching_callouts"] if c != "corners"]  # sind dort immer an
 
     g = result["garage61"]
     if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):

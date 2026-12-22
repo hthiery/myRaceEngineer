@@ -118,7 +118,7 @@ def test_engineer_new_best_and_corner_message():
             assert "über Bestzeit" in msg
     corner_msgs = [t for t in texts if t.startswith("Kurve")]
     assert corner_msgs, texts
-    words = ("verloren", "bremsen", "Scheitel", "aufs Gas")
+    words = ("verloren", "bremsen", "Scheitel", "aufs Gas", "vorher")
     assert all(any(w in t for w in words) for t in corner_msgs)
 
 
@@ -256,20 +256,73 @@ def _engineer(callouts, **kw):
     return RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(callouts), **kw), said
 
 
-def test_tip_before_line_counts_for_next_lap(base_lap):
-    from myraceengineer.laps import ReferenceLap
+def _drive(eng, lap, start=0.0, to=1.0, lose=0.0, where=(0.45, 0.49), incident=None):
+    """Runde abspielen; zwischen where gehen `lose` Sekunden verloren (negativ: gewonnen)."""
+    from dataclasses import replace
 
+    first = lap.start_time
+    for s in lap.samples:
+        if s.lap_dist_pct > to:
+            break
+        part = min(1.0, max(0.0, (s.lap_dist_pct - where[0]) / (where[1] - where[0])))
+        eng.on_sample(replace(s, session_time=start + s.session_time - first + lose * part,
+                              incidents=int(incident is not None and s.lap_dist_pct > incident)), 0.1)
+
+
+@pytest.mark.parametrize("lose,expected", [
+    (-0.4, "Kurve 3: 4 Zehntel besser als vorher."),
+    (0.3, "Kurve 3: 3 Zehntel langsamer als vorher."),
+    (0.0, "Kurve 3: so schnell wie vorher."),
+])
+def test_result_right_after_the_corner(base_lap, lose, expected):
+    eng, said = _engineer({"laps", "corners"})
+    eng.on_lap(base_lap, None)
+    eng.pending_tips = [[0.42, "Tipp.", 3, False, CORNER]]
+    said.clear()
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, base_lap, to=0.62, lose=lose)  # noch vor Ende der Runde
+    assert said == ["Tipp.", expected]
+
+
+def test_no_result_after_incident_or_without_measurement(base_lap):
+    eng, said = _engineer({"corners"})
+    eng.on_lap(base_lap, None)
+    eng._given = {3: CORNER}
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, base_lap, to=0.7, lose=-0.4, incident=0.5)
+    assert said == []
+    eng, said = _engineer({"corners"})  # keine vorige Runde
+    eng._given = {3: CORNER}
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, base_lap, to=0.7)
+    assert said == []
+
+
+def test_result_waits_for_the_next_announced_corner(base_lap):
+    from dataclasses import replace
+
+    nxt = Corner(number=4, apex_pct=0.66, start_pct=0.6, end_pct=0.75, min_speed_kmh=80)
+    eng, said = _engineer({"corners"})
+    eng.on_lap(base_lap, None)
+    eng._given = {3: CORNER, 4: nxt}
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, base_lap, to=0.64, lose=-0.4)
+    assert said == []  # nicht in die Bremszone von Kurve 4 reden
+    for s in (s for s in base_lap.samples if 0.64 < s.lap_dist_pct < 0.8):
+        eng.on_sample(replace(s, session_time=s.session_time - base_lap.start_time - 0.4, incidents=0), 0.1)
+    assert said == ["Kurve 3: 4 Zehntel besser als vorher. Kurve 4: so schnell wie vorher."]
+
+
+def test_tip_before_line_is_judged_in_the_next_lap(base_lap):
     first = Corner(number=1, apex_pct=0.18, start_pct=0.0, end_pct=0.25, min_speed_kmh=95)
-    eng, said = _engineer({"laps", "corners"}, track_length_m=4000.0)
-    ref = ReferenceLap(base_lap)
-    eng.on_lap(_slowed(base_lap, 0.1, 0.2, 0.9), ref)
-    eng.pending_tips = [[0.95, "Kurve 1: 10 Meter später bremsen.", 1, False, first]]
-    for pct in (0.94, 0.96):
+    eng, said = _engineer({"laps", "corners"})
+    eng.pending_tips = [[0.95, "Tipp 1.", 1, False, first]]
+    for pct in (0.94, 0.96, 0.999):
         eng.on_sample(_sample(pct), 0.1)
-    eng.on_lap(_slowed(base_lap, 0.1, 0.2, 0.6), ref)
-    assert "besser" not in said[-1]  # Kurve 1 dieser Runde lag vor dem Tipp
-    eng.on_lap(_slowed(base_lap, 0.1, 0.2, 0.2), ref)
-    assert "Kurve 1 war besser, 4 Zehntel gewonnen." in said[-1]
+    eng.on_lap(base_lap, None)
+    assert said[0] == "Tipp 1." and "vorher" not in said[-1]
+    _drive(eng, base_lap, to=0.3, lose=-0.4, where=(0.1, 0.15))
+    assert said[-1] == "Kurve 1: 4 Zehntel besser als vorher."
 
 
 def test_sector_callout_separates_sector_and_total():
@@ -331,6 +384,33 @@ def test_no_tips_after_mistakes(base_lap):
     assert eng.pending_tips == []
 
 
+def test_incident_only_silences_its_own_corner(base_lap):
+    from dataclasses import replace
+
+    from myraceengineer.laps import Lap, ReferenceLap
+
+    slow = _slowed(base_lap, 0.45, 0.55, 0.4)
+
+    def with_incident(pct, time=None):
+        samples = [replace(s, incidents=int(s.lap_dist_pct > pct)) for s in slow.samples]
+        return Lap(5, samples, slow.start_time, time or slow.lap_time, True)
+
+    ref = ReferenceLap(base_lap)
+    eng, said = _engineer({"laps", "corners"}, track_length_m=4000.0)
+    eng.on_lap(with_incident(0.9), ref)
+    assert [t[2] for t in eng.pending_tips] == [3] and said == []  # ungültige Runde: Tipp ja, Zeit nein
+    eng.on_lap(with_incident(0.5), ref)
+    assert eng.pending_tips == []
+    eng.on_lap(with_incident(0.9, slow.lap_time * 1.2), None, ref)
+    assert eng.pending_tips == []
+
+
+def test_huge_apex_difference_is_not_a_number():
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
+    assert eng._tip_parts(_cmp(apex=-35)) == ["deutlich schneller durch die Kurve"]
+    assert eng._tip_parts(_cmp(throttle=155)) == ["deutlich früher aufs Gas"]
+
+
 def test_mistake_is_judged_by_own_best_not_by_faster_driver(base_lap):
     from myraceengineer.laps import Lap, ReferenceLap
 
@@ -368,7 +448,7 @@ def test_slower_voice_starts_tip_earlier(base_lap):
     assert triggers == sorted(triggers) and len(set(triggers)) == 3
 
 
-def test_praise_after_improvement_and_pause_after_two_repeats(base_lap):
+def test_pause_after_two_repeats(base_lap):
     from myraceengineer.laps import ReferenceLap
 
     ref = ReferenceLap(base_lap)
@@ -381,7 +461,3 @@ def test_praise_after_improvement_and_pause_after_two_repeats(base_lap):
         assert [t[2] for t in eng.pending_tips] == expected
     eng.on_lap(slow, ref)  # Pause vorbei
     assert [t[2] for t in eng.pending_tips] == [3]
-    assert not any("besser" in t for t in said)
-    eng._given = {3: eng.pending_tips[0][4]}
-    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.2), ref)
-    assert said[-1].endswith("Kurve 3 war besser, 4 Zehntel gewonnen.")

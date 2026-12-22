@@ -16,6 +16,7 @@
     </nav>
     <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
       <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
+      <button type="button" role="radio" data-mode="coaching" data-i18n="mode.coaching"></button>
       <button type="button" role="radio" data-mode="race" data-i18n="mode.race"></button>
       <button type="button" role="radio" data-mode="auto" data-i18n="mode.auto"></button>
     </div>
@@ -98,6 +99,16 @@
             <div class="tile-value num"><span id="live-fuel">—</span> <small>l</small></div>
             <div class="tile-sub muted" id="live-fuel-sub"></div>
           </div>
+        </div>
+        <div class="card" id="live-refs" hidden>
+          <div class="card-head">
+            <h2 id="live-refs-title"></h2>
+            <button type="button" class="btn" id="live-imp-pick" data-i18n="imp.pick"></button>
+            <input type="file" id="live-imp-file" accept=".csv,.json,.txt" multiple hidden>
+          </div>
+          <p class="muted" id="live-refs-hint"></p>
+          <div id="live-imp-status" class="notice" role="status" hidden></div>
+          <div id="live-refs-laps"></div>
         </div>
         <div class="card" id="live-briefing" hidden>
           <h2 data-i18n="live.briefing"></h2>
@@ -237,10 +248,18 @@
             <span class="field-label" data-i18n="set.callouts"></span>
             <label class="check"><input type="checkbox" name="voice.callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
+          </div>
+          <div class="field-group">
+            <span class="field-label" data-i18n="set.coachingCallouts"></span>
+            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
+            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
+            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
+            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
+            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
+            <span class="muted small" data-i18n="set.coachingHint"></span>
           </div>
           <div class="field-group">
             <span class="field-label" data-i18n="set.raceCallouts"></span>

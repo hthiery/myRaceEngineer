@@ -13,7 +13,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Sprachansagen (Deutsch/Englisch): Sektor-Deltas, Rundenzeiten, Kurven-Tipps vor der Kurve (später bremsen, mehr Speed am Scheitel, früher aufs Gas)
 - [x] Einstellungsseite im Dashboard (wirkt sofort in der laufenden Session)
 - [x] Vergleich mit Garage61 (Analyse und Live-Delta; Team, Fahrer oder feste Runde als Referenz)
-- [x] Modus Training / Rennen (umschaltbar oder automatisch nach Sessionart)
+- [x] Modus Training / Coaching (Kurven-Tipps zur Referenz) / Rennen (umschaltbar oder automatisch nach Sessionart)
 - [x] Persönliche Bestzeit über alle Sessions als Referenz
 - [x] Sprit-Rechner (Reichweite, Bedarf bis ins Ziel) mit Ansagen
 - [x] Incidents: Ansage, Runde zählt nicht als Bestzeit

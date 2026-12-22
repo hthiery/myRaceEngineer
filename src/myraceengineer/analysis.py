@@ -37,8 +37,8 @@ class LapTrace:
     lap_time: float
 
     @classmethod
-    def from_lap(cls, lap: Lap) -> LapTrace:
-        if not lap.valid:
+    def from_lap(cls, lap: Lap, allow_incidents: bool = False) -> LapTrace:
+        if not (lap.valid or (allow_incidents and lap.complete and not lap.pit)):
             raise ValueError("Nur vollständige, gültige Runden lassen sich auswerten")
         samples = _monotonic_samples(lap)
         start = lap.start_time if lap.start_time is not None else samples[0].session_time

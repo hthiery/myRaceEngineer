@@ -235,6 +235,7 @@ from myraceengineer.settings import effective_mode  # noqa: E402
     ("auto", None, "training"),
     ("race", "Practice", "race"),
     ("training", "Race", "training"),
+    ("coaching", "Practice", "coaching"),
 ])
 def test_effective_mode(active, session, expected):
     assert effective_mode(active, session) == expected
@@ -242,8 +243,12 @@ def test_effective_mode(active, session, expected):
 
 def test_mode_validation():
     assert validate({"mode": {"race_callouts": ["laps", "sectors", "laps"]}})["mode"]["race_callouts"] == ["sectors", "laps"]
-    with pytest.raises(SettingsError):
-        validate({"mode": {"active": "qualifying"}})
+    # Ältere Einstellungen mit Kurven-Tipps im Training bleiben lesbar
+    assert validate({"voice": {"callouts": ["laps", "corners"]}})["voice"]["callouts"] == ["laps"]
+    assert validate({"mode": {"coaching_callouts": ["fuel", "corners"]}})["mode"]["coaching_callouts"] == ["fuel"]
+    for bad in ({"active": "qualifying"}, {"coaching_callouts": ["quatsch"]}):
+        with pytest.raises(SettingsError):
+            validate({"mode": bad})
 
 
 def test_controller_switches_mode_on_session_change(tmp_path):
@@ -256,7 +261,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "corners", "incidents"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -276,6 +281,13 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     store.update({"mode": {"active": "training"}})  # manuell zurück
     assert ctl.mode == "training" and live.external is not None
     assert spoken[-1].startswith("Trainingsmodus")
+
+    store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
+    assert engineer.callouts == {"laps", "corners", "incidents"} and live.external is not None
+    assert spoken[-1].startswith("Coaching")
+    engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
+    store.update({"mode": {"active": "training"}})
+    assert engineer.pending_tips == [] and "corners" not in engineer.callouts
 
     n = len(spoken)
     ctl.set_session_type("Practice")  # manueller Modus bleibt, keine neue Ansage
