@@ -9,7 +9,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from myraceengineer.buttons import make_watcher
+from myraceengineer.buttons import ACTIONS, make_watcher
 from myraceengineer.controller import LiveController
 from myraceengineer.demo import DemoRunner
 from myraceengineer.engineer import ALL_CALLOUTS
@@ -82,7 +82,13 @@ def _load_settings(args: argparse.Namespace) -> SettingsStore:
 
 def _speaker_factory(args: argparse.Namespace):
     kind = getattr(args, "speaker", None) or "auto"
-    return lambda v: make_speaker(kind, lang=v["lang"], voice=v["name"], rate=v["rate"], volume=v["volume"])
+    return lambda v: make_speaker(kind, lang=v["lang"], voice=v["name"], rate=v["rate"], volume=v["volume"],
+                                  radio=v["radio"], piper_dir=_voices_dir(args))
+
+
+def _voices_dir(args: argparse.Namespace) -> Path:
+    """Ordner mit Piper-Stimmen, neben der Einstellungsdatei."""
+    return Path(getattr(args, "config", None) or _CONFIG).parent / "voices"
 
 
 def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service:
@@ -121,7 +127,7 @@ def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: G
 
     server = DashboardServer(
         Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
-        settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test, briefing=briefing,
+        settings=store, garage61=garage61, voices=lambda: list_voices(_voices_dir(args)), voice_test=voice_test, briefing=briefing,
         demo=demo, ask_corner=ask_corner, buttons=buttons, live_fast=live_fast,
         live_access=live_access,
     )
@@ -154,7 +160,16 @@ def run_live(args: argparse.Namespace) -> int:
         controller = active_controller()
         return controller.ask_next_corner() if controller is not None else None
 
-    buttons = make_watcher(lambda: store.get()["engineer"]["ask_button"], ask_corner)
+    def on_button(action: str) -> None:
+        controller = active_controller()
+        if controller is not None:
+            controller.on_button(action)
+
+    def bindings() -> dict[str, str]:
+        engineer = store.get()["engineer"]
+        return {action: engineer[key] for action, key in ACTIONS.items()}
+
+    buttons = make_watcher(bindings, on_button)
     if buttons is not None:
         buttons.start()
     if args.dashboard:
@@ -268,9 +283,9 @@ def _parse_callouts(value: str) -> frozenset[str]:
 
 
 def run_voices(args: argparse.Namespace) -> int:
-    voices = list_voices()
+    voices = list_voices(_voices_dir(args))
     if not voices:
-        print("Keine Windows-Stimmen gefunden.")
+        print("Keine Stimmen gefunden.")
         return 1
     for v in voices:
         print(f"{v['name']:<32} {v['culture']:<8} {v['gender']}")
@@ -278,7 +293,8 @@ def run_voices(args: argparse.Namespace) -> int:
 
 
 def run_say(args: argparse.Namespace) -> int:
-    speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate)
+    speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate,
+                           piper_dir=_voices_dir(args))
     speaker.say(" ".join(args.text))
     if hasattr(speaker, "wait_idle"):
         speaker.wait_idle()
@@ -294,7 +310,7 @@ def _add_voice_options(p: argparse.ArgumentParser, defaults: bool = True) -> Non
     p.add_argument("--voice-rate", type=int, default=1 if defaults else None, help="Sprechtempo -10..10")
     p.add_argument(
         "--speaker", choices=["auto", "windows", "print"], default="auto",
-        help="auto = Windows-Stimme, sonst Konsole; print = nur in der Konsole ausgeben",
+        help="auto = Piper-Stimme, sonst Windows, sonst Konsole; windows = nur Windows-Stimmen; print = nur in der Konsole ausgeben",
     )
 
 
@@ -360,7 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_voice_options(live, defaults=False)
     live.set_defaults(func=run_live)
 
-    voices = sub.add_parser("voices", help="Installierte Windows-Stimmen auflisten")
+    voices = sub.add_parser("voices", help="Verfügbare Stimmen auflisten")
     voices.set_defaults(func=run_voices)
 
     say = sub.add_parser("say", help="Text zum Test sprechen lassen")

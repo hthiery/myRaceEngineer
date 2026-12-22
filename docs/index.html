@@ -256,8 +256,8 @@ pip install -e ".[dev]"</code></pre>
         </tbody>
       </table>
       <h3><code>mre voices</code></h3>
-      <p lang="de">Listet die installierten Windows-Stimmen mit Sprache auf.</p>
-      <p lang="en">Lists the installed Windows voices with their language.</p>
+      <p lang="de">Listet die verfügbaren Stimmen (Piper und Windows) mit Sprache auf.</p>
+      <p lang="en">Lists the available voices (Piper and Windows) with their language.</p>
       <h3><code>mre say TEXT</code></h3>
       <p lang="de">Spricht einen Text zum Testen von Stimme, Tempo und Lautsprecher. Versteht dieselben Stimm-Optionen wie
         <code>mre live</code>, z. B. <code>mre say --voice-lang en "Box this lap"</code>.</p>
@@ -376,6 +376,15 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>Mit <code>--voice</code> spricht ein Renningenieur über die Windows-Sprachausgabe mit dir. Es werden die
           Stimmen genutzt, die in Windows installiert sind (z. B. Hedda für Deutsch, Zira für Englisch); zusätzliche
           Software ist nicht nötig. Weitere Stimmen installierst du unter <i>Einstellungen → Zeit und Sprache → Sprache</i>.</p>
+        <h3>Natürlichere Stimme mit Piper</h3>
+        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> berechnet eine natürlicher klingende Stimme auf deinem Rechner, ohne Internet:</p>
+        <ol>
+          <li><code>pip install "myraceengineer[voice]"</code> (oder <code>pip install piper-tts</code>); Piper steht unter der GPL-3.0.</li>
+          <li>Eine Stimme von <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a> laden, z. B. <code>de_DE-thorsten-medium</code>:
+            die Dateien <code>.onnx</code> und <code>.onnx.json</code> in den Ordner <code>data/voices/</code> legen.</li>
+        </ol>
+        <p>„Automatisch“ nimmt dann diese Stimme. Startet Piper nicht, spricht die Windows-Stimme. In den Einstellungen gibt es dazu einen
+          <b>Funkeffekt</b>. Mit <b>Ansagen abwechselnd formulieren</b> klingt nicht jede Runde gleich (gilt für alle Stimmen).</p>
         <table>
           <thead><tr><th>Ansage</th><th>Wann</th><th>Beispiel</th></tr></thead>
           <tbody>
@@ -397,11 +406,14 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
               <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
             <tr><td><code>incidents</code></td><td>Sofort bei neuen Incident-Punkten. Die Runde zählt dann nicht als Bestzeit.</td>
-              <td>„Incident, 2x. Jetzt 6x. Runde zählt nicht.“</td></tr>
-            <tr><td><code>gaps</code></td><td>Im Rennen nach jeder Runde: Position, Abstand zu Vorder- und Hintermann (in deiner Klasse)
+              <td>„Strecke verlassen, jetzt 6 Incidents. Runde zählt nicht.“ Den Grund meldet iRacing: „Strecke verlassen“, „Kontrolle verloren“, „Hindernis berührt“ oder „Kontakt“ (anderes Auto). Fehlt die Meldung, wird er aus den Punkten abgeleitet; ist er dann nicht eindeutig, heißt es „Strafe“.</td></tr>
+            <tr><td><code>gaps</code></td><td><b>Im Rennen</b> nach jeder Runde: Position, Name und Abstand zu Vorder- und Hintermann (in deiner Klasse)
               und wie sich der Abstand in der Runde verändert hat. Zusätzlich eine Warnung, wenn jemand bis auf 0,8 s auffährt
-              (nicht in der ersten Runde, einmal pro Annäherung). Im Training nur die Warnung, gezählt nach Reihenfolge auf der Strecke.</td>
-              <td>„P5. Vorne 1,0, 1,2 Sekunden aufgeholt. Hinten 2,6, 1,3 Sekunden rausgefahren.“</td></tr>
+              (nicht in der ersten Runde, einmal pro Annäherung). <br>
+              <b>Im Training und Qualifying</b> zählt die Bestzeit: kurz nach der Runde Platz, Name und Abstand der Bestzeiten zu
+              den Nachbarn, wenn sich etwas geändert hat; dazu die Warnung vor Autos direkt hinter dir.<br>
+              <b>Im Coaching</b> kürzer, nur bei neuem Platz oder neuer Bestzeit, nie kurz vor einem Kurven-Tipp und außerhalb des Rennens ohne die Warnung.</td>
+              <td>Rennen: „P5. Vorne Müller 1,0, 1,2 Sekunden aufgeholt. Hinten Schmidt 2,6, 1,3 Sekunden rausgefahren.“<br>Training: „P5 von 12. Vor dir Müller, 3 Zehntel schneller. Hinter dir Schmidt, 2 Zehntel langsamer.“<br>Coaching: „P5. Vorne Müller, 3 Zehntel. Hinten Schmidt, 2 Zehntel.“</td></tr>
             <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
               „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
               Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
@@ -430,6 +442,15 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>With <code>--voice</code> a race engineer talks to you through Windows speech output. It uses the voices
           installed in Windows (e.g. Hedda for German, Zira for English); no extra software is needed. You can install more
           voices under <i>Settings → Time &amp; language → Language</i>.</p>
+        <h3>A more natural voice with Piper</h3>
+        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> computes a more natural voice on your PC, without internet:</p>
+        <ol>
+          <li><code>pip install "myraceengineer[voice]"</code> (or <code>pip install piper-tts</code>); Piper is licensed under GPL-3.0.</li>
+          <li>Download a voice from <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a>, e.g. <code>en_US-ryan-medium</code>:
+            put the <code>.onnx</code> and <code>.onnx.json</code> files into <code>data/voices/</code>.</li>
+        </ol>
+        <p>“Automatic” then uses that voice. If Piper does not start, the Windows voice speaks. The settings also offer a
+          <b>radio effect</b>. <b>Vary the wording of callouts</b> keeps laps from sounding the same (works with every voice).</p>
         <table>
           <thead><tr><th>Callout</th><th>When</th><th>Example</th></tr></thead>
           <tbody>
@@ -451,11 +472,14 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               or refuelling, averaged over the last 5.</td>
               <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
             <tr><td><code>incidents</code></td><td>Immediately on new incident points. The lap then does not count as best lap.</td>
-              <td>“Incident, 2x. Now at 6x. Lap won't count.”</td></tr>
-            <tr><td><code>gaps</code></td><td>In a race after every lap: position, gap to the car ahead and behind (in your class)
+              <td>“Off track, now 6 incidents. Lap won't count.” iRacing reports the cause: “Off track”, “Lost control”, “Hit an obstacle” or “Contact” (another car). Without a report it is derived from the points; if it is then unclear, the callout says “Penalty”.</td></tr>
+            <tr><td><code>gaps</code></td><td><b>In a race</b> after every lap: position, name and gap of the car ahead and behind (in your class)
               and how the gap changed over the lap. Plus a warning when someone closes to within 0.8 s (not on the first lap,
-              once per approach). In practice only the warning, based on the order on track.</td>
-              <td>“P5. Ahead 1.0, gained 1.2 seconds. Behind 2.6, pulled 1.3 seconds.”</td></tr>
+              once per approach). <br>
+              <b>In practice and qualifying</b> best laps count: shortly after the lap your position plus the names and best-lap gaps
+              of your neighbours, if anything changed; plus the warning about cars right behind.<br>
+              <b>In coaching</b> shorter, only on a new position or best lap, never right before a corner tip, and without the warning outside races.</td>
+              <td>Race: “P5. Ahead Miller 1.0, gained 1.2 seconds. Behind Smith 2.6, pulled 1.3 seconds.”<br>Practice: “P5 of 12. Ahead of you Miller, 3 tenths faster. Behind you Smith, 2 tenths slower.”<br>Coaching: “P5. Ahead Miller, 3 tenths. Behind Smith, 2 tenths.”</td></tr>
             <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
               “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
               how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and
@@ -521,7 +545,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
-            <tr><td>Training</td><td>„Ansagen im Training“ (Standard: Sektoren, Runden, Incidents), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Training</td><td>„Ansagen im Training“ (Standard: Sektoren, Runden, Incidents, Abstände), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Rennen</td><td>„Ansagen im Rennen“ (Standard: nur Rundenzeiten)</td><td>immer eigene Bestzeit</td></tr>
             <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
@@ -532,6 +556,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           angesagten gehört. Den Knopf legst du unter Einstellungen → Renningenieur mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
           Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Windows liefert höchstens 32 Knöpfe pro Gerät. In der
           Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
+        <p><b>Vordermann und Hintermann auf Knopfdruck:</b> Zwei weitere Knöpfe sagen in jedem Modus sofort an, wer in der Wertung vor
+          bzw. hinter dir ist, mit Abstand; auch wenn die Ansage „Abstände“ abgewählt ist. Im Rennen zählt der Abstand auf der Strecke,
+          sonst der Abstand der Bestzeiten. Ein Knopf gehört immer nur zu einer Ansage.</p>
         <p>Welche Ansagen im Rennen kommen, legst du auf der Einstellungsseite fest. Eine geladene Garage61-Runde bleibt im Rennen
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
@@ -541,7 +568,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
-            <tr><td>Practice</td><td>“Callouts in practice” (default: sectors, laps, incidents), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Practice</td><td>“Callouts in practice” (default: sectors, laps, incidents, gaps), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Race</td><td>“Callouts in a race” (default: lap times only)</td><td>always your own best lap</td></tr>
             <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. You always pick coaching yourself. When the weekend moves
@@ -551,6 +578,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p><b>Tip on demand:</b> In coaching you can ask for the tip for the next corner at any time, even if it is not one of the announced
           ones. Assign the button under Settings → Race engineer with “Assign button”: on the wheel, or a function, numpad or navigation key.
           iRacing still receives the button. Windows reports at most 32 buttons per device. The live view also has a “Say the tip” button.</p>
+        <p><b>Car ahead and behind on demand:</b> Two more buttons say right away, in every mode, who is ahead of or behind you in the
+          standings and by how much, even if the “Gaps” callout is off. In a race this is the gap on track, otherwise the gap between
+          best laps. A button always belongs to one callout only.</p>
         <p>You choose the race callouts on the settings page. A loaded Garage61 lap is parked during the race and applies again
           when you are back in practice.</p>
       </div>
@@ -818,7 +848,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   demo.py           DemoRunner
   imports.py        ImportStore
   voice/
-    speaker.py      WindowsSpeaker, PrintSpeaker, list_voices
+    speaker.py      WindowsSpeaker, PiperSpeaker, PrintSpeaker, list_voices
+    piper_worker.py Sprechprozess für Piper, Funkeffekt
   dashboard/
     server.py       DashboardServer
     static/         index.html, app.js, i18n.js, style.css

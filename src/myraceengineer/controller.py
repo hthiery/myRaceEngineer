@@ -16,7 +16,7 @@ from myraceengineer.voice.speaker import NullSpeaker, Speaker
 
 SpeakerFactory = Callable[[dict], Speaker]
 
-_VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume")
+_VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume", "radio")
 
 
 class LiveController:
@@ -105,6 +105,10 @@ class LiveController:
         """Knopf am Lenkrad oder im Dashboard: Tipp für die nächste Kurve ansagen."""
         return self.session.ask_next_corner()
 
+    def on_button(self, action: str) -> str:
+        """Festgelegter Knopf: "corner", "ahead" oder "behind"."""
+        return self.ask_next_corner() if action == "corner" else self.session.ask_neighbour(action)
+
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
                 "track_id": self.info.track_id, "track_config": self.info.track_config}
@@ -183,7 +187,7 @@ class LiveController:
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
-            speech_rate=v["rate"],
+            speech_rate=v["rate"], varied=v["varied"], mode=self.mode,
         )
 
     def _apply_reference(self, g61: dict) -> None:

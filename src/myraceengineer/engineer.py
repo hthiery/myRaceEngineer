@@ -15,6 +15,7 @@ Ansagen:
 
 from __future__ import annotations
 
+import random
 import time
 from bisect import bisect_left
 from collections import deque
@@ -40,7 +41,14 @@ PRIO_FUEL = 2
 PRIO_INCIDENT = 3
 PRIO_GAP = 2
 PRIO_CLOSE = 3
+RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
+INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
+REPORT_WAIT_S = 0.5  # s, so lange auf den Grund von iRacing warten, falls er nach den Punkten kommt
+REPORT_AGE_S = 1.0  # s, so alt darf er sein, falls er vor den Punkten kam
+# irsdk_IncidentFlags: unteres Byte = Grund, oberes = Strafe (1 = 0x, also ohne Punkte)
+_REPORTED = {1: "control", 2: "off", 3: "off", 5: "object", 6: "object", 8: "contact"}
+OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
 FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
 
 _TEXT = {
@@ -94,10 +102,27 @@ _TEXT = {
         "ready": "Funk steht. Viel Erfolg.",
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
-        "incident": "Incident, {n}x. Jetzt {total}x. Runde zählt nicht.",
+        "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
+        "incident_1": "Incident",
+        "cause_off": "Strecke verlassen",
+        "cause_contact": "Kontakt",
+        "cause_control": "Kontrolle verloren",
+        "cause_object": "Hindernis berührt",
+        "cause_unknown": "Strafe",
+        "incidents_n": "Incidents",
         "gap_pos": "P{p}.",
-        "gap_ahead": "Vorne {gap}",
-        "gap_behind": "Hinten {gap}",
+        "gap_ahead": "Vorne {name}{gap}",
+        "gap_behind": "Hinten {name}{gap}",
+        "rank_pos": "P{p} von {n}.",
+        "nobody_ahead": "Vor dir ist niemand.",
+        "nobody_behind": "Hinter dir ist niemand.",
+        "unseen_ahead": "Vor dir sehe ich niemanden.",
+        "unseen_behind": "Hinter dir sehe ich niemanden.",
+        "ask_no_time": "Dazu fehlt mir noch eine Rundenzeit von dir.",
+        "rank_ahead": "Vor dir {name}, {amount} schneller.",
+        "rank_behind": "Hinter dir {name}, {amount} langsamer.",
+        "rank_short_ahead": "Vorne {name}, {amount}.",
+        "rank_short_behind": "Hinten {name}, {amount}.",
         "gap_lapped": "{n} Runden",
         "gap_lapped_1": "1 Runde",
         "gap_ahead_closer": "{amount} aufgeholt",
@@ -176,10 +201,27 @@ _TEXT = {
         "ready": "Radio check. Good luck out there.",
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
-        "incident": "Incident, {n}x. Now at {total}x. Lap won't count.",
+        "incident": "{cause}, now {total} {word}. Lap won't count.",
+        "incident_1": "incident",
+        "cause_off": "Off track",
+        "cause_contact": "Contact",
+        "cause_control": "Lost control",
+        "cause_object": "Hit an obstacle",
+        "cause_unknown": "Penalty",
+        "incidents_n": "incidents",
         "gap_pos": "P{p}.",
-        "gap_ahead": "Ahead {gap}",
-        "gap_behind": "Behind {gap}",
+        "gap_ahead": "Ahead {name}{gap}",
+        "gap_behind": "Behind {name}{gap}",
+        "rank_pos": "P{p} of {n}.",
+        "nobody_ahead": "Nobody ahead of you.",
+        "nobody_behind": "Nobody behind you.",
+        "unseen_ahead": "I can't see anyone ahead.",
+        "unseen_behind": "I can't see anyone behind.",
+        "ask_no_time": "I need a lap time from you first.",
+        "rank_ahead": "Ahead of you {name}, {amount} faster.",
+        "rank_behind": "Behind you {name}, {amount} slower.",
+        "rank_short_ahead": "Ahead {name}, {amount}.",
+        "rank_short_behind": "Behind {name}, {amount}.",
         "gap_lapped": "{n} laps",
         "gap_lapped_1": "1 lap",
         "gap_ahead_closer": "gained {amount}",
@@ -209,6 +251,57 @@ _TEXT = {
         "mode_coaching": "Coaching. I'll compare you with the reference, tips follow after your next full lap.",
     },
 }
+
+# Andere Formulierungen, damit es nicht immer gleich klingt; gleiche Platzhalter wie in _TEXT
+_VARIANTS = {
+    "de": {
+        "sector_even": ["Sektor {n}: gleich schnell."],
+        "sector_faster": ["Sektor {n}: {amount} gutgemacht.", "Gut, Sektor {n}: {amount} schneller."],
+        "sector_slower": ["Sektor {n}: {amount} liegen gelassen."],
+        "result_better": ["Gut, Kurve {n}: {amount} besser{brake}.", "Kurve {n}: {amount} gewonnen{brake}."],
+        "result_worse": ["Kurve {n}: {amount} verloren{brake}."],
+        "result_even": ["Kurve {n}: unverändert{brake}."],
+        "ask_ok": ["Kurve {n}: sieht gut aus.", "Kurve {n}: genau so weiter."],
+        "new_best": ["Stark, neue Bestzeit, {amount} schneller.", "Schnellste Runde bisher, {amount} schneller."],
+        "new_best_even": ["Schnellste Runde bisher."],
+        "off_best": ["{amount} hinter deiner Bestzeit."],
+        "close_behind": ["Achtung, direkt hinter dir."],
+        "fuel_laps": ["Sprit reicht für {laps} Runden."],
+        "ready": ["Funkcheck. Ich bin bereit, viel Erfolg."],
+    },
+    "en": {
+        "sector_even": ["Sector {n}: same pace."],
+        "sector_faster": ["Sector {n}: gained {amount}.", "Good, sector {n}: {amount} faster."],
+        "sector_slower": ["Sector {n}: lost {amount}."],
+        "result_better": ["Good, turn {n}: {amount} better{brake}.", "Turn {n}: gained {amount}{brake}."],
+        "result_worse": ["Turn {n}: lost {amount}{brake}."],
+        "result_even": ["Turn {n}: no change{brake}."],
+        "ask_ok": ["Turn {n}: looking good.", "Turn {n}: keep doing that."],
+        "new_best": ["Great, new best lap, {amount} faster.", "Fastest lap so far, {amount} faster."],
+        "new_best_even": ["Fastest lap so far."],
+        "off_best": ["{amount} slower than your best."],
+        "close_behind": ["Heads up, car right behind."],
+        "fuel_laps": ["Fuel is good for {laps} laps."],
+        "ready": ["Radio check. Ready when you are."],
+    },
+}
+
+
+class _Phrases(dict):
+    """Texte einer Sprache; mit varied wechseln die Formulierungen, nie zweimal hintereinander dieselbe."""
+
+    def __init__(self, lang: str, varied: bool) -> None:
+        super().__init__(_TEXT[lang])
+        self._variants = _VARIANTS[lang] if varied else {}
+        self._last: dict[str, str] = {}
+
+    def __getitem__(self, key: str) -> str:
+        text = super().__getitem__(key)
+        if key in self._variants:
+            choices = [v for v in (text, *self._variants[key]) if v != self._last.get(key)]
+            text = self._last[key] = random.choice(choices)
+        return text
+
 
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 EVEN_THRESHOLD = 0.05  # s
@@ -278,6 +371,18 @@ def speak_lap_time(seconds: float, lang: str) -> str:
     return f"{head} {sec}"
 
 
+def spoken_name(name: str) -> str:
+    """Nachname zum Ansagen; iRacing hängt bei gleichen Namen Ziffern an ("Max Muster2")."""
+    words = [w for w in (word.rstrip("0123456789") for word in name.split())
+             if w and w.lower().rstrip(".") not in ("jr", "sr", "ii", "iii", "iv")]
+    return words[-1] if words else ""
+
+
+def _reported_cause(flags: int) -> str | None:
+    """Grund aus der iRacing-Meldung; Berührungen ohne Strafpunkte zählen nicht."""
+    return _REPORTED.get(flags & 0xFF) if flags >> 8 != 1 else None
+
+
 class RaceEngineer:
     def __init__(
         self,
@@ -326,10 +431,18 @@ class RaceEngineer:
         self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
         self.history: deque[dict] = deque(maxlen=history)
-        self._t = _TEXT[lang]
+        self._varied = False
+        self._t = _Phrases(lang, self._varied)
         self._prev_pct: float | None = None
         self._prev_incidents: int | None = None
+        self._off_track_at: float | None = None  # zuletzt neben der Strecke
+        self._report: tuple[float, str] | None = None  # von iRacing gemeldeter Grund, noch nicht angesagt
+        self._report_flags = 0  # Meldung im vorigen Messpunkt
+        self._incident_wait: tuple[float, str] | None = None  # Punkte da, Grund noch nicht: Zeit, abgeleiteter Grund
+        self._incident_run: tuple[float, int] | None = None  # letzter Vorfall: Zeitpunkt, Punkte
         self._prev_lap: int | None = None
+        self.mode = "training"
+        self._ranking_said: tuple | None = None  # zuletzt angesagte Wertung
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
     def configure(
@@ -342,6 +455,8 @@ class RaceEngineer:
         corner_timing: str | None = None,
         corner_tips: int | None = None,
         speech_rate: int | None = None,
+        varied: bool | None = None,
+        mode: str | None = None,
     ) -> None:
         """Einstellungen während der Fahrt ändern."""
         if corner_timing is not None:
@@ -358,7 +473,9 @@ class RaceEngineer:
             if lang not in _TEXT:
                 raise ValueError(f"Sprache nicht unterstützt: {lang}")
             self.lang = lang
-            self._t = _TEXT[lang]
+        if lang is not None or varied is not None:
+            self._varied = self._varied if varied is None else varied
+            self._t = _Phrases(self.lang, self._varied)
         if sectors is not None and sectors != self.sectors:
             self.sectors = sectors
             self._sector_delta = None  # alte Grenzen passen nicht mehr
@@ -370,6 +487,8 @@ class RaceEngineer:
             if "corners" not in self.callouts:  # beim Zurückschalten nichts Altes ansagen
                 self.pending_tips = []
                 self._given, self._given_next, self._repeats, self._results = {}, {}, {}, []
+        if mode is not None and mode != self.mode:
+            self.mode, self._ranking_said = mode, None
         if min_corner_loss is not None:
             self.min_corner_loss = min_corner_loss
         if speaker is not None:
@@ -388,12 +507,18 @@ class RaceEngineer:
         self._prev_pct, self._prev_lap = s.lap_dist_pct, s.lap
         self._track_lap(s, prev_pct)
         if s.incidents is not None:
+            if s.off_track:
+                self._off_track_at = s.session_time
+            flags = s.incident_report or 0
+            if flags != self._report_flags and (reported := _reported_cause(flags)):
+                self._report = (s.session_time, reported)
+            self._report_flags = flags
             prev_inc, self._prev_incidents = self._prev_incidents, s.incidents
             if prev_inc is not None and s.incidents > prev_inc:
                 self._now_incidents.append(s.lap_dist_pct)
-                if "incidents" in self.callouts:
-                    self._say(self._t["incident"].format(n=s.incidents - prev_inc, total=s.incidents),
-                              PRIO_INCIDENT, "incident")
+                self._incident_wait = (s.session_time, self._incident_cause(s, s.incidents - prev_inc))
+            if self._incident_wait is not None:
+                self._announce_incident(s)
         pct = s.lap_dist_pct
         if prev_pct is not None and prev_pct - pct > 0.5:
             self._pit_lap = False
@@ -543,6 +668,40 @@ class RaceEngineer:
             self._results = []
             self._say(text, PRIO_CORNER, "result")
             self._pull_tips(pct, text)
+
+    def _announce_incident(self, s: TelemetrySample) -> None:
+        """Sagt den gemeldeten Grund an; kommt keiner, den aus den Punkten abgeleiteten."""
+        since, cause = self._incident_wait
+        waited = s.session_time - since
+        if self._report is not None and -REPORT_WAIT_S <= since - self._report[0] <= REPORT_AGE_S:
+            cause = self._report[1]
+        elif s.incident_report is not None and 0 <= waited < REPORT_WAIT_S:
+            return
+        else:
+            cause = _reported_cause(s.incident_report or 0) or cause
+        self._incident_wait = self._report = None
+        if "incidents" in self.callouts:
+            self._say(self._t["incident"].format(
+                cause=self._t[f"cause_{cause}"], total=s.incidents,
+                word=self._t["incident_1" if s.incidents == 1 else "incidents_n"]), PRIO_INCIDENT, "incident")
+
+    def _incident_cause(self, s: TelemetrySample, points: int) -> str:
+        """Vermutlicher Grund, falls iRacing keinen meldet.
+
+        1 = Strecke verlassen, 4 = harter Kontakt mit einem Auto. 2 kann ein Dreher oder eine Berührung
+        sein und bleibt offen. Folgt auf einen Vorfall gleich ein schwererer, zählt iRacing nur die
+        Differenz dazu, deshalb werden kurz aufeinanderfolgende Punkte zusammengerechnet.
+        """
+        run = self._incident_run
+        if run is not None and 0 <= s.session_time - run[0] <= INCIDENT_RUN_S:
+            points += run[1]
+        self._incident_run = (s.session_time, points)
+        if points == 4:
+            return "contact"
+        recently_off = self._off_track_at is not None and 0 <= s.session_time - self._off_track_at <= OFF_TRACK_S
+        if points == 1 and (recently_off or s.off_track is None):
+            return "off"
+        return "unknown"
 
     def _judge_brake(self, c: Corner, driven: tuple[float, float] | None) -> str | None:
         """Bremspunkt gegenüber der Referenz; driven = (Messstelle, gefahrene Zeit seit Kurvenbeginn)."""
@@ -694,32 +853,76 @@ class RaceEngineer:
         if "gaps" not in self.callouts or status is None:
             return
         t = self._t
-        if close_behind is not None:
+        coaching = self.mode == "coaching"
+        if close_behind is not None and (status["race"] or not coaching):
             text = (t["close_behind_race"].format(gap=_num(close_behind.gap, 1, self.lang))
                     if status["race"] else t["close_behind"])
             self._say(text, PRIO_CLOSE, "gap")
         if not (line and status["race"]):
             return
         parts = [t["gap_pos"].format(p=status["position"])] if status.get("position") else []
-        for key, closer, away in (("ahead", "gap_ahead_closer", "gap_ahead_away"),
-                                  ("behind", "gap_behind_closer", "gap_behind_away")):
-            g = status.get(key)
-            if not g:
-                continue
-            if g["laps"]:
-                gap = t["gap_lapped_1"] if g["laps"] == 1 else t["gap_lapped"].format(n=g["laps"])
-            else:
-                gap = _num(g["gap"], 1, self.lang)
-            text = t[f"gap_{key}"].format(gap=gap)
-            trend = g.get("trend")
-            if trend is not None and abs(trend) >= GAP_TREND_MIN and not g["laps"]:
-                # vorne: kleiner werdender Abstand ist gut; hinten: größer werdender
-                good = trend < 0 if key == "ahead" else trend > 0
-                word = (closer if key == "ahead" else away) if good else (away if key == "ahead" else closer)
-                text += t["join"] + t[word].format(amount=speak_amount(trend, self.lang))
-            parts.append(text + ".")
+        parts += [self._race_gap(key, status[key], with_trend=not coaching)  # im Coaching kurz: die Tipps gehen vor
+                  for key in ("ahead", "behind") if status.get(key)]
         if len(parts) > 1 or (parts and not status.get("position")):
             self._say(" ".join(parts), PRIO_GAP, "gap")
+
+    def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:
+        t = self._t
+        if g["laps"]:
+            gap = t["gap_lapped_1"] if g["laps"] == 1 else t["gap_lapped"].format(n=g["laps"])
+        else:
+            gap = _num(g["gap"], 1, self.lang)
+        text = t[f"gap_{key}"].format(gap=gap, name=f"{name} " if (name := spoken_name(g["name"])) else "")
+        trend = g.get("trend")
+        if with_trend and trend is not None and abs(trend) >= GAP_TREND_MIN and not g["laps"]:
+            word = f"gap_{key}_{'closer' if trend < 0 else 'away'}"
+            text += t["join"] + t[word].format(amount=speak_amount(trend, self.lang))
+        return text + "."
+
+    def ask_neighbour(self, key: str, status: dict | None, ranking: dict | None) -> str:
+        """Auf Knopfdruck, in jedem Modus: Vordermann ("ahead") oder Hintermann ("behind") in der Wertung."""
+        t = self._t
+        race = bool(status and status["race"])
+        source = status if race else ranking
+        if source is None:
+            text = t["ask_no_time"]
+        elif source[key]:
+            g = source[key]
+            text = self._race_gap(key, g, with_trend=True) if race else t[f"rank_{key}"].format(
+                name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang))
+        else:  # im Rennen kann der Nachbar auch nur ausgestiegen sein
+            text = t[f"unseen_{key}" if race and not (key == "ahead" and source["position"] == 1) else f"nobody_{key}"]
+        if source is not None and source.get("position"):
+            text = t["gap_pos"].format(p=source["position"]) + " " + text
+        self._say(text, PRIO_LAP, "gap")
+        return text
+
+    def on_ranking(self, r: dict | None) -> bool:
+        """Wertung nach Bestzeit (Training, Qualifying). False = gerade kein Platz dafür, später noch einmal.
+
+        Im Training nach jeder Runde, in der sich etwas geändert hat. Im Coaching kürzer und nur bei neuem
+        Platz oder neuer Bestzeit, und nicht kurz vor einem Kurven-Tipp.
+        """
+        if "gaps" not in self.callouts or r is None:
+            return True
+        coaching = self.mode == "coaching"
+        near = [(key, r[key]) for key in ("ahead", "behind") if r[key]]
+        now = (r["position"], round(r["best"], 3))
+        if not coaching:
+            now += tuple((g["idx"], round(g["gap"], 1)) for _, g in near)
+        if now == self._ranking_said or not near:
+            return True
+        if coaching and self._prev_pct is not None and any(
+                not tip[3] and (tip[0] - self._prev_pct) % 1.0 < RANKING_CLEAR_PCT for tip in self.pending_tips):
+            return False
+        self._ranking_said = now
+        t = self._t
+        parts = [t["gap_pos"].format(p=r["position"]) if coaching
+                 else t["rank_pos"].format(p=r["position"], n=r["count"])]
+        parts += [t[f"rank_{'short_' if coaching else ''}{key}"].format(
+            name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang)) for key, g in near]
+        self._say(" ".join(parts), PRIO_GAP, "gap")
+        return True
 
     def _fuel_callout(self, fuel: dict) -> None:
         t = self._t

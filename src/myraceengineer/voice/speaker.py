@@ -1,13 +1,16 @@
 """Sprachausgabe.
 
 Unter Windows spricht ein dauerhaft laufender PowerShell-Prozess über System.Speech (SAPI),
-ohne zusätzliche Python-Pakete. Ansagen laufen über eine Warteschlange in einem eigenen
+ohne zusätzliche Python-Pakete. Ist Piper installiert und eine Stimme dafür da, spricht stattdessen
+diese natürlichere Stimme (piper_worker.py). Ansagen laufen über eine Warteschlange in einem eigenen
 Thread, damit die Telemetrie-Verarbeitung nie blockiert. Veraltete Ansagen werden verworfen.
 """
 
 from __future__ import annotations
 
 import base64
+import importlib.util
+import json
 import queue
 import shutil
 import subprocess
@@ -16,6 +19,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
@@ -114,30 +118,22 @@ def build_ps_script(lang: str = "de", voice: str = "", rate: int = 1, volume: in
     )
 
 
-class WindowsSpeaker:
-    """Windows-Sprachausgabe über System.Speech in einem PowerShell-Hintergrundprozess."""
+class _ProcessSpeaker:
+    """Spricht über einen Hintergrundprozess: eine Zeile je Ansage, Antwort DONE, am Anfang READY."""
 
     def __init__(
         self,
-        lang: str = "de",
-        voice: str = "",
-        rate: int = 1,
-        volume: int = 100,
+        command: list[str],
         max_age: float = DEFAULT_MAX_AGE,
     ) -> None:
-        exe = shutil.which("powershell") or shutil.which("pwsh")
-        if exe is None:
-            raise RuntimeError("PowerShell nicht gefunden – Sprachausgabe nur unter Windows")
         self.max_age = max_age
         self._queue: queue.PriorityQueue[_Item] = queue.PriorityQueue()
         self._counter = 0
         self._closed = False
         self.spoken = 0
         self.dropped = 0
-        # Skript als -EncodedCommand (UTF-16LE, Base64): stdin bleibt frei für die Ansagen.
-        encoded = base64.b64encode(build_ps_script(lang, voice, rate, volume).encode("utf-16-le")).decode("ascii")
         self._proc = subprocess.Popen(
-            [exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -214,8 +210,59 @@ class WindowsSpeaker:
                 return line
 
 
-def list_voices() -> list[dict]:
-    """Installierte Windows-Stimmen (Name, Sprache, Geschlecht)."""
+class WindowsSpeaker(_ProcessSpeaker):
+    """Windows-Sprachausgabe über System.Speech in einem PowerShell-Hintergrundprozess."""
+
+    def __init__(
+        self,
+        lang: str = "de",
+        voice: str = "",
+        rate: int = 1,
+        volume: int = 100,
+        max_age: float = DEFAULT_MAX_AGE,
+    ) -> None:
+        exe = shutil.which("powershell") or shutil.which("pwsh")
+        if exe is None:
+            raise RuntimeError("PowerShell nicht gefunden – Sprachausgabe nur unter Windows")
+        # Skript als -EncodedCommand (UTF-16LE, Base64): stdin bleibt frei für die Ansagen.
+        encoded = base64.b64encode(build_ps_script(lang, voice, rate, volume).encode("utf-16-le")).decode("ascii")
+        super().__init__([exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], max_age)
+
+
+class PiperSpeaker(_ProcessSpeaker):
+    """Natürlichere Stimme, offline berechnet (Paket piper-tts und eine Stimme als .onnx-Datei)."""
+
+    def __init__(self, voice: dict, rate: int = 1, volume: int = 100, radio: bool = False,
+                 max_age: float = DEFAULT_MAX_AGE) -> None:
+        super().__init__([sys.executable, "-m", "myraceengineer.voice.piper_worker", voice["path"],
+                          voice["culture"][:2], str(int(rate)), str(int(volume)), "1" if radio else "0"], max_age)
+        self.voice_name = voice["label"]
+
+
+def piper_voices(directory: Path | None) -> list[dict]:
+    """Piper-Stimmen im Ordner; leer, wenn Piper nicht installiert ist."""
+    if directory is None or sys.platform != "win32" or importlib.util.find_spec("piper_tts") is None:
+        return []
+    voices = []
+    for path in sorted(Path(directory).glob("*.onnx")):
+        try:
+            config = json.loads(path.with_name(path.name + ".json").read_text(encoding="utf-8"))
+            culture = config["language"]["code"].replace("_", "-")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # ohne passende Beschreibung kann Piper die Stimme nicht laden
+        label = str(config.get("dataset") or path.stem).replace("_", " ").title()
+        voices.append({"name": path.stem, "culture": culture, "gender": "", "label": f"{label} (Piper)",
+                       "path": str(path)})
+    return voices
+
+
+def list_voices(piper_dir: Path | None = None) -> list[dict]:
+    """Verfügbare Stimmen (Name, Sprache, Geschlecht): Piper zuerst, dann die von Windows."""
+    own = [{k: v for k, v in voice.items() if k != "path"} for voice in piper_voices(piper_dir)]
+    return own + _windows_voices()
+
+
+def _windows_voices() -> list[dict]:
     exe = shutil.which("powershell") or shutil.which("pwsh")
     if exe is None:
         return []
@@ -239,12 +286,24 @@ def list_voices() -> list[dict]:
     return voices
 
 
-def make_speaker(kind: str, lang: str = "de", voice: str = "", rate: int = 1, volume: int = 100) -> Speaker:
-    """kind: 'windows', 'print' oder 'auto' (Windows, sonst Konsole)."""
+def make_speaker(kind: str, lang: str = "de", voice: str = "", rate: int = 1, volume: int = 100,
+                 radio: bool = False, piper_dir: Path | None = None) -> Speaker:
+    """kind: 'windows', 'print' oder 'auto' (Piper, sonst Windows, sonst Konsole).
+
+    voice: Name aus list_voices(); leer = beste Stimme zur Sprache. radio wirkt nur bei Piper.
+    """
     if kind == "print":
         return PrintSpeaker()
     if kind == "none":
         return NullSpeaker()
+    if kind == "auto":
+        found = next((v for v in piper_voices(piper_dir)
+                      if v["culture"].startswith(lang) and voice in ("", v["name"])), None)
+        if found is not None:
+            try:
+                return PiperSpeaker(found, rate, volume, radio)
+            except OSError as exc:
+                print(f"\nPiper-Stimme startet nicht ({exc}) – nutze die Windows-Stimme")
     if kind in ("auto", "windows"):
         try:
             return WindowsSpeaker(lang=lang, voice=voice, rate=rate, volume=volume)

@@ -26,6 +26,8 @@ class TelemetrySample:
     incidents: int | None = None  # Incident-Punkte des Fahrers in dieser Session
     session_time_remain: float | None = None  # s bis Session-Ende (None = unbegrenzt/unbekannt)
     session_laps_remain: int | None = None  # Runden bis Session-Ende (None = unbegrenzt/unbekannt)
+    off_track: bool | None = None  # neben der Strecke (None = unbekannt)
+    incident_report: int | None = None  # Meldung nach irsdk_IncidentFlags, 0 = keine (None = unbekannt)
 
     @classmethod
     def field_names(cls) -> list[str]:

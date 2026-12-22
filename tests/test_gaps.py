@@ -2,8 +2,8 @@
 
 import pytest
 
-from myraceengineer.engineer import RaceEngineer
-from myraceengineer.gaps import CarState, GapTracker
+from myraceengineer.engineer import RaceEngineer, spoken_name
+from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -111,3 +111,99 @@ def test_simulated_practice_has_no_positions():
     next(src.samples())
     cars, player = src.cars()
     assert player == 0 and all(c.position == 0 for c in cars) and len(cars) == 4
+
+
+def driver(idx, name, best, me=False, same_class=True):
+    return {"idx": idx, "user_id": idx, "name": name, "best": best, "me": me, "same_class": same_class}
+
+
+FIELD = [driver(0, "Ich", 90.0, me=True), driver(1, "Max Müller2", 89.7), driver(2, "Eva Schmidt", 91.4),
+         driver(3, "Tom Weit Weg", 88.0), driver(4, "Andere Klasse", 89.9, same_class=False), driver(5, "Ohne Zeit", None)]
+
+
+def ranking_engineer(mode):
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"gaps"})
+    eng.configure(mode=mode)
+    return eng, said
+
+
+def test_ranking_by_best_lap_in_class():
+    r = best_lap_ranking(FIELD)
+    assert (r["position"], r["count"]) == (3, 4)
+    assert r["ahead"]["name"] == "Max Müller2" and r["ahead"]["gap"] == pytest.approx(0.3)
+    assert r["behind"]["name"] == "Eva Schmidt" and r["behind"]["gap"] == pytest.approx(1.4)
+    assert best_lap_ranking(FIELD[1:]) is None
+    assert best_lap_ranking([driver(0, "Ich", None, me=True), FIELD[1]]) is None
+
+
+def test_spoken_name():
+    assert [spoken_name(n) for n in ("Max Müller2", "John Smith Jr.", "Solo", "", "42")] == ["Müller", "Smith", "Solo", "", ""]
+
+
+def test_ranking_in_training_when_something_changed():
+    eng, said = ranking_engineer("training")
+    r = best_lap_ranking(FIELD)
+    assert eng.on_ranking(r) and eng.on_ranking(r)
+    assert said == ["P3 von 4. Vor dir Müller, 3 Zehntel schneller. Hinter dir Schmidt, 1,4 Sekunden langsamer."]
+    eng.on_ranking(best_lap_ranking([*FIELD[:2], driver(2, "Eva Schmidt", 90.2), *FIELD[3:]]))
+    assert said[-1].endswith("Hinter dir Schmidt, 2 Zehntel langsamer.")
+    eng.on_ranking(best_lap_ranking(FIELD[:1]))  # allein: nichts zu vergleichen
+    assert len(said) == 2
+
+
+def test_ranking_in_coaching_is_short_and_waits_for_tips():
+    eng, said = ranking_engineer("coaching")
+    eng._prev_pct = 0.98
+    eng.pending_tips = [[0.01, "Kurve 1", 1, False, None]]
+    assert not eng.on_ranking(best_lap_ranking(FIELD)) and said == []
+    eng.pending_tips[0][3] = True
+    assert eng.on_ranking(best_lap_ranking(FIELD))
+    assert said == ["P3. Vorne Müller, 3 Zehntel. Hinten Schmidt, 1,4 Sekunden."]
+    eng.on_ranking(best_lap_ranking([*FIELD[:2], driver(2, "Eva Schmidt", 90.2), *FIELD[3:]]))
+    assert len(said) == 1  # gleicher Platz, gleiche eigene Zeit
+
+
+def test_race_gaps_name_the_neighbours():
+    status = {"race": True, "position": 4,
+              "ahead": {"gap": 1.23, "laps": 0, "trend": -0.3, "number": "1", "name": "Max Müller2", "position": 3},
+              "behind": {"gap": 2.5, "laps": 1, "trend": None, "number": "2", "name": "Eva Schmidt", "position": 5}}
+    eng, said = ranking_engineer("race")
+    eng.on_gaps(status, line=True)
+    assert said == ["P4. Vorne Müller 1,2, 3 Zehntel aufgeholt. Hinten Schmidt 1 Runde."]
+    eng, said = ranking_engineer("coaching")
+    eng.on_gaps(status, line=True)
+    assert said == ["P4. Vorne Müller 1,2. Hinten Schmidt 1 Runde."]
+
+
+@pytest.mark.parametrize("session_type", ["Practice", "Race"])
+def test_ranking_after_a_lap_only_outside_the_race(session_type):
+    eng, said = ranking_engineer("training")
+    live = LiveSession(engineer=eng)
+    live.rivals.set_drivers(FIELD)
+    src = SimulatedSource(laps=2, realtime=False, seed=3, opponents=3, session_type=session_type)
+    last = -1.0
+    for s in src.samples():
+        live.process(s)
+        if s.session_time - last >= 0.25:
+            last = s.session_time
+            live.update_cars(*src.cars())
+    assert sum(" von 4." in t for t in said) == (1 if session_type == "Practice" else 0)
+
+
+@pytest.mark.parametrize("mode", ["training", "coaching", "race"])
+def test_ask_for_one_neighbour(mode):
+    eng, said = ranking_engineer(mode)
+    eng.configure(callouts=set())  # der Knopf geht auch ohne die automatische Ansage
+    r = best_lap_ranking(FIELD)
+    practice = {"race": False, "position": None, "ahead": None, "behind": None}
+    assert eng.ask_neighbour("ahead", practice, r) == "P3. Vor dir Müller, 3 Zehntel schneller."
+    assert eng.ask_neighbour("behind", None, r) == "P3. Hinter dir Schmidt, 1,4 Sekunden langsamer."
+    assert eng.ask_neighbour("ahead", None, None) == "Dazu fehlt mir noch eine Rundenzeit von dir."
+    assert eng.ask_neighbour("behind", None, best_lap_ranking(FIELD[:2])) == "P2. Hinter dir ist niemand."
+    ahead = {"gap": 1.23, "laps": 0, "trend": -0.3, "number": "1", "name": "Max Müller2", "position": 3}
+    race = {"race": True, "position": 4, "ahead": ahead, "behind": None}
+    assert eng.ask_neighbour("ahead", race, r) == "P4. Vorne Müller 1,2, 3 Zehntel aufgeholt."
+    assert eng.ask_neighbour("behind", race, r) == "P4. Hinter dir sehe ich niemanden."
+    assert eng.ask_neighbour("ahead", {**race, "position": 1, "ahead": None}, r) == "P1. Vor dir ist niemand."
+    assert len(said) == 7

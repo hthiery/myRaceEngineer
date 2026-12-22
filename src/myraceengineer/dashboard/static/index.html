@@ -299,6 +299,10 @@
             </label>
           </div>
           <div class="field-group">
+            <label class="check"><input type="checkbox" name="voice.varied"> <span data-i18n="set.voiceVaried"></span></label>
+            <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
+          </div>
+          <div class="field-group">
             <span class="field-label" data-i18n="set.callouts"></span>
             <label class="check"><input type="checkbox" name="voice.callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
             <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
@@ -349,10 +353,24 @@
             </label>
           </div>
           <div class="field-group" id="set-ask" hidden>
-            <span class="field-label" data-i18n="ask.button"></span>
-            <b id="set-ask-label"></b>
-            <button type="button" class="btn" id="set-ask-learn" data-i18n="ask.learn"></button>
-            <button type="button" class="btn btn-quiet" id="set-ask-clear" data-i18n="ask.clear"></button>
+            <div class="button-row" data-button="corner">
+              <span class="field-label" data-i18n="ask.button"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+            </div>
+            <div class="button-row" data-button="ahead">
+              <span class="field-label" data-i18n="ask.buttonAhead"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+            </div>
+            <div class="button-row" data-button="behind">
+              <span class="field-label" data-i18n="ask.buttonBehind"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+            </div>
             <span class="muted small" id="set-ask-hint" role="status"></span>
           </div>
         </fieldset>

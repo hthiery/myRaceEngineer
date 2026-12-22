@@ -115,6 +115,8 @@ def load_lap(file: Path) -> Lap:
                     on_pit_road=row["on_pit_road"] == "True",
                     fuel_level=_opt(row.get("fuel_level"), float),
                     incidents=_opt(row.get("incidents"), int),
+                    off_track={"True": True, "False": False}.get(row.get("off_track")),
+                    incident_report=_opt(row.get("incident_report"), int),
                     session_time_remain=_opt(row.get("session_time_remain"), float),
                     session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )

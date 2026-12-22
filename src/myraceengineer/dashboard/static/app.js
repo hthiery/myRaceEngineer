@@ -1010,7 +1010,7 @@ function fillVoiceOptions(current) {
   const voices = (settingsUI.voices || []).filter((v) => !v.culture || v.culture.toLowerCase().startsWith(lang));
   sel.replaceChildren(
     el("option", { value: "", text: t("set.voiceAuto") }),
-    ...voices.map((v) => el("option", { value: v.name, text: `${v.name} (${v.culture})` })),
+    ...voices.map((v) => el("option", { value: v.name, text: v.label || `${v.name} (${v.culture})` })),
   );
   if (current && !voices.some((v) => v.name === current)) sel.append(el("option", { value: current, text: current }));
   sel.value = current || "";
@@ -1024,6 +1024,8 @@ function fillSettings() {
   fillVoiceOptions(st.voice.name);
   field("voice.rate").value = st.voice.rate;
   field("voice.volume").value = st.voice.volume;
+  field("voice.varied").checked = st.voice.varied !== false;
+  field("voice.radio").checked = !!st.voice.radio;
   form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
@@ -1032,8 +1034,7 @@ function fillSettings() {
   field("engineer.corner_timing").value = st.engineer.corner_timing;
   field("engineer.corner_tips").value = st.engineer.corner_tips;
   document.getElementById("set-ask").hidden = !settingsUI.data.buttons;
-  document.getElementById("set-ask-label").textContent = settingsUI.data.ask_button_label || t("ask.none");
-  document.getElementById("set-ask-clear").hidden = !st.engineer.ask_button;
+  renderButtons();
   document.getElementById("set-ask-hint").textContent = t("ask.buttonHint");
   const token = field("garage61.token");
   token.value = "";
@@ -1077,6 +1078,9 @@ function collectSettings() {
       name: field("voice.name").value,
       rate: Number(field("voice.rate").value),
       volume: Number(field("voice.volume").value),
+      // ein älterer Server kennt die beiden Felder noch nicht
+      ...("varied" in settingsUI.data.settings.voice
+        ? { varied: field("voice.varied").checked, radio: field("voice.radio").checked } : {}),
       callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
     },
     mode: {
@@ -1178,24 +1182,37 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
     box.textContent = String(err.message || err);
   }
 });
-document.getElementById("set-ask-learn").addEventListener("click", async (e) => {
+const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
+const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button" };
+function renderButtons() {
+  const labels = settingsUI.data.button_labels || { corner: settingsUI.data.ask_button_label };
+  for (const row of BUTTON_ROWS) {
+    const action = row.dataset.button;
+    row.hidden = !(action in labels); // ältere App läuft noch: nur der Kurven-Knopf
+    row.querySelector("b").textContent = labels[action] || t("ask.none");
+    row.querySelector("[data-clear]").hidden = !labels[action];
+  }
+}
+for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListener("click", async (e) => {
   const button = e.currentTarget;
   const hint = document.getElementById("set-ask-hint");
   button.disabled = true;
   hint.textContent = t("ask.press");
   try {
-    const data = await sendJSON("/api/button/learn", "POST", {});
-    settingsUI.data.settings.engineer.ask_button = data.settings.engineer.ask_button;
-    document.getElementById("set-ask-label").textContent = data.ask_button_label;
+    const data = await sendJSON("/api/button/learn", "POST", { action: row.dataset.button });
+    for (const key of Object.values(BUTTON_SETTINGS)) settingsUI.data.settings.engineer[key] = data.settings.engineer[key];
+    settingsUI.data.button_labels = data.button_labels;
     settingsUI.data.ask_button_label = data.ask_button_label;
-    document.getElementById("set-ask-clear").hidden = false;
+    renderButtons();
     hint.textContent = t("ask.saved");
   } catch (err) {
     hint.textContent = `${err.message || err}. ${t("ask.failed")}`;
   }
   button.disabled = false;
 });
-document.getElementById("set-ask-clear").addEventListener("click", () => saveSettings({ engineer: { ask_button: "" } }));
+for (const row of BUTTON_ROWS) {
+  row.querySelector("[data-clear]").addEventListener("click", () => saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } }));
+}
 document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
   try {
     await sendJSON("/api/briefing", "POST", {});

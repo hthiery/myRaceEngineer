@@ -1,0 +1,109 @@
+"""Sprechprozess für Piper-Stimmen: liest Ansagen von stdin und spielt sie ab.
+
+Läuft getrennt von der App, damit die Berechnung die Telemetrie nicht bremst und ein Abbruch sofort
+verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TEMPO LAUTSTÄRKE FUNK(0/1)
+"""
+
+from __future__ import annotations
+
+import io
+import re
+import sys
+import wave
+
+THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
+SENTENCE_PAUSE_S = 0.12
+
+# Aussprache: Schreibweisen, die Piper im Deutschen falsch liest
+_SPOKEN_DE = [
+    (r"(?<![\d,.])1 (?=Zehntel\b|Meter\b|Liter\b|Incident\b)", "ein "),
+    (r"(?<![\d,.])1 (?=Runde\b|Sekunde\b|Minute\b)", "eine "),
+    (r"\bIncident(?=s?\b)", "Inzident"),
+    (r"\bCoaching\b", "Koutsching"),
+    (r"\bBestzeit", "Best-Zeit"),
+    (r"\bSprit\b", "Spritt"),
+    (r"\bFunkcheck\b", "Funktscheck"),
+    (r"\bBremsbalance\b", "Brems-Balangs"),
+    (r"\bABS\b", "A-B-S"),
+]
+
+
+def spoken(text: str, lang: str) -> str:
+    if lang == "de":
+        for pattern, replacement in _SPOKEN_DE:
+            text = re.sub(pattern, replacement, text)
+    return text
+
+
+def length_scale(rate: int) -> float:
+    """Tempo wie bei den Windows-Stimmen: 10 ist dreimal so schnell wie 0."""
+    return 3 ** (-rate / 10)
+
+
+def radio_effect(audio, rate: int):
+    """Klingt nach Boxenfunk: enges Frequenzband, leichte Verzerrung, Rauschen, Knacken an den Enden."""
+    import numpy as np
+
+    spectrum = np.fft.rfft(audio)
+    freq = np.fft.rfftfreq(len(audio), 1 / rate)
+    spectrum *= 1 / (1 + (350 / np.maximum(freq, 1)) ** 6) / (1 + (freq / 3200) ** 8)
+    band = np.fft.irfft(spectrum, len(audio))
+    band = np.tanh(2.5 * band / max(1e-6, float(np.abs(band).max())))
+    noise = np.random.default_rng(1)
+    band = 0.8 * band + noise.normal(0, 0.006, len(band))
+    click = noise.normal(0, 0.12, int(0.04 * rate)) * np.linspace(1, 0, int(0.04 * rate))
+    return np.concatenate([click, band, click])
+
+
+def to_wav(audio, rate: int, volume: int) -> bytes:
+    import numpy as np
+
+    data = (np.clip(audio * volume / 100, -1, 1) * 32767).astype("<i2").tobytes()
+    out = io.BytesIO()
+    with wave.open(out, "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(rate)
+        f.writeframes(data)
+    return out.getvalue()
+
+
+def main(argv: list[str]) -> int:
+    import winsound
+
+    import numpy as np
+    import onnxruntime
+    from piper_tts import PiperVoice
+    from piper_tts.config import SynthesisConfig
+
+    model, lang, rate, volume, radio = argv[0], argv[1], int(argv[2]), int(argv[3]), argv[4] == "1"
+    voice = PiperVoice.load(model)
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads, options.inter_op_num_threads = THREADS, 1
+    voice.session = onnxruntime.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
+    config = SynthesisConfig(length_scale=length_scale(rate))
+
+    def render(text: str) -> bytes:
+        parts, hz = [], 22050
+        for chunk in voice.synthesize(spoken(text, lang), config):
+            hz = chunk.sample_rate
+            parts += [chunk.audio_float_array, np.zeros(int(SENTENCE_PAUSE_S * hz))]
+        audio = np.concatenate(parts) if parts else np.zeros(1)
+        return to_wav(radio_effect(audio, hz) if radio else audio, hz, volume)
+
+    render("Funkcheck.")  # der erste Lauf ist der langsamste
+    out = sys.stdout
+    print("READY", flush=True, file=out)
+    for raw in sys.stdin.buffer:
+        text = raw.decode("utf-8", errors="replace").strip()
+        if text:
+            try:
+                winsound.PlaySound(render(text), winsound.SND_MEMORY)
+            except RuntimeError:  # kein Ausgabegerät: diese Ansage entfällt
+                pass
+        print("DONE", flush=True, file=out)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

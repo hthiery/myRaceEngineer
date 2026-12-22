@@ -9,7 +9,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from myraceengineer.buttons import valid_binding
+from myraceengineer.buttons import ACTIONS, valid_binding
 
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing")
 MODES = ("auto", "training", "coaching", "race")
@@ -34,7 +34,9 @@ DEFAULTS: dict = {
         "name": "",  # leer = erste Stimme passend zur Sprache
         "rate": 1,
         "volume": 100,
-        "callouts": ["sectors", "laps", "incidents"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "radio": False,  # Funkeffekt, nur bei Piper-Stimmen
+        "varied": True,  # Ansagen abwechselnd formulieren
+        "callouts": ["sectors", "laps", "incidents", "gaps"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -42,11 +44,13 @@ DEFAULTS: dict = {
         "corner_timing": "before",  # Kurven-Tipps: "before" = vor der Kurve, "after" = nach der Runde
         "corner_tips": 2,  # höchstens so viele Kurven-Tipps pro Runde
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
+        "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
+        "behind_button": "",  # ebenso: wer hinter mir ist
     },
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents"],
+        "coaching_callouts": ["laps", "incidents", "gaps"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing"],
     },
@@ -135,6 +139,9 @@ def validate(data: dict, base: dict | None = None) -> dict:
     v = result["voice"]
     if not isinstance(v["enabled"], bool):
         raise SettingsError("voice.enabled: true/false erwartet")
+    for key in ("radio", "varied"):
+        if not isinstance(v[key], bool):
+            raise SettingsError(f"voice.{key}: true/false erwartet")
     if v["lang"] not in ("de", "en"):
         raise SettingsError("voice.lang: de oder en")
     if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
@@ -151,8 +158,9 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if e["corner_timing"] not in ("before", "after"):
         raise SettingsError("engineer.corner_timing: before oder after")
     e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
-    if not valid_binding(e["ask_button"]):
-        raise SettingsError("engineer.ask_button: ungültiger Knopf")
+    for key in ACTIONS.values():
+        if not valid_binding(e[key]):
+            raise SettingsError(f"engineer.{key}: ungültiger Knopf")
 
     m = result["mode"]
     if m["active"] not in MODES:

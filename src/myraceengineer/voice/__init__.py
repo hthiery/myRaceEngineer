@@ -1,6 +1,7 @@
 from myraceengineer.voice.speaker import (
     CallbackSpeaker,
     NullSpeaker,
+    PiperSpeaker,
     PrintSpeaker,
     Speaker,
     WindowsSpeaker,
@@ -11,6 +12,7 @@ from myraceengineer.voice.speaker import (
 __all__ = [
     "CallbackSpeaker",
     "NullSpeaker",
+    "PiperSpeaker",
     "PrintSpeaker",
     "Speaker",
     "WindowsSpeaker",

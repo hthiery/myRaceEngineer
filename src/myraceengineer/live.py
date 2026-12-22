@@ -7,13 +7,14 @@ import threading
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.fuel import FuelTracker
-from myraceengineer.gaps import CarState, GapTracker
+from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
+RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
 
@@ -45,6 +46,7 @@ class LiveSession:
         self.laps: list[dict] = []
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
+        self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
         self.setups = SetupLog()
         self.rivals = RivalTracker()
         self._valid_traces: dict[int, LapTrace] = {}
@@ -127,6 +129,18 @@ class LiveSession:
             events = self.gaps.update(cars, player_idx, self._gap_lap_time())
             if self.engineer is not None:
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
+                self._announce_ranking(events["line"])
+
+    def _announce_ranking(self, line: bool) -> None:
+        """Außerhalb des Rennens kurz nach jeder Runde: Platz und Nachbarn nach Bestzeit."""
+        if self._last is None:
+            return
+        now = self._last.session_time
+        if line:
+            self._ranking_due = None if self.gaps.race else now + RANKING_DELAY_S
+        elif self._ranking_due is not None and now >= self._ranking_due:
+            if self.engineer.on_ranking(best_lap_ranking(self.rivals.rows())):
+                self._ranking_due = None
 
     def update_car_state(self, info: dict | None) -> None:
         """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde."""
@@ -145,6 +159,13 @@ class LiveSession:
         """Ansage für die nächste Kurve auf Knopfdruck."""
         with self._lock:
             return self.engineer.ask_next_corner() if self.engineer is not None else ""
+
+    def ask_neighbour(self, which: str) -> str:
+        """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
+        with self._lock:
+            if self.engineer is None:
+                return ""
+            return self.engineer.ask_neighbour(which, self.gaps.status(), best_lap_ranking(self.rivals.rows()))
 
     def _gap_lap_time(self) -> float | None:
         """Rundenzeit zum Umrechnen von Runden in Sekunden; vor der ersten Runde geschätzt."""

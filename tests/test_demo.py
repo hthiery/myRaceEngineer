@@ -44,7 +44,7 @@ def test_start_shows_race_with_briefing_and_stop_ends_it(setup):
     assert snap["connected"] and snap["mode"] == "race" and snap["session_id"] is None
     assert snap["briefing"]["field_size"] == RACE["opponents"] + 1
     assert snap["briefing"]["to_add"] > 0 and snap["briefing"]["race_laps"]
-    assert any(t.startswith("Startplatz") for t in said)
+    assert wait_for(lambda: any(t.startswith("Startplatz") for t in said))  # gesagt wird es kurz nach dem Anzeigen
     demo.stop()
     assert not first.thread.is_alive()
     assert demo.status() == {"available": True, "running": False}

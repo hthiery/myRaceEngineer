@@ -99,6 +99,8 @@ class IRacingSource:
                     incidents=_to_int(ir["PlayerCarMyIncidentCount"]),
                     session_time_remain=_remaining(ir["SessionTimeRemain"], 1e6),
                     session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
+                    off_track=_off_track(ir["PlayerTrackSurface"]),
+                    incident_report=_to_int(ir["PlayerIncidents"]),
                 )
             ir.unfreeze_var_buffer_latest()
             if not fresh:
@@ -268,6 +270,11 @@ class IRacingSource:
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _off_track(surface) -> bool | None:
+    """irsdk_TrkLoc: 0 = neben der Strecke, -1 = nicht in der Welt."""
+    return None if surface is None or surface < 0 else surface == 0
 
 
 def _positive(value) -> float | None:

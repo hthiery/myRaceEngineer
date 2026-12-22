@@ -1,4 +1,4 @@
-"""Knopf am Lenkrad oder Taste, um im Coaching die Ansage für die nächste Kurve abzufragen.
+"""Knöpfe am Lenkrad oder Tasten, um Ansagen abzufragen: nächste Kurve, Vordermann, Hintermann.
 
 Gelesen wird über Windows (winmm für Gamecontroller, GetAsyncKeyState für Tasten). Das geht auch,
 während iRacing im Vordergrund ist, und nimmt iRacing nichts weg. Windows liefert auf diesem Weg
@@ -20,6 +20,9 @@ POLL_S = 0.02
 REPEAT_S = 0.5  # Prellen und Doppeldrücken ignorieren
 RESCAN_S = 5.0  # so oft wird ein fehlendes Gerät neu gesucht
 LEARN_S = 10.0
+
+# Ansage -> Einstellung unter "engineer"
+ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button"}
 
 KEYS = {
     **{0x70 + i: f"F{i + 1}" for i in range(24)},
@@ -128,10 +131,10 @@ def describe(binding: str) -> str:
 
 
 class ButtonWatcher:
-    """Beobachtet im Hintergrund den festgelegten Knopf."""
+    """Beobachtet im Hintergrund die festgelegten Knöpfe (Ansage -> Bindung, leer = keiner)."""
 
-    def __init__(self, binding: Callable[[], str], on_press: Callable[[], object], source=None) -> None:
-        self._binding = binding
+    def __init__(self, bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object], source=None) -> None:
+        self._bindings = bindings
         self._on_press = on_press
         self._source = source if source is not None else WindowsInput()
         self._io = threading.Lock()  # Beobachten und Festlegen nicht gleichzeitig
@@ -149,23 +152,25 @@ class ButtonWatcher:
             self._thread.join(2)
 
     def _run(self) -> None:
-        last_binding, was_down, last_press = None, True, 0.0
+        held: dict[tuple[str, str], bool] = {}  # (Ansage, Bindung) -> zuletzt gedrückt
+        last_press: dict[str, float] = {}
         while not self._stop.wait(POLL_S):
-            binding = self._binding()
-            if not binding:
-                last_binding = None
-                continue
-            with self._io:
-                down = self._source.is_pressed(binding)
-            if binding != last_binding:  # gerade festgelegt: der Knopf ist oft noch gedrückt
-                last_binding, was_down = binding, True
-            if down and not was_down and not self._learning.locked() and time.monotonic() - last_press > REPEAT_S:
-                last_press = time.monotonic()
+            current = {(action, binding) for action, binding in self._bindings().items() if binding}
+            held = {key: down for key, down in held.items() if key in current}
+            for key in current:
+                action, binding = key
+                with self._io:
+                    down = self._source.is_pressed(binding)
+                was_down = held.get(key, True)  # gerade festgelegt: der Knopf ist oft noch gedrückt
+                held[key] = down
+                if not down or was_down or self._learning.locked() \
+                        or time.monotonic() - last_press.get(action, 0.0) <= REPEAT_S:
+                    continue
+                last_press[action] = time.monotonic()
                 try:
-                    self._on_press()
+                    self._on_press(action)
                 except Exception as exc:  # ein Knopfdruck darf die Beobachtung nie beenden
                     print(f"\nKnopf: {exc}")
-            was_down = down
 
     def learn(self, timeout: float = LEARN_S) -> str | None:
         """Wartet auf den nächsten neu gedrückten Knopf. Dauerhaft aktive (Drehschalter) zählen nicht."""
@@ -190,12 +195,12 @@ class ButtonWatcher:
             self._learning.release()
 
 
-def make_watcher(binding: Callable[[], str], on_press: Callable[[], object]) -> ButtonWatcher | None:
+def make_watcher(bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object]) -> ButtonWatcher | None:
     """None, wenn Knöpfe hier nicht lesbar sind (kein Windows)."""
     if sys.platform != "win32":
         return None
     try:
-        return ButtonWatcher(binding, on_press)
+        return ButtonWatcher(bindings, on_press)
     except (OSError, AttributeError) as exc:
         print(f"Knöpfe nicht lesbar: {exc}")
         return None

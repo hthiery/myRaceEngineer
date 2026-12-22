@@ -47,7 +47,7 @@ from urllib.parse import parse_qs, urlparse
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import DemoRunner, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
-from myraceengineer.buttons import ButtonWatcher, describe
+from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.setups import compare_setups, overview
@@ -271,10 +271,15 @@ class DashboardServer:
             if method == "POST" and parts == ["button", "learn"]:
                 if self.buttons is None or self.settings is None:
                     raise _ApiError(HTTPStatus.NOT_FOUND, "Knöpfe sind hier nicht lesbar")
+                action = body.get("action", "corner") if isinstance(body, dict) else "corner"
+                if action not in ACTIONS:
+                    raise _ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(ACTIONS)} sein")
                 binding = self.buttons.learn()
                 if binding is None:
                     raise _ApiError(HTTPStatus.CONFLICT, "Kein Knopf erkannt")
-                self.settings.update({"engineer": {"ask_button": binding}})
+                engineer = self.settings.get()["engineer"]  # ein Knopf gehört immer nur zu einer Ansage
+                freed = {key: "" for key in ACTIONS.values() if engineer[key] == binding}
+                self.settings.update({"engineer": {**freed, ACTIONS[action]: binding}})
                 return self._settings_view()
             if method == "POST" and parts == ["demo"]:
                 return self._demo(body)
@@ -381,7 +386,7 @@ class DashboardServer:
             "live": self.live_snapshot is not None,
             "voice_test": self.voice_test is not None,
             "buttons": self.buttons is not None,
-            "ask_button_label": describe(self.settings.get()["engineer"]["ask_button"]),
+            "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
             "path": str(self.settings.path) if self.settings.path else None,
         }
 

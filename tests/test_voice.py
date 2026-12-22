@@ -1,0 +1,114 @@
+import json
+import re
+import wave
+from io import BytesIO
+
+import pytest
+
+from myraceengineer import engineer as eng
+from myraceengineer.settings import DEFAULTS, SettingsError, validate
+from myraceengineer.voice import CallbackSpeaker, speaker
+from myraceengineer.voice.piper_worker import length_scale, spoken
+
+
+@pytest.fixture
+def voices_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(speaker.sys, "platform", "win32")
+    monkeypatch.setattr(speaker.importlib.util, "find_spec", lambda name: object())
+    (tmp_path / "de_DE-ana-medium.onnx").write_bytes(b"x")
+    (tmp_path / "de_DE-ana-medium.onnx.json").write_text(json.dumps({"dataset": "ana", "language": {"code": "de_DE"}}))
+    (tmp_path / "ohne-beschreibung.onnx").write_bytes(b"x")
+    return tmp_path
+
+
+def test_piper_voices_need_package_and_description(voices_dir, monkeypatch):
+    assert [(v["name"], v["culture"], v["label"]) for v in speaker.piper_voices(voices_dir)] == [
+        ("de_DE-ana-medium", "de-DE", "Ana (Piper)")]
+    monkeypatch.setattr(speaker, "_windows_voices", lambda: [{"name": "Hedda", "culture": "de-DE", "gender": "Female"}])
+    listed = speaker.list_voices(voices_dir)
+    assert [v["name"] for v in listed] == ["de_DE-ana-medium", "Hedda"] and "path" not in listed[0]
+    monkeypatch.setattr(speaker.importlib.util, "find_spec", lambda name: None)
+    assert speaker.piper_voices(voices_dir) == []
+
+
+def test_choice_and_fallback(voices_dir, monkeypatch):
+    made = []
+
+    def piper(voice, rate, volume, radio):
+        made.append(("piper", voice["name"], radio))
+        return "piper"
+
+    monkeypatch.setattr(speaker, "PiperSpeaker", piper)
+    monkeypatch.setattr(speaker, "WindowsSpeaker", lambda **kw: made.append(("windows", kw["voice"])) or "windows")
+    make = lambda **kw: speaker.make_speaker(kw.pop("kind", "auto"), piper_dir=voices_dir, **kw)  # noqa: E731
+    assert make(radio=True) == "piper" and made[-1] == ("piper", "de_DE-ana-medium", True)
+    assert make(voice="de_DE-ana-medium") == "piper"
+    assert make(voice="Microsoft Hedda Desktop") == "windows"
+    assert make(lang="en") == "windows"
+    assert make(kind="windows") == "windows"
+
+    def broken(*args):
+        raise OSError("Sprachprozess beendet")
+
+    monkeypatch.setattr(speaker, "PiperSpeaker", broken)
+    assert make() == "windows"
+
+
+def test_pronunciation():
+    assert spoken("1 Zehntel, 1 Sekunde, 1,3 Sekunden, 2,1 Meter, Runde 1.", "de") == (
+        "ein Zehntel, eine Sekunde, 1,3 Sekunden, 2,1 Meter, Runde 1.")
+    assert spoken("Incident, jetzt 5 Incidents.", "de") == "Inzident, jetzt 5 Inzidents."
+    assert spoken("jetzt 1 Incident.", "de") == "jetzt ein Inzident." and spoken("Incident.", "en") == "Incident."
+    assert spoken("Neue Bestzeit, 3 Zehntel über Bestzeit. Sprit reicht.", "de") == (
+        "Neue Best-Zeit, 3 Zehntel über Best-Zeit. Spritt reicht.")
+    assert spoken("Bremsbalance 54,5, ABS 2.", "de") == "Brems-Balangs 54,5, A-B-S 2."
+    assert length_scale(0) == 1 and length_scale(10) == pytest.approx(1 / 3)
+
+
+def test_radio_effect_limits_band_and_volume():
+    np = pytest.importorskip("numpy")
+    from myraceengineer.voice.piper_worker import radio_effect, to_wav
+
+    hz = 22050
+    t = np.arange(hz) / hz
+    out = radio_effect(np.sin(2 * np.pi * 80 * t) + np.sin(2 * np.pi * 1000 * t), hz)
+    spec = np.abs(np.fft.rfft(out[1000:1000 + hz]))
+    assert spec[995:1006].max() > 20 * spec[75:86].max()
+    assert np.abs(out).max() <= 1
+    with wave.open(BytesIO(to_wav(out, hz, 0))) as f:
+        assert f.getframerate() == hz and set(f.readframes(f.getnframes())) == {0}
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_variants_keep_placeholders(lang):
+    fields = lambda text: sorted(re.findall(r"{(\w+)}", text))  # noqa: E731
+    for key, variants in eng._VARIANTS[lang].items():
+        for text in variants:
+            assert fields(text) == fields(eng._TEXT[lang][key]), text
+            assert text.endswith("."), text  # der Sektor-Text hängt die Summe vor dem Punkt an
+    assert eng._VARIANTS["de"].keys() == eng._VARIANTS["en"].keys()
+
+
+def test_engineer_varies_only_when_enabled():
+    said = []
+    e = eng.RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)))
+    for _ in range(4):
+        e.greet()
+    assert len(set(said)) == 1
+    e.configure(varied=True)
+    said.clear()
+    for _ in range(6):
+        e.greet()
+    assert all(a != b for a, b in zip(said, said[1:]))
+    e.configure(lang="en")
+    said.clear()
+    e.greet()
+    e.greet()
+    assert said[0] != said[1] and all("Radio" in s for s in said)
+
+
+def test_settings_for_voice_effects():
+    assert DEFAULTS["voice"]["varied"] is True and DEFAULTS["voice"]["radio"] is False
+    assert validate({"voice": {"radio": True, "varied": False}})["voice"]["radio"] is True
+    with pytest.raises(SettingsError):
+        validate({"voice": {"radio": "ja"}})

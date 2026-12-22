@@ -144,3 +144,23 @@ def _track_neighbours(me: CarState, others: list[CarState]) -> tuple[CarState | 
     ahead = min(others, key=lambda c: (c.pct - me.pct) % 1.0, default=None)
     behind = min(others, key=lambda c: (me.pct - c.pct) % 1.0, default=None)
     return ahead, behind
+
+
+def best_lap_ranking(drivers: list[dict]) -> dict | None:
+    """Platz nach Bestzeit in der eigenen Klasse und die Nachbarn, mit Abstand der Bestzeiten in s.
+
+    So wertet iRacing Training und Qualifying. None, solange du keine Zeit hast.
+    """
+    timed = sorted((d for d in drivers if d.get("best") and (d["me"] or d["same_class"])), key=lambda d: d["best"])
+    mine = next((i for i, d in enumerate(timed) if d["me"]), None)
+    if mine is None:
+        return None
+    best = timed[mine]["best"]
+
+    def neighbour(i: int) -> dict | None:
+        if not 0 <= i < len(timed):
+            return None
+        return {"idx": timed[i]["idx"], "name": timed[i]["name"], "gap": abs(timed[i]["best"] - best)}
+
+    return {"position": mine + 1, "count": len(timed), "best": best,
+            "ahead": neighbour(mine - 1), "behind": neighbour(mine + 1)}

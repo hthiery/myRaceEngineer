@@ -44,11 +44,11 @@ def test_bindings_are_checked():
 def test_press_fires_once_and_errors_do_not_stop_it():
     src, presses = FakeInput(WHEEL), []
 
-    def on_press():
+    def on_press(action):
         presses.append(1)
         raise RuntimeError("egal")
 
-    watcher = ButtonWatcher(lambda: WHEEL, on_press, src)
+    watcher = ButtonWatcher(lambda: {"corner": WHEEL}, on_press, src)
     watcher.start()
     try:
         time.sleep(0.1)
@@ -69,21 +69,21 @@ def test_press_fires_once_and_errors_do_not_stop_it():
 
 def test_learn_ignores_held_switches():
     src = FakeInput("joy:2433:F402:12")
-    watcher = ButtonWatcher(lambda: "", lambda: None, src)
+    watcher = ButtonWatcher(dict, lambda action: None, src)
     threading.Timer(0.1, lambda: src.down.add(WHEEL)).start()
     assert watcher.learn(2) == WHEEL
-    assert ButtonWatcher(lambda: "", lambda: None, FakeInput("key:120")).learn(0.1) is None
+    assert ButtonWatcher(dict, lambda action: None, FakeInput("key:120")).learn(0.1) is None
 
 
 def test_button_api(tmp_path):
     src, store = FakeInput(), SettingsStore(None)
-    watcher = ButtonWatcher(lambda: "", lambda: None, src)
+    watcher = ButtonWatcher(dict, lambda action: None, src)
     answers = ["Kurve 3: passt, weiter so.", None]
     server = DashboardServer(tmp_path, port=0, settings=store, buttons=watcher, ask_corner=lambda: answers.pop(0))
     server.start()
 
-    def post(path):
-        req = urllib.request.Request(server.url + "api/" + path, data=b"{}", method="POST",
+    def post(path, body=b"{}"):
+        req = urllib.request.Request(server.url + "api/" + path, data=body, method="POST",
                                      headers={"Content-Type": "application/json"})
         try:
             with urllib.request.urlopen(req) as res:
@@ -96,9 +96,30 @@ def test_button_api(tmp_path):
         assert post("next-corner")[0] == 409
         threading.Timer(0.1, lambda: src.down.add("key:120")).start()
         status, view = post("button/learn")
-        assert status == 200 and view["ask_button_label"] == "F9"
+        assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": ""}
         assert store.get()["engineer"]["ask_button"] == "key:120"
+        src.down.clear()
+        threading.Timer(0.1, lambda: src.down.add("key:120")).start()  # derselbe Knopf wandert zur neuen Ansage
+        status, view = post("button/learn", b'{"action": "ahead"}')
+        assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": ""}
+        assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
         server.buttons = None
         assert post("button/learn")[0] == 404
     finally:
         server.stop()
+
+
+def test_each_button_triggers_its_own_callout():
+    src, presses = FakeInput(), []
+    watcher = ButtonWatcher(lambda: {"corner": "", "ahead": WHEEL, "behind": "key:120"}, presses.append, src)
+    watcher.start()
+    try:
+        time.sleep(0.1)
+        src.down.add(WHEEL)
+        assert _until(lambda: presses == ["ahead"])
+        src.down.add("key:120")  # der erste ist noch gedrückt
+        assert _until(lambda: presses == ["ahead", "behind"])
+        time.sleep(0.1)
+        assert presses == ["ahead", "behind"]
+    finally:
+        watcher.stop()
