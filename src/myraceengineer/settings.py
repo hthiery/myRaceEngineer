@@ -205,6 +205,10 @@ class SettingsStore:
     def subscribe(self, fn: Callable[[dict, dict], None]) -> None:
         self._listeners.append(fn)
 
+    def unsubscribe(self, fn: Callable[[dict, dict], None]) -> None:
+        if fn in self._listeners:
+            self._listeners.remove(fn)
+
     def _save(self, data: dict) -> None:
         if self.path is None:
             return

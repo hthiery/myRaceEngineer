@@ -1,17 +1,21 @@
 """Renningenieur: entscheidet, was wann angesagt wird, und formuliert es auf Deutsch oder Englisch.
 
 Ansagen:
-- Sektoren: an jeder Sektorgrenze das Delta zur Bestzeit ("Sektor 2: 3 Zehntel schneller").
+- Sektoren: an jeder Sektorgrenze Gewinn/Verlust in diesem Sektor, ab dem zweiten auch der
+           Gesamtstand ("Sektor 2: 3 Zehntel schneller, insgesamt gleichauf").
 - Runde:   Rundenzeit und Abstand zur bisherigen Bestzeit, neue Bestzeit.
 - Kurven:  Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz (eigene
            Bestzeit oder Garage61-Runde): später/früher bremsen, mehr Speed am Scheitel,
            früher aufs Gas. Entweder in der nächsten Runde kurz vor der Kurve ("before")
-           oder direkt nach der Runde ("after").
+           oder direkt nach der Runde ("after"). Kurven, in denen ein Tipp geholfen hat,
+           werden mit der Rundenzeit gelobt. Keine Tipps nach Ausrutschern, in Boxenrunden
+           und wenn die laufende Runde schon verloren ist.
 """
 
 from __future__ import annotations
 
 import time
+from bisect import bisect_left
 from collections import deque
 
 from myraceengineer.analysis import Corner, CornerComparison, LapTrace, compare_corners, detect_corners
@@ -36,6 +40,13 @@ _TEXT = {
         "sector_even": "Sektor {n}: gleichauf.",
         "sector_faster": "Sektor {n}: {amount} schneller.",
         "sector_slower": "Sektor {n}: {amount} langsamer.",
+        "sector_total": ", insgesamt {total}.",
+        "total_even": "gleichauf",
+        "total_same": "{amount}",
+        "total_faster": "{amount} schneller",
+        "total_slower": "{amount} langsamer",
+        "improved": "Kurve {n} war besser, {amount} gewonnen.",
+        "second_1": "1 Sekunde",
         "lap": "Runde {n}: {time}.",
         "first_lap": "Erste gezeitete Runde.",
         "new_best": "Neue Bestzeit, {amount} schneller.",
@@ -46,7 +57,7 @@ _TEXT = {
         "tip": "Kurve {n}: {tips}.",
         "tip_brake_later": "{m} Meter später bremsen",
         "tip_brake_earlier": "{m} Meter früher bremsen",
-        "tip_apex_faster": "{v} km/h mehr Speed am Scheitel",
+        "tip_apex_faster": "{v} km/h mehr am Scheitel",
         "tip_apex_slower": "am Scheitel {v} km/h weniger",
         "tip_throttle_earlier": "{m} Meter früher aufs Gas",
         "tenths_1": "1 Zehntel",
@@ -95,6 +106,13 @@ _TEXT = {
         "sector_even": "Sector {n}: even.",
         "sector_faster": "Sector {n}: {amount} faster.",
         "sector_slower": "Sector {n}: {amount} slower.",
+        "sector_total": ", {total} overall.",
+        "total_even": "even",
+        "total_same": "{amount}",
+        "total_faster": "{amount} faster",
+        "total_slower": "{amount} slower",
+        "improved": "Turn {n} was better, gained {amount}.",
+        "second_1": "1 second",
         "lap": "Lap {n}: {time}.",
         "first_lap": "First timed lap.",
         "new_best": "New best lap, {amount} faster.",
@@ -105,7 +123,7 @@ _TEXT = {
         "tip": "Turn {n}: {tips}.",
         "tip_brake_later": "brake {m} metres later",
         "tip_brake_earlier": "brake {m} metres earlier",
-        "tip_apex_faster": "carry {v} km/h more to the apex",
+        "tip_apex_faster": "{v} km/h more at the apex",
         "tip_apex_slower": "{v} km/h less at the apex",
         "tip_throttle_earlier": "back on throttle {m} metres earlier",
         "tenths_1": "1 tenth",
@@ -158,7 +176,17 @@ MIN_CORNER_LOSS = 0.1  # s
 MIN_APEX_DIFF = 2.0  # km/h
 MIN_BRAKE_DIFF = 5.0  # m
 MIN_THROTTLE_DIFF = 10.0  # m
-TIP_LEAD_M = 150.0  # so weit vor dem Bremspunkt der Referenz kommt der Tipp
+MAX_BRAKE_DIFF = 60.0  # m, darüber ist der Bremspunkt falsch erkannt (z. B. kurz angetippt)
+MAX_TIP_PARTS = 2  # mehr kann man sich vor einer Kurve nicht merken
+MISTAKE_LOSS = 1.0  # s in einer Kurve gegenüber der eigenen Bestzeit: Fehler, keine Fahrtechnik
+BOTCHED_LAP = 1.05  # ab 5 % über der eigenen Bestzeit ist die Runde kein Maßstab
+LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
+MIN_IMPROVEMENT = 0.1  # s
+MAX_REPEATS = 2  # so viele Runden hintereinander derselbe Kurven-Tipp, dann eine Runde Pause
+# Ein Tipp soll etwa eine Sekunde vor dem Bremspunkt der Referenz fertig gesprochen sein
+SPEECH_CHARS_PER_S = 10.0  # gemessen mit der Windows-Stimme bei Sprechtempo 1
+TIP_MARGIN_S = 1.5
+TIP_LEAD_MAX_S = 12.0
 CORNER_TIMINGS = ("before", "after")
 
 
@@ -176,7 +204,22 @@ def speak_amount(seconds: float, lang: str) -> str:
     tenths = round(s * 10)
     if tenths < 10:
         return t["tenths_1"] if tenths == 1 else t["tenths_n"].format(n=tenths)
-    return t["seconds"].format(s=_num(s, 1, lang))
+    if tenths == 10:
+        return t["second_1"]
+    return t["seconds"].format(s=_num(s, 0 if tenths % 10 == 0 else 1, lang))
+
+
+def _round5(meters: float) -> int:
+    """Meter auf 5 gerundet – genauer kann man beim Fahren nicht zielen."""
+    return max(5, 5 * round(abs(meters) / 5))
+
+
+def _tip_trigger(ref: LapTrace, start_pct: float, text: str, chars_per_s: float = SPEECH_CHARS_PER_S) -> float:
+    """Rundenanteil, an dem der Tipp beginnen muss, um vor start_pct fertig gesprochen zu sein."""
+    lead = min(TIP_LEAD_MAX_S, len(text) / chars_per_s + TIP_MARGIN_S)
+    at = (ref.time_at(start_pct) - lead) % ref.lap_time  # negativ: noch vor der Ziellinie
+    i = bisect_left(ref.time, at)
+    return ref.pct[min(i, len(ref.pct) - 1)]
 
 
 def speak_lap_time(seconds: float, lang: str) -> str:
@@ -217,8 +260,15 @@ class RaceEngineer:
         self.min_corner_loss = min_corner_loss
         self.corner_timing = corner_timing
         self.corner_tips = corner_tips
-        # Tipps für die laufende Runde: [Auslöse-Anteil, Text, Kurvennummer, schon gesagt]
+        # Tipps für die laufende Runde: [Auslöse-Anteil, Text, Kurvennummer, schon gesagt, Kurve]
         self.pending_tips: list[list] = []
+        self._given: dict[int, Corner] = {}  # in der laufenden Runde angesagte Tipps
+        self._given_next: dict[int, Corner] = {}  # schon angesagt, Kurve kommt erst nach der Linie
+        self._repeats: dict[int, int] = {}  # Kurvennummer -> Runden hintereinander angesagt
+        self._last_trace: LapTrace | None = None  # vorige gültige Runde, für die Rückmeldung
+        self._chars_per_s = SPEECH_CHARS_PER_S
+        self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
+        self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
         self.history: deque[dict] = deque(maxlen=history)
         self._t = _TEXT[lang]
         self._prev_pct: float | None = None
@@ -235,6 +285,7 @@ class RaceEngineer:
         speaker: Speaker | None = None,
         corner_timing: str | None = None,
         corner_tips: int | None = None,
+        speech_rate: int | None = None,
     ) -> None:
         """Einstellungen während der Fahrt ändern."""
         if corner_timing is not None:
@@ -243,6 +294,8 @@ class RaceEngineer:
             if corner_timing != self.corner_timing:
                 self.pending_tips = []
             self.corner_timing = corner_timing
+        if speech_rate is not None:  # SAPI: Tempo 10 ist dreimal so schnell wie 0
+            self._chars_per_s = SPEECH_CHARS_PER_S * 3 ** ((speech_rate - 1) / 10)
         if corner_tips is not None:
             self.corner_tips = corner_tips
         if lang is not None:
@@ -250,8 +303,9 @@ class RaceEngineer:
                 raise ValueError(f"Sprache nicht unterstützt: {lang}")
             self.lang = lang
             self._t = _TEXT[lang]
-        if sectors is not None:
+        if sectors is not None and sectors != self.sectors:
             self.sectors = sectors
+            self._sector_delta = None  # alte Grenzen passen nicht mehr
         if callouts is not None:
             unknown = set(callouts) - ALL_CALLOUTS
             if unknown:
@@ -278,9 +332,13 @@ class RaceEngineer:
             if prev_inc is not None and s.incidents > prev_inc and "incidents" in self.callouts:
                 self._say(self._t["incident"].format(n=s.incidents - prev_inc, total=s.incidents),
                           PRIO_INCIDENT, "incident")
+        pct = s.lap_dist_pct
+        if prev_pct is not None and prev_pct - pct > 0.5:
+            self._pit_lap = False
+            self._sector_delta = (0, 0.0)
+        self._pit_lap |= s.on_pit_road
         if prev_pct is None or s.on_pit_road:
             return
-        pct = s.lap_dist_pct
         if pct < prev_pct and prev_pct - pct > 0.5:
             # Linie überfahren: Tipps für die neue Runde scharf schalten
             for tip in self.pending_tips:
@@ -288,13 +346,15 @@ class RaceEngineer:
             prev_pct -= 1.0
         if pct <= prev_pct or pct - prev_pct > 0.05:
             return  # Reset oder Sprung
-        if "corners" in self.callouts and self.corner_timing == "before":
+        quiet = self._pit_lap or (delta is not None and delta > LOST_LAP_DELTA)
+        if not quiet and "corners" in self.callouts and self.corner_timing == "before":
             for tip in self.pending_tips:
                 trigger = tip[0]
                 if not tip[3] and (prev_pct < trigger <= pct or prev_pct < trigger - 1.0 <= pct):
                     tip[3] = True
+                    (self._given if pct <= tip[4].apex_pct else self._given_next)[tip[2]] = tip[4]
                     self._say(tip[1], PRIO_CORNER, "corner")
-        if "sectors" not in self.callouts or delta is None:
+        if quiet or "sectors" not in self.callouts or delta is None:
             return
         for k in range(1, self.sectors):
             boundary = k / self.sectors
@@ -311,29 +371,63 @@ class RaceEngineer:
         previous_best: eigene Bestzeit *vor* dieser Runde (für die Rundenansage).
         reference:     Vergleichsrunde für Kurven (z. B. Garage61); Standard = previous_best.
         """
+        given, self._given, self._given_next = self._given, self._given_next, {}
         if not lap.valid:
+            self.pending_tips = []  # nach Box oder Incident nichts Altes wiederholen
+            self._last_trace = None
             return
+        trace = LapTrace.from_lap(lap)
+        before, self._last_trace = self._last_trace, trace
+        praise = self._improvement(given, before, trace) if "corners" in self.callouts else None
         if "laps" in self.callouts:
-            self._lap_callout(lap, previous_best, personal_best)
+            self._lap_callout(lap, previous_best, personal_best, praise)
+        elif praise:
+            self._say(praise, PRIO_CORNER, "corner")
         corner_ref = reference or previous_best
         if "corners" in self.callouts and corner_ref is not None:
-            self._corner_callout(lap, corner_ref)
+            self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
+            if previous_best is not None and lap.lap_time > previous_best.lap_time * BOTCHED_LAP:
+                self.pending_tips = []
+            else:
+                self._corner_callout(lap, corner_ref, previous_best)
         if "fuel" in self.callouts and fuel:
             self._fuel_callout(fuel)
 
     # --- Ansagen --------------------------------------------------------------------
 
     def _sector_callout(self, k: int, delta: float) -> None:
+        """delta ist der Gesamtstand an der Grenze; der Sektor selbst ist die Differenz zur vorigen."""
         t = self._t
-        if abs(delta) < EVEN_THRESHOLD:
-            text = t["sector_even"].format(n=k)
-        elif delta < 0:
-            text = t["sector_faster"].format(n=k, amount=speak_amount(delta, self.lang))
-        else:
-            text = t["sector_slower"].format(n=k, amount=speak_amount(delta, self.lang))
+        last, self._sector_delta = self._sector_delta, (k, delta)
+        if last is None or last[0] != k - 1:
+            return  # mitten in der Runde dazugekommen: Sektoranteil unbekannt
+        own = delta - last[1]
+        word = "even" if abs(own) < EVEN_THRESHOLD else "faster" if own < 0 else "slower"
+        text = t[f"sector_{word}"].format(n=k, amount=speak_amount(own, self.lang))
+        if k > 1:
+            word = "even" if abs(delta) < EVEN_THRESHOLD else "faster" if delta < 0 else "slower"
+            if delta * own > 0 and abs(own) >= EVEN_THRESHOLD and word != "even":
+                word = "same"  # gleiche Richtung: "3 Zehntel langsamer, insgesamt 5 Zehntel"
+            total = t[f"total_{word}"].format(amount=speak_amount(delta, self.lang))
+            text = text[:-1] + t["sector_total"].format(total=total)
         self._say(text, PRIO_SECTOR, "sector")
 
-    def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None, personal_best: float | None = None) -> None:
+    def _improvement(self, given: dict[int, Corner], before: LapTrace | None, now: LapTrace) -> str | None:
+        """Lob für die Kurve, in der ein angesagter Tipp gegenüber der Vorrunde am meisten gebracht hat."""
+        if before is None or not given:
+            return None
+
+        def gain(c: Corner) -> float:
+            return ((before.time_at(c.end_pct) - before.time_at(c.start_pct))
+                    - (now.time_at(c.end_pct) - now.time_at(c.start_pct)))
+
+        corner = max(given.values(), key=gain)
+        if gain(corner) < MIN_IMPROVEMENT:
+            return None
+        return self._t["improved"].format(n=corner.number, amount=speak_amount(gain(corner), self.lang))
+
+    def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None, personal_best: float | None = None,
+                     praise: str | None = None) -> None:
         t = self._t
         parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap.lap_time, self.lang))]
         if personal_best is not None and lap.lap_time < personal_best:
@@ -349,6 +443,8 @@ class RaceEngineer:
                 )
             else:
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
+        if praise:
+            parts.append(praise)
         self._say(" ".join(parts), PRIO_LAP, "lap")
 
     def announce_briefing(self, b: dict, force: bool = False) -> str | None:
@@ -441,31 +537,52 @@ class RaceEngineer:
             text += " " + (t["fuel_ok"] if to_add <= 0 else t["fuel_short"].format(l=_num(to_add, 1, self.lang)))
         self._say(text, PRIO_FUEL, "fuel")
 
-    def corner_tips_for(self, lap: Lap, reference: ReferenceLap) -> list[tuple[CornerComparison, list[str]]]:
-        """Kurven mit dem größten Zeitverlust und was dort zu ändern ist (schlimmste zuerst)."""
+    def corner_tips_for(self, lap: Lap, reference: ReferenceLap,
+                        own_best: ReferenceLap | None = None) -> list[tuple[CornerComparison, list[str]]]:
+        """Kurven mit dem größten Zeitverlust und was dort zu ändern ist (schlimmste zuerst).
+
+        own_best: eigene Bestzeit; Kurven mit einem Fahrfehler ihr gegenüber fallen weg.
+        Der Vergleich läuft bewusst nicht gegen eine Garage61-Runde – dort ist viel Rückstand normal.
+        """
         ref_trace, corners = self._reference_corners(reference)
         if not corners:
             return []
-        results = compare_corners(ref_trace, LapTrace.from_lap(lap), corners, self.track_length_m)
-        lossy = sorted((r for r in results if r.time_loss >= self.min_corner_loss), key=lambda r: -r.time_loss)
-        return [(r, self._tip_parts(r)) for r in lossy[: self.corner_tips]]
+        trace = LapTrace.from_lap(lap)
+        results = compare_corners(ref_trace, trace, corners, self.track_length_m)
+        own = None
+        if own_best is not None:
+            own = ref_trace if own_best is reference else LapTrace.from_lap(own_best.lap)
+
+        def mistake(c: Corner) -> bool:
+            return own is not None and (
+                (trace.time_at(c.end_pct) - trace.time_at(c.start_pct))
+                - (own.time_at(c.end_pct) - own.time_at(c.start_pct)) > MISTAKE_LOSS)
+
+        lossy = sorted((r for r in results if r.time_loss >= self.min_corner_loss and not mistake(r.corner)),
+                       key=lambda r: -r.time_loss)
+        tips = [(r, self._tip_parts(r)) for r in lossy]
+        if self.corner_timing == "before":
+            # Vor der Kurve hilft nur, was man umsetzen kann; und nicht ewig dasselbe
+            tips = [(r, parts) for r, parts in tips
+                    if parts and self._repeats.get(r.corner.number, 0) < MAX_REPEATS]
+        return tips[: self.corner_tips]
 
     def _tip_parts(self, r: CornerComparison) -> list[str]:
         t = self._t
         parts = []
         # Reihenfolge wie in der Kurve: Bremsen, Scheitel, Gas
-        if r.brake_diff_m is not None and abs(r.brake_diff_m) >= MIN_BRAKE_DIFF:
+        if r.brake_diff_m is not None and MIN_BRAKE_DIFF <= abs(r.brake_diff_m) <= MAX_BRAKE_DIFF:
             key = "tip_brake_later" if r.brake_diff_m < 0 else "tip_brake_earlier"
-            parts.append(t[key].format(m=round(abs(r.brake_diff_m))))
+            parts.append(t[key].format(m=_round5(r.brake_diff_m)))
         if abs(r.min_speed_diff) >= MIN_APEX_DIFF:
             key = "tip_apex_faster" if r.min_speed_diff < 0 else "tip_apex_slower"
             parts.append(t[key].format(v=round(abs(r.min_speed_diff))))
         if r.throttle_diff_m is not None and r.throttle_diff_m >= MIN_THROTTLE_DIFF:
-            parts.append(t["tip_throttle_earlier"].format(m=round(r.throttle_diff_m)))
-        return parts
+            parts.append(t["tip_throttle_earlier"].format(m=_round5(r.throttle_diff_m)))
+        return parts[:MAX_TIP_PARTS]
 
-    def _corner_callout(self, lap: Lap, reference: ReferenceLap) -> None:
-        tips = self.corner_tips_for(lap, reference)
+    def _corner_callout(self, lap: Lap, reference: ReferenceLap, own_best: ReferenceLap | None = None) -> None:
+        tips = self.corner_tips_for(lap, reference, own_best)
         t = self._t
         if self.corner_timing == "after":
             for r, parts in tips:
@@ -478,15 +595,11 @@ class RaceEngineer:
         pending = []
         for r, parts in tips:
             start = r.ref_brake_pct if r.ref_brake_pct is not None else r.corner.start_pct
-            lead = TIP_LEAD_M / self.track_length_m if self.track_length_m else 0.04
-            trigger = (start - lead) % 1.0
-            if parts:
-                text = t["tip"].format(n=r.corner.number, tips=t["join"].join(parts))
-            else:
-                text = t["corner"].format(n=r.corner.number, amount=speak_amount(r.time_loss, self.lang))
-            pending.append([trigger, text, r.corner.number, False])
+            text = t["tip"].format(n=r.corner.number, tips=t["join"].join(parts))
+            trigger = _tip_trigger(self._reference_corners(reference)[0], start, text, self._chars_per_s)
+            pending.append([trigger, text, r.corner.number, False, r.corner])
         # Tipps gelten für die nächste Runde; ohne neuen Zeitverlust bleibt es still
-        self.pending_tips = sorted(pending)
+        self.pending_tips = sorted(pending, key=lambda tip: tip[0])
 
     def _reference_corners(self, ref: ReferenceLap) -> tuple[LapTrace, list[Corner]]:
         if self._corner_cache is None or self._corner_cache[0] is not ref:

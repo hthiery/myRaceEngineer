@@ -166,6 +166,12 @@ class WindowsSpeaker:
         except Exception:
             self._proc.kill()
 
+    def abort(self) -> None:
+        """Sofort verstummen, auch mitten in einer Ansage."""
+        self._closed = True
+        self._queue.put(_Item((-999, 0), "", 0.0))
+        self._proc.kill()
+
     def _run(self) -> None:
         while not self._closed:
             item = self._queue.get()

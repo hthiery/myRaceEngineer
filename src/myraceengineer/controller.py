@@ -56,8 +56,13 @@ class LiveController:
         self._apply_reference(settings["garage61"])
         self.store.subscribe(self._on_change)
 
-    def close(self) -> None:
-        self.speaker.close()
+    def close(self, abort: bool = False) -> None:
+        """abort: laufende Ansage sofort abbrechen statt ausreden lassen."""
+        self.store.unsubscribe(self._on_change)
+        with self._lock:
+            speaker, self.speaker = self.speaker, NullSpeaker()
+            self.engineer.configure(speaker=self.speaker)
+        (getattr(speaker, "abort", speaker.close) if abort else speaker.close)()
 
     def status(self) -> dict:
         return {
@@ -174,6 +179,7 @@ class LiveController:
         self.engineer.configure(
             lang=v["lang"], callouts=callouts, min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
+            speech_rate=v["rate"],
         )
 
     def _apply_reference(self, g61: dict) -> None:
@@ -188,7 +194,7 @@ class LiveController:
             self._apply_external()
             self.reference_status = {"state": "off"}
             return
-        if self.garage61 is None or not g61["token"]:
+        if self.garage61 is None or not (g61["token"] or getattr(self.garage61, "has_imports", False)):
             self._g61_ref = None
             self._apply_external()
             self.reference_status = {"state": "error", "message": "Kein Garage61-Token eingetragen"}
