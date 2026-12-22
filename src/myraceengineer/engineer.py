@@ -252,37 +252,67 @@ _TEXT = {
     },
 }
 
-# Andere Formulierungen, damit es nicht immer gleich klingt; gleiche Platzhalter wie in _TEXT
+# Andere Formulierungen, damit es nicht immer gleich klingt; gleiche Platzhalter wie in _TEXT.
+# Kurven-Tipps und Briefing bleiben fest: Tipps muss man vor der Kurve sofort verstehen.
 _VARIANTS = {
     "de": {
-        "sector_even": ["Sektor {n}: gleich schnell."],
-        "sector_faster": ["Sektor {n}: {amount} gutgemacht.", "Gut, Sektor {n}: {amount} schneller."],
-        "sector_slower": ["Sektor {n}: {amount} liegen gelassen."],
-        "result_better": ["Gut, Kurve {n}: {amount} besser{brake}.", "Kurve {n}: {amount} gewonnen{brake}."],
-        "result_worse": ["Kurve {n}: {amount} verloren{brake}."],
-        "result_even": ["Kurve {n}: unverändert{brake}."],
-        "ask_ok": ["Kurve {n}: sieht gut aus.", "Kurve {n}: genau so weiter."],
-        "new_best": ["Stark, neue Bestzeit, {amount} schneller.", "Schnellste Runde bisher, {amount} schneller."],
-        "new_best_even": ["Schnellste Runde bisher."],
-        "off_best": ["{amount} hinter deiner Bestzeit."],
-        "close_behind": ["Achtung, direkt hinter dir."],
-        "fuel_laps": ["Sprit reicht für {laps} Runden."],
-        "ready": ["Funkcheck. Ich bin bereit, viel Erfolg."],
+        "sector_even": ["Sektor {n}: gleich schnell.", "Sektor {n}: keine Veränderung.", "Sektor {n}: auf Kurs."],
+        "sector_faster": ["Sektor {n}: {amount} gutgemacht.", "Gut, Sektor {n}: {amount} schneller.",
+                          "Sektor {n}: {amount} gewonnen.", "Schöner Sektor {n}: {amount} schneller."],
+        "sector_slower": ["Sektor {n}: {amount} liegen gelassen.", "Sektor {n}: {amount} verloren.",
+                          "Sektor {n} kostet {amount}."],
+        "result_better": ["Gut, Kurve {n}: {amount} besser{brake}.", "Kurve {n}: {amount} gewonnen{brake}.",
+                          "Sauber, Kurve {n}: {amount} schneller{brake}.", "Das war besser, Kurve {n}: {amount} gewonnen{brake}."],
+        "result_worse": ["Kurve {n}: {amount} verloren{brake}.", "Kurve {n} war langsamer: {amount}{brake}."],
+        "result_even": ["Kurve {n}: unverändert{brake}.", "Kurve {n}: gleich schnell{brake}."],
+        "ask_ok": ["Kurve {n}: sieht gut aus.", "Kurve {n}: genau so weiter.", "Kurve {n}: da passt alles."],
+        "lap": ["{time} in Runde {n}.", "Runde {n} mit {time}."],
+        "first_lap": ["Das ist die erste gezeitete Runde.", "Die erste Zeit steht."],
+        "new_best": ["Stark, neue Bestzeit, {amount} schneller.", "Schnellste Runde bisher, {amount} schneller.",
+                     "Sehr gut, {amount} unter deiner alten Bestzeit.", "Das ist deine neue Bestzeit, {amount} besser."],
+        "new_best_even": ["Schnellste Runde bisher.", "Ganz knapp eine neue Bestzeit."],
+        "off_best": ["{amount} hinter deiner Bestzeit.", "Zur Bestzeit fehlen {amount}.", "{amount} langsamer als deine Bestzeit."],
+        "personal_best": ["Klasse, persönliche Bestzeit, {amount} schneller als je zuvor.",
+                          "So schnell warst du hier noch nie, {amount} besser."],
+        "incident": ["{cause}, jetzt {total} {word}. Die Runde zählt nicht."],
+        "gap_pos": ["Position {p}.", "Du bist P{p}."],
+        "rank_pos": ["Position {p} von {n}.", "Du bist P{p} von {n}."],
+        "rank_ahead": ["{name} ist vor dir, {amount} schneller.", "Auf {name} vor dir fehlen {amount}."],
+        "rank_behind": ["{name} ist hinter dir, {amount} langsamer.", "Dahinter {name}, {amount} langsamer."],
+        "close_behind": ["Achtung, direkt hinter dir.", "Hinten dicht dran."],
+        "close_behind_race": ["Dicht hinter dir, {gap}.", "Druck von hinten, {gap}."],
+        "fuel_laps": ["Sprit reicht für {laps} Runden.", "Im Tank sind noch {laps} Runden."],
+        "fuel_low": ["Sprit wird knapp, nur noch {laps} Runden."],
+        "ready": ["Funkcheck. Ich bin bereit, viel Erfolg.", "Funk ist an. Gute Fahrt.", "Funk steht. Dann mal los."],
     },
     "en": {
-        "sector_even": ["Sector {n}: same pace."],
-        "sector_faster": ["Sector {n}: gained {amount}.", "Good, sector {n}: {amount} faster."],
-        "sector_slower": ["Sector {n}: lost {amount}."],
-        "result_better": ["Good, turn {n}: {amount} better{brake}.", "Turn {n}: gained {amount}{brake}."],
-        "result_worse": ["Turn {n}: lost {amount}{brake}."],
-        "result_even": ["Turn {n}: no change{brake}."],
-        "ask_ok": ["Turn {n}: looking good.", "Turn {n}: keep doing that."],
-        "new_best": ["Great, new best lap, {amount} faster.", "Fastest lap so far, {amount} faster."],
-        "new_best_even": ["Fastest lap so far."],
-        "off_best": ["{amount} slower than your best."],
-        "close_behind": ["Heads up, car right behind."],
-        "fuel_laps": ["Fuel is good for {laps} laps."],
-        "ready": ["Radio check. Ready when you are."],
+        "sector_even": ["Sector {n}: same pace.", "Sector {n}: no change.", "Sector {n}: on target."],
+        "sector_faster": ["Sector {n}: gained {amount}.", "Good, sector {n}: {amount} faster.",
+                          "Sector {n}: {amount} up.", "Nice sector {n}: {amount} faster."],
+        "sector_slower": ["Sector {n}: lost {amount}.", "Sector {n}: {amount} down.", "Sector {n} cost you {amount}."],
+        "result_better": ["Good, turn {n}: {amount} better{brake}.", "Turn {n}: gained {amount}{brake}.",
+                          "Clean, turn {n}: {amount} faster{brake}.", "That was better, turn {n}: gained {amount}{brake}."],
+        "result_worse": ["Turn {n}: lost {amount}{brake}.", "Turn {n} was slower: {amount}{brake}."],
+        "result_even": ["Turn {n}: no change{brake}.", "Turn {n}: same pace{brake}."],
+        "ask_ok": ["Turn {n}: looking good.", "Turn {n}: keep doing that.", "Turn {n}: nothing to fix there."],
+        "lap": ["{time} on lap {n}.", "Lap {n} in {time}."],
+        "first_lap": ["That's your first timed lap.", "First time on the board."],
+        "new_best": ["Great, new best lap, {amount} faster.", "Fastest lap so far, {amount} faster.",
+                     "Very good, {amount} under your old best.", "That's your new best, {amount} better."],
+        "new_best_even": ["Fastest lap so far.", "New best lap, just about."],
+        "off_best": ["{amount} slower than your best.", "Your best is {amount} faster.", "{amount} away from your best."],
+        "personal_best": ["Brilliant, personal best, {amount} faster than ever before.",
+                          "You've never been this quick here, {amount} better."],
+        "incident": ["{cause}, now {total} {word}. That lap won't count."],
+        "gap_pos": ["Position {p}.", "You're P{p}."],
+        "rank_pos": ["Position {p} of {n}.", "You're P{p} of {n}."],
+        "rank_ahead": ["{name} is ahead of you, {amount} faster.", "Next ahead is {name}, {amount} faster."],
+        "rank_behind": ["{name} is behind you, {amount} slower.", "Next behind is {name}, {amount} slower."],
+        "close_behind": ["Heads up, car right behind.", "Car close behind."],
+        "close_behind_race": ["Car close behind, {gap}.", "Pressure from behind, {gap}."],
+        "fuel_laps": ["Fuel is good for {laps} laps.", "{laps} laps of fuel left."],
+        "fuel_low": ["Fuel is getting low, only {laps} laps left."],
+        "ready": ["Radio check. Ready when you are.", "Radio is up. Have a good one.", "Radio check. Let's go."],
     },
 }
 
@@ -378,6 +408,13 @@ def spoken_name(name: str) -> str:
     return words[-1] if words else ""
 
 
+def address(text: str, driver: str, end: bool = False) -> str:
+    """Fahrer mit Namen ansprechen, vor dem Satz oder am Ende vor dem Satzzeichen; ohne Namen unverändert."""
+    if not driver:
+        return text
+    return f"{text[:-1]}, {driver}{text[-1]}" if end else f"{driver}, {text}"
+
+
 def _reported_cause(flags: int) -> str | None:
     """Grund aus der iRacing-Meldung; Berührungen ohne Strafpunkte zählen nicht."""
     return _REPORTED.get(flags & 0xFF) if flags >> 8 != 1 else None
@@ -431,6 +468,7 @@ class RaceEngineer:
         self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
         self.history: deque[dict] = deque(maxlen=history)
+        self.driver = ""  # Name für die Anrede
         self._varied = False
         self._t = _Phrases(lang, self._varied)
         self._prev_pct: float | None = None
@@ -457,6 +495,7 @@ class RaceEngineer:
         speech_rate: int | None = None,
         varied: bool | None = None,
         mode: str | None = None,
+        driver: str | None = None,
     ) -> None:
         """Einstellungen während der Fahrt ändern."""
         if corner_timing is not None:
@@ -491,13 +530,15 @@ class RaceEngineer:
             self.mode, self._ranking_said = mode, None
         if min_corner_loss is not None:
             self.min_corner_loss = min_corner_loss
+        if driver is not None:
+            self.driver = driver
         if speaker is not None:
             self.speaker = speaker
 
     # --- Ereignisse aus der LiveSession ------------------------------------------
 
     def greet(self) -> None:
-        self._say(self._t["ready"], PRIO_LAP, "info")
+        self._say(address(self._t["ready"], self.driver), PRIO_LAP, "info")
 
     def announce_mode(self, mode: str) -> None:
         self._say(self._t[f"mode_{mode}"], PRIO_LAP, "info")
@@ -786,16 +827,16 @@ class RaceEngineer:
         t = self._t
         parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap.lap_time, self.lang))]
         if personal_best is not None and lap.lap_time < personal_best:
-            parts.append(t["personal_best"].format(amount=speak_amount(lap.lap_time - personal_best, self.lang)))
+            parts.append(address(t["personal_best"].format(amount=speak_amount(lap.lap_time - personal_best, self.lang)),
+                                 self.driver, end=True))
         elif previous_best is None:
             parts.append(t["first_lap"])
         else:
             gap = lap.lap_time - previous_best.lap_time
             if gap < 0:
-                parts.append(
-                    t["new_best_even"] if -gap < EVEN_THRESHOLD
-                    else t["new_best"].format(amount=speak_amount(gap, self.lang))
-                )
+                text = (t["new_best_even"] if -gap < EVEN_THRESHOLD
+                        else t["new_best"].format(amount=speak_amount(gap, self.lang)))
+                parts.append(address(text, self.driver, end=True))
             else:
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
         if results:
@@ -845,7 +886,7 @@ class RaceEngineer:
         if b.get("track_temp") is not None and b.get("air_temp") is not None:
             parts.append(t["brief_temps"].format(t=round(b["track_temp"]), a=round(b["air_temp"])))
         if parts:
-            parts.append(t["brief_end"])
+            parts.append(address(t["brief_end"], self.driver, end=True))
         return " ".join(parts)
 
     def on_gaps(self, status: dict | None, line: bool = False, close_behind=None) -> None:
@@ -931,6 +972,8 @@ class RaceEngineer:
         laps = _num(fuel["laps_left"], 1, self.lang)
         low = fuel["laps_left"] < FUEL_LOW_LAPS
         text = t["fuel_low" if low else "fuel_laps"].format(laps=laps)
+        if low:
+            text = address(text, self.driver)
         to_add = fuel.get("to_add")
         if to_add is not None and (to_add > 0 or not low):
             text += " " + (t["fuel_ok"] if to_add <= 0 else t["fuel_short"].format(l=_num(to_add, 1, self.lang)))

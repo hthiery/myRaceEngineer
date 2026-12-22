@@ -187,7 +187,7 @@ class LiveController:
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
-            speech_rate=v["rate"], varied=v["varied"], mode=self.mode,
+            speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"],
         )
 
     def _apply_reference(self, g61: dict) -> None:

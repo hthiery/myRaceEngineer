@@ -36,11 +36,34 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 async function getJSON(url, options = {}) {
-  const res = await fetch(url, options);
+  let res;
+  try {
+    res = await fetch(url, options);
+  } catch (err) {
+    if (err instanceof TypeError) setAppDown(true);  // keine Antwort: Hauptanwendung läuft nicht
+    throw err;
+  }
+  setAppDown(false);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText);
   return body;
 }
+// Die Seite läuft ohne Hauptanwendung weiter, sagt das deutlich und verbindet sich von selbst wieder.
+let appDown = false;
+function setAppDown(down) {
+  if (down === appDown) return;
+  appDown = down;
+  document.body.classList.toggle("is-down", down);
+  document.getElementById("app-down").hidden = !down;
+  if (!down) {
+    loadMode();
+    route();
+  }
+}
+setInterval(() => {
+  if (!document.hidden && !live.stream) getJSON("/api/live").catch(() => {});
+}, 2000);
+
 function sendJSON(url, method, payload) {
   return getJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 }
@@ -1028,6 +1051,7 @@ function fillSettings() {
   fillVoiceOptions(st.voice.name);
   field("voice.rate").value = st.voice.rate;
   field("voice.volume").value = st.voice.volume;
+  field("voice.driver").value = st.voice.driver || "";
   field("voice.varied").checked = st.voice.varied !== false;
   field("voice.radio").checked = !!st.voice.radio;
   form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
@@ -1085,6 +1109,7 @@ function collectSettings() {
       // ein älterer Server kennt die beiden Felder noch nicht
       ...("varied" in settingsUI.data.settings.voice
         ? { varied: field("voice.varied").checked, radio: field("voice.radio").checked } : {}),
+      ...("driver" in settingsUI.data.settings.voice ? { driver: field("voice.driver").value.trim() } : {}),
       callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
     },
     mode: {
@@ -1246,8 +1271,10 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
 });
 document.getElementById("set-voice-test").addEventListener("click", async () => {
   if (!(await saveSettings(collectSettings()))) return;
+  const name = field("voice.driver").value.trim();
+  const text = name ? t("set.voiceTestText").replace(".", `, ${name}.`) : t("set.voiceTestText");
   try {
-    await sendJSON("/api/voice-test", "POST", { text: t("set.voiceTestText") });
+    await sendJSON("/api/voice-test", "POST", { text });
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
@@ -1548,6 +1575,7 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
 });
 
 // Start
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyStatic();
 langBtn.textContent = getLang().toUpperCase();
 document.documentElement.dataset.theme = localStorage.getItem(THEME_KEY) || "";
@@ -1560,7 +1588,7 @@ if (!document.documentElement.dataset.theme) delete document.documentElement.dat
   }).catch(() => {});
   if (!location.hash) {
     const s = await getJSON("/api/live").catch(() => ({ available: false }));
-    history.replaceState(null, "", s.available ? "#live" : "#analysis");
+    history.replaceState(null, "", s.available || appDown ? "#live" : "#analysis");
   }
   route();
 })();

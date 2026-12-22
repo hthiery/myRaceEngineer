@@ -35,7 +35,7 @@ def error_status(srv, path):
 def test_static_files_served(server):
     srv, _ = server
     for path, ctype in [("/", "text/html"), ("/app.js", "javascript"), ("/style.css", "text/css"),
-                        ("/i18n.js", "javascript")]:
+                        ("/i18n.js", "javascript"), ("/sw.js", "javascript")]:
         status, content_type, body = get(srv, path)
         assert status == 200 and ctype in content_type and body
 

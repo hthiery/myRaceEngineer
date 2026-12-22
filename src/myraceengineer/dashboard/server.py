@@ -54,7 +54,7 @@ from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
-                "/i18n.js": "i18n.js"}
+                "/i18n.js": "i18n.js", "/sw.js": "sw.js"}
 STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
 STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat
 STREAM_IDLE_S = 10.0  # Lebenszeichen, damit getrennte Browser auffallen

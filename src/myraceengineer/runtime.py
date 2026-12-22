@@ -10,6 +10,7 @@ from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.demo import DemoRunner
+from myraceengineer.engineer import address
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
@@ -25,7 +26,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
     """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
     def test(text: str | None = None) -> None:
         v = store.get()["voice"]
-        text = text or ("Funkcheck." if v["lang"] == "de" else "Radio check.")
+        text = text or address("Funkcheck." if v["lang"] == "de" else "Radio check.", v["driver"], end=True)
         speaker = current_speaker()
         if speaker is not None and not isinstance(speaker, NullSpeaker):
             speaker.say(text, priority=3)

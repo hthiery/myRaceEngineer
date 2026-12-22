@@ -1,7 +1,11 @@
 import sys
 
+from types import SimpleNamespace
+
 import pytest
 
+from myraceengineer.controller import LiveController
+from myraceengineer.settings import SettingsStore
 from myraceengineer.analysis import LapTrace, compare_corners, detect_corners
 from myraceengineer.engineer import RaceEngineer, speak_amount, speak_lap_time
 from myraceengineer.laps import LapDetector
@@ -552,3 +556,38 @@ def test_pause_after_two_repeats(base_lap):
         assert [t[2] for t in eng.pending_tips] == expected
     eng.on_lap(slow, ref)  # Pause vorbei
     assert [t[2] for t in eng.pending_tips] == [3]
+
+
+def test_driver_is_addressed_by_name():
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"laps", "fuel", "briefing"})
+    eng.greet()
+    assert said[-1] == "Funk steht. Viel Erfolg."  # ohne Namen wie bisher
+    eng.configure(driver="Max")
+    eng.greet()
+    assert said[-1] == "Max, Funk steht. Viel Erfolg."
+    eng.announce_briefing({"grid_position": 3, "field_size": 20})
+    assert said[-1] == "Startplatz 3 von 20. Viel Erfolg, Max!"
+    eng._fuel_callout({"laps_left": 1.2})
+    assert said[-1].startswith("Max, Achtung, Sprit")
+    eng._fuel_callout({"laps_left": 12.0})
+    assert "Max" not in said[-1]
+    eng._lap_callout(SimpleNamespace(number=4, lap_time=89.0), SimpleNamespace(lap_time=89.5))
+    assert said[-1].endswith("Neue Bestzeit, 5 Zehntel schneller, Max.")
+    eng._lap_callout(SimpleNamespace(number=5, lap_time=90.0), SimpleNamespace(lap_time=89.0))
+    assert "Max" not in said[-1]
+
+
+def test_name_from_settings_reaches_the_engineer():
+    from myraceengineer.settings import validate
+
+    assert validate({"voice": {"driver": "  Jean-Luc  P. "}})["voice"]["driver"] == "Jean-Luc P."
+    store = SettingsStore(None)
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
+    info = SimulatedSource().session_info()
+    controller = LiveController(store, LiveSession(None, info=info, engineer=eng), eng, info,
+                                lambda v: CallbackSpeaker(lambda *a: None))
+    controller.start()
+    store.update({"voice": {"driver": "Zoë"}})
+    assert eng.driver == "Zoë"  # wirkt während der Fahrt
+    controller.close()

@@ -30,6 +30,7 @@ def effective_mode(active: str, session_type: str | None) -> str:
 DEFAULTS: dict = {
     "voice": {
         "enabled": False,
+        "driver": "",  # so spricht der Renningenieur dich an; leer = ohne Namen
         "lang": "de",
         "name": "",  # leer = erste Stimme passend zur Sprache
         "rate": 1,
@@ -151,6 +152,9 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("voice.lang: de oder en")
     if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
         raise SettingsError("voice.name: ungültiger Stimmenname")
+    if not isinstance(v["driver"], str) or len(v["driver"]) > 30 or any(not c.isalnum() and c not in " -'’." for c in v["driver"]):
+        raise SettingsError("voice.driver: höchstens 30 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
+    v["driver"] = " ".join(v["driver"].split())
     v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
     v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
     if not isinstance(v["callouts"], list) or any(c not in CALLOUT_KINDS for c in v["callouts"]):

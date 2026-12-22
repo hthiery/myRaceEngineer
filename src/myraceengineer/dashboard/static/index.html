@@ -27,6 +27,11 @@
     </div>
   </header>
 
+  <div id="app-down" class="app-down" role="alert" hidden>
+    <strong data-i18n="down.title"></strong>
+    <span data-i18n="down.hint"></span>
+  </div>
+
   <main>
     <!-- Live-Ansicht -->
     <section id="view-live" class="view" hidden>
@@ -287,6 +292,9 @@
           <legend><h2 data-i18n="set.voice"></h2></legend>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
           <div class="form-grid">
+            <label><span data-i18n="set.driver"></span>
+              <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
+            </label>
             <label><span data-i18n="set.voiceLang"></span>
               <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
             </label>
