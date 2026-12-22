@@ -32,8 +32,10 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
     session_type_fn = getattr(source, "current_session_type", None)
     cars_fn = getattr(source, "cars", None)
     briefing_fn = getattr(source, "briefing_info", None)
+    setup_fn = getattr(source, "setup_info", None)
+    tyre_fn = getattr(source, "tyre_info", None)
     last_session_check = time.monotonic()
-    last_cars = last_briefing = -1e9
+    last_cars = last_briefing = last_setup = -1e9
     for s in source.samples():
         finished = session.process(s)
         if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
@@ -43,7 +45,12 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
                 session.update_cars(*cars)
         if briefing_fn is not None and abs(s.session_time - last_briefing) >= 1.0:
             last_briefing = s.session_time
-            controller.on_briefing_info(briefing_fn())
+            info = briefing_fn()
+            controller.on_briefing_info(info)
+            session.update_car_state(info)
+        if setup_fn is not None and abs(s.session_time - last_setup) >= 1.0:
+            last_setup = s.session_time
+            session.update_setup(setup_fn(), tyre_fn() if tyre_fn is not None and s.on_pit_road else None)
         if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
             last_session_check = time.monotonic()
             controller.set_session_type(session_type_fn())

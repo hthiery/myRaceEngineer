@@ -12,6 +12,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live" data-i18n="nav.live">Live</button>
       <button class="tab" role="tab" data-view="analysis" data-i18n="nav.analysis">Analyse</button>
+      <button class="tab" role="tab" data-view="setup" data-i18n="nav.setup">Setup</button>
       <button class="tab" role="tab" data-view="settings" data-i18n="nav.settings">Einstellungen</button>
     </nav>
     <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
@@ -134,6 +135,36 @@
         <div class="card">
           <h2 data-i18n="analysis.laps"></h2>
           <div id="live-laps"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Setup-Ansicht -->
+    <section id="view-setup" class="view" hidden>
+      <div id="setup-empty" class="notice" role="status" hidden></div>
+      <div id="setup-content" class="view" hidden>
+        <div class="filters">
+          <label><span data-i18n="setup.combo"></span><select id="setup-combo"></select></label>
+        </div>
+        <div class="card">
+          <h2 data-i18n="setup.list"></h2>
+          <p class="muted" data-i18n="setup.listHint"></p>
+          <div id="setup-list"></div>
+        </div>
+        <div class="card" id="setup-compare" hidden>
+          <h2 data-i18n="setup.compare"></h2>
+          <p id="setup-verdict" role="status"></p>
+          <div id="setup-diff"></div>
+        </div>
+        <div class="card">
+          <h2 id="setup-detail-title"></h2>
+          <h3 data-i18n="setup.tyres"></h3>
+          <p class="muted" id="setup-tyres-hint"></p>
+          <div id="setup-tyres"></div>
+          <h3 data-i18n="setup.inCar"></h3>
+          <div id="setup-incar"></div>
+          <h3 data-i18n="setup.values"></h3>
+          <div id="setup-values"></div>
         </div>
       </div>
     </section>

@@ -5,6 +5,8 @@ API:
   GET  /api/sessions/<id>?sectors=3               Runden, Sektorzeiten, theoretische Bestzeit
   GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
   GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
+  GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
+  GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
@@ -42,6 +44,7 @@ from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
+from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js"}
@@ -188,6 +191,11 @@ class DashboardServer:
                     b = store.trace(session_b, _int_param(query, "b"))
                     points = _int_param(query, "points", 500, 10, 5000)
                     return {"lap_time_a": a.lap_time, "lap_time_b": b.lap_time, **compare(a, b, points)}
+                if parts == ["setups"]:
+                    return overview(store, query.get("session", [None])[0])
+                if parts == ["setups", "compare"]:
+                    found = {s["id"]: s for s in overview(store, _str_param(query, "session"))["setups"]}
+                    return compare_setups(found[_str_param(query, "a")], found[_str_param(query, "b")])
                 if parts == ["live"]:
                     if self.live_snapshot is None:
                         return {"available": False}

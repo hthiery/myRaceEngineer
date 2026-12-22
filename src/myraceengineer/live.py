@@ -10,6 +10,7 @@ from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
+from myraceengineer.setups import SetupLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
@@ -42,6 +43,7 @@ class LiveSession:
         self.laps: list[dict] = []
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
+        self.setups = SetupLog()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._last: TelemetrySample | None = None
@@ -65,6 +67,7 @@ class LiveSession:
         with self._lock:
             if finished is not None:
                 self._finish_lap(finished)
+            self.setups.on_sample(s)
             elapsed = self.detector.elapsed(s)
             ref = self.reference
             if ref is not None and elapsed is not None:
@@ -81,8 +84,9 @@ class LiveSession:
     def _finish_lap(self, lap: Lap) -> None:
         self.last_lap = lap
         self._delta_trace = []
+        extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
-            self.recorder.save_lap(lap)
+            self.recorder.save_lap(lap, extra)
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
@@ -118,6 +122,19 @@ class LiveSession:
             events = self.gaps.update(cars, player_idx, self._gap_lap_time())
             if self.engineer is not None:
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
+
+    def update_car_state(self, info: dict | None) -> None:
+        """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde."""
+        with self._lock:
+            self.setups.on_car_state(info)
+
+    def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
+        """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
+        with self._lock:
+            changed = self.setups.on_setup(info)
+            changed = self.setups.on_tyres(tyres) or changed
+            if changed and self.recorder is not None:
+                self.recorder.save_setups(self.setups.setups, self.setups.tyres)
 
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""

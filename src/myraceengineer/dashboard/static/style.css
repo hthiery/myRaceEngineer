@@ -235,3 +235,12 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
   .topbar { padding: 10px 12px; gap: 12px; }
   main { padding: 16px 12px; }
 }
+
+/* Setup-Ansicht */
+.setup-table td, .setup-table th { width: 25%; }
+.setup-table td:first-child, .setup-table th:first-child { width: 50%; white-space: normal; }
+.setup-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 32px; }
+.setup-groups h4 { margin: 8px 0 4px; font-size: 13px; }
+.setup-groups dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; }
+.setup-groups dt { color: var(--text-secondary); }
+.setup-groups dd { margin: 0; text-align: right; }

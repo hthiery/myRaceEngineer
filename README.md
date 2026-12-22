@@ -20,6 +20,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Session-Statistik: Ø, Konstanz, Potenzial
 - [x] Abstände zu Vorder-/Hintermann im Rennen
 - [x] Start-Briefing in der Startaufstellung (Startplatz, Sprit, Fahrhilfen, Wetter)
+- [x] Setup-Seite: geladenes Setup, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
 - [ ] Setup-Vorschläge
 
 ## Installation (Entwicklung)
@@ -81,6 +82,7 @@ src/myraceengineer/
   live.py                 LiveSession (Live-Zustand fürs Dashboard)
   recorder.py             Speichern und Laden von Runden
   analysis.py             Sektoren, Resampling, Rundenvergleich, Kurvenerkennung
+  setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
   feed.py                 Verarbeitungsschleife Telemetrie -> Session
   buttons.py              Lenkradknopf/Taste für die Abfrage der nächsten Kurve
   imports.py              Import heruntergeladener Runden (CSV/JSON)

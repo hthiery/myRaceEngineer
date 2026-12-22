@@ -335,6 +335,34 @@ pip install -e ".[dev]"</code></pre>
         </ol>
         <p>The address contains the selected session (<code>#analysis/&lt;id&gt;</code>) and can be bookmarked.</p>
       </div>
+
+      <h3>Setup</h3>
+      <div lang="de">
+        <p>Jede Live-Session speichert das in iRacing geladene Setup, auch ein festes. Die Seite zeigt je Auto und Strecke:</p>
+        <ul>
+          <li><b>Gefahrene Setups</b> mit gültigen Runden, Bestzeit, typischer Runde (Median) und Streckentemperatur. Gleiche Einstellungen zählen
+            zusammen, auch wenn der Name anders ist. Sprit und Folgewerte wie Radlasten machen kein neues Setup.</li>
+          <li><b>Vergleich B gegen A</b>: geänderte Einstellungen und der Zeitunterschied. Eine Aussage gibt es erst ab 3 gültigen Runden je Setup
+            und nur, wenn der Unterschied größer ist als deine normale Schwankung. Strecke, Sprit und Übung sind nicht herausgerechnet.</li>
+          <li><b>Reifen nach dem letzten Stint</b>: Temperatur und Profil außen/Mitte/innen. iRacing liefert die Werte erst im Stand in der Box.
+            Der heiße Druck erscheint, wenn iRacing ihn in der Garage einträgt.</li>
+          <li><b>Einstellungen im Auto</b>: Rundenzeiten je Bremsbalance, ABS und TC (Stand am Rundenende). Das hilft auch bei festem Setup.</li>
+        </ul>
+        <p>Ältere Sessions enthalten noch kein Setup. <code>.sto</code>-Dateien liest das Programm nicht: Lade das Setup in iRacing und fahre damit.</p>
+      </div>
+      <div lang="en">
+        <p>Every live session stores the setup loaded in iRacing, including fixed ones. Per car and track the page shows:</p>
+        <ul>
+          <li><b>Setups driven</b> with valid laps, best lap, typical lap (median) and track temperature. Identical settings are counted together
+            even if the name differs. Fuel and derived values such as corner weights do not make a new setup.</li>
+          <li><b>Comparison B vs A</b>: changed settings and the time difference. A verdict needs 3 valid laps per setup and a difference larger
+            than your normal variation. Track, fuel and practice are not factored out.</li>
+          <li><b>Tyres after the last stint</b>: temperature and tread outer/middle/inner. iRacing only provides them when stopped in the pits.
+            Hot pressure appears once iRacing fills it in in the garage.</li>
+          <li><b>In-car settings</b>: lap times per brake bias, ABS and TC (as of the end of the lap). Useful with fixed setups, too.</li>
+        </ul>
+        <p>Older sessions contain no setup. The program does not read <code>.sto</code> files: load the setup in iRacing and drive it.</p>
+      </div>
     </section>
 
     <!-- ================================================================ -->
@@ -712,14 +740,25 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   "session_type": "Practice",
   "started": "2026-12-21T20:00:00",
   "best_lap": 87.536,
+  "setups": [
+    { "name": "simulator.sto", "fixed": false, "modified": false,
+      "values": { "Chassis.LeftFront.Camber": "-4.0 deg" } }
+  ],
+  "tyres": [
+    { "setup": 0, "laps": 5, "track_temp": 30.0,
+      "wheels": { "LF": { "temps": [77.2, 84.7, 90.5], "tread": [96.0, 93.0, 93.0], "hot_pressure": null } } }
+  ],
   "laps": [
     { "number": 1, "start_time": 0.0, "lap_time": 88.286, "complete": true,
-      "pit": false, "valid": true, "samples": 5298, "file": "lap_001.csv" }
+      "pit": false, "valid": true, "samples": 5298, "file": "lap_001.csv",
+      "setup": 0, "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4 }
   ]
 }</code></pre>
       <p lang="de"><code>start_time</code> ist der interpolierte Zeitpunkt der Linienüberfahrt in Sitzungszeit.
+        <code>setup</code> ist die Position in <code>setups</code>; <code>temps</code> und <code>tread</code> stehen in der Reihenfolge außen, Mitte, innen.
         Die CSV-Dateien lassen sich direkt in Excel, pandas o. Ä. öffnen.</p>
       <p lang="en"><code>start_time</code> is the interpolated line-crossing moment in session time.
+        <code>setup</code> is the index into <code>setups</code>; <code>temps</code> and <code>tread</code> are ordered outer, middle, inner.
         The CSV files open directly in Excel, pandas and similar tools.</p>
     </section>
 
@@ -735,6 +774,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>GET /api/sessions/&lt;id&gt;?sectors=3</code></td><td lang="de">Runden mit Sektorzeiten, beste Sektoren, theoretische Bestzeit</td><td lang="en">Laps with sector times, best sectors, theoretical best</td></tr>
           <tr><td><code>GET /api/sessions/&lt;id&gt;/laps/&lt;n&gt;?points=500</code></td><td lang="de">Kanäle einer gültigen Runde, gleichmäßig über die Distanz verteilt</td><td lang="en">Channels of a valid lap, evenly spaced over distance</td></tr>
           <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
+          <tr><td><code>GET /api/setups?session=&lt;id&gt;</code>, <code>GET /api/setups/compare?session=&lt;id&gt;&amp;a=&lt;id&gt;&amp;b=&lt;id&gt;</code></td><td lang="de">Setups für Auto/Strecke der Session (ohne Angabe: der neuesten); Unterschiede von B gegenüber A</td><td lang="en">Setups for the session's car/track (default: the latest); differences of B vs A</td></tr>
           <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
@@ -763,6 +803,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   live.py           LiveSession
   recorder.py       SessionRecorder, load_lap
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
+  setups.py         SetupLog, overview, compare_setups
   engineer.py       RaceEngineer
   feed.py           feed – Schleife / loop
   demo.py           DemoRunner
@@ -784,6 +825,7 @@ docs/index.html</code></pre>
             <tr><td><code>live</code></td><td>Verbindet Rundenerkennung, Aufzeichnung und Bestzeit; stellt thread-sicher einen Schnappschuss fürs Dashboard bereit.</td></tr>
             <tr><td><code>recorder</code></td><td>Schreibt und liest CSV und <code>session.json</code>.</td></tr>
             <tr><td><code>analysis</code></td><td>Runden als Funktion der Distanz: Interpolation, Sektorzeiten, Resampling, Vergleich, Kurvenerkennung. <code>SessionStore</code> lässt nur echte Session-Ordner zu.</td></tr>
+            <tr><td><code>setups</code></td><td>Setup und Reifenwerte je Session merken, gleiche Setups zusammenfassen, vergleichen.</td></tr>
             <tr><td><code>engineer</code></td><td>Entscheidet, was wann angesagt wird, und formuliert es auf Deutsch oder Englisch.</td></tr>
             <tr><td><code>voice</code></td><td>Sprachausgabe: ein PowerShell-Hintergrundprozess mit System.Speech, angesteuert über eine Warteschlange mit Prioritäten.</td></tr>
             <tr><td><code>dashboard</code></td><td>HTTP-Server aus der Standardbibliothek plus statische Oberfläche; Diagramme mit Canvas, ohne externe Bibliotheken oder Internetzugriff.</td></tr>
@@ -801,6 +843,7 @@ docs/index.html</code></pre>
             <tr><td><code>live</code></td><td>Ties together lap detection, recording and best lap; provides a thread-safe snapshot for the dashboard.</td></tr>
             <tr><td><code>recorder</code></td><td>Writes and reads CSV and <code>session.json</code>.</td></tr>
             <tr><td><code>analysis</code></td><td>Laps as a function of distance: interpolation, sector times, resampling, comparison, corner detection. <code>SessionStore</code> only allows real session folders.</td></tr>
+            <tr><td><code>setups</code></td><td>Keeps setup and tyre values per session, groups identical setups, compares them.</td></tr>
             <tr><td><code>engineer</code></td><td>Decides what to announce and when, and phrases it in German or English.</td></tr>
             <tr><td><code>voice</code></td><td>Speech output: a background PowerShell process using System.Speech, fed by a priority queue.</td></tr>
             <tr><td><code>dashboard</code></td><td>HTTP server from the standard library plus a static UI; canvas charts, no external libraries or internet access.</td></tr>
@@ -892,6 +935,7 @@ python -m build</code></pre>
         <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
         <li class="status-done">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>
+        <li class="status-done">Setups und Reifenwerte aufzeichnen und vergleichen</li>
         <li class="status-open">Setup-Vorschläge auf Basis der Telemetrie</li>
 
       </ul>
@@ -905,6 +949,7 @@ python -m build</code></pre>
         <li class="status-done">Personal best across sessions, fuel calculator, incidents, session statistics</li>
         <li class="status-done">Gaps to the cars ahead and behind in a race</li>
         <li class="status-done">Voice callouts while driving</li>
+        <li class="status-done">Record and compare setups and tyre values</li>
         <li class="status-open">Setup suggestions based on telemetry</li>
 
       </ul>

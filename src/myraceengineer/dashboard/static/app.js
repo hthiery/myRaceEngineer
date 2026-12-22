@@ -1131,20 +1131,190 @@ modeSwitch.querySelectorAll("button").forEach((b) => b.addEventListener("click",
   }
 }));
 
+// ---------- Setup-Ansicht ------------------------------------------------------------
+
+const setupUI = { data: null, a: null, b: null, cmp: null };
+
+// "Chassis.LeftFront.SpringRate" → "Vorne links" / "Federrate"; Unbekanntes bleibt lesbar auf Englisch
+function setupLabel(word) {
+  const key = `setup.k.${word}`;
+  const known = t(key);  // Bezeichnungen gibt es nur auf Deutsch, iRacing nennt sie englisch
+  return getLang() === "de" && known !== key ? known : word.replace(/([a-z])([A-Z])/g, "$1 $2");
+}
+function setupName(key) {
+  const parts = key.split(".");
+  return { group: parts.slice(parts.length > 2 ? 1 : 0, -1).map(setupLabel).join(" · "), name: setupLabel(parts[parts.length - 1]) };
+}
+function setupTitle(s) {
+  return (s.name || t("setup.unnamed")).replace(/\.sto$/i, "") + (s.fixed ? ` (${t("setup.fixed")})` : s.modified ? ` (${t("setup.modified")})` : "");
+}
+function simpleTable(heads, rows) {
+  return el("div", { class: "table-wrap" }, [el("table", {}, [
+    el("thead", {}, [el("tr", {}, heads.map((h) => el("th", { text: h })))]),
+    el("tbody", {}, rows),
+  ])]);
+}
+
+async function loadSetups(session) {
+  const box = document.getElementById("setup-empty");
+  const content = document.getElementById("setup-content");
+  try {
+    setupUI.data = await getJSON("/api/setups" + (session ? `?session=${encodeURIComponent(session)}` : ""));
+  } catch (err) {
+    content.hidden = true;
+    box.hidden = false;
+    box.textContent = String(err.message || err);
+    return;
+  }
+  const list = setupUI.data.setups;
+  setupUI.b = list[0]?.id ?? null;
+  setupUI.a = list.find((s) => s.id !== setupUI.b && s.laps)?.id ?? list[1]?.id ?? null;
+  await compareSetups();
+}
+
+async function compareSetups() {
+  const { a, b, data } = setupUI;
+  setupUI.cmp = null;
+  if (a && b && a !== b) {
+    const q = new URLSearchParams({ session: data.selected, a, b });
+    const cmp = await getJSON(`/api/setups/compare?${q}`).catch((err) => { console.error(err); return null; });
+    if (a !== setupUI.a || b !== setupUI.b) return;  // inzwischen anders gewählt
+    setupUI.cmp = cmp;
+  }
+  renderSetups();
+}
+
+function renderSetups() {
+  const data = setupUI.data;
+  if (!data) return;
+  const has = data.setups.length > 0;
+  document.getElementById("setup-content").hidden = !has;
+  const box = document.getElementById("setup-empty");
+  box.hidden = has;
+  box.textContent = t("setup.none");
+  if (!has) return;
+
+  const combo = document.getElementById("setup-combo");
+  combo.replaceChildren(...data.combos.map((c) => el("option", {
+    value: c.id, selected: c.id === data.selected,
+    text: [c.car, c.track, c.track_config].filter(Boolean).join(" · "),
+  })));
+
+  const pick = (slot, s) => el("td", { class: "pick" }, [el("input", {
+    type: "radio", name: `setup-${slot}`, class: `pick-${slot}`, checked: setupUI[slot] === s.id,
+    "aria-label": `${slot.toUpperCase()}: ${setupTitle(s)}`,
+    onchange: () => { setupUI[slot] = s.id; compareSetups(); },
+  })]);
+  const temp = (s) => !s.track_temp ? "—"
+    : [...new Set(s.track_temp.map((v) => fmtNumber(v)))].join("–") + " °C";
+  document.getElementById("setup-list").replaceChildren(el("div", { class: "table-wrap" }, [el("table", {}, [
+    el("thead", {}, [el("tr", {}, [
+      el("th", { class: "pick", text: "A" }), el("th", { class: "pick", text: "B" }),
+      el("th", { class: "lapno", text: t("setup.name") }),
+      ...["lastUsed", "laps", "best", "median", "trackTemp"].map((k) => el("th", { text: t(`setup.${k}`) })),
+    ])]),
+    el("tbody", {}, data.setups.map((s) => el("tr", {}, [
+      pick("a", s), pick("b", s),
+      el("td", { class: "lapno", text: setupTitle(s) }),
+      el("td", { text: s.last_used ? new Date(s.last_used).toLocaleString(getLang(), { dateStyle: "short", timeStyle: "short" }) : "—" }),
+      el("td", { text: s.laps }),
+      el("td", { class: "time", text: fmtTime(s.best) }),
+      el("td", { text: fmtTime(s.median) }),
+      el("td", { text: temp(s) }),
+    ]))),
+  ])]));
+
+  renderSetupCompare();
+  const chosen = data.setups.find((s) => s.id === setupUI.b);
+  document.getElementById("setup-detail-title").textContent = `${data.setups.length > 1 ? "B: " : ""}${setupTitle(chosen)}`;
+  renderSetupTyres(chosen.tyres);
+  document.getElementById("setup-incar").replaceChildren(chosen.in_car.length ? simpleTable(
+    [t("setup.bias"), "ABS", "TC", t("setup.laps"), t("setup.best"), t("setup.median")],
+    chosen.in_car.map((c) => el("tr", {}, [
+      el("td", { text: c.brake_bias == null ? "—" : `${fmtNumber(c.brake_bias, 1)} %` }),
+      el("td", { text: fmtNumber(c.abs) }), el("td", { text: fmtNumber(c.tc) }), el("td", { text: c.laps }),
+      el("td", { class: "time", text: fmtTime(c.best) }), el("td", { text: fmtTime(c.median) }),
+    ]))) : el("p", { class: "muted", text: t("setup.noLaps") }));
+  renderSetupValues(chosen.values);
+}
+
+function renderSetupCompare() {
+  const cmp = setupUI.cmp;
+  document.getElementById("setup-compare").hidden = !cmp;
+  if (!cmp) return;
+  document.getElementById("setup-verdict").textContent = t(`setup.v.${cmp.verdict}`)
+    .replace("{d}", fmtNumber(Math.abs(cmp.median_diff ?? 0), 2)).replace("{n}", cmp.min_laps);
+  const rows = cmp.rows.filter((r) => r.changed && r.setting);
+  document.getElementById("setup-diff").replaceChildren(rows.length ? el("div", { class: "table-wrap" }, [el("table", { class: "setup-table" }, [
+    el("thead", {}, [el("tr", {}, [el("th", { text: t("setup.value") }), el("th", { text: "A" }), el("th", { text: "B" })])]),
+    el("tbody", {}, rows.map((r) => {
+      const { group, name } = setupName(r.key);
+      return el("tr", {}, [el("td", {}, [name, el("span", { class: "muted small", text: ` ${group}` })]),
+        el("td", { text: r.a ?? "—" }), el("td", { text: r.b ?? "—" })]);
+    })),
+  ])]) : el("p", { class: "muted", text: t("setup.noDiff") }));
+}
+
+function renderSetupTyres(tyres) {
+  const hint = document.getElementById("setup-tyres-hint");
+  const box = document.getElementById("setup-tyres");
+  if (!tyres) {
+    hint.textContent = t("setup.noTyres");
+    box.replaceChildren();
+    return;
+  }
+  hint.textContent = t("setup.tyresHint").replace("{n}", tyres.laps);
+  const pressure = Object.values(tyres.wheels).some((w) => w.hot_pressure != null);
+  box.replaceChildren(simpleTable(
+    [t("setup.wheel"), t("setup.outer"), t("setup.middle"), t("setup.inner"), t("setup.spread"), t("setup.tread"),
+      ...(pressure ? [t("setup.hot")] : [])],
+    ["LF", "RF", "LR", "RR"].map((w) => {
+      const { temps, tread, hot_pressure: hot } = tyres.wheels[w];
+      const diff = temps[2] - temps[0];
+      return el("tr", {}, [
+        el("td", { text: t(`setup.w.${w}`) }),
+        ...temps.map((v) => el("td", { text: `${fmtNumber(v)} °C` })),
+        el("td", { text: `${diff > 0 ? "+" : ""}${fmtNumber(diff)} °C` }),
+        el("td", { text: tread.map((v) => fmtNumber(v)).join(" / ") + " %" }),
+        ...(pressure ? [el("td", { text: hot == null ? "—" : `${fmtNumber(hot)} kPa` })] : []),
+      ]);
+    })));
+}
+
+function renderSetupValues(values) {
+  const groups = new Map();
+  for (const [key, value] of Object.entries(values)) {
+    const { group, name } = setupName(key);
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push([name, value]);
+  }
+  document.getElementById("setup-values").replaceChildren(el("div", { class: "setup-groups" },
+    [...groups].map(([group, rows]) => el("section", {}, [
+      el("h4", { text: group }),
+      el("dl", {}, rows.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })])),
+    ]))));
+}
+
+document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value));
+
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
   const [view, id] = location.hash.replace(/^#/, "").split("/");
-  const current = ["analysis", "settings"].includes(view) ? view : "live";
+  const current = ["analysis", "setup", "settings"].includes(view) ? view : "live";
   document.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-selected", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
   document.getElementById("view-analysis").hidden = current !== "analysis";
+  document.getElementById("view-setup").hidden = current !== "setup";
   document.getElementById("view-settings").hidden = current !== "settings";
   if (current === "live") {
     startLive();
   } else if (current === "settings") {
     stopLive();
     loadSettings();
+  } else if (current === "setup") {
+    stopLive();
+    loadSetups(setupUI.data?.selected);
   } else {
     stopLive();
     const wanted = id ? decodeURIComponent(id) : analysis.sessionId;
@@ -1185,6 +1355,7 @@ onLangChange(() => {
   renderCompare(document.getElementById("compare-charts"));
   if (settingsUI.loaded) fillSettings();
   renderMode();
+  renderSetups();
   if (live.chart) { live.group.clear(); live.chart = null; }
   live.lapsKey = null;
   live.calloutKey = null;

@@ -222,6 +222,15 @@ class SimulatedSource:
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
         }
 
+    def setup_info(self) -> dict:
+        """Festes Beispiel-Setup, aufgebaut wie bei iRacing."""
+        return {"name": "simulator.sto", "fixed": False, "modified": False, "tyres": None, "values": {
+            "TiresAero.LeftFront.StartingPressure": "159 kPa", "TiresAero.RightFront.StartingPressure": "159 kPa",
+            "TiresAero.LeftRear.StartingPressure": "159 kPa", "TiresAero.RightRear.StartingPressure": "159 kPa",
+            "Chassis.LeftFront.Camber": "-4.0 deg", "Chassis.RightFront.Camber": "-4.0 deg",
+            "Chassis.Rear.RearWingAngle": "8 deg", "Chassis.InCarAdjustments.BrakePressureBias": "54.5%",
+        }}
+
     def _grid_cars(self):
         saved = self._state
         self._state = (0.0, 1, self._start_pct)

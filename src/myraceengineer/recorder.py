@@ -26,9 +26,16 @@ class SessionRecorder:
         self.info = info
         self.started = started
         self.laps: list[dict] = []
+        self.setups: list[dict] = []
+        self.tyres: list[dict] = []
         self._write_meta()
 
-    def save_lap(self, lap: Lap) -> Path:
+    def save_setups(self, setups: list[dict], tyres: list[dict]) -> None:
+        self.setups, self.tyres = setups, tyres
+        self._write_meta()
+
+    def save_lap(self, lap: Lap, extra: dict | None = None) -> Path:
+        """extra: weitere Angaben zur Runde (Setup, Bremsbalance …)."""
         file = self.path / f"lap_{lap.number:03d}.csv"
         names = TelemetrySample.field_names()
         with file.open("w", newline="", encoding="utf-8") as fh:
@@ -48,6 +55,7 @@ class SessionRecorder:
                 "valid": lap.valid,
                 "samples": len(lap.samples),
                 "file": file.name,
+                **(extra or {}),
             }
         )
         self._write_meta()
@@ -65,6 +73,8 @@ class SessionRecorder:
             "track_config": self.info.track_config,
             "started": self.started.isoformat(timespec="seconds"),
             "best_lap": min(valid) if valid else None,
+            "setups": self.setups,
+            "tyres": self.tyres,
             "laps": self.laps,
         }
         (self.path / "session.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")

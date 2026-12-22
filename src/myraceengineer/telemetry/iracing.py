@@ -6,6 +6,7 @@ import time
 from collections.abc import Iterator
 
 from myraceengineer.gaps import CarState
+from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 
@@ -187,6 +188,42 @@ class IRacingSource:
             "track_temp": _opt_float(_safe(lambda: ir["TrackTempCrew"])) or _opt_float(_safe(lambda: ir["TrackTemp"])),
             "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
         }
+
+    def setup_info(self) -> dict | None:
+        """Geladenes Setup; iRacing aktualisiert es, wenn man in der Garage war."""
+        ir = self._ir
+        setup = ir["CarSetup"] if self.connected else None
+        if not setup:
+            return None
+        driver_info = ir["DriverInfo"] or {}
+        options = (ir["WeekendInfo"] or {}).get("WeekendOptions") or {}
+        return {
+            "name": driver_info.get("DriverSetupName") or None,
+            "fixed": bool(_to_int(options.get("IsFixedSetup"))),
+            "modified": bool(_to_int(driver_info.get("DriverSetupIsModified"))),
+            "values": flatten(setup),
+            "tyres": garage_tyres(setup),
+        }
+
+    def tyre_info(self) -> dict | None:
+        """Reifentemperatur (°C) und Restprofil (%), jeweils außen/Mitte/innen.
+
+        iRacing aktualisiert diese Werte nur in der Box, nicht während der Fahrt.
+        """
+        ir = self._ir
+        if not self.connected:
+            return None
+        tyres = {}
+        for wheel in WHEELS:
+            temps = [_opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"])) for pos in "LMR"]
+            tread = [_opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"])) for pos in "LMR"]
+            if None in temps or None in tread:
+                return None
+            if wheel[0] == "R":  # links am rechten Reifen ist innen
+                temps, tread = temps[::-1], tread[::-1]
+            tyres[wheel] = {"temps": [round(t, 1) for t in temps], "tread": [round(t * 100, 1) for t in tread],
+                            "hot_pressure": None}
+        return tyres
 
     def close(self) -> None:
         self._ir.shutdown()
