@@ -151,7 +151,7 @@ class SimulatedSource:
                 steering=steering,
                 gear=gear,
                 rpm=rpm,
-                lat_accel=speed * speed * curvature / 80.0,
+                lat_accel=speed * speed * curvature / 160.0,  # bleibt unter der Schwelle für schnelle Kurven
                 long_accel=accel,
                 fuel_level=round(fuel, 4),
                 incidents=incidents,

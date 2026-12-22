@@ -76,6 +76,8 @@ _TEXT = {
         "tip_brake_later": "{m} Meter später bremsen",
         "tip_brake_earlier": "{m} Meter früher bremsen",
         "tip_apex_faster": "{v} km/h mehr am Scheitel",
+        "tip_fast_faster": "{v} km/h schneller durch die Kurve",
+        "tip_fast_slower": "{v} km/h langsamer durch die Kurve",
         "tip_apex_slower": "am Scheitel {v} km/h weniger",
         "tip_apex_faster_big": "deutlich schneller durch die Kurve",
         "tip_apex_slower_big": "deutlich langsamer durch die Kurve",
@@ -156,6 +158,8 @@ _TEXT = {
         "tip_brake_later": "brake {m} metres later",
         "tip_brake_earlier": "brake {m} metres earlier",
         "tip_apex_faster": "{v} km/h more at the apex",
+        "tip_fast_faster": "carry {v} km/h more through the corner",
+        "tip_fast_slower": "{v} km/h less through the corner",
         "tip_apex_slower": "{v} km/h less at the apex",
         "tip_apex_faster_big": "much faster through the corner",
         "tip_apex_slower_big": "much slower through the corner",
@@ -282,6 +286,7 @@ class RaceEngineer:
         sectors: int = 3,
         callouts: frozenset[str] | set[str] = ALL_CALLOUTS,
         track_length_m: float | None = None,
+        track: str | None = None,
         history: int = 12,
         min_corner_loss: float = MIN_CORNER_LOSS,
         corner_timing: str = "before",
@@ -297,6 +302,7 @@ class RaceEngineer:
         self.sectors = sectors
         self.callouts = frozenset(callouts)
         self.track_length_m = track_length_m
+        self.track = track
         self.min_corner_loss = min_corner_loss
         self.corner_timing = corner_timing
         self.corner_tips = corner_tips
@@ -561,7 +567,8 @@ class RaceEngineer:
         if before is None:
             return c.end_pct
         i = bisect_left(before.time, before.time_at(c.apex_pct) + RESULT_AFTER_APEX_S)
-        return min(c.end_pct, 0.995, before.pct[min(i, len(before.pct) - 1)])
+        check = before.pct[min(i, len(before.pct) - 1)]
+        return min(c.end_pct, 0.995, max(check, c.span[1] if c.span is not None else 0.0))
 
     def _pull_tips(self, pct: float, text: str) -> None:
         """Ein Tipp, der noch während des Ergebnisses fällig würde, kommt gleich hinterher, damit er nicht zu spät ist."""
@@ -594,7 +601,8 @@ class RaceEngineer:
 
         def wait(c: Corner) -> float:  # Zeit bis zum Bremspunkt der Referenz, auch über die Linie
             brake = brake_point(ref.pct, ref.channels["brake"], c.start_pct, c.apex_pct)
-            return (ref.time_at(brake if brake is not None else c.apex_pct) - now - ASK_LEAD_S) % ref.lap_time
+            entry = c.span[0] if c.span is not None else c.apex_pct  # ohne Bremsen: Kurveneingang
+            return (ref.time_at(brake if brake is not None else entry) - now - ASK_LEAD_S) % ref.lap_time
 
         corner = min(corners, key=wait)
         r = self._compared.get(corner.number)
@@ -771,9 +779,12 @@ class RaceEngineer:
             key = "tip_brake_later" if r.brake_diff_m < 0 else "tip_brake_earlier"
             parts.append(t[key].format(m=_round5(r.brake_diff_m)))
         if abs(r.min_speed_diff) >= MIN_APEX_DIFF:
-            key = "tip_apex_faster" if r.min_speed_diff < 0 else "tip_apex_slower"
+            way = "faster" if r.min_speed_diff < 0 else "slower"
+            key = f"tip_apex_{way}"
             if abs(r.min_speed_diff) > BIG_APEX_DIFF:
                 key += "_big"
+            elif r.corner.span is not None:
+                key = f"tip_fast_{way}"
             parts.append(t[key].format(v=round(abs(r.min_speed_diff))))
         if r.throttle_diff_m is not None and r.throttle_diff_m >= MIN_THROTTLE_DIFF:
             key = "tip_throttle_earlier" + ("_big" if r.throttle_diff_m > BIG_THROTTLE_DIFF else "")
@@ -793,7 +804,9 @@ class RaceEngineer:
             return
         pending = []
         for r, parts in tips:
-            start = r.ref_brake_pct if r.ref_brake_pct is not None else r.corner.start_pct
+            start = r.ref_brake_pct
+            if start is None:
+                start = r.corner.span[0] if r.corner.span is not None else r.corner.start_pct
             text = t["tip"].format(n=r.corner.number, tips=t["join"].join(parts))
             trigger = _tip_trigger(self._reference_corners(reference)[0], start, text, self._chars_per_s)
             pending.append([trigger, text, r.corner.number, False, r.corner])
@@ -803,7 +816,7 @@ class RaceEngineer:
     def _reference_corners(self, ref: ReferenceLap) -> tuple[LapTrace, list[Corner]]:
         if self._corner_cache is None or self._corner_cache[0] is not ref:
             trace = LapTrace.from_lap(ref.lap)
-            self._corner_cache = (ref, trace, detect_corners(trace))
+            self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
     def _say(self, text: str, priority: int, kind: str) -> None:

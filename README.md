@@ -82,6 +82,7 @@ src/myraceengineer/
   live.py                 LiveSession (Live-Zustand fürs Dashboard)
   recorder.py             Speichern und Laden von Runden
   analysis.py             Sektoren, Resampling, Rundenvergleich, Kurvenerkennung
+  tracks.py               Offizielle Kurvennummern (Road America, Monza)
   setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
   feed.py                 Verarbeitungsschleife Telemetrie -> Session
   buttons.py              Lenkradknopf/Taste für die Abfrage der nächsten Kurve

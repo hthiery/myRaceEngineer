@@ -7,6 +7,7 @@ from myraceengineer.engineer import RaceEngineer, speak_amount, speak_lap_time
 from myraceengineer.laps import LapDetector
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.tracks import official_numbers
 from myraceengineer.voice import CallbackSpeaker
 from myraceengineer.voice.speaker import build_ps_script
 
@@ -172,6 +173,44 @@ def test_windows_speaker_roundtrip():
 
 from myraceengineer.analysis import Corner, CornerComparison  # noqa: E402
 from myraceengineer.telemetry.models import TelemetrySample  # noqa: E402
+
+
+def _lap_with_fast_corner(lat=20.0, seconds=4.0):
+    """100-s-Runde: Bremskurve bei 30 %, voll gefahrene Kurve um 60 %."""
+    pct = [i / 1000 for i in range(1001)]
+    speed = [200 - max(0, 100 - abs(p - 0.3) * 2000) for p in pct]
+    lat_accel = [15.0 if abs(p - 0.3) < 0.02 else lat if abs(p - 0.6) <= seconds / 200 else 0.0 for p in pct]
+    n = len(pct)
+    return LapTrace(pct=pct, time=[p * 100 for p in pct], lap_time=100.0, lat_accel=lat_accel, channels={
+        "speed_kmh": speed, "throttle": [100.0] * n, "brake": [0.0] * n})
+
+
+def test_fast_corner_found_by_lateral_force():
+    slow, fast = detect_corners(_lap_with_fast_corner())
+    assert (slow.number, slow.span) == (1, None)
+    assert fast.number == 2 and fast.apex_pct == pytest.approx(0.6) and fast.span == pytest.approx((0.58, 0.62), abs=0.002)
+    assert len(detect_corners(_lap_with_fast_corner(seconds=1.0))) == 1  # nur ein Knick
+    assert len(detect_corners(_lap_with_fast_corner(lat=5.0))) == 1
+
+
+def test_official_numbers():
+    ra = [0.103, 0.174, 0.357, 0.401, 0.444, 0.505, 0.564, 0.661, 0.794, 0.843, 0.894]
+    assert official_numbers("Road America", 6412.1, ra) == [1, 3, 5, 6, 7, 8, 9, 11, 12, 13, 14]
+    assert official_numbers("Road America", 6412.1, ra + [0.97]) is None  # etwas passt nicht: einfach zählen
+    assert official_numbers("Road America", 3000, ra) is None  # andere Variante
+    assert official_numbers("Spa", 7004, ra) is None and official_numbers(None, None, ra) is None
+
+
+def test_asking_in_fast_section_names_the_fast_corner():
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None), callouts={"corners"})
+    ref = _lap_with_fast_corner()
+    corners = detect_corners(ref)
+    eng._corner_cache = (None, ref, corners)
+    eng._compared = {c.number: CornerComparison(c, 0.2, -6.0, None) for c in corners}
+    eng._prev_pct = 0.4
+    assert eng.ask_next_corner() == "Kurve 2: 6 km/h schneller durch die Kurve."
+    eng._prev_pct = 0.59  # schon drin: jetzt zählt die nächste
+    assert eng.ask_next_corner().startswith("Kurve 1:")
 
 
 CORNER = Corner(number=3, apex_pct=0.5, start_pct=0.4, end_pct=0.6, min_speed_kmh=80)

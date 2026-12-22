@@ -412,9 +412,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         </table>
         <h3>Kurvenerkennung</h3>
         <p>Kurven werden automatisch aus dem Geschwindigkeitsverlauf der Bestzeit-Runde erkannt: Jede Stelle, an der die
-          Geschwindigkeit um mindestens 15 km/h einbricht und danach wieder um 15 km/h steigt, ist eine Kurve. Gezählt wird
-          in Fahrtrichtung ab der Ziellinie, die Nummern können also von der offiziellen Kurvennummerierung der Strecke
-          abweichen. Schnelle Kurven ohne deutlichen Geschwindigkeitseinbruch werden nicht als eigene Kurve erkannt.
+          Geschwindigkeit um mindestens 15 km/h einbricht und danach wieder um 15 km/h steigt, ist eine Kurve. Schnelle
+          Kurven ohne solchen Einbruch (z. B. Karussell und Kink auf Road America) werden an der Seitenkraft erkannt, wenn sie
+          mindestens 2,5 Sekunden dauern. Auf Road America und in Monza gelten die offiziellen Kurvennummern; bei Schikanen zählt die
+          erste Nummer. Auf anderen Strecken wird in Fahrtrichtung ab der Ziellinie gezählt, die Nummern können dort abweichen.
           Der Bremspunkt ist der Beginn der Bremszone vor dem Scheitel (Bremsdruck ab 10 %), der Gas-Punkt die Stelle
           nach dem Scheitel, ab der wieder mindestens 80 % Gas anliegen.</p>
         <h3>Ablauf</h3>
@@ -464,9 +465,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         </table>
         <h3>Corner detection</h3>
         <p>Corners are detected automatically from the speed trace of the best lap: every place where speed drops by at
-          least 15 km/h and then rises by 15 km/h again is a corner. They are numbered in driving direction from the finish
-          line, so the numbers can differ from the track's official turn numbers. Fast corners without a clear drop in speed
-          are not detected as separate corners. The brake point is the start of the braking zone before the apex
+          least 15 km/h and then rises by 15 km/h again is a corner. Fast corners without such a drop (e.g. the
+          Carousel and the Kink at Road America) are detected by lateral force if they last at least 2.5 seconds. Road America and
+          Monza use the official turn numbers; chicanes use their first number. On other tracks corners are counted in driving
+          direction from the finish line, so numbers may differ there. The brake point is the start of the braking zone before the apex
           (brake pressure from 10 %); the throttle point is where you are back on at least 80 % throttle after the apex.</p>
         <h3>Flow</h3>
         <p>Callouts go through a queue and never block telemetry. Lap callouts take priority over corner and sector
@@ -804,6 +806,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   recorder.py       SessionRecorder, load_lap
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
   setups.py         SetupLog, overview, compare_setups
+  tracks.py         offizielle Kurvennummern / official turn numbers
   engineer.py       RaceEngineer
   feed.py           feed – Schleife / loop
   demo.py           DemoRunner

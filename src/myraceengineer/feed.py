@@ -21,6 +21,7 @@ def make_engineer(settings: dict, info: SessionInfo) -> RaceEngineer:
         sectors=settings["engineer"]["sectors"],
         callouts=frozenset(settings["voice"]["callouts"]),
         track_length_m=info.track_length_m,
+        track=info.track,
         min_corner_loss=settings["engineer"]["min_corner_loss"],
         corner_timing=settings["engineer"]["corner_timing"],
         corner_tips=settings["engineer"]["corner_tips"],

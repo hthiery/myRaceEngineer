@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from myraceengineer.laps import Lap
 from myraceengineer.recorder import load_lap
+from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3
 
@@ -35,6 +36,7 @@ class LapTrace:
     time: list[float]
     channels: dict[str, list[float]]
     lap_time: float
+    lat_accel: list[float] = field(default_factory=list)  # m/s², nur für die Kurvenerkennung
 
     @classmethod
     def from_lap(cls, lap: Lap, allow_incidents: bool = False) -> LapTrace:
@@ -55,6 +57,7 @@ class LapTrace:
             time=[s.session_time - start for s in samples],
             channels=channels,
             lap_time=float(lap.lap_time),
+            lat_accel=[s.lat_accel for s in samples],
         )
 
     def time_at(self, pct: float) -> float:
@@ -106,15 +109,45 @@ class Corner:
     start_pct: float
     end_pct: float
     min_speed_kmh: float
+    span: tuple[float, float] | None = None  # nur schnelle Kurven: Anfang und Ende der Seitenkraft
 
 
-def detect_corners(trace: LapTrace, min_drop_kmh: float = 15.0, points: int = 1000) -> list[Corner]:
+FAST_LAT_ACCEL = 8.0  # m/s², ab hier zählt es als Kurvenfahrt
+FAST_MIN_S = 2.5  # so lange muss die Seitenkraft anliegen
+FAST_GAP_S = 0.3  # kürzere Lücken gehören zur selben Kurve
+FAST_APART_S = 3.0  # näher an einem Scheitel ist es nur dessen Ausgang
+
+
+def fast_corners(trace: LapTrace, apexes: list[float]) -> list[tuple[float, float]]:
+    """Lange Kurven ohne Geschwindigkeitseinbruch (Karussell, Kink), erkannt an der Seitenkraft."""
+    spans: list[list[float]] = []  # [Anfang, Ende, Anfangszeit, Endzeit, Richtung]
+    for pct, t, a in zip(trace.pct, trace.time, trace.lat_accel):
+        if abs(a) < FAST_LAT_ACCEL:
+            continue
+        side = 1 if a > 0 else -1
+        if spans and spans[-1][4] == side and t - spans[-1][3] <= FAST_GAP_S:
+            spans[-1][1], spans[-1][3] = pct, t
+        else:
+            spans.append([pct, pct, t, t, side])
+    times = [trace.time_at(a) for a in apexes]
+    return [(a, b) for a, b, t0, t1, _ in spans
+            if t1 - t0 >= FAST_MIN_S and not any(t0 - 0.5 <= t <= t1 + 0.5 for t in times)
+            and all(abs((t0 + t1) / 2 - t) >= FAST_APART_S for t in times)]
+
+
+def detect_corners(
+    trace: LapTrace, min_drop_kmh: float = 15.0, points: int = 1000,
+    track: str | None = None, track_length_m: float | None = None,
+) -> list[Corner]:
     """Findet Kurven als Geschwindigkeitsminima mit mindestens `min_drop_kmh` Einbruch.
 
     Hysterese: Ein Minimum zählt erst, wenn danach wieder um `min_drop_kmh` beschleunigt
     wird, und davor muss die Geschwindigkeit ebenso hoch gewesen sein. Rauschen und kleine
     Lupfer werden so ignoriert. Jede Kurve bekommt den Abschnitt bis zur Mitte zwischen
     den Nachbarkurven; die erste beginnt bei 0, die letzte endet bei 1.
+
+    Dazu kommen schnelle Kurven ohne solchen Einbruch (`fast_corners`). Gezählt wird in Fahrtrichtung;
+    für bekannte Strecken gelten die offiziellen Nummern.
     """
     grid = [i / (points - 1) for i in range(points)]
     speed = [trace.channel_at("speed_kmh", x) for x in grid]
@@ -136,19 +169,25 @@ def detect_corners(trace: LapTrace, min_drop_kmh: float = 15.0, points: int = 10
             elif v < peak - min_drop_kmh:
                 seeking_min = True
                 low_idx = i
-    if not apexes:
+    found = [(grid[i], speed[i], None) for i in apexes]
+    for a, b in fast_corners(trace, [grid[i] for i in apexes]):
+        found.append(((a + b) / 2, _min_speed(trace, a, b), (a, b)))
+    if not found:
         return []
-    apex_pcts = [grid[i] for i in apexes]
+    found.sort(key=lambda f: f[0])
+    apex_pcts = [f[0] for f in found]
+    numbers = official_numbers(track, track_length_m, apex_pcts) or range(1, len(found) + 1)
     bounds = [0.0] + [(a + b) / 2 for a, b in zip(apex_pcts, apex_pcts[1:])] + [1.0]
     return [
         Corner(
-            number=n + 1,
+            number=numbers[n],
             apex_pct=apex_pcts[n],
             start_pct=bounds[n],
             end_pct=bounds[n + 1],
-            min_speed_kmh=speed[apexes[n]],
+            min_speed_kmh=found[n][1],
+            span=found[n][2],
         )
-        for n in range(len(apexes))
+        for n in range(len(found))
     ]
 
 
@@ -156,7 +195,7 @@ def detect_corners(trace: LapTrace, min_drop_kmh: float = 15.0, points: int = 10
 class CornerComparison:
     corner: Corner
     time_loss: float  # s, positiv = Runde langsamer als Referenz in diesem Abschnitt
-    min_speed_diff: float  # km/h, Runde − Referenz
+    min_speed_diff: float  # km/h, Runde − Referenz; in schnellen Kurven das mittlere Tempo
     brake_diff_m: float | None  # m, positiv = später gebremst; None = in einer Runde nicht gebremst
     throttle_diff_m: float | None = None  # m, positiv = später wieder voll aufs Gas
     ref_brake_pct: float | None = None  # Bremspunkt der Referenz (Rundenanteil), für Ansagen davor
@@ -164,6 +203,14 @@ class CornerComparison:
 
 def _min_speed(trace: LapTrace, start: float, end: float, steps: int = 60) -> float:
     return min(trace.channel_at("speed_kmh", start + (end - start) * i / steps) for i in range(steps + 1))
+
+
+def _corner_speed(trace: LapTrace, c: Corner) -> float:
+    """Tempo am Scheitel; in schnellen Kurven das mittlere Tempo durch die Kurve."""
+    if c.span is None:
+        return _min_speed(trace, c.start_pct, c.end_pct)
+    a, b = c.span
+    return sum(trace.channel_at("speed_kmh", a + (b - a) * i / 40) for i in range(41)) / 41
 
 
 def brake_point(
@@ -219,7 +266,7 @@ def compare_corners(
             CornerComparison(
                 corner=c,
                 time_loss=lap_t - ref_t,
-                min_speed_diff=_min_speed(lap, c.start_pct, c.end_pct) - _min_speed(reference, c.start_pct, c.end_pct),
+                min_speed_diff=_corner_speed(lap, c) - _corner_speed(reference, c),
                 brake_diff_m=brake_diff,
                 throttle_diff_m=throttle_diff,
                 ref_brake_pct=bp_ref,
