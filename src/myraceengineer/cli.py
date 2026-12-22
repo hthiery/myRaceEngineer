@@ -110,12 +110,12 @@ def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
 
 
 def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
-                     live_snapshot=None, voice_test=None):
+                     live_snapshot=None, voice_test=None, briefing=None):
     from myraceengineer.dashboard import DashboardServer
 
     server = DashboardServer(
         Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
-        settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test,
+        settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test, briefing=briefing,
     )
     _print_dashboard_urls(server)
     return server
@@ -147,6 +147,7 @@ def run_live(args: argparse.Namespace) -> int:
         server = _start_dashboard(
             args, store, garage61, snapshot,
             voice_test=_voice_tester(store, factory, lambda: getattr(holder.get("controller"), "speaker", None)),
+            briefing=lambda: holder["controller"].repeat_briefing() if "controller" in holder else None,
         )
         server.start()
         if not args.no_browser:
@@ -190,7 +191,7 @@ def run_live(args: argparse.Namespace) -> int:
     holder["controller"] = controller
     holder["session"] = session
     if settings["voice"]["enabled"]:
-        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents", "gaps") if c in engineer.callouts)
+        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing") if c in engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
         engineer.greet()
     mode_name = "Rennen" if controller.mode == "race" else "Training"
@@ -202,7 +203,8 @@ def run_live(args: argparse.Namespace) -> int:
     last_session_check = time.monotonic()
     session_type_fn = getattr(source, "current_session_type", None)
     cars_fn = getattr(source, "cars", None)
-    last_cars = -1.0
+    briefing_fn = getattr(source, "briefing_info", None)
+    last_cars = last_briefing = -1e9
     try:
         for s in source.samples():
             finished = session.process(s)
@@ -211,6 +213,9 @@ def run_live(args: argparse.Namespace) -> int:
                 cars = cars_fn()
                 if cars is not None:
                     session.update_cars(*cars)
+            if briefing_fn is not None and abs(s.session_time - last_briefing) >= 1.0:
+                last_briefing = s.session_time
+                controller.on_briefing_info(briefing_fn())
             if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
                 last_session_check = time.monotonic()
                 controller.set_session_type(session_type_fn())

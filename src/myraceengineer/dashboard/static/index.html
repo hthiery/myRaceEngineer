@@ -88,6 +88,11 @@
             <div class="tile-sub muted" id="live-fuel-sub"></div>
           </div>
         </div>
+        <div class="card" id="live-briefing" hidden>
+          <h2 data-i18n="live.briefing"></h2>
+          <p id="live-briefing-text"></p>
+          <button type="button" class="btn" id="live-briefing-repeat" data-i18n="live.briefingRepeat"></button>
+        </div>
         <div class="card">
           <h2 data-i18n="live.deltaTrace"></h2>
           <div id="live-delta-chart"></div>
@@ -225,6 +230,7 @@
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
             <label class="check"><input type="checkbox" name="mode.race_callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
+            <label class="check"><input type="checkbox" name="mode.race_callouts" value="briefing"> <span data-i18n="set.calloutBriefing"></span></label>
             <span class="muted small" data-i18n="set.raceHint"></span>
           </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>

@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
+from myraceengineer import briefing
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -43,6 +44,8 @@ class LiveController:
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
         self._lock = threading.Lock()
+        self._briefing_watch = briefing.BriefingWatcher()
+        self.briefing: dict | None = None
 
     # --- Start / Ende --------------------------------------------------------------
 
@@ -63,7 +66,56 @@ class LiveController:
             "mode": self.mode,
             "mode_setting": self.store.get()["mode"]["active"],
             "session_type": self.session_type,
+            "briefing": self.briefing,
+            "briefing_text": self.briefing_text(),
         }
+
+    # --- Start-Briefing ----------------------------------------------------------------
+
+    def on_briefing_info(self, raw: dict | None) -> None:
+        """Von der Telemetrie-Schleife aufgerufen; sagt in der Startaufstellung einmal das Briefing an."""
+        if not raw:
+            return
+        if raw.get("session_type") is not None:
+            self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
+        if not self._briefing_watch.check(raw):
+            return
+        self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time())
+        text = self.briefing_text()
+        if text:
+            print(f"\nStart-Briefing: {text}")
+        self.engineer.announce_briefing(self.briefing)
+
+    def briefing_text(self) -> str | None:
+        return self.engineer.briefing_text(self.briefing) if self.briefing else None
+
+    def repeat_briefing(self) -> str | None:
+        """Knopf im Dashboard: Briefing nochmal ansagen."""
+        if self.briefing is None:
+            return None
+        return self.engineer.announce_briefing(self.briefing, force=True)
+
+    def _combo(self) -> dict:
+        return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
+                "track_id": self.info.track_id, "track_config": self.info.track_config}
+
+    def _fuel_per_lap(self) -> float | None:
+        """Verbrauch aus dieser Session (Training/Quali), sonst aus früheren Sessions."""
+        if self.session.fuel.per_lap:
+            return self.session.fuel.per_lap
+        if self.history is None:
+            return None
+        current = self.session.recorder.path.name if self.session.recorder else None
+        return self.history.fuel_per_lap(self._combo(), exclude=current)
+
+    def _lap_time(self) -> float | None:
+        """Erwartete Rundenzeit im Rennen: Session-Bestzeit, sonst persönliche Bestzeit, mit 2 % Aufschlag."""
+        best = self.session.best.lap_time if self.session.best else None
+        if best is None and self.history is not None:
+            current = self.session.recorder.path.name if self.session.recorder else None
+            pb = self.history.personal_best(self._combo(), exclude=current)
+            best = pb["lap_time"] if pb else None
+        return best * 1.02 if best else None
 
     # --- Modus -----------------------------------------------------------------------
 

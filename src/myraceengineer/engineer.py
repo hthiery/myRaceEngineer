@@ -19,7 +19,7 @@ from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -72,6 +72,20 @@ _TEXT = {
         "gap_behind_closer": "kommt {amount} näher",
         "close_behind_race": "Achtung, hinten dran, {gap}.",
         "close_behind": "Auto direkt hinter dir.",
+        "brief_grid": "Startplatz {p} von {n}.",
+        "brief_grid_class": "Startplatz {p}, in der Klasse {cp} von {cn}.",
+        "brief_fuel": "Getankt {l} Liter",
+        "brief_fuel_laps": ", reicht für etwa {laps} Runden",
+        "brief_race_laps": "Rennen über {n} Runden.",
+        "brief_race_time": "Rennen {m} Minuten, etwa {n} Runden.",
+        "brief_race_time_only": "Rennen {m} Minuten.",
+        "brief_fuel_ok": "Sprit reicht bis ins Ziel.",
+        "brief_fuel_short": "Bis ins Ziel fehlen etwa {l} Liter, Boxenstopp einplanen.",
+        "brief_bb": "Bremsbalance {v}",
+        "brief_tc": "Traktionskontrolle {v}",
+        "brief_abs": "ABS {v}",
+        "brief_temps": "Strecke {t} Grad, Luft {a} Grad.",
+        "brief_end": "Viel Erfolg!",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -117,6 +131,20 @@ _TEXT = {
         "gap_behind_closer": "closing by {amount}",
         "close_behind_race": "Heads up, car right behind, {gap}.",
         "close_behind": "Car right behind you.",
+        "brief_grid": "Starting P{p} of {n}.",
+        "brief_grid_class": "Starting P{p}, P{cp} of {cn} in class.",
+        "brief_fuel": "Fuel on board {l} litres",
+        "brief_fuel_laps": ", good for about {laps} laps",
+        "brief_race_laps": "Race distance {n} laps.",
+        "brief_race_time": "Race {m} minutes, about {n} laps.",
+        "brief_race_time_only": "Race {m} minutes.",
+        "brief_fuel_ok": "Fuel is enough to the finish.",
+        "brief_fuel_short": "About {l} litres short to the finish, plan a pit stop.",
+        "brief_bb": "Brake bias {v}",
+        "brief_tc": "traction control {v}",
+        "brief_abs": "ABS {v}",
+        "brief_temps": "Track {t} degrees, air {a} degrees.",
+        "brief_end": "Good luck!",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -322,6 +350,52 @@ class RaceEngineer:
             else:
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
         self._say(" ".join(parts), PRIO_LAP, "lap")
+
+    def announce_briefing(self, b: dict, force: bool = False) -> str | None:
+        """Start-Briefing ansagen; force = auch wenn die Ansageart abgewählt ist (Knopf im Dashboard)."""
+        if not force and "briefing" not in self.callouts:
+            return None
+        text = self.briefing_text(b)
+        if text:
+            self._say(text, PRIO_LAP, "briefing")
+        return text
+
+    def briefing_text(self, b: dict) -> str:
+        t, lang = self._t, self.lang
+        parts = []
+        if b.get("grid_position"):
+            if b.get("grid_class_position") and b.get("class_size"):
+                parts.append(t["brief_grid_class"].format(p=b["grid_position"], cp=b["grid_class_position"],
+                                                          cn=b["class_size"]))
+            elif b.get("field_size"):
+                parts.append(t["brief_grid"].format(p=b["grid_position"], n=b["field_size"]))
+        if b.get("fuel_level") is not None:
+            text = t["brief_fuel"].format(l=_num(b["fuel_level"], 1, lang))
+            if b.get("fuel_laps") is not None:
+                text += t["brief_fuel_laps"].format(laps=_num(b["fuel_laps"], 0, lang))
+            parts.append(text + ".")
+        if b.get("laps_total"):
+            parts.append(t["brief_race_laps"].format(n=b["laps_total"]))
+        elif b.get("time_total"):
+            minutes = round(b["time_total"] / 60)
+            parts.append(t["brief_race_time"].format(m=minutes, n=int(b["race_laps"])) if b.get("race_laps")
+                         else t["brief_race_time_only"].format(m=minutes))
+        if b.get("to_add") is not None:
+            parts.append(t["brief_fuel_ok"] if b["to_add"] <= 0
+                         else t["brief_fuel_short"].format(l=_num(b["to_add"], 0, lang)))
+        aids = []
+        if b.get("brake_bias") is not None:
+            aids.append(t["brief_bb"].format(v=_num(b["brake_bias"], 1, lang)))
+        for key in ("tc", "abs"):
+            if b.get(key) is not None:
+                aids.append(t[f"brief_{key}"].format(v=_num(b[key], 0, lang)))
+        if aids:
+            parts.append(t["join"].join(aids) + ".")
+        if b.get("track_temp") is not None and b.get("air_temp") is not None:
+            parts.append(t["brief_temps"].format(t=round(b["track_temp"]), a=round(b["air_temp"])))
+        if parts:
+            parts.append(t["brief_end"])
+        return " ".join(parts)
 
     def on_gaps(self, status: dict | None, line: bool = False, close_behind=None) -> None:
         """Abstände: nach jeder eigenen Linienüberfahrt im Rennen, und wenn jemand dicht auffährt."""

@@ -19,6 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Incidents: Ansage, Runde zählt nicht als Bestzeit
 - [x] Session-Statistik: Ø, Konstanz, Potenzial
 - [x] Abstände zu Vorder-/Hintermann im Rennen
+- [x] Start-Briefing in der Startaufstellung (Startplatz, Sprit, Fahrhilfen, Wetter)
 - [ ] Setup-Vorschläge
 
 ## Installation (Entwicklung)

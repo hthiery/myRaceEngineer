@@ -362,6 +362,14 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               und wie sich der Abstand in der Runde verändert hat. Zusätzlich eine Warnung, wenn jemand bis auf 0,8 s auffährt
               (nicht in der ersten Runde, einmal pro Annäherung). Im Training nur die Warnung, gezählt nach Reihenfolge auf der Strecke.</td>
               <td>„P5. Vorne 1,0, 1,2 Sekunden aufgeholt. Hinten 2,6, 1,3 Sekunden rausgefahren.“</td></tr>
+            <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
+              „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
+              Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
+              ABS (soweit das Auto sie hat) sowie Strecken- und Lufttemperatur. Verbrauch und Rundenzeit stammen aus dem Training
+              derselben Aufzeichnung, sonst aus früheren Sessions mit diesem Auto auf dieser Strecke. In der Live-Ansicht steht das
+              Briefing als Karte mit Knopf „Nochmal ansagen“.</td>
+              <td>„Startplatz 6 von 10. Getankt 30,0 Liter, reicht für etwa 12 Runden. Rennen 20 Minuten, etwa 14 Runden. Bis ins Ziel
+              fehlen etwa 7 Liter, Boxenstopp einplanen. Bremsbalance 54,5, Traktionskontrolle 3, ABS 2. Strecke 31 Grad, Luft 19 Grad.“</td></tr>
           </tbody>
         </table>
         <h3>Kurvenerkennung</h3>
@@ -404,6 +412,13 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               and how the gap changed over the lap. Plus a warning when someone closes to within 0.8 s (not on the first lap,
               once per approach). In practice only the warning, based on the order on track.</td>
               <td>“P5. Ahead 1.0, gained 1.2 seconds. Behind 2.6, pulled 1.3 seconds.”</td></tr>
+            <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
+              “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
+              how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and
+              track and air temperature. Consumption and lap time come from practice in the same recording, otherwise from earlier
+              sessions with this car on this track. The live view shows the briefing as a card with a “Say it again” button.</td>
+              <td>“Starting P6 of 10. Fuel on board 30.0 litres, good for about 12 laps. Race 20 minutes, about 14 laps. About 7 litres
+              short to the finish, plan a pit stop. Brake bias 54.5, traction control 3, ABS 2. Track 31 degrees, air 19 degrees.”</td></tr>
           </tbody>
         </table>
         <h3>Corner detection</h3>
@@ -675,6 +690,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
+          <tr><td><code>POST /api/briefing</code></td><td lang="de">Start-Briefing nochmal ansagen (nur Live, 409 vor der Startaufstellung)</td><td lang="en">Repeat the start briefing (live only, 409 before the grid)</td></tr>
           <tr><td><code>GET /api/garage61/status</code></td><td lang="de">Token prüfen: Benutzer, Plan, Berechtigungen</td><td lang="en">Check the token: user, plan, permissions</td></tr>
           <tr><td><code>GET /api/garage61/laps?session=&lt;id&gt;</code></td><td lang="de">Schnellste Garage61-Runden für Auto/Strecke der Session</td><td lang="en">Fastest Garage61 laps for the session's car/track</td></tr>
           <tr><td><code>GET /api/garage61/compare?session=&lt;id&gt;&amp;b=&lt;n&gt;&amp;lap=&lt;id&gt;&amp;lap_time=&lt;s&gt;</code></td><td lang="de">Delta eigene Runde B gegen Garage61-Runde; Kanäle über <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td><td lang="en">Delta of your lap B vs a Garage61 lap; channels via <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td></tr>

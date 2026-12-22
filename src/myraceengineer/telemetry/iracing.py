@@ -130,6 +130,56 @@ class IRacingSource:
             ))
         return cars, int(player)
 
+    def briefing_info(self) -> dict | None:
+        """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
+
+        Startplatz aus dem Qualifying-Ergebnis (iRacing zählt dort ab 0); fehlt es, die aktuelle
+        Position. Fahrhilfen (dc…) gibt es nicht in jedem Auto, dann None.
+        """
+        ir = self._ir
+        if not self.connected:
+            return None
+        num = ir["SessionNum"]
+        sessions = (ir["SessionInfo"] or {}).get("Sessions", [])
+        session = sessions[num] if num is not None and 0 <= num < len(sessions) else {}
+        driver_info = ir["DriverInfo"] or {}
+        player = driver_info.get("DriverCarIdx")
+        drivers = [d for d in driver_info.get("Drivers", [])
+                   if not d.get("CarIsPaceCar") and not d.get("IsSpectator")]
+        my_class = next((d.get("CarClassID") for d in drivers if d.get("CarIdx") == player), None)
+
+        grid = grid_class = None
+        for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
+            if res.get("CarIdx") == player:
+                grid = _to_int(res.get("Position"))
+                grid_class = _to_int(res.get("ClassPosition"))
+                grid = grid + 1 if grid is not None else None
+                grid_class = grid_class + 1 if grid_class is not None else None
+                break
+        if grid is None and player is not None:
+            pos = _safe(lambda: ir["CarIdxPosition"][player])
+            cpos = _safe(lambda: ir["CarIdxClassPosition"][player])
+            grid = pos if pos else None
+            grid_class = cpos if cpos else None
+
+        return {
+            "session_num": num,
+            "session_type": session.get("SessionType"),
+            "state": _to_int(ir["SessionState"]),
+            "grid_position": grid,
+            "grid_class_position": grid_class,
+            "field_size": len(drivers) or None,
+            "class_size": sum(1 for d in drivers if d.get("CarClassID") == my_class) or None,
+            "fuel_level": _opt_float(ir["FuelLevel"]),
+            "laps_total": _session_laps(session.get("SessionLaps")),
+            "time_total": _session_seconds(session.get("SessionTime")),
+            "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
+            "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),
+            "abs": _opt_float(_safe(lambda: ir["dcABS"])),
+            "track_temp": _opt_float(_safe(lambda: ir["TrackTempCrew"])) or _opt_float(_safe(lambda: ir["TrackTemp"])),
+            "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
+        }
+
     def close(self) -> None:
         self._ir.shutdown()
 
@@ -157,6 +207,32 @@ def _to_int(value) -> int | None:
         return int(value) if value is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _safe(fn):
+    """iRacing-Wert lesen, der je nach Auto fehlen kann."""
+    try:
+        return fn()
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return None
+
+
+def _session_laps(value) -> int | None:
+    """'20' -> 20, 'unlimited' -> None"""
+    try:
+        laps = int(str(value).split()[0])
+    except (TypeError, ValueError, IndexError):
+        return None
+    return laps if 0 < laps < 30000 else None
+
+
+def _session_seconds(value) -> float | None:
+    """'1800.0000 sec' -> 1800.0, 'unlimited' -> None"""
+    try:
+        secs = float(str(value).split()[0])
+    except (TypeError, ValueError, IndexError):
+        return None
+    return secs if 0 < secs < 1e6 else None
 
 
 def _parse_km(value: str | None) -> float | None:

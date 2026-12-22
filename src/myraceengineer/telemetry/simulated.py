@@ -98,6 +98,7 @@ class SimulatedSource:
             for i in range(opponents)
         ]
         self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
+        self._fuel_now = fuel
 
     def connect(self) -> bool:
         return True
@@ -157,6 +158,7 @@ class SimulatedSource:
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
             )
             self._state = (t, lap, pct)
+            self._fuel_now = fuel
             if final:
                 break
 
@@ -198,6 +200,35 @@ class SimulatedSource:
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name="Du" if idx == 0 else f"Fahrer {idx}",
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=pos))
         return cars, 0
+
+    GRID_SECONDS = 5.0  # so lange gilt der Simulator als "in der Startaufstellung"
+
+    def briefing_info(self) -> dict:
+        """Wie IRacingSource.briefing_info; im Rennen steht man die ersten Sekunden in der Startaufstellung."""
+        t = self._state[0]
+        race = "race" in self._session_type.lower()
+        grid = None
+        if race and self._opponents:
+            cars, _ = self.cars() if t > 0 else self._grid_cars()
+            grid = next(c.position for c in cars if c.idx == 0)
+        return {
+            "session_num": 0, "session_type": self._session_type,
+            "state": 2 if t < self.GRID_SECONDS else 4,
+            "grid_position": grid, "grid_class_position": grid,
+            "field_size": len(self._opponents) + 1, "class_size": len(self._opponents) + 1,
+            "fuel_level": round(self._fuel_now, 2),
+            "laps_total": self._laps if race and self._race_seconds is None else None,
+            "time_total": self._race_seconds,
+            "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
+        }
+
+    def _grid_cars(self):
+        saved = self._state
+        self._state = (0.0, 1, self._start_pct)
+        try:
+            return self.cars()
+        finally:
+            self._state = saved
 
     def _next_incident(self) -> float | None:
         if self._incident_rng.random() < self._incident_rate:

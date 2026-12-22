@@ -9,7 +9,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps")
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing")
 MODES = ("auto", "training", "race")
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
 REFERENCES = ("own", "alltime", "garage61")
@@ -39,7 +39,7 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training" oder "race"
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps"],
+        "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing"],
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt

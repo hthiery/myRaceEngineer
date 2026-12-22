@@ -10,6 +10,7 @@ API:
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
+  POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
   GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
@@ -96,6 +97,7 @@ class DashboardServer:
         garage61: Garage61Service | None = None,
         voices: Callable[[], list[dict]] | None = None,
         voice_test: Callable[[str | None], None] | None = None,
+        briefing: Callable[[], str | None] | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -104,6 +106,7 @@ class DashboardServer:
         self._voices_fn = voices
         self._voices_cache: list[dict] | None = None
         self.voice_test = voice_test
+        self.briefing = briefing
         handler = self._make_handler()
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -194,6 +197,13 @@ class DashboardServer:
                     raise _ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
                 self.voice_test(text)
                 return {"ok": True}
+            if method == "POST" and parts == ["briefing"]:
+                if self.briefing is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+                text = self.briefing()
+                if text is None:
+                    raise _ApiError(HTTPStatus.CONFLICT, "Noch kein Start-Briefing – erst in der Startaufstellung")
+                return {"ok": True, "text": text}
         except SettingsError as exc:
             raise _ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
         except Garage61Error as exc:
@@ -202,7 +212,7 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
         except ValueError as exc:
             raise _ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
-        if method != "GET" and parts in (["settings"], ["voice-test"]):
+        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"]):
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
 

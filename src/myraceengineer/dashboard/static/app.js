@@ -631,6 +631,8 @@ function renderLive() {
   document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
   renderGaps(s.gaps);
+  document.getElementById("live-briefing").hidden = !s.briefing_text;
+  document.getElementById("live-briefing-text").textContent = s.briefing_text || "";
   document.getElementById("live-inc-tile").hidden = s.incidents == null;
   document.getElementById("live-inc").textContent = s.incidents == null ? "—" : `${s.incidents}x`;
   const fuel = s.fuel;
@@ -853,6 +855,13 @@ form.addEventListener("input", (e) => {
 field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
 document.getElementById("set-g61-lap-clear").addEventListener("click", () => saveSettings({ garage61: { lap_id: "" } }));
+document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
+  try {
+    await sendJSON("/api/briefing", "POST", {});
+  } catch (err) {
+    alert(String(err.message || err));
+  }
+});
 document.getElementById("set-voice-test").addEventListener("click", async () => {
   if (!(await saveSettings(collectSettings()))) return;
   try {

@@ -287,6 +287,22 @@ class SessionStore:
                             "started": other.get("started")}
         return best
 
+    def fuel_per_lap(self, meta: dict, exclude: str | None = None, last: int = 20) -> float | None:
+        """Ø Verbrauch der letzten gemessenen Runden mit demselben Auto auf derselben Strecke."""
+        usage: list[tuple[str, int, float]] = []
+        for s in self.list_sessions():
+            if s["id"] == exclude:
+                continue
+            other = json.loads((self.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+            if not _same_combo(meta, other):
+                continue
+            usage += [(other.get("started") or s["id"], lap["number"], lap["fuel"])
+                      for lap in other.get("laps", []) if lap.get("fuel")]
+        if not usage:
+            return None
+        recent = [u[2] for u in sorted(usage)[-last:]]
+        return sum(recent) / len(recent)
+
     def load_lap(self, session_id: str, number: int) -> Lap:
         path = self.session_dir(session_id) / f"lap_{int(number):03d}.csv"
         if not path.is_file():
