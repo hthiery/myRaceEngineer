@@ -12,13 +12,14 @@ from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 class IRacingSource:
     """Liest den Spieler-Wagen live aus iRacing (nur Windows, iRacing muss laufen)."""
 
-    def __init__(self, poll_hz: float = 60.0) -> None:
+    IDLE_SLEEP = 0.002  # s, wenn noch kein neuer Messpunkt da ist
+
+    def __init__(self) -> None:
         try:
             import irsdk  # pyirsdk
         except ImportError as exc:  # pragma: no cover - abhängig von Installation
             raise RuntimeError("pyirsdk ist nicht installiert: pip install pyirsdk") from exc
         self._ir = irsdk.IRSDK()
-        self._interval = 1.0 / poll_hz
         self._last_tick: int | None = None
 
     def connect(self) -> bool:
@@ -63,12 +64,18 @@ class IRacingSource:
         return None
 
     def samples(self) -> Iterator[TelemetrySample]:
+        """Jeden Messpunkt liefern, den iRacing schreibt (60 pro Sekunde).
+
+        freeze_var_buffer_latest() wartet selbst auf den nächsten Messpunkt. Danach nicht noch
+        schlafen – sonst ist der übernächste schon da und jeder zweite geht verloren.
+        """
         ir = self._ir
         while self.connected:
             ir.freeze_var_buffer_latest()
             tick = ir["SessionTick"]
-            if tick != self._last_tick and ir["IsOnTrack"]:
-                self._last_tick = tick
+            fresh = tick != self._last_tick
+            self._last_tick = tick
+            if fresh and ir["IsOnTrack"]:
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
                     lap=int(ir["Lap"]),
@@ -89,7 +96,8 @@ class IRacingSource:
                     session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
                 )
             ir.unfreeze_var_buffer_latest()
-            time.sleep(self._interval)
+            if not fresh:
+                time.sleep(self.IDLE_SLEEP)
 
     def cars(self) -> tuple[list[CarState], int] | None:
         """Alle Autos im Feld (ohne Pace-Car und Zuschauer) und der Index des Spielers.
