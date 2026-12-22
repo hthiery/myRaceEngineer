@@ -1,0 +1,155 @@
+"""Gemeinsamer Kern von `mre live` und der Tray-Anwendung: Demo, Knöpfe, Dashboard und laufende Session."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+from myraceengineer.analysis import SessionStore
+from myraceengineer.buttons import ACTIONS, make_watcher
+from myraceengineer.controller import LiveController, SpeakerFactory
+from myraceengineer.demo import DemoRunner
+from myraceengineer.feed import feed, make_engineer
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.laps import Lap
+from myraceengineer.live import LiveSession
+from myraceengineer.recorder import SessionRecorder
+from myraceengineer.settings import SettingsStore
+from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.voice import list_voices
+from myraceengineer.voice.speaker import NullSpeaker
+
+
+def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
+    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
+    def test(text: str | None = None) -> None:
+        v = store.get()["voice"]
+        text = text or ("Funkcheck." if v["lang"] == "de" else "Radio check.")
+        speaker = current_speaker()
+        if speaker is not None and not isinstance(speaker, NullSpeaker):
+            speaker.say(text, priority=3)
+            return
+
+        def run() -> None:
+            tmp = factory(v)
+            try:
+                tmp.say(text, priority=3)
+                if hasattr(tmp, "wait_idle"):
+                    tmp.wait_idle()
+            finally:
+                tmp.close()
+
+        threading.Thread(target=run, name="voice-test", daemon=True).start()
+    return test
+
+
+class Runtime:
+    """Hält alles, was über einzelne Sessions hinweg lebt. Eine Session läuft von begin() bis end()."""
+
+    def __init__(self, store: SettingsStore, factory: SpeakerFactory, garage61: Garage61Service,
+                 data_dir: Path, voices_dir: Path, record: bool = True) -> None:
+        self.store, self.factory, self.garage61 = store, factory, garage61
+        self.data_dir, self.voices_dir, self.record = Path(data_dir), Path(voices_dir), record
+        self.demo = DemoRunner(store, factory, sessions=SessionStore(self.data_dir))
+        self.server = None
+        self.info: SessionInfo | None = None
+        self.recorder: SessionRecorder | None = None
+        self._live: tuple[LiveSession, LiveController] | None = None
+        self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
+        self.buttons = make_watcher(self._bindings, self._on_button)
+        if self.buttons is not None:
+            self.buttons.start()
+
+    # --- Zustand ---------------------------------------------------------------------
+
+    @property
+    def controller(self) -> LiveController | None:
+        """Steuerung der echten Session, sonst die der Demo."""
+        live = self._live
+        return live[1] if live is not None else self.demo.controller
+
+    def snapshot(self) -> dict:
+        live = self._live
+        if live is None:
+            return {**self.demo.snapshot(), "demo": self.demo.status()}
+        return {**live[0].snapshot(), **live[1].status(), "demo": self.demo.status()}
+
+    def fast_snapshot(self) -> dict:
+        live = self._live
+        return (live[0] if live is not None else self.demo).fast_snapshot()
+
+    def _bindings(self) -> dict[str, str]:
+        engineer = self.store.get()["engineer"]
+        return {action: engineer[key] for action, key in ACTIONS.items()}
+
+    def _on_button(self, action: str) -> None:
+        if (controller := self.controller) is not None:
+            controller.on_button(action)
+
+    def _ask_corner(self) -> str | None:
+        controller = self.controller
+        return controller.ask_next_corner() if controller is not None else None
+
+    def _briefing(self) -> str | None:
+        controller = self.controller
+        return controller.repeat_briefing() if controller is not None else None
+
+    # --- Dashboard -------------------------------------------------------------------
+
+    def open_dashboard(self, host: str, port: int):
+        """Dashboard starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie"."""
+        from myraceengineer.dashboard import DashboardServer
+
+        self.server = DashboardServer(
+            self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
+            garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
+            briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
+            live_fast=self.fast_snapshot, live_access=lambda: self._live,
+        )
+        self.server.start()
+        return self.server
+
+    def close_dashboard(self) -> None:
+        server, self.server = self.server, None
+        if server is not None:
+            server.stop()
+
+    # --- Session ---------------------------------------------------------------------
+
+    def begin(self, source) -> tuple[LiveSession, LiveController]:
+        """Echte Telemetrie ist da: Demo beenden, Aufzeichnung und Renningenieur starten."""
+        self.demo.block()
+        self.info = info = source.session_info()
+        self.recorder = SessionRecorder(self.data_dir, info) if self.record else None
+        settings = self.store.get()
+        # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
+        # kann über die Einstellungen jederzeit eingeschaltet werden.
+        engineer = make_engineer(settings, info)
+        session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+        controller = LiveController(self.store, session, engineer, info, self.factory, self.garage61,
+                                    history=SessionStore(self.data_dir))
+        controller.start()
+        self._live = (session, controller)
+        if settings["voice"]["enabled"]:
+            engineer.greet()
+        return self._live
+
+    def feed(self, source) -> Iterator[tuple[TelemetrySample, Lap | None]]:
+        return feed(source, *self._live)
+
+    def end(self) -> None:
+        """Session vorbei: Stimme schließen, die Demo ist wieder möglich."""
+        live, self._live, self.info = self._live, None, None
+        if live is not None:
+            live[1].close()
+        self.demo.unblock()
+
+    def close(self) -> None:
+        self.demo.block()
+        self.close_dashboard()
+        live, self._live = self._live, None
+        if live is not None:
+            live[1].close()
+        if self.buttons is not None:
+            self.buttons.stop()

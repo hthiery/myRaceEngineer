@@ -137,6 +137,11 @@ class DemoRunner:
             self._blocked = True
         self.stop()
 
+    def unblock(self) -> None:
+        """Echte Session vorbei: Demo wieder zulassen."""
+        with self._lock:
+            self._blocked = False
+
     def _drive(self, run: _Run) -> None:
         source = controller = None
         try:

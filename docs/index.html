@@ -213,6 +213,23 @@ pip install -e ".[dev]"</code></pre>
     <!-- ================================================================ -->
     <section id="commands">
       <h2><span lang="de">Befehle</span><span lang="en">Commands</span></h2>
+      <h3 id="tray"><code>mre</code> <span lang="de">(Tray-Anwendung)</span><span lang="en">(tray application)</span></h3>
+      <p lang="de">Ohne weiteren Befehl startet die Tray-Anwendung (auch <code>mre app</code>). Sie legt ein Lenkrad-Symbol in den
+        Infobereich der Taskleiste, läuft im Hintergrund und verbindet sich mit jeder iRacing-Session, eine nach der anderen. Die Anzeige
+        bleibt im Browser: Ein Klick auf das Symbol öffnet das Dashboard. Der Punkt am Symbol ist grau (wartet auf iRacing), grün (verbunden)
+        oder orange (Demo). Ein Rechtsklick öffnet das Menü mit Modus, Sprachansagen, Stimme, Lautstärke, Sprache, Demo, Freigabe im
+        Netzwerk und Beenden. Änderungen gelten sofort und werden gespeichert.</p>
+      <p lang="en">Without a further command the tray application starts (also <code>mre app</code>). It puts a steering wheel icon in the
+        notification area of the taskbar, runs in the background and connects to every iRacing session, one after another. The display stays
+        in the browser: a click on the icon opens the dashboard. The dot on the icon is grey (waiting for iRacing), green (connected) or
+        orange (demo). A right click opens the menu with mode, voice callouts, voice, volume, language, demo, network sharing and quit.
+        Changes apply at once and are saved.</p>
+      <p lang="de">Ohne Konsolenfenster startet sie mit <code>.venv\Scripts\pythonw.exe -m myraceengineer</code>; Meldungen stehen dann in
+        <code>data/app.log</code>. Ein zweiter Start öffnet nur das Dashboard. Optionen: <code>--port</code>, <code>--no-browser</code>,
+        <code>--data-dir</code>, <code>--config</code>. Unter Linux läuft die Anwendung ohne Symbol bis <kbd>Strg</kbd>+<kbd>C</kbd>.</p>
+      <p lang="en">Start it without a console window with <code>.venv\Scripts\pythonw.exe -m myraceengineer</code>; messages then go to
+        <code>data/app.log</code>. A second start only opens the dashboard. Options: <code>--port</code>, <code>--no-browser</code>,
+        <code>--data-dir</code>, <code>--config</code>. On Linux the application runs without an icon until <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
       <h3><code>mre live</code></h3>
       <p lang="de">Liest Live-Telemetrie, zeigt eine Statuszeile in der Konsole und zeichnet Runden auf.</p>
       <p lang="en">Reads live telemetry, shows a status line in the console and records laps.</p>
@@ -857,6 +874,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   dashboard/
     server.py       DashboardServer
     static/         index.html, app.js, i18n.js, style.css
+  runtime.py        Runtime – gemeinsamer Kern / shared core
+  app.py            App – Tray-Anwendung / tray application
+  tray.py           WindowsTray
   cli.py            mre
 tests/
 docs/index.html</code></pre>

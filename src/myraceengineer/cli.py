@@ -1,27 +1,21 @@
-"""Kommandozeile: `mre live` zeigt Live-Daten an und zeichnet Runden auf."""
+"""Kommandozeile: `mre` startet die Tray-Anwendung, `mre live` begleitet eine Session in der Konsole."""
 
 from __future__ import annotations
 
 import argparse
 import sys
-import threading
 import time
 import webbrowser
 from pathlib import Path
 
-from myraceengineer.analysis import SessionStore
-from myraceengineer.buttons import ACTIONS, make_watcher
 from myraceengineer.controller import LiveController
-from myraceengineer.demo import DemoRunner
 from myraceengineer.engineer import ALL_CALLOUTS
-from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.imports import ImportStore
 from myraceengineer.live import LiveSession
 from myraceengineer.voice import list_voices, make_speaker
-from myraceengineer.voice.speaker import NullSpeaker
-from myraceengineer.recorder import SessionRecorder
-from myraceengineer.settings import MODE_NAMES, MODES, SettingsError, SettingsStore
+from myraceengineer.runtime import Runtime, voice_tester
+from myraceengineer.settings import CALLOUT_KINDS, MODE_NAMES, MODES, SettingsError, SettingsStore
 from myraceengineer.telemetry.source import TelemetrySource
 
 __all__ = ["LiveSession", "main"]
@@ -98,42 +92,9 @@ def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service
     return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=cache, imports=imports)
 
 
-def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
-    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
-    def test(text: str | None) -> None:
-        v = store.get()["voice"]
-        text = text or ("Funkcheck." if v["lang"] == "de" else "Radio check.")
-        speaker = current_speaker()
-        if speaker is not None and not isinstance(speaker, NullSpeaker):
-            speaker.say(text, priority=3)
-            return
-
-        def run() -> None:
-            tmp = factory(v)
-            try:
-                tmp.say(text, priority=3)
-                if hasattr(tmp, "wait_idle"):
-                    tmp.wait_idle()
-            finally:
-                tmp.close()
-
-        threading.Thread(target=run, name="voice-test", daemon=True).start()
-    return test
-
-
-def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
-                     live_snapshot=None, voice_test=None, briefing=None, demo=None,
-                     ask_corner=None, buttons=None, live_fast=None, live_access=None):
-    from myraceengineer.dashboard import DashboardServer
-
-    server = DashboardServer(
-        Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
-        settings=store, garage61=garage61, voices=lambda: list_voices(_voices_dir(args)), voice_test=voice_test, briefing=briefing,
-        demo=demo, ask_corner=ask_corner, buttons=buttons, live_fast=live_fast,
-        live_access=live_access,
-    )
-    _print_dashboard_urls(server)
-    return server
+def make_runtime(args: argparse.Namespace, store: SettingsStore) -> Runtime:
+    return Runtime(store, _speaker_factory(args), _garage61(store, args), Path(args.data_dir), _voices_dir(args),
+                   record=not getattr(args, "no_record", False))
 
 
 def _print_dashboard_urls(server) -> None:
@@ -146,132 +107,78 @@ def _print_dashboard_urls(server) -> None:
 
 
 def run_live(args: argparse.Namespace) -> int:
-    store = _load_settings(args)
-    factory = _speaker_factory(args)
-    garage61 = _garage61(store, args)
+    """Eine Session in der Konsole begleiten; endet, wenn iRacing die Session beendet."""
+    runtime = make_runtime(args, _load_settings(args))
     source = _make_source(args)
-    holder: dict = {}
-    demo = DemoRunner(store, factory, sessions=SessionStore(Path(args.data_dir)))  # per Knopf im Dashboard, solange iRacing nicht läuft
-    server = None
-
-    def active_controller() -> LiveController | None:
-        return holder.get("controller") or demo.controller
-
-    def ask_corner() -> str | None:
-        controller = active_controller()
-        return controller.ask_next_corner() if controller is not None else None
-
-    def on_button(action: str) -> None:
-        controller = active_controller()
-        if controller is not None:
-            controller.on_button(action)
-
-    def bindings() -> dict[str, str]:
-        engineer = store.get()["engineer"]
-        return {action: engineer[key] for action, key in ACTIONS.items()}
-
-    buttons = make_watcher(bindings, on_button)
-    if buttons is not None:
-        buttons.start()
-    if args.dashboard:
-        # Dashboard sofort starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie".
-        def snapshot() -> dict:
-            if "session" not in holder:
-                return {**demo.snapshot(), "demo": demo.status()}
-            return {**holder["session"].snapshot(), **holder["controller"].status(), "demo": demo.status()}
-
-        def fast_snapshot() -> dict:
-            return (holder["session"] if "session" in holder else demo).fast_snapshot()
-
-        def repeat_briefing() -> str | None:
-            controller = active_controller()
-            return controller.repeat_briefing() if controller is not None else None
-
-        server = _start_dashboard(
-            args, store, garage61, snapshot,
-            voice_test=_voice_tester(store, factory, lambda: getattr(active_controller(), "speaker", None)),
-            briefing=repeat_briefing, demo=demo, ask_corner=ask_corner, buttons=buttons,
-            live_fast=fast_snapshot,
-            live_access=lambda: (holder["session"], holder["controller"]) if "session" in holder else None,
-        )
-        server.start()
-        if not args.no_browser:
-            webbrowser.open(server.url + "#live")
-
-    print("Warte auf iRacing …" if not args.sim else "Starte Simulator …", flush=True)
     try:
+        if args.dashboard:
+            _print_dashboard_urls(runtime.open_dashboard(args.host, args.port))
+            if not args.no_browser:
+                webbrowser.open(runtime.server.url + "#live")
+        print("Warte auf iRacing …" if not args.sim else "Starte Simulator …", flush=True)
         while not source.connect():
             time.sleep(1.0)
-    except KeyboardInterrupt:
-        demo.block()
-        if server is not None:
-            server.stop()
-        print("\nBeendet.")
-        return 0
-    demo.block()  # echte Telemetrie hat Vorrang
-
-    info = source.session_info()
-    print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
-    recorder = None if args.no_record else SessionRecorder(Path(args.data_dir), info)
-    if recorder:
-        print(f"Aufzeichnung nach: {recorder.path}")
-
-    settings = store.get()
-    # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
-    # kann über die Einstellungsseite jederzeit eingeschaltet werden.
-    engineer = make_engineer(settings, info)
-    session = LiveSession(recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
-
-    controller = LiveController(store, session, engineer, info, factory, garage61,
-                                history=SessionStore(Path(args.data_dir)))
-    controller.start()
-    holder["controller"] = controller
-    holder["session"] = session
-    if settings["voice"]["enabled"]:
-        callouts = ",".join(c for c in ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing") if c in engineer.callouts)
-        print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or args.speaker} ({callouts})")
-        engineer.greet()
-    auto = " (automatisch nach Sessionart)" if settings["mode"]["active"] == "auto" else ""
-    print(f"Modus: {MODE_NAMES[controller.mode]}{auto}")
-    if settings["garage61"]["reference"] == "garage61":
-        print("Garage61-Referenz wird geladen …")
-    last_print = 0.0
-    try:
-        for s, finished in feed(source, session, controller):
-            if finished is not None:
-                if finished.valid:
-                    status = "gültig"
-                elif finished.incidents:
-                    status = f"Incident {finished.incidents}x"
-                else:
-                    status = "Box" if finished.pit else "unvollständig"
-                best = session.best.lap_time if session.best else None
-                line = (
-                    f"Runde {finished.number:3d}: {fmt_time(finished.lap_time)} ({status})"
-                    f"   Bestzeit: {fmt_time(best)}"
-                )
-                print("\r" + line.ljust(_STATUS_WIDTH))
-            now = time.monotonic()
-            if now - last_print >= 0.2:
-                last_print = now
-                elapsed = session.detector.elapsed(s)
-                status_line = (
-                    f"L{s.lap:3d} {s.lap_dist_pct * 100:5.1f}%  {fmt_time(elapsed)}  "
-                    f"Δ {fmt_delta(session.delta)}  {s.speed_kmh:5.1f} km/h  G{s.gear}  "
-                    f"Gas {s.throttle * 100:3.0f}%  Bremse {s.brake * 100:3.0f}%"
-                    + (f"  Sprit {s.fuel_level:4.1f} l" if s.fuel_level is not None else "")
-                )
-                sys.stdout.write("\r" + status_line.ljust(_STATUS_WIDTH))
-                sys.stdout.flush()
+        session, controller = runtime.begin(source)
+        _print_session(runtime, controller, args.speaker)
+        _show_live(runtime.feed(source), session)
     except KeyboardInterrupt:
         pass
     finally:
         source.close()
-        if server is not None:
-            server.stop()
-        controller.close()
+        runtime.close()
         print("\nBeendet.")
     return 0
+
+
+def _print_session(runtime: Runtime, controller: LiveController, speaker_kind: str) -> None:
+    info, settings = runtime.info, runtime.store.get()
+    print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
+    if runtime.recorder:
+        print(f"Aufzeichnung nach: {runtime.recorder.path}")
+    if settings["voice"]["enabled"]:
+        callouts = ",".join(c for c in CALLOUT_KINDS if c in controller.engineer.callouts)
+        print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or speaker_kind} ({callouts})")
+    auto = " (automatisch nach Sessionart)" if settings["mode"]["active"] == "auto" else ""
+    print(f"Modus: {MODE_NAMES[controller.mode]}{auto}")
+    if settings["garage61"]["reference"] == "garage61":
+        print("Garage61-Referenz wird geladen …")
+
+
+def _show_live(stream, session: LiveSession) -> None:
+    """Runden und eine laufende Statuszeile in der Konsole."""
+    last_print = 0.0
+    for s, finished in stream:
+        if finished is not None:
+            if finished.valid:
+                status = "gültig"
+            elif finished.incidents:
+                status = f"Incident {finished.incidents}x"
+            else:
+                status = "Box" if finished.pit else "unvollständig"
+            best = session.best.lap_time if session.best else None
+            line = (
+                f"Runde {finished.number:3d}: {fmt_time(finished.lap_time)} ({status})"
+                f"   Bestzeit: {fmt_time(best)}"
+            )
+            print("\r" + line.ljust(_STATUS_WIDTH))
+        now = time.monotonic()
+        if now - last_print >= 0.2:
+            last_print = now
+            elapsed = session.detector.elapsed(s)
+            status_line = (
+                f"L{s.lap:3d} {s.lap_dist_pct * 100:5.1f}%  {fmt_time(elapsed)}  "
+                f"Δ {fmt_delta(session.delta)}  {s.speed_kmh:5.1f} km/h  G{s.gear}  "
+                f"Gas {s.throttle * 100:3.0f}%  Bremse {s.brake * 100:3.0f}%"
+                + (f"  Sprit {s.fuel_level:4.1f} l" if s.fuel_level is not None else "")
+            )
+            sys.stdout.write("\r" + status_line.ljust(_STATUS_WIDTH))
+            sys.stdout.flush()
+
+
+def run_app(args: argparse.Namespace) -> int:
+    from myraceengineer.app import run
+
+    return run(args)
 
 
 def _parse_callouts(value: str) -> frozenset[str]:
@@ -316,8 +223,12 @@ def _add_voice_options(p: argparse.ArgumentParser, defaults: bool = True) -> Non
 
 def run_dashboard(args: argparse.Namespace) -> int:
     store = _load_settings(args)
-    server = _start_dashboard(args, store, _garage61(store, args),
-                              voice_test=_voice_tester(store, _speaker_factory(args)))
+    from myraceengineer.dashboard import DashboardServer
+
+    server = DashboardServer(
+        Path(args.data_dir), host=args.host, port=args.port, settings=store, garage61=_garage61(store, args),
+        voices=lambda: list_voices(_voices_dir(args)), voice_test=voice_tester(store, _speaker_factory(args)))
+    _print_dashboard_urls(server)
     print("Beenden mit Strg+C")
     if not args.no_browser:
         webbrowser.open(server.url + "#analysis")
@@ -342,7 +253,14 @@ _HOST_HELP = (
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="mre", description="myRaceEngineer – iRacing Telemetrie")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = parser.add_subparsers(dest="command")
+
+    app = sub.add_parser("app", help="Tray-Anwendung (Standard ohne Befehl): läuft im Hintergrund, Anzeige im Browser")
+    app.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
+    app.add_argument("--no-browser", action="store_true", help="Browser nicht öffnen")
+    app.add_argument("--data-dir", default=None, help="Ordner mit Aufzeichnungen")
+    app.add_argument("--config", default=None, help=_CONFIG_HELP)
+    app.set_defaults(func=run_app)
 
     live = sub.add_parser("live", help="Live-Anzeige und Aufzeichnung")
     live.add_argument("--sim", action="store_true", help="Simulator statt iRacing verwenden")
@@ -397,5 +315,6 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")  # Δ/Umlaute auf alten Konsolen
-    args = build_parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    args = build_parser().parse_args(argv or ["app"])
     return args.func(args)

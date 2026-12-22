@@ -68,6 +68,11 @@ DEFAULTS: dict = {
     },
 }
 
+DEFAULTS["app"] = {  # nur Tray-Anwendung
+    "lan": False,  # Dashboard für andere Geräte im Netzwerk, ohne Passwort
+    "open_browser": True,  # beim Start das Dashboard öffnen
+}
+
 SECRET_FIELDS = {("garage61", "token")}
 
 
@@ -151,6 +156,10 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if not isinstance(v["callouts"], list) or any(c not in CALLOUT_KINDS for c in v["callouts"]):
         raise SettingsError(f"voice.callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
     v["callouts"] = [c for c in CALLOUT_KINDS if c in v["callouts"] and c != "corners"]  # sortiert, ohne Doppelte
+
+    for key in DEFAULTS["app"]:
+        if not isinstance(result["app"][key], bool):
+            raise SettingsError(f"app.{key}: true/false erwartet")
 
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)

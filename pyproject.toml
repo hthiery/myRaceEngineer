@@ -19,6 +19,9 @@ voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für di
 [project.scripts]
 mre = "myraceengineer.cli:main"
 
+[project.gui-scripts]
+myraceengineer = "myraceengineer.app:main"  # Tray-Anwendung ohne Konsolenfenster
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

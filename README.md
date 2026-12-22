@@ -36,6 +36,7 @@ pip install -e ".[dev]"
 ## Benutzung
 
 ```powershell
+mre                 # Tray-Anwendung: läuft im Hintergrund, Anzeige im Browser
 mre live            # wartet auf iRacing, zeigt Live-Daten und zeichnet auf
 mre live --sim      # Simulator statt iRacing
 mre live --sim --fast --laps 5   # 5 simulierte Runden ohne Echtzeit
@@ -91,5 +92,8 @@ src/myraceengineer/
   engineer.py             RaceEngineer (Ansagen DE/EN)
   voice/                  Sprachausgabe über Windows-Stimmen
   dashboard/              Webserver und Oberfläche
+  runtime.py              Gemeinsamer Kern von Tray-Anwendung und `mre live`
+  app.py                  Tray-Anwendung (Sessions, Menü)
+  tray.py                 Windows-Tray-Symbol
   cli.py                  Kommando `mre`
 ```

@@ -22,6 +22,7 @@ class IRacingSource:
             raise RuntimeError("pyirsdk ist nicht installiert: pip install pyirsdk") from exc
         self._ir = irsdk.IRSDK()
         self._last_tick: int | None = None
+        self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
         self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
         self._rivals_due = 0.0
 
@@ -73,7 +74,7 @@ class IRacingSource:
         schlafen – sonst ist der übernächste schon da und jeder zweite geht verloren.
         """
         ir = self._ir
-        while self.connected:
+        while self.connected and not self.stopping:
             ir.freeze_var_buffer_latest()
             tick = ir["SessionTick"]
             fresh = tick != self._last_tick
