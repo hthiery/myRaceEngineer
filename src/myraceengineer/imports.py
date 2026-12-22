@@ -26,6 +26,7 @@ from pathlib import Path
 from myraceengineer.analysis import LapTrace, _same_combo
 from myraceengineer.garage61 import parse_lap_csv, sample_rate
 from myraceengineer.laps import Lap
+from myraceengineer.rivals import RivalLap, lap_table
 
 PREFIX = "import-"
 MAX_TIME_MISMATCH = 0.03  # Anteil, um den gerechnete und angegebene Rundenzeit abweichen dürfen
@@ -74,20 +75,34 @@ class ImportStore:
             )
         lap = parse_lap_csv(table, lap_time=lap_time, track_length_m=length)
         LapTrace.from_lap(lap)
-        lap_id = PREFIX + hashlib.sha256((table + repr(_combo(meta))).encode("utf-8")).hexdigest()[:16]
-        entry = {
-            "id": lap_id,
+        fields = {
             "lap_time": round(lap_time, 3),
             "lap_time_source": "file" if stated else "computed",
             "driver": (driver.strip() or info.get("driver") or name.get("driver") or "Import")[:80],
-            "date": datetime.now().isoformat(timespec="seconds"),
             "filename": filename[:200],
-            "telemetry": True,
             "file_car": name.get("car"),
-            **_combo(meta),
         }
         if meta.get("track_only"):
-            entry |= {"track_only": True, "distance_m": round(_distance(lap), 1)}
+            fields |= {"track_only": True, "distance_m": round(_distance(lap), 1)}
+        return self._store(table, meta, fields)
+
+    def add_recorded(self, lap: RivalLap, meta: dict, driver: dict) -> dict:
+        """Mitgeschriebene Runde eines anderen Fahrers der Session auf Wunsch des Nutzers speichern."""
+        length = meta.get("track_length_m")
+        if not length:
+            raise ImportFailed("Streckenlänge unbekannt")
+        rows = [(f"{t:.4f}", f"{p:.6f}", f"{v:.3f}", f"{b:.0f}") for t, p, v, b in lap_table(lap, length)]
+        table = _write((["Time", "LapDistPct", "Speed", "Brake"], rows))
+        LapTrace.from_lap(parse_lap_csv(table, lap_time=lap.lap_time, track_length_m=length))
+        return self._store(table, meta, {
+            "lap_time": round(lap.lap_time, 3), "lap_time_source": "iracing", "driver": driver["name"][:80],
+            "filename": "", "file_car": driver.get("car"), "estimated": True,
+        })
+
+    def _store(self, table: str, meta: dict, fields: dict) -> dict:
+        lap_id = PREFIX + hashlib.sha256((table + repr(_combo(meta))).encode("utf-8")).hexdigest()[:16]
+        entry = {"id": lap_id, "date": datetime.now().isoformat(timespec="seconds"), "telemetry": True,
+                 **fields, **_combo(meta)}
         self.directory.mkdir(parents=True, exist_ok=True)
         (self.directory / f"{lap_id}.csv").write_text(table, encoding="utf-8", newline="")
         (self.directory / f"{lap_id}.json").write_text(json.dumps(entry, ensure_ascii=False, indent=2), encoding="utf-8")

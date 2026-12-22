@@ -9,6 +9,7 @@ from myraceengineer import briefing
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
+from myraceengineer.rivals import to_lap
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
@@ -236,6 +237,25 @@ class LiveController:
 
         self._ref_thread = threading.Thread(target=load, name="garage61-reference", daemon=True)
         self._ref_thread.start()
+
+    def use_rival(self, idx: int | None) -> None:
+        """Mitgeschriebene Runde eines anderen Fahrers als Referenz, nur für diese Session.
+
+        Weder Runde noch Auswahl werden gespeichert. None: zurück zur eingestellten Referenz.
+        """
+        if idx is None:
+            self._apply_reference(self.store.get()["garage61"])
+            return
+        driver, recorded = self.session.rivals.lap(idx)
+        if not self.info.track_length_m:
+            raise ValueError("Streckenlänge unbekannt")
+        lap = to_lap(recorded, self.info.track_length_m)
+        self._ref_generation += 1  # ein noch laufendes Laden gilt nicht mehr
+        info = {"source": "rival", "driver": driver["name"], "lap_id": f"rival-{idx}"}
+        self._g61_ref = (lap, info)
+        self._apply_external()
+        self.reference_status = {"state": "ok", **info, "lap_time": recorded.lap_time}
+        print(f"\nReferenz: {driver['name']} {recorded.lap_time:.3f} s (diese Session)")
 
     def _load_alltime(self) -> None:
         self._g61_ref = None

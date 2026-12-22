@@ -1,6 +1,8 @@
 import pytest
 
 from myraceengineer.analysis import LapTrace, SessionStore, compare
+from myraceengineer.live import LiveSession
+from myraceengineer.telemetry.simulated import SimulatedSource
 
 
 def test_sector_times_sum_to_lap_time(recorded_session):
@@ -129,3 +131,24 @@ def test_session_detail_has_stats(recorded_session):
     assert detail["stats"]["valid_laps"] == 3
     assert detail["stats"]["fuel_per_lap"] is not None
     assert detail["stats"]["potential"] >= 0
+
+
+def test_delta_to_own_best_next_to_external_reference():
+    laps, live = [], LiveSession()
+    for s in SimulatedSource(laps=3, realtime=False, seed=11).samples():
+        lap = live.process(s)
+        if lap is None:
+            continue
+        laps.append(lap)
+        if len(laps) == 1:
+            live.set_external_reference(lap, {"source": "garage61"})
+    assert live.best.lap_time < live.external.lap_time
+    pct, elapsed = 0.5, 45.0
+    s = live._last
+    live.process(type(s)(**{**{n: getattr(s, n) for n in s.field_names()},
+                            "session_time": s.session_time + elapsed, "lap_dist_pct": pct}))
+    elapsed = live.detector.elapsed(live._last)
+    snap = live.snapshot()
+    assert snap["delta"] == pytest.approx(live.external.delta(pct, elapsed))
+    assert snap["delta_best"] == pytest.approx(live.best.delta(pct, elapsed))
+    assert snap["delta_best"] != snap["delta"] and live.fast_snapshot()["delta_best"] == snap["delta_best"]

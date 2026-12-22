@@ -22,6 +22,8 @@ class IRacingSource:
             raise RuntimeError("pyirsdk ist nicht installiert: pip install pyirsdk") from exc
         self._ir = irsdk.IRSDK()
         self._last_tick: int | None = None
+        self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
+        self._rivals_due = 0.0
 
     def connect(self) -> bool:
         if self._ir.is_initialized and self._ir.is_connected:
@@ -76,6 +78,8 @@ class IRacingSource:
             tick = ir["SessionTick"]
             fresh = tick != self._last_tick
             self._last_tick = tick
+            if fresh and self.rivals is not None and int(tick) % 2 == 0:  # 30 pro Sekunde reichen
+                self._feed_rivals()
             if fresh and ir["IsOnTrack"]:
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
@@ -138,6 +142,43 @@ class IRacingSource:
                 on_pit_road=bool(pit[idx]) if idx < len(pit) else False,
             ))
         return cars, int(player)
+
+    def _feed_rivals(self) -> None:
+        ir = self._ir
+        now = float(ir["SessionTime"])
+        if abs(now - self._rivals_due) >= 1.0:  # auch nach einem Sprung der Sitzungszeit
+            self._rivals_due = now
+            self.rivals.set_drivers(self.standings())
+        pcts, surfaces, last = ir["CarIdxLapDistPct"], ir["CarIdxTrackSurface"], ir["CarIdxLastLapTime"]
+        if pcts and surfaces and last:
+            self.rivals.update(now, pcts, surfaces, last)
+
+    def standings(self) -> list[dict]:
+        """Alle Fahrer der Session mit Auto, iRating, Bestzeit und letzter Runde."""
+        ir = self._ir
+        info = ir["DriverInfo"] or {}
+        player = info.get("DriverCarIdx")
+        drivers = [d for d in info.get("Drivers", []) if not d.get("CarIsPaceCar") and not d.get("IsSpectator")]
+        me = next((d for d in drivers if d.get("CarIdx") == player), {})
+        num, sessions = ir["SessionNum"], (ir["SessionInfo"] or {}).get("Sessions", [])
+        session = sessions[num] if num is not None and 0 <= num < len(sessions) else {}
+        results = {r.get("CarIdx"): r for r in session.get("ResultsPositions") or []}
+        best, last, surface = ir["CarIdxBestLapTime"] or [], ir["CarIdxLastLapTime"] or [], ir["CarIdxTrackSurface"] or []
+        rows = []
+        for d in drivers:
+            idx = d.get("CarIdx")
+            if idx is None:
+                continue
+            res = results.get(idx, {})  # auch für Fahrer, die gerade nicht im Auto sitzen
+            rows.append({
+                "idx": idx, "user_id": d.get("UserID"), "name": d.get("UserName", ""), "car": d.get("CarScreenName", ""),
+                "irating": _to_int(d.get("IRating")), "me": idx == player,
+                "same_car": d.get("CarID") == me.get("CarID"), "same_class": d.get("CarClassID") == me.get("CarClassID"),
+                "best": _lap_time(best, idx) or _positive(res.get("FastestTime")),
+                "last": _lap_time(last, idx) or _positive(res.get("LastTime")),
+                "on_track": idx < len(surface) and surface[idx] == 3,
+            })
+        return rows
 
     def briefing_info(self) -> dict | None:
         """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
@@ -227,6 +268,15 @@ class IRacingSource:
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _positive(value) -> float | None:
+    v = _opt_float(value)
+    return v if v is not None and v > 0 else None
+
+
+def _lap_time(values, idx: int) -> float | None:
+    return _positive(values[idx]) if idx < len(values) else None
 
 
 def _opt_float(value) -> float | None:

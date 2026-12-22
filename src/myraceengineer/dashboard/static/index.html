@@ -56,6 +56,9 @@
             <div class="tile-label" data-i18n="live.delta"></div>
             <div class="tile-value" id="live-delta">—</div>
             <div class="tile-sub muted" id="live-reference"></div>
+            <div class="tile-second" id="live-delta-best-row" hidden>
+              <span class="muted" data-i18n="live.deltaBest"></span> <span class="num" id="live-delta-best">—</span>
+            </div>
           </div>
           <div class="tile">
             <div class="tile-label"><span data-i18n="live.current"></span> <span id="live-lap"></span></div>
@@ -117,6 +120,19 @@
           <p class="muted" id="live-refs-hint"></p>
           <div id="live-imp-status" class="notice" role="status" hidden></div>
           <div id="live-refs-laps"></div>
+        </div>
+        <div class="card" id="live-rivals" hidden>
+          <div class="card-head">
+            <h2 data-i18n="rivals.title"></h2>
+            <select id="live-rivals-filter" data-i18n-title="rivals.filter">
+              <option value="car" data-i18n="rivals.car"></option>
+              <option value="class" data-i18n="rivals.class" selected></option>
+              <option value="all" data-i18n="rivals.all"></option>
+            </select>
+          </div>
+          <p class="muted" data-i18n="rivals.hint"></p>
+          <div id="live-rivals-status" class="notice notice-error" role="status" hidden></div>
+          <div id="live-rivals-table"></div>
         </div>
         <div class="card" id="live-briefing" hidden>
           <h2 data-i18n="live.briefing"></h2>

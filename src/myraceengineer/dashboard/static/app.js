@@ -666,7 +666,7 @@ function renderCompare(chartsEl) {
 
 // ---------- Live ----------------------------------------------------------------------
 
-const live = { timer: null, group: new ChartGroup(), chart: null, lapsKey: null, last: null };
+const live = { stream: null, timer: null, frame: 0, group: new ChartGroup(), chart: null, lapsKey: null, last: null };
 
 function ensureLiveChart() {
   if (live.chart) return;
@@ -683,10 +683,42 @@ async function pollLive() {
   } catch {
     s = { available: false };
   }
+  showLive(s);
+}
+
+function showLive(s) {
   live.last = s;
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
+}
+
+function setText(id, text) {
+  const node = document.getElementById(id);
+  if (node.textContent !== String(text)) node.textContent = text;
+}
+
+function setClass(id, cls) {
+  const node = document.getElementById(id);
+  if (node.className !== cls) node.className = cls;
+}
+function deltaClass(d) {
+  return d == null ? "" : d <= 0 ? "delta-faster" : "delta-slower";
+}
+
+// Werte, die sich ständig ändern; läuft höchstens einmal pro Bild
+function renderFast() {
+  live.frame = 0;
+  const s = live.last;
+  if (!s?.connected) return;
+  setText("live-delta", fmtDelta(s.delta));
+  setClass("live-delta", "tile-value num " + deltaClass(s.delta));
+  setText("live-delta-best", fmtDelta(s.delta_best));
+  setClass("live-delta-best", "num " + deltaClass(s.delta_best));
+  setText("live-lap", s.lap ?? "");
+  setText("live-elapsed", fmtTime(s.elapsed));
+  setText("live-speed", fmtNumber(s.speed_kmh, 0));
+  setText("live-gear", s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—"));
 }
 
 function renderLive() {
@@ -705,20 +737,17 @@ function renderLive() {
   link.hidden = !s.session_id;
   if (s.session_id) link.href = `#analysis/${s.session_id}`;
 
-  const deltaEl = document.getElementById("live-delta");
-  deltaEl.textContent = fmtDelta(s.delta);
-  deltaEl.className = "tile-value num " + (s.delta == null ? "" : s.delta <= 0 ? "delta-faster" : "delta-slower");
+  renderFast();
   const ref = s.reference;
+  // Ist die eigene Bestzeit schon die Referenz, wäre es zweimal dieselbe Zahl
+  document.getElementById("live-delta-best-row").hidden = !ref || ref.source === "own" || !("delta_best" in s);
   document.getElementById("live-reference").textContent = !ref ? ""
     : ref.source === "garage61" ? `${t("live.refG61")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
+    : ref.source === "rival" ? `${t("live.refRival")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
     : ref.source === "alltime" ? `${t("live.refAlltime")} · ${fmtTime(ref.lap_time)}`
     : `${t("live.refOwn")} · ${fmtTime(ref.lap_time)}`;
-  document.getElementById("live-lap").textContent = s.lap ?? "";
-  document.getElementById("live-elapsed").textContent = fmtTime(s.elapsed);
   document.getElementById("live-last").textContent = fmtTime(s.last_lap);
   document.getElementById("live-best").textContent = fmtTime(s.best_lap);
-  document.getElementById("live-speed").textContent = fmtNumber(s.speed_kmh, 0);
-  document.getElementById("live-gear").textContent = s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—");
 
   renderGaps(s.gaps);
   renderLiveRefs(s);
@@ -745,7 +774,9 @@ function renderLive() {
 
   ensureLiveChart();
   const trace = s.delta_trace || [];
-  live.chart.setData(trace.map((p) => p[0]), [{ name: "Δ", values: trace.map((p) => p[1]), color: "--series-2" }]);
+  const traceKey = `${trace.length}|${trace[0]}|${trace[trace.length - 1]}`;
+  if (traceKey !== live.traceKey || !live.chart.series?.length) live.chart.setData(trace.map((p) => p[0]), [{ name: "Δ", values: trace.map((p) => p[1]), color: "--series-2" }]);
+  live.traceKey = traceKey;
 
   const callouts = s.callouts || [];
   const calloutKey = `${getLang()}|${callouts.length}|${callouts[0]?.time ?? ""}`;
@@ -817,9 +848,75 @@ function renderLiveRefs(s) {
   ])])] : []));
 }
 
+// Andere Fahrer der Session. Runden und Auswahl bleiben im Speicher der App, bis man sie speichert.
+const rivals = { timer: null, rows: [], error: "" };
+
+async function loadRivals() {
+  clearTimeout(rivals.timer);
+  if (!live.active || document.hidden) return;
+  if (live.last?.connected) {
+    // ein älterer Server kennt die Liste nicht: dann bleibt sie verborgen
+    rivals.rows = (await getJSON("/api/rivals").catch(() => ({ drivers: [] }))).drivers;
+    renderRivals();
+  }
+  clearTimeout(rivals.timer);
+  rivals.timer = setTimeout(loadRivals, 3000);
+}
+
+function renderRivals() {
+  const s = live.last || {};
+  document.getElementById("live-rivals").hidden = !rivals.rows.some((r) => !r.me);
+  const status = document.getElementById("live-rivals-status");
+  status.hidden = !rivals.error;
+  status.textContent = rivals.error;
+  const filter = document.getElementById("live-rivals-filter").value;
+  const rows = rivals.rows.filter((r) => r.me || filter === "all"
+    || (r.best != null && (filter === "car" ? r.same_car : r.same_class)));  // ohne Zeit nur unter „Alle“
+  const mine = rivals.rows.find((r) => r.me)?.best ?? s.best_lap;
+  const ref = s.reference_status || {};
+  const active = ref.state === "ok" && ref.source === "rival" ? ref.lap_id : null;
+  const key = JSON.stringify([getLang(), active, mine, rows]);
+  if (key === rivals.key) return;  // sonst verlöre ein Knopf alle 3 s den Fokus
+  rivals.key = key;
+  const button = (label, onclick) => el("button", { type: "button", class: "btn btn-small", text: label, onclick });
+  document.getElementById("live-rivals-table").replaceChildren(el("div", { class: "table-wrap" }, [el("table", {}, [
+    el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("rivals.best") }),
+      el("th", { text: t("live.refsGap") }), el("th", { text: t("rivals.last") }), el("th", { text: t("rivals.recorded") }), el("th")])),
+    el("tbody", {}, rows.map((r) => el("tr", { class: r.me ? "row-me" : "" }, [
+      el("td", {}, [r.me ? `${r.name} (${t("rivals.me")})` : r.name,
+        el("div", { class: "muted small", text: [r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
+      el("td", { class: "time", text: fmtTime(r.best) }),
+      el("td", { class: "time", text: r.me || !mine || !r.best ? "—" : fmtDelta(mine - r.best) }),
+      el("td", { class: "time", text: fmtTime(r.last) }),
+      el("td", { class: "time", text: r.me ? "" : fmtTime(r.recorded) }),
+      el("td", {}, r.recorded == null ? [] : el("div", { class: "row-actions" }, [
+        active === `rival-${r.idx}` ? button(t("rivals.stop"), () => rivalAction("reference", null))
+          : button(t("g61.useLive"), () => rivalAction("reference", r.idx)),
+        r.saved_id ? el("span", { class: "muted small", text: t("rivals.saved") })
+          : button(t("rivals.save"), () => rivalAction("save", r.idx)),
+      ])),
+    ]))),
+  ])]));
+}
+
+async function rivalAction(action, idx) {
+  try {
+    await sendJSON(`/api/rivals/${action}`, "POST", { idx });
+    rivals.error = "";
+    if (action === "save" && live.refsSession) loadLiveRefs(live.refsSession);
+  } catch (err) {
+    rivals.error = String(err.message || err);
+  }
+  loadRivals();
+}
+
+document.getElementById("live-rivals-filter").addEventListener("change", renderRivals);
+
 async function chooseLiveRef(garage61) {
   const status = document.getElementById("live-imp-status");
   try {
+    // Dieselbe Runde kann schon eingestellt sein; dann ändert erst das Beenden etwas
+    if (live.last?.reference_status?.source === "rival") await sendJSON("/api/rivals/reference", "POST", { idx: null });
     await sendJSON("/api/settings", "PUT", { garage61 });
     status.hidden = true;
   } catch (err) {
@@ -840,14 +937,44 @@ document.getElementById("live-imp-file").addEventListener("change", async (e) =>
 
 function startLive() {
   live.refsSession = null;  // beim Zurückkehren neu laden (in der Analyse importiert oder gelöscht)
-  if (live.timer) return;
-  pollLive();
-  live.timer = setInterval(pollLive, 250);
+  live.active = true;
+  live.traceKey = null;
+  openStream();
+  loadRivals();
 }
 function stopLive() {
-  clearInterval(live.timer);
-  live.timer = null;
+  live.active = false;
+  closeStream();
 }
+
+function openStream() {
+  if (live.stream || document.hidden) return;
+  clearTimeout(live.timer);
+  const stream = live.stream = new EventSource("/api/live/stream");
+  stream.addEventListener("state", (e) => showLive(JSON.parse(e.data)));
+  stream.addEventListener("fast", (e) => {
+    if (!live.last?.connected) return;
+    Object.assign(live.last, JSON.parse(e.data));
+    live.frame ||= requestAnimationFrame(renderFast);
+  });
+  stream.addEventListener("error", async () => {
+    if (live.stream !== stream) return;
+    closeStream();
+    await pollLive();  // zeigt auch, ob der Server überhaupt noch da ist
+    clearTimeout(live.timer);
+    if (live.active) live.timer = setTimeout(openStream, 250);
+  });
+}
+function closeStream() {
+  live.stream?.close();
+  live.stream = null;
+  clearTimeout(live.timer);
+}
+// Im Hintergrund nichts übertragen
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) closeStream();
+  else if (live.active) { openStream(); loadRivals(); }
+});
 
 // ---------- Einstellungen -------------------------------------------------------------
 

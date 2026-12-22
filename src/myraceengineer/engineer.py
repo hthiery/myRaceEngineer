@@ -740,10 +740,10 @@ class RaceEngineer:
         own_best: eigene Bestzeit; Kurven mit einem Fahrfehler ihr gegenüber fallen weg.
         Der Vergleich läuft bewusst nicht gegen eine Garage61-Runde – dort ist viel Rückstand normal.
         """
-        ref_trace, corners = self._reference_corners(reference)
+        trace = LapTrace.from_lap(lap, allow_incidents=True)
+        ref_trace, corners = self._reference_corners(reference, trace)
         if not corners:
             return []
-        trace = LapTrace.from_lap(lap, allow_incidents=True)
         results = compare_corners(ref_trace, trace, corners, self.track_length_m)
         own = None
         if own_best is not None:
@@ -813,9 +813,12 @@ class RaceEngineer:
         # Tipps gelten für die nächste Runde; ohne neuen Zeitverlust bleibt es still
         self.pending_tips = sorted(pending, key=lambda tip: tip[0])
 
-    def _reference_corners(self, ref: ReferenceLap) -> tuple[LapTrace, list[Corner]]:
+    def _reference_corners(self, ref: ReferenceLap, own: LapTrace | None = None) -> tuple[LapTrace, list[Corner]]:
+        """own: eigene Runde; ihre Seitenkraft zeigt schnelle Kurven, wenn die Referenz keine enthält."""
         if self._corner_cache is None or self._corner_cache[0] is not ref:
             trace = LapTrace.from_lap(ref.lap)
+            if own is not None and not any(trace.lat_accel):
+                trace.lat_accel = own.lat_accel_at(trace.pct)
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 

@@ -81,6 +81,11 @@ class LapTrace:
         i = bisect_left(p, pct)
         return _lerp(p[i - 1], p[i], v[i - 1], v[i], pct)
 
+    def lat_accel_at(self, pcts: list[float]) -> list[float]:
+        """Seitenkraft dieser Runde an den Positionen einer anderen."""
+        last = len(self.pct) - 1
+        return [self.lat_accel[min(bisect_left(self.pct, p), last)] for p in pcts] if self.lat_accel else []
+
     def sector_times(self, sectors: int = DEFAULT_SECTORS) -> list[float]:
         bounds = [i / sectors for i in range(sectors + 1)]
         marks = [0.0] + [self.time_at(b) for b in bounds[1:-1]] + [self.lap_time]

@@ -119,6 +119,8 @@ select {
 .live-tiles { grid-template-columns: repeat(auto-fit, minmax(min(160px, 42%), 1fr)); }  /* immer mindestens zwei Spalten */
 .tile-hero { grid-column: span 2; }
 .tile-hero .tile-value { font-size: 40px; white-space: nowrap; }
+.tile-second { margin-top: 6px; font-size: 13px; }
+.tile-second .num { font-size: 20px; font-weight: 600; white-space: nowrap; margin-left: 4px; }
 .delta-faster { color: var(--good); }
 .delta-slower { color: var(--bad); }
 
@@ -192,6 +194,8 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn-primary { background: var(--series-1); border-color: var(--series-1); color: #fff; }
 .btn-primary:hover:not(:disabled) { background: var(--series-1); filter: brightness(1.08); }
 .btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.row-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.row-me { background: var(--accent-wash); }
 .btn-quiet { border-color: transparent; color: var(--text-secondary); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }

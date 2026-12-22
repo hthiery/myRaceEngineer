@@ -116,13 +116,14 @@ def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
 
 def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
                      live_snapshot=None, voice_test=None, briefing=None, demo=None,
-                     ask_corner=None, buttons=None):
+                     ask_corner=None, buttons=None, live_fast=None, live_access=None):
     from myraceengineer.dashboard import DashboardServer
 
     server = DashboardServer(
         Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
         settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test, briefing=briefing,
-        demo=demo, ask_corner=ask_corner, buttons=buttons,
+        demo=demo, ask_corner=ask_corner, buttons=buttons, live_fast=live_fast,
+        live_access=live_access,
     )
     _print_dashboard_urls(server)
     return server
@@ -163,6 +164,9 @@ def run_live(args: argparse.Namespace) -> int:
                 return {**demo.snapshot(), "demo": demo.status()}
             return {**holder["session"].snapshot(), **holder["controller"].status(), "demo": demo.status()}
 
+        def fast_snapshot() -> dict:
+            return (holder["session"] if "session" in holder else demo).fast_snapshot()
+
         def repeat_briefing() -> str | None:
             controller = active_controller()
             return controller.repeat_briefing() if controller is not None else None
@@ -171,6 +175,8 @@ def run_live(args: argparse.Namespace) -> int:
             args, store, garage61, snapshot,
             voice_test=_voice_tester(store, factory, lambda: getattr(active_controller(), "speaker", None)),
             briefing=repeat_briefing, demo=demo, ask_corner=ask_corner, buttons=buttons,
+            live_fast=fast_snapshot,
+            live_access=lambda: (holder["session"], holder["controller"]) if "session" in holder else None,
         )
         server.start()
         if not args.no_browser:

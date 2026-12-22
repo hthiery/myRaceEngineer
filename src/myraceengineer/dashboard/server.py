@@ -8,6 +8,10 @@ API:
   GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
   GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
+  GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
+  GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
+  POST /api/rivals/reference                      Runde eines Fahrers als Referenz, nur im Speicher: {"idx"}, null = beenden
+  POST /api/rivals/save                           Diese Runde dauerhaft speichern: {"idx"}
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   GET  /api/voices                                Installierte Windows-Stimmen
@@ -31,7 +35,9 @@ import json
 import mimetypes
 import socket
 import threading
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -48,6 +54,9 @@ from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js"}
+STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
+STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat
+STREAM_IDLE_S = 10.0  # Lebenszeichen, damit getrennte Browser auffallen
 MAX_BODY = 16 * 1024
 MAX_IMPORT = 24 * 1024 * 1024  # Telemetrie einer Runde als Text
 
@@ -114,9 +123,14 @@ class DashboardServer:
         demo: DemoRunner | None = None,
         ask_corner: Callable[[], str | None] | None = None,
         buttons: ButtonWatcher | None = None,
+        live_fast: Callable[[], dict] | None = None,
+        live_access: Callable[[], tuple | None] | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
+        self.live_fast = live_fast
+        self.live_access = live_access  # (LiveSession, LiveController) der echten Session
+        self._stopping = threading.Event()
         self.settings = settings
         self.garage61 = garage61
         self._voices_fn = voices
@@ -165,6 +179,7 @@ class DashboardServer:
         self.httpd.serve_forever()
 
     def stop(self) -> None:
+        self._stopping.set()
         self.httpd.shutdown()
         self.httpd.server_close()
 
@@ -197,9 +212,10 @@ class DashboardServer:
                     found = {s["id"]: s for s in overview(store, _str_param(query, "session"))["setups"]}
                     return compare_setups(found[_str_param(query, "a")], found[_str_param(query, "b")])
                 if parts == ["live"]:
-                    if self.live_snapshot is None:
-                        return {"available": False}
-                    return {"available": True, **self.live_snapshot()}
+                    return self._live()
+                if parts == ["rivals"]:
+                    access = self.live_access() if self.live_access is not None else None
+                    return {"drivers": access[0].rivals.rows() if access else []}
                 if parts == ["settings"]:
                     return self._settings_view()
                 if parts == ["voices"]:
@@ -245,6 +261,8 @@ class DashboardServer:
             if method == "POST" and parts == ["imports", "delete"]:
                 self._imports().delete(self._text_fields(body, "id")["id"])
                 return {"ok": True}
+            if method == "POST" and parts in (["rivals", "reference"], ["rivals", "save"]):
+                return self._rivals_post(parts[1], body)
             if method == "POST" and parts == ["next-corner"]:
                 text = self.ask_corner() if self.ask_corner is not None else None
                 if text is None:
@@ -274,10 +292,67 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
 
+    def _live(self) -> dict:
+        if self.live_snapshot is None:
+            return {"available": False}
+        return {"available": True, **self.live_snapshot()}
+
+    def live_events(self) -> Iterator[str]:
+        """Endloser Datenstrom: "state" = ganzer Zustand, "fast" = nur die schnellen Werte dazwischen.
+
+        Gesendet wird nur, was sich geändert hat.
+        """
+        def event(name: str, payload: str) -> str:
+            return f"event: {name}\ndata: {payload}\n\n"
+
+        last_state = last_fast = ""
+        next_state = 0.0
+        last_sent = due = time.monotonic()
+        while not self._stopping.is_set():
+            now = time.monotonic()
+            out = ""
+            if now >= next_state:
+                next_state = now + STREAM_STATE_S
+                state = json.dumps(self._live(), ensure_ascii=False)
+                if state != last_state:
+                    last_state = state
+                    out += event("state", state)
+            if self.live_fast is not None:
+                fast = json.dumps(self.live_fast())
+                if fast != last_fast:
+                    last_fast = fast
+                    out += event("fast", fast)
+            if not out and now - last_sent >= STREAM_IDLE_S:
+                out = ": \n\n"
+            if out:
+                last_sent = now
+                yield out
+            due = max(due + 1 / STREAM_HZ, time.monotonic())  # nach einer Pause nichts nachholen
+            time.sleep(max(0.001, due - time.monotonic()))
+
     def _imports(self):
         if self.garage61 is None or self.garage61.imports is None:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Import nicht verfügbar")
         return self.garage61.imports
+
+    def _rivals_post(self, action: str, body: object) -> dict:
+        access = self.live_access() if self.live_access is not None else None
+        if access is None:
+            raise _ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+        session, controller = access
+        idx = body.get("idx") if isinstance(body, dict) else None
+        if isinstance(idx, bool) or not (isinstance(idx, int) or (idx is None and action == "reference")):
+            raise _ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: idx")
+        try:
+            if action == "reference":
+                controller.use_rival(idx)
+                return {"ok": True}
+            driver, lap = session.rivals.lap(idx)
+        except KeyError:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Von diesem Fahrer gibt es noch keine Runde") from None
+        entry = self._imports().add_recorded(lap, asdict(session.info), driver)
+        session.rivals.mark_saved(idx, lap, entry["id"])
+        return entry
 
     @staticmethod
     def _text_fields(body: object, *names: str) -> dict:
@@ -355,6 +430,9 @@ class DashboardServer:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802 (http.server-API)
                 url = urlparse(self.path)
+                if url.path == "/api/live/stream":
+                    self._stream()
+                    return
                 if url.path.startswith("/api/"):
                     self._api("GET", url)
                     return
@@ -367,6 +445,19 @@ class DashboardServer:
                 if name.endswith(".js"):
                     ctype = "text/javascript"
                 self._send(HTTPStatus.OK, body, ctype + "; charset=utf-8")
+
+            def _stream(self) -> None:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # kleine Pakete sofort senden
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                try:
+                    for chunk in server.live_events():
+                        self.wfile.write(chunk.encode("utf-8"))
+                except OSError:
+                    pass  # Browser hat die Seite geschlossen
 
             def do_PUT(self) -> None:  # noqa: N802
                 self._write("PUT")

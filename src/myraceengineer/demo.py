@@ -90,6 +90,10 @@ class DemoRunner:
         session, controller = run.live
         return {**session.snapshot(), **controller.status()}
 
+    def fast_snapshot(self) -> dict:
+        run = self._run
+        return run.live[0].fast_snapshot() if run is not None and run.live is not None else {}
+
     def start(self) -> None:
         """Demo starten; läuft sie schon, passiert nichts."""
         with self._lock:

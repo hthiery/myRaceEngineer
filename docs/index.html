@@ -279,22 +279,24 @@ pip install -e ".[dev]"</code></pre>
       <div lang="de">
         <p>Nur verfügbar mit <code>mre live --dashboard</code>. Aktualisiert sich viermal pro Sekunde.</p>
         <ul>
-          <li><b>Delta zur Bestzeit</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen.</li>
+          <li><b>Delta zur Referenz</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen. Ist die Referenz nicht deine eigene Runde, steht darunter der Abstand <b>zu deiner schnellsten Runde</b> dieser Session.</li>
           <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
           <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen (mit <code>--voice</code>).</li>
+          <li><b>Fahrer in dieser Session</b>: Bestzeit, letzte Runde, Auto und dein Rückstand. Saubere Runden der anderen werden mitgeschrieben, aber nur im Arbeitsspeicher; nach dem Beenden sind sie weg. <b>Als Live-Referenz</b> gilt nur für die laufende Session. Dauerhaft bleibt nur, was du mit <b>Speichern</b> auswählst (dann unter „Vergleichsdaten“). iRacing liefert von anderen nur die Position: Zeiten sind genau, Tempo und Bremspunkt daraus berechnet, Tipps zum Gas gibt es nicht.</li>
           <li>Der Link <b>In der Analyse öffnen</b> springt zur laufenden Session in der Analyse.</li>
         </ul>
       </div>
       <div lang="en">
         <p>Only available with <code>mre live --dashboard</code>. Updates four times per second.</p>
         <ul>
-          <li><b>Delta to best lap</b>: negative (green) = faster, positive (red) = slower, always with a sign.</li>
+          <li><b>Delta to the reference</b>: negative (green) = faster, positive (red) = slower, always with a sign. If the reference is not your own lap, the gap <b>to your fastest lap</b> of this session is shown below.</li>
           <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
           <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts (with <code>--voice</code>).</li>
+          <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
           <li>The link <b>Open in analysis</b> jumps to the running session in the analysis view.</li>
         </ul>
       </div>
@@ -778,6 +780,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
           <tr><td><code>GET /api/setups?session=&lt;id&gt;</code>, <code>GET /api/setups/compare?session=&lt;id&gt;&amp;a=&lt;id&gt;&amp;b=&lt;id&gt;</code></td><td lang="de">Setups für Auto/Strecke der Session (ohne Angabe: der neuesten); Unterschiede von B gegenüber A</td><td lang="en">Setups for the session's car/track (default: the latest); differences of B vs A</td></tr>
           <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
+          <tr><td><code>GET /api/rivals</code></td><td lang="de">Fahrer der laufenden Session mit Zeiten</td><td lang="en">Drivers of the running session with times</td></tr>
+          <tr><td><code>POST /api/rivals/reference</code></td><td lang="de">Mitgeschriebene Runde als Referenz, nur im Speicher: <code>{"idx"}</code>, <code>null</code> beendet</td><td lang="en">Recorded lap as reference, in memory only: <code>{"idx"}</code>, <code>null</code> stops</td></tr>
+          <tr><td><code>POST /api/rivals/save</code></td><td lang="de">Mitgeschriebene Runde speichern: <code>{"idx"}</code></td><td lang="en">Save a recorded lap: <code>{"idx"}</code></td></tr>
+          <tr><td><code>GET /api/live/stream</code></td><td lang="de">Live-Zustand als Datenstrom (Server-Sent Events): <code>state</code> = ganzer Zustand bis zu 4-mal, <code>fast</code> = Delta, Rundenzeit, Geschwindigkeit, Gang bis zu 30-mal pro Sekunde; nur bei Änderungen</td><td lang="en">Live state as a stream (server-sent events): <code>state</code> = full state up to 4 times, <code>fast</code> = delta, lap time, speed, gear up to 30 times per second; only on changes</td></tr>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
           <tr><td><code>POST /api/briefing</code></td><td lang="de">Start-Briefing nochmal ansagen (nur Live, 409 vor der Startaufstellung)</td><td lang="en">Repeat the start briefing (live only, 409 before the grid)</td></tr>

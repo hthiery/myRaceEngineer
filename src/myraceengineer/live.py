@@ -10,6 +10,7 @@ from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap
 from myraceengineer.recorder import SessionRecorder
+from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
@@ -40,10 +41,12 @@ class LiveSession:
         self.external_info: dict | None = None
         self.last_lap: Lap | None = None
         self.delta: float | None = None
+        self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.setups = SetupLog()
+        self.rivals = RivalTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._last: TelemetrySample | None = None
@@ -69,6 +72,8 @@ class LiveSession:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
             elapsed = self.detector.elapsed(s)
+            self.delta_best = (self.best.delta(s.lap_dist_pct, elapsed)
+                               if self.best is not None and elapsed is not None else None)
             ref = self.reference
             if ref is not None and elapsed is not None:
                 self.delta = ref.delta(s.lap_dist_pct, elapsed)
@@ -172,6 +177,15 @@ class LiveSession:
             self.external_info = info if ref is not None else None
             self._delta_trace = []
 
+    def fast_snapshot(self) -> dict:
+        """Nur die Werte, die sich ständig ändern; klein und schnell genug für viele Abrufe pro Sekunde."""
+        with self._lock:
+            s = self._last
+            if s is None:
+                return {}
+            return {"lap": s.lap, "pct": s.lap_dist_pct, "elapsed": self.detector.elapsed(s), "delta": self.delta,
+                    "delta_best": self.delta_best, "speed_kmh": s.speed_kmh, "gear": s.gear}
+
     def snapshot(self) -> dict:
         """JSON-fähiger Zustand für das Dashboard (thread-sicher)."""
         with self._lock:
@@ -194,6 +208,7 @@ class LiveSession:
                 "pct": s.lap_dist_pct if s else None,
                 "elapsed": self.detector.elapsed(s) if s else None,
                 "delta": self.delta,
+                "delta_best": self.delta_best,
                 "speed_kmh": s.speed_kmh if s else None,
                 "gear": s.gear if s else None,
                 "rpm": s.rpm if s else None,

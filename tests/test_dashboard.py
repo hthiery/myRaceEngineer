@@ -108,3 +108,40 @@ def test_errors(server):
     assert error_status(srv, f"/api/compare?session={sid}&a=2") == 400
     assert error_status(srv, "/api/unbekannt") == 404
     assert error_status(srv, "/geheim.txt") == 404
+
+
+def read_events(res, count):
+    events = []
+    while len(events) < count:
+        line = res.readline().decode("utf-8").strip()
+        if line.startswith("event: "):
+            events.append((line[7:], json.loads(res.readline().decode("utf-8")[6:])))
+    return events
+
+
+def test_live_stream_sends_state_then_only_changes(recorded_session):
+    base, _, live = recorded_session
+    speed = iter(range(1000))
+    srv = DashboardServer(base, port=0, live_snapshot=live.snapshot,
+                          live_fast=lambda: {**live.fast_snapshot(), "speed_kmh": next(speed)})
+    srv.start()
+    try:
+        with urllib.request.urlopen(srv.url + "api/live/stream", timeout=5) as res:
+            assert res.headers["Content-Type"].startswith("text/event-stream")
+            events = read_events(res, 12)
+        assert events[0][0] == "state" and events[0][1]["available"] is True
+        assert {name for name, _ in events[1:]} == {"fast"}  # Zustand unverändert: nicht noch einmal
+        assert [e["speed_kmh"] for _, e in events[1:]] == list(range(11))
+        full = live.snapshot()
+        assert all(full[k] == v for k, v in live.fast_snapshot().items())
+    finally:
+        srv.stop()
+
+
+def test_live_stream_ends_with_server(recorded_session):
+    srv = DashboardServer(recorded_session[0], port=0)
+    events = srv.live_events()
+    assert '"available": false' in next(events)
+    srv._stopping.set()
+    assert list(events) == []
+    srv.httpd.server_close()
