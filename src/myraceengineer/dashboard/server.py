@@ -14,6 +14,8 @@ API:
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"} (nur Live)
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
+  POST /api/next-corner                           Tipp für die nächste Kurve ansagen
+  POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
@@ -37,6 +39,7 @@ from urllib.parse import parse_qs, urlparse
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import DemoRunner, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.buttons import ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
@@ -106,6 +109,8 @@ class DashboardServer:
         voice_test: Callable[[str | None], None] | None = None,
         briefing: Callable[[], str | None] | None = None,
         demo: DemoRunner | None = None,
+        ask_corner: Callable[[], str | None] | None = None,
+        buttons: ButtonWatcher | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -116,6 +121,8 @@ class DashboardServer:
         self.voice_test = voice_test
         self.briefing = briefing
         self.demo = demo
+        self.ask_corner = ask_corner
+        self.buttons = buttons
         handler = self._make_handler()
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -230,6 +237,19 @@ class DashboardServer:
             if method == "POST" and parts == ["imports", "delete"]:
                 self._imports().delete(self._text_fields(body, "id")["id"])
                 return {"ok": True}
+            if method == "POST" and parts == ["next-corner"]:
+                text = self.ask_corner() if self.ask_corner is not None else None
+                if text is None:
+                    raise _ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+                return {"ok": True, "text": text}
+            if method == "POST" and parts == ["button", "learn"]:
+                if self.buttons is None or self.settings is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Knöpfe sind hier nicht lesbar")
+                binding = self.buttons.learn()
+                if binding is None:
+                    raise _ApiError(HTTPStatus.CONFLICT, "Kein Knopf erkannt")
+                self.settings.update({"engineer": {"ask_button": binding}})
+                return self._settings_view()
             if method == "POST" and parts == ["demo"]:
                 return self._demo(body)
         except DemoUnavailable as exc:
@@ -242,7 +262,7 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
         except ValueError as exc:
             raise _ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
-        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"]):
+        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"], ["next-corner"], ["button", "learn"]):
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
 
@@ -277,6 +297,8 @@ class DashboardServer:
             "settings": public_view(self.settings.get()),
             "live": self.live_snapshot is not None,
             "voice_test": self.voice_test is not None,
+            "buttons": self.buttons is not None,
+            "ask_button_label": describe(self.settings.get()["engineer"]["ask_button"]),
             "path": str(self.settings.path) if self.settings.path else None,
         }
 

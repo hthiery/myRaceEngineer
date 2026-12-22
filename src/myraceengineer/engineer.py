@@ -8,7 +8,8 @@ Ansagen:
            Bestzeit oder Garage61-Runde): später/früher bremsen, mehr Speed am Scheitel,
            früher aufs Gas. Entweder in der nächsten Runde kurz vor der Kurve ("before")
            oder direkt nach der Runde ("after"). Gleich nach einer Kurve mit Tipp folgt das
-           Ergebnis: besser oder langsamer als in der vorigen Runde. Keine Tipps nach Ausrutschern, in Boxenrunden
+           Ergebnis: besser oder langsamer als in der vorigen Runde, und ob der Bremspunkt
+           gegenüber der Referenz gut, zu früh oder zu spät war. Keine Tipps nach Ausrutschern, in Boxenrunden
            und wenn die laufende Runde schon verloren ist.
 """
 
@@ -18,7 +19,14 @@ import time
 from bisect import bisect_left
 from collections import deque
 
-from myraceengineer.analysis import Corner, CornerComparison, LapTrace, compare_corners, detect_corners
+from myraceengineer.analysis import (
+    Corner,
+    CornerComparison,
+    LapTrace,
+    brake_point,
+    compare_corners,
+    detect_corners,
+)
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
@@ -45,9 +53,17 @@ _TEXT = {
         "total_same": "{amount}",
         "total_faster": "{amount} schneller",
         "total_slower": "{amount} langsamer",
-        "result_better": "Kurve {n}: {amount} besser als vorher.",
-        "result_worse": "Kurve {n}: {amount} langsamer als vorher.",
-        "result_even": "Kurve {n}: so schnell wie vorher.",
+        "result_better": "Kurve {n}: {amount} besser als vorher{brake}.",
+        "result_worse": "Kurve {n}: {amount} langsamer als vorher{brake}.",
+        "result_even": "Kurve {n}: so schnell wie vorher{brake}.",
+        "result_brake_only": "Kurve {n}{brake}.",
+        "brake_good": "Bremspunkt gut",
+        "ask_ok": "Kurve {n}: passt, weiter so.",
+        "ask_no_data": "Noch kein Vergleich. Fahr erst eine volle Runde.",
+        "ask_no_corner": "Zur nächsten Kurve habe ich noch keinen Vergleich.",
+        "ask_mode": "Kurven-Tipps gibt es nur im Coaching.",
+        "brake_early": "{m} Meter zu früh gebremst",
+        "brake_late": "{m} Meter zu spät gebremst",
         "second_1": "1 Sekunde",
         "lap": "Runde {n}: {time}.",
         "first_lap": "Erste gezeitete Runde.",
@@ -117,9 +133,17 @@ _TEXT = {
         "total_same": "{amount}",
         "total_faster": "{amount} faster",
         "total_slower": "{amount} slower",
-        "result_better": "Turn {n}: {amount} better than before.",
-        "result_worse": "Turn {n}: {amount} slower than before.",
-        "result_even": "Turn {n}: same as before.",
+        "result_better": "Turn {n}: {amount} better than before{brake}.",
+        "result_worse": "Turn {n}: {amount} slower than before{brake}.",
+        "result_even": "Turn {n}: same as before{brake}.",
+        "result_brake_only": "Turn {n}{brake}.",
+        "brake_good": "good brake point",
+        "ask_ok": "Turn {n}: fine, keep going.",
+        "ask_no_data": "Nothing to compare yet. Drive a full lap first.",
+        "ask_no_corner": "I have no comparison for the next corner yet.",
+        "ask_mode": "Corner tips are only available in coaching.",
+        "brake_early": "braked {m} metres too early",
+        "brake_late": "braked {m} metres too late",
         "second_1": "1 second",
         "lap": "Lap {n}: {time}.",
         "first_lap": "First timed lap.",
@@ -196,6 +220,7 @@ BOTCHED_LAP_REF = 1.1  # dasselbe gegenüber einer fremden Referenz, solange es 
 BIG_APEX_DIFF = 20.0  # km/h, darüber ist die genaue Zahl kein brauchbares Ziel für die nächste Runde
 BIG_THROTTLE_DIFF = 60.0  # m, ebenso
 LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
+ASK_LEAD_S = 1.0  # Abfrage: ist der Bremspunkt näher, geht es schon um die Kurve danach
 RESULT_AFTER_APEX_S = 3.0  # s nach dem Scheitel kommt das Ergebnis zu einer Kurve mit Tipp
 MAX_REPEATS = 2  # so viele Runden hintereinander derselbe Kurven-Tipp, dann eine Runde Pause
 # Ein Tipp soll etwa eine Sekunde vor dem Bremspunkt der Referenz fertig gesprochen sein
@@ -285,6 +310,10 @@ class RaceEngineer:
         self._results: list[str] = []  # Ergebnisse, die noch gesagt werden müssen
         self._now_pct: list[float] = []  # laufende Runde: Position und Zeitpunkt
         self._now_time: list[float] = []
+        self._now_brake: list[float] = []  # %
+        # Letzter brauchbarer Vergleich je Kurve (für die Abfrage), gilt für eine Referenz
+        self._compared: dict[int, CornerComparison] = {}
+        self._compared_ref: ReferenceLap | None = None
         self._now_incidents: list[float] = []  # Position der Incidents in dieser Runde
         self._prev_time: float | None = None
         self._chars_per_s = SPEECH_CHARS_PER_S
@@ -379,6 +408,8 @@ class RaceEngineer:
         if not quiet and "corners" in self.callouts and self.corner_timing == "before":
             for tip in self.pending_tips:
                 trigger = tip[0]
+                if self._already_told(tip[2]):
+                    continue  # gerade per Knopf abgefragt
                 if not tip[3] and (prev_pct < trigger <= pct or prev_pct < trigger - 1.0 <= pct):
                     self._speak_tip(tip, pct)
         if quiet or "sectors" not in self.callouts or delta is None:
@@ -460,11 +491,13 @@ class RaceEngineer:
             return
         if prev_pct - pct > 0.5:  # Linie überfahren
             self._now_pct, self._now_time, self._now_incidents = [prev_pct - 1.0], [prev_time], []
+            self._now_brake = [0.0]
         elif pct - prev_pct > 0.05 or prev_pct - pct > 0.001:  # Sprung oder zurückgesetzt
-            self._now_pct, self._now_time = [], []
+            self._now_pct, self._now_time, self._now_brake = [], [], []
         if not self._now_pct or pct > self._now_pct[-1]:
             self._now_pct.append(pct)
             self._now_time.append(s.session_time)
+            self._now_brake.append(s.brake * 100)
 
     def _time_now(self, pct: float) -> float | None:
         """Zeitpunkt, zu dem in der laufenden Runde pct erreicht wurde."""
@@ -488,16 +521,39 @@ class RaceEngineer:
             if before is None or start is None or end is None:
                 continue
             if any(c.start_pct <= p <= check for p in self._now_incidents):
-                continue  # mit Incident (Abkürzen, Ausrutscher) sagt die Zeit nichts
+                # mit Incident (Abkürzen, Ausrutscher) sagt die Zeit nichts, ein falscher Bremspunkt schon
+                brake = self._judge_brake(c, None)
+                if brake and brake != self._t["brake_good"]:
+                    self._results.append(self._t["result_brake_only"].format(n=n, brake=": " + brake))
+                continue
+            brake = self._judge_brake(c, (check, end - start))
             gain = (before.time_at(check) - before.time_at(c.start_pct)) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"
-            self._results.append(self._t[f"result_{word}"].format(n=n, amount=speak_amount(gain, self.lang)))
+            self._results.append(self._t[f"result_{word}"].format(
+                n=n, amount=speak_amount(gain, self.lang), brake=self._t["join"] + brake if brake else ""))
         waiting = self._given_next or any(n not in self._judged for n in self._given)
         if self._results and not waiting:  # sonst steht gerade die nächste angesagte Kurve an
             text = " ".join(self._results)
             self._results = []
             self._say(text, PRIO_CORNER, "result")
             self._pull_tips(pct, text)
+
+    def _judge_brake(self, c: Corner, driven: tuple[float, float] | None) -> str | None:
+        """Bremspunkt gegenüber der Referenz; driven = (Messstelle, gefahrene Zeit seit Kurvenbeginn)."""
+        if self._corner_cache is None or not self.track_length_m:
+            return None
+        ref = self._corner_cache[1]
+        want = brake_point(ref.pct, ref.channels["brake"], c.start_pct, c.apex_pct)
+        got = brake_point(self._now_pct, self._now_brake, c.start_pct, c.apex_pct)
+        if want is None or got is None:
+            return None
+        diff = (got - want) * self.track_length_m
+        if abs(diff) > MAX_BRAKE_DIFF:
+            return None  # falsch erkannt, wie bei den Tipps
+        fast = driven is not None and driven[1] <= ref.time_at(driven[0]) - ref.time_at(c.start_pct)
+        if abs(diff) < MIN_BRAKE_DIFF or fast:  # schneller als die Referenz: dann war er richtig
+            return self._t["brake_good"]
+        return self._t["brake_late" if diff > 0 else "brake_early"].format(m=_round5(diff))
 
     @staticmethod
     def _check_pct(c: Corner, before: LapTrace | None) -> float:
@@ -514,8 +570,44 @@ class RaceEngineer:
             return
         until = before.time_at(pct) + len(text) / self._chars_per_s
         for tip in self.pending_tips:
-            if not tip[3] and tip[0] > pct and before.time_at(tip[0]) < until:
+            if not tip[3] and not self._already_told(tip[2]) and tip[0] > pct and before.time_at(tip[0]) < until:
                 self._speak_tip(tip, pct)
+
+    def _already_told(self, number: int) -> bool:
+        """Tipp ist gesagt, die Kurve kommt noch."""
+        return number in self._given_next or (number in self._given and number not in self._judged)
+
+    def ask_next_corner(self) -> str:
+        """Auf Knopfdruck: Tipp für die nächste Kurve, auch wenn sie nicht zu den schlimmsten gehört."""
+        text = self._next_corner_text()
+        self._say(text, PRIO_LAP, "corner")
+        return text
+
+    def _next_corner_text(self) -> str:
+        t, pct = self._t, self._prev_pct
+        if "corners" not in self.callouts:
+            return t["ask_mode"]
+        if self._corner_cache is None or pct is None or not self._compared:
+            return t["ask_no_data"]
+        _, ref, corners = self._corner_cache
+        now = ref.time_at(pct)
+
+        def wait(c: Corner) -> float:  # Zeit bis zum Bremspunkt der Referenz, auch über die Linie
+            brake = brake_point(ref.pct, ref.channels["brake"], c.start_pct, c.apex_pct)
+            return (ref.time_at(brake if brake is not None else c.apex_pct) - now - ASK_LEAD_S) % ref.lap_time
+
+        corner = min(corners, key=wait)
+        r = self._compared.get(corner.number)
+        if r is None:
+            return t["ask_no_corner"]
+        (self._given if pct <= corner.apex_pct else self._given_next)[corner.number] = corner  # Ergebnis folgt
+        self._judged -= {corner.number} if pct <= corner.apex_pct else set()
+        parts = self._tip_parts(r) if r.time_loss >= EVEN_THRESHOLD else []
+        if parts:
+            return t["tip"].format(n=corner.number, tips=t["join"].join(parts))
+        if r.time_loss >= self.min_corner_loss:
+            return t["corner"].format(n=corner.number, amount=speak_amount(r.time_loss, self.lang))
+        return t["ask_ok"].format(n=corner.number)
 
     def _speak_tip(self, tip: list, pct: float) -> None:
         tip[3] = True
@@ -659,6 +751,9 @@ class RaceEngineer:
                 (trace.time_at(c.end_pct) - trace.time_at(c.start_pct))
                 - (own.time_at(c.end_pct) - own.time_at(c.start_pct)) > MISTAKE_LOSS)
 
+        if self._compared_ref is not reference:
+            self._compared, self._compared_ref = {}, reference
+        self._compared |= {r.corner.number: r for r in results if not mistake(r.corner)}
         lossy = sorted((r for r in results if r.time_loss >= self.min_corner_loss and not mistake(r.corner)),
                        key=lambda r: -r.time_loss)
         tips = [(r, self._tip_parts(r)) for r in lossy]

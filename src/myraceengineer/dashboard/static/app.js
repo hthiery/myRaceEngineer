@@ -722,6 +722,7 @@ function renderLive() {
 
   renderGaps(s.gaps);
   renderLiveRefs(s);
+  document.getElementById("live-ask").hidden = s.mode !== "coaching";
   document.getElementById("live-briefing").hidden = !s.briefing_text;
   document.getElementById("live-briefing-text").textContent = s.briefing_text || "";
   document.getElementById("live-inc-tile").hidden = s.incidents == null;
@@ -903,6 +904,10 @@ function fillSettings() {
   field("engineer.min_corner_loss").value = st.engineer.min_corner_loss;
   field("engineer.corner_timing").value = st.engineer.corner_timing;
   field("engineer.corner_tips").value = st.engineer.corner_tips;
+  document.getElementById("set-ask").hidden = !settingsUI.data.buttons;
+  document.getElementById("set-ask-label").textContent = settingsUI.data.ask_button_label || t("ask.none");
+  document.getElementById("set-ask-clear").hidden = !st.engineer.ask_button;
+  document.getElementById("set-ask-hint").textContent = t("ask.buttonHint");
   const token = field("garage61.token");
   token.value = "";
   token.placeholder = st.garage61.token_set ? `${t("set.g61TokenSet")} ${st.garage61.token_hint}` : t("set.g61TokenNew");
@@ -1038,6 +1043,32 @@ for (const action of ["start", "stop"]) {
   const button = document.getElementById(`demo-${action}`);
   button.addEventListener("click", () => setDemo(action, button));
 }
+document.getElementById("live-ask-btn").addEventListener("click", async () => {
+  const box = document.getElementById("live-ask-text");
+  try {
+    box.textContent = (await sendJSON("/api/next-corner", "POST", {})).text;
+  } catch (err) {
+    box.textContent = String(err.message || err);
+  }
+});
+document.getElementById("set-ask-learn").addEventListener("click", async (e) => {
+  const button = e.currentTarget;
+  const hint = document.getElementById("set-ask-hint");
+  button.disabled = true;
+  hint.textContent = t("ask.press");
+  try {
+    const data = await sendJSON("/api/button/learn", "POST", {});
+    settingsUI.data.settings.engineer.ask_button = data.settings.engineer.ask_button;
+    document.getElementById("set-ask-label").textContent = data.ask_button_label;
+    settingsUI.data.ask_button_label = data.ask_button_label;
+    document.getElementById("set-ask-clear").hidden = false;
+    hint.textContent = t("ask.saved");
+  } catch (err) {
+    hint.textContent = `${err.message || err}. ${t("ask.failed")}`;
+  }
+  button.disabled = false;
+});
+document.getElementById("set-ask-clear").addEventListener("click", () => saveSettings({ engineer: { ask_button: "" } }));
 document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
   try {
     await sendJSON("/api/briefing", "POST", {});

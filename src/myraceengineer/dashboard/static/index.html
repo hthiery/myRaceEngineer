@@ -100,6 +100,13 @@
             <div class="tile-sub muted" id="live-fuel-sub"></div>
           </div>
         </div>
+        <div class="card" id="live-ask" hidden>
+          <div class="card-head">
+            <h2 data-i18n="ask.title"></h2>
+            <button type="button" class="btn btn-primary" id="live-ask-btn" data-i18n="ask.now"></button>
+          </div>
+          <p class="muted" id="live-ask-text" role="status" data-i18n="ask.hint"></p>
+        </div>
         <div class="card" id="live-refs" hidden>
           <div class="card-head">
             <h2 id="live-refs-title"></h2>
@@ -293,6 +300,13 @@
             <label><span data-i18n="set.cornerTips"></span>
               <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
             </label>
+          </div>
+          <div class="field-group" id="set-ask" hidden>
+            <span class="field-label" data-i18n="ask.button"></span>
+            <b id="set-ask-label"></b>
+            <button type="button" class="btn" id="set-ask-learn" data-i18n="ask.learn"></button>
+            <button type="button" class="btn btn-quiet" id="set-ask-clear" data-i18n="ask.clear"></button>
+            <span class="muted small" id="set-ask-hint" role="status"></span>
           </div>
         </fieldset>
 

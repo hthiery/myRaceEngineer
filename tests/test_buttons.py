@@ -1,0 +1,104 @@
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+from myraceengineer.buttons import ButtonWatcher, describe, valid_binding
+from myraceengineer.dashboard import DashboardServer
+from myraceengineer.settings import SettingsError, SettingsStore, validate
+
+WHEEL = "joy:2433:F402:5"
+
+
+class FakeInput:
+    def __init__(self, *down):
+        self.down = set(down)
+
+    def is_pressed(self, binding):
+        return binding in self.down
+
+    def pressed(self):
+        return set(self.down)
+
+
+def _until(check, timeout=2.0):
+    end = time.monotonic() + timeout
+    while not check() and time.monotonic() < end:
+        time.sleep(0.01)
+    return check()
+
+
+def test_bindings_are_checked():
+    assert valid_binding("") and valid_binding(WHEEL) and valid_binding("key:120")
+    for bad in ("key:65", "joy:2433:F402:33", "joy:2433:F402:0", "x", None, 5):  # 65 = Buchstabe A
+        assert not valid_binding(bad)
+    assert describe("key:120") == "F9" and describe("") == ""
+    assert validate({"engineer": {"ask_button": WHEEL}})["engineer"]["ask_button"] == WHEEL
+    with pytest.raises(SettingsError):
+        validate({"engineer": {"ask_button": "key:65"}})
+
+
+def test_press_fires_once_and_errors_do_not_stop_it():
+    src, presses = FakeInput(WHEEL), []
+
+    def on_press():
+        presses.append(1)
+        raise RuntimeError("egal")
+
+    watcher = ButtonWatcher(lambda: WHEEL, on_press, src)
+    watcher.start()
+    try:
+        time.sleep(0.1)
+        assert presses == []  # war beim Start schon gedrückt
+        src.down.clear()
+        time.sleep(0.1)
+        src.down.add(WHEEL)
+        assert _until(lambda: presses)
+        time.sleep(0.1)
+        assert len(presses) == 1
+        src.down.clear()
+        time.sleep(0.6)
+        src.down.add(WHEEL)
+        assert _until(lambda: len(presses) == 2)
+    finally:
+        watcher.stop()
+
+
+def test_learn_ignores_held_switches():
+    src = FakeInput("joy:2433:F402:12")
+    watcher = ButtonWatcher(lambda: "", lambda: None, src)
+    threading.Timer(0.1, lambda: src.down.add(WHEEL)).start()
+    assert watcher.learn(2) == WHEEL
+    assert ButtonWatcher(lambda: "", lambda: None, FakeInput("key:120")).learn(0.1) is None
+
+
+def test_button_api(tmp_path):
+    src, store = FakeInput(), SettingsStore(None)
+    watcher = ButtonWatcher(lambda: "", lambda: None, src)
+    answers = ["Kurve 3: passt, weiter so.", None]
+    server = DashboardServer(tmp_path, port=0, settings=store, buttons=watcher, ask_corner=lambda: answers.pop(0))
+    server.start()
+
+    def post(path):
+        req = urllib.request.Request(server.url + "api/" + path, data=b"{}", method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as err:
+            return err.code, json.loads(err.read())
+
+    try:
+        assert post("next-corner") == (200, {"ok": True, "text": "Kurve 3: passt, weiter so."})
+        assert post("next-corner")[0] == 409
+        threading.Timer(0.1, lambda: src.down.add("key:120")).start()
+        status, view = post("button/learn")
+        assert status == 200 and view["ask_button_label"] == "F9"
+        assert store.get()["engineer"]["ask_button"] == "key:120"
+        server.buttons = None
+        assert post("button/learn")[0] == 404
+    finally:
+        server.stop()

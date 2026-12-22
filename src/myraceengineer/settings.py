@@ -9,6 +9,8 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer.buttons import valid_binding
+
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
@@ -39,6 +41,7 @@ DEFAULTS: dict = {
         "min_corner_loss": 0.1,  # s
         "corner_timing": "before",  # Kurven-Tipps: "before" = vor der Kurve, "after" = nach der Runde
         "corner_tips": 2,  # höchstens so viele Kurven-Tipps pro Runde
+        "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
     },
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
@@ -148,6 +151,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if e["corner_timing"] not in ("before", "after"):
         raise SettingsError("engineer.corner_timing: before oder after")
     e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
+    if not valid_binding(e["ask_button"]):
+        raise SettingsError("engineer.ask_button: ungültiger Knopf")
 
     m = result["mode"]
     if m["active"] not in MODES:

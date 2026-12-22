@@ -119,6 +119,11 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
 
+    def ask_next_corner(self) -> str:
+        """Ansage für die nächste Kurve auf Knopfdruck."""
+        with self._lock:
+            return self.engineer.ask_next_corner() if self.engineer is not None else ""
+
     def _gap_lap_time(self) -> float | None:
         """Rundenzeit zum Umrechnen von Runden in Sekunden; vor der ersten Runde geschätzt."""
         if self.best is not None:

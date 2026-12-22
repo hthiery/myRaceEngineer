@@ -298,6 +298,33 @@ def test_no_result_after_incident_or_without_measurement(base_lap):
     assert said == []
 
 
+@pytest.mark.parametrize("shift,lose,incident,expected", [
+    (0, 0.0, None, ["Kurve 3: so schnell wie vorher, Bremspunkt gut."]),
+    (-20, 0.3, None, ["Kurve 3: 3 Zehntel langsamer als vorher, 20 Meter zu früh gebremst."]),
+    (20, 0.3, None, ["Kurve 3: 3 Zehntel langsamer als vorher, 20 Meter zu spät gebremst."]),
+    (20, -0.4, None, ["Kurve 3: 4 Zehntel besser als vorher, Bremspunkt gut."]),  # schneller als die Referenz
+    (20, 0.3, 0.5, ["Kurve 3: 20 Meter zu spät gebremst."]),
+    (0, 0.3, 0.5, []),
+])
+def test_result_judges_the_brake_point(base_lap, shift, lose, incident, expected):
+    from dataclasses import replace
+
+    from myraceengineer.laps import Lap, ReferenceLap
+
+    def braking(at):
+        samples = [replace(s, brake=float(at <= s.lap_dist_pct < 0.49)) for s in base_lap.samples]
+        return Lap(5, samples, base_lap.start_time, base_lap.lap_time, True)
+
+    eng, said = _engineer({"corners"}, track_length_m=4000.0)
+    ref = braking(0.44)
+    eng.on_lap(ref, None)
+    eng._reference_corners(ReferenceLap(ref))
+    eng._given = {3: CORNER}
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, braking(0.44 + shift / 4000), to=0.62, lose=lose, incident=incident)
+    assert said == expected
+
+
 def test_result_waits_for_the_next_announced_corner(base_lap):
     from dataclasses import replace
 
@@ -311,6 +338,31 @@ def test_result_waits_for_the_next_announced_corner(base_lap):
     for s in (s for s in base_lap.samples if 0.64 < s.lap_dist_pct < 0.8):
         eng.on_sample(replace(s, session_time=s.session_time - base_lap.start_time - 0.4, incidents=0), 0.1)
     assert said == ["Kurve 3: 4 Zehntel besser als vorher. Kurve 4: so schnell wie vorher."]
+
+
+def test_ask_for_the_next_corner(base_lap):
+    from myraceengineer.laps import ReferenceLap
+
+    eng, said = _engineer({"corners"}, track_length_m=4000.0)
+    assert eng.ask_next_corner().startswith("Noch kein Vergleich")
+    ref = ReferenceLap(base_lap)
+    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
+    corners = eng._reference_corners(ref)[1]
+    eng.on_sample(_sample(corners[1].apex_pct + 0.01), 0.1)
+    said.clear()
+    text = eng.ask_next_corner()
+    assert text.startswith("Kurve 3:") and said == [text]
+    assert 3 in eng._given  # nach der Kurve folgt das Ergebnis
+    trigger = eng.pending_tips[0][0]
+    eng.on_sample(_sample(trigger - 0.001), 0.1)
+    eng.on_sample(_sample(trigger + 0.001), 0.1)
+    assert said == [text]  # derselbe Tipp kommt nicht noch einmal von selbst
+    eng.on_sample(_sample(corners[2].apex_pct + 0.005), 0.1)
+    assert eng.ask_next_corner() == "Kurve 4: passt, weiter so."
+    eng.on_sample(_sample(0.999), 0.1)
+    assert eng.ask_next_corner().startswith("Kurve 1:") and 1 in eng._given_next  # über die Linie hinweg
+    eng.configure(callouts={"laps"})
+    assert "nur im Coaching" in eng.ask_next_corner()
 
 
 def test_tip_before_line_is_judged_in_the_next_lap(base_lap):

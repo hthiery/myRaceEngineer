@@ -166,14 +166,15 @@ def _min_speed(trace: LapTrace, start: float, end: float, steps: int = 60) -> fl
     return min(trace.channel_at("speed_kmh", start + (end - start) * i / steps) for i in range(steps + 1))
 
 
-def _brake_point(trace: LapTrace, start: float, apex: float, threshold: float = 10.0) -> float | None:
-    """Beginn der Bremszone vor dem Scheitel.
+def brake_point(
+    pct: list[float], brake: list[float], start: float, apex: float, threshold: float = 10.0
+) -> float | None:
+    """Beginn der Bremszone vor dem Scheitel (brake in Prozent).
 
     Vom Scheitel rückwärts bis zum letzten Bremsdruck ≥ threshold %, dann weiter zurück,
     solange noch mindestens halb so fest gebremst wird. So zählt nur die Bremszone dieser
     Kurve, nicht ein früheres Bremsen im selben Abschnitt.
     """
-    pct, brake = trace.pct, trace.channels["brake"]
     i = bisect_left(pct, apex)
     i = min(i, len(pct) - 1)
     while i >= 0 and pct[i] >= start and brake[i] < threshold:
@@ -205,9 +206,9 @@ def compare_corners(
         ref_t = reference.time_at(c.end_pct) - reference.time_at(c.start_pct)
         lap_t = lap.time_at(c.end_pct) - lap.time_at(c.start_pct)
         brake_diff = throttle_diff = None
-        bp_ref = _brake_point(reference, c.start_pct, c.apex_pct)
+        bp_ref = brake_point(reference.pct, reference.channels["brake"], c.start_pct, c.apex_pct)
         if track_length_m:
-            bp_lap = _brake_point(lap, c.start_pct, c.apex_pct)
+            bp_lap = brake_point(lap.pct, lap.channels["brake"], c.start_pct, c.apex_pct)
             if bp_ref is not None and bp_lap is not None:
                 brake_diff = (bp_lap - bp_ref) * track_length_m
             tp_ref = _throttle_point(reference, c.apex_pct, c.end_pct)

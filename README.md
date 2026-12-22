@@ -13,7 +13,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - [x] Sprachansagen (Deutsch/Englisch): Sektor-Deltas, Rundenzeiten, Kurven-Tipps vor der Kurve (später bremsen, mehr Speed am Scheitel, früher aufs Gas)
 - [x] Einstellungsseite im Dashboard (wirkt sofort in der laufenden Session)
 - [x] Vergleich mit Garage61 (Analyse und Live-Delta; Team, Fahrer oder feste Runde als Referenz)
-- [x] Modus Training / Coaching (Kurven-Tipps zur Referenz) / Rennen (umschaltbar oder automatisch nach Sessionart)
+- [x] Modus Training / Coaching (Kurven-Tipps zur Referenz, Ergebnis nach der Kurve, Abfrage per Lenkradknopf) / Rennen (umschaltbar oder automatisch nach Sessionart)
 - [x] Persönliche Bestzeit über alle Sessions als Referenz
 - [x] Sprit-Rechner (Reichweite, Bedarf bis ins Ziel) mit Ansagen
 - [x] Incidents: Ansage, Runde zählt nicht als Bestzeit
@@ -82,6 +82,7 @@ src/myraceengineer/
   recorder.py             Speichern und Laden von Runden
   analysis.py             Sektoren, Resampling, Rundenvergleich, Kurvenerkennung
   feed.py                 Verarbeitungsschleife Telemetrie -> Session
+  buttons.py              Lenkradknopf/Taste für die Abfrage der nächsten Kurve
   imports.py              Import heruntergeladener Runden (CSV/JSON)
   demo.py                 Simulationsdemo (Knopf im Dashboard)
   engineer.py             RaceEngineer (Ansagen DE/EN)

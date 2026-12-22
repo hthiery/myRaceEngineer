@@ -100,6 +100,10 @@ class LiveController:
             return None
         return self.engineer.announce_briefing(self.briefing, force=True)
 
+    def ask_next_corner(self) -> str:
+        """Knopf am Lenkrad oder im Dashboard: Tipp für die nächste Kurve ansagen."""
+        return self.session.ask_next_corner()
+
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
                 "track_id": self.info.track_id, "track_config": self.info.track_config}

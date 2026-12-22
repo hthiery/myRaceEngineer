@@ -360,8 +360,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
               Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet; über 20 km/h oder 60 m heißt es nur „deutlich“. Keine Tipps aus
               verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
-              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve entfällt es.</td>
-              <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als vorher.“</td></tr>
+              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 5 m Unterschied oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
+              <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als vorher, Bremspunkt gut.“</td></tr>
             <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
               bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
@@ -413,8 +413,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
               brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5; beyond 20 km/h or 60 m it just says “much”. No tips from
               botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
-              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap. If the next announced corner follows immediately, both results come together after it; there is none after an incident in that corner.</td>
-              <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.” … “Turn 3: 2 tenths better than before.”</td></tr>
+              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 5 m off, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
+              <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.” … “Turn 3: 2 tenths better than before, good brake point.”</td></tr>
             <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
               missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
               or refuelling, averaged over the last 5.</td>
@@ -496,6 +496,10 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
         </table>
+        <p><b>Tipp auf Knopfdruck:</b> Im Coaching kannst du jederzeit den Tipp für die nächste Kurve abfragen, auch wenn sie nicht zu den
+          angesagten gehört. Den Knopf legst du unter Einstellungen → Renningenieur mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
+          Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Windows liefert höchstens 32 Knöpfe pro Gerät. In der
+          Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
         <p>Welche Ansagen im Rennen kommen, legst du auf der Einstellungsseite fest. Eine geladene Garage61-Runde bleibt im Rennen
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
@@ -512,6 +516,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               from practice to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>
         </table>
+        <p><b>Tip on demand:</b> In coaching you can ask for the tip for the next corner at any time, even if it is not one of the announced
+          ones. Assign the button under Settings → Race engineer with “Assign button”: on the wheel, or a function, numpad or navigation key.
+          iRacing still receives the button. Windows reports at most 32 buttons per device. The live view also has a “Say the tip” button.</p>
         <p>You choose the race callouts on the settings page. A loaded Garage61 lap is parked during the race and applies again
           when you are back in practice.</p>
       </div>

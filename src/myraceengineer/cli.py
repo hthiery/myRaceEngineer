@@ -9,6 +9,7 @@ import time
 import webbrowser
 from pathlib import Path
 
+from myraceengineer.buttons import make_watcher
 from myraceengineer.controller import LiveController
 from myraceengineer.demo import DemoRunner
 from myraceengineer.engineer import ALL_CALLOUTS
@@ -114,13 +115,14 @@ def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
 
 
 def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
-                     live_snapshot=None, voice_test=None, briefing=None, demo=None):
+                     live_snapshot=None, voice_test=None, briefing=None, demo=None,
+                     ask_corner=None, buttons=None):
     from myraceengineer.dashboard import DashboardServer
 
     server = DashboardServer(
         Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
         settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test, briefing=briefing,
-        demo=demo,
+        demo=demo, ask_corner=ask_corner, buttons=buttons,
     )
     _print_dashboard_urls(server)
     return server
@@ -143,15 +145,23 @@ def run_live(args: argparse.Namespace) -> int:
     holder: dict = {}
     demo = DemoRunner(store, factory)  # per Knopf im Dashboard, solange iRacing nicht läuft
     server = None
+
+    def active_controller() -> LiveController | None:
+        return holder.get("controller") or demo.controller
+
+    def ask_corner() -> str | None:
+        controller = active_controller()
+        return controller.ask_next_corner() if controller is not None else None
+
+    buttons = make_watcher(lambda: store.get()["engineer"]["ask_button"], ask_corner)
+    if buttons is not None:
+        buttons.start()
     if args.dashboard:
         # Dashboard sofort starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie".
         def snapshot() -> dict:
             if "session" not in holder:
                 return {**demo.snapshot(), "demo": demo.status()}
             return {**holder["session"].snapshot(), **holder["controller"].status(), "demo": demo.status()}
-
-        def active_controller() -> LiveController | None:
-            return holder.get("controller") or demo.controller
 
         def repeat_briefing() -> str | None:
             controller = active_controller()
@@ -160,7 +170,7 @@ def run_live(args: argparse.Namespace) -> int:
         server = _start_dashboard(
             args, store, garage61, snapshot,
             voice_test=_voice_tester(store, factory, lambda: getattr(active_controller(), "speaker", None)),
-            briefing=repeat_briefing, demo=demo,
+            briefing=repeat_briefing, demo=demo, ask_corner=ask_corner, buttons=buttons,
         )
         server.start()
         if not args.no_browser:
