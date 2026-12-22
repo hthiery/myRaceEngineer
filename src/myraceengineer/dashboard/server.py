@@ -11,6 +11,10 @@ API:
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
+  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"} (nur Live)
+  GET  /api/imports?session=<id>                  Importierte Runden für Auto/Strecke der Session
+  POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
+  POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
   GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
@@ -31,12 +35,15 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
+from myraceengineer.demo import DemoRunner, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.imports import is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js"}
 MAX_BODY = 16 * 1024
+MAX_IMPORT = 24 * 1024 * 1024  # Telemetrie einer Runde als Text
 
 
 class _ApiError(Exception):
@@ -98,6 +105,7 @@ class DashboardServer:
         voices: Callable[[], list[dict]] | None = None,
         voice_test: Callable[[str | None], None] | None = None,
         briefing: Callable[[], str | None] | None = None,
+        demo: DemoRunner | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -107,6 +115,7 @@ class DashboardServer:
         self._voices_cache: list[dict] | None = None
         self.voice_test = voice_test
         self.briefing = briefing
+        self.demo = demo
         handler = self._make_handler()
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -180,6 +189,8 @@ class DashboardServer:
                     return self._settings_view()
                 if parts == ["voices"]:
                     return self._voices()
+                if parts == ["imports"]:
+                    return {"laps": self._imports().list(self._session_meta(_str_param(query, "session")))}
                 if parts and parts[0] == "garage61":
                     return self._garage61_get(parts[1:], query)
             if method == "PUT" and parts == ["settings"]:
@@ -204,6 +215,17 @@ class DashboardServer:
                 if text is None:
                     raise _ApiError(HTTPStatus.CONFLICT, "Noch kein Start-Briefing – erst in der Startaufstellung")
                 return {"ok": True, "text": text}
+            if method == "POST" and parts == ["imports"]:
+                fields = self._text_fields(body, "session", "filename", "text", "driver")
+                meta = self._session_meta(fields["session"])
+                return self._imports().add(fields["filename"], fields["text"], meta, fields["driver"])
+            if method == "POST" and parts == ["imports", "delete"]:
+                self._imports().delete(self._text_fields(body, "id")["id"])
+                return {"ok": True}
+            if method == "POST" and parts == ["demo"]:
+                return self._demo(body)
+        except DemoUnavailable as exc:
+            raise _ApiError(HTTPStatus.CONFLICT, str(exc)) from None
         except SettingsError as exc:
             raise _ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
         except Garage61Error as exc:
@@ -212,9 +234,33 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
         except ValueError as exc:
             raise _ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
-        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"]):
+        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"]):
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+
+    def _imports(self):
+        if self.garage61 is None or self.garage61.imports is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Import nicht verfügbar")
+        return self.garage61.imports
+
+    @staticmethod
+    def _text_fields(body: object, *names: str) -> dict:
+        values = {n: body.get(n, "") if isinstance(body, dict) else None for n in names}
+        if not all(isinstance(v, str) for v in values.values()):
+            raise _ApiError(HTTPStatus.BAD_REQUEST, f"Erwartet: {', '.join(names)}")
+        return values
+
+    def _demo(self, body: object) -> dict:
+        if self.demo is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+        action = body.get("action") if isinstance(body, dict) else None
+        if action == "start":
+            self.demo.start()
+        elif action == "stop":
+            self.demo.stop()
+        else:
+            raise _ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start' oder 'stop' sein")
+        return self.demo.status()
 
     def _settings_view(self) -> dict:
         if self.settings is None:
@@ -238,7 +284,8 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Garage61 nicht verfügbar")
         if parts == ["status"]:
             return self.garage61.status(force=query.get("refresh", ["0"])[0] == "1")
-        if not self.garage61.configured:
+        own_file = is_import(parts[1]) if len(parts) == 2 else is_import(query.get("lap", [""])[0])
+        if not self.garage61.configured and not own_file:
             raise _ApiError(HTTPStatus.CONFLICT, "Kein Garage61-Token eingetragen")
         if parts == ["laps"]:
             meta = self._session_meta(_str_param(query, "session"))
@@ -306,7 +353,8 @@ class DashboardServer:
                     length = int(self.headers.get("Content-Length") or 0)
                 except ValueError:
                     length = -1
-                if not 0 <= length <= MAX_BODY:
+                limit = MAX_IMPORT if url.path == "/api/imports" else MAX_BODY
+                if not 0 <= length <= limit:
                     self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Anfrage zu groß"})
                     return
                 try:

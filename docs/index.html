@@ -186,6 +186,13 @@ pip install -e ".[dev]"</code></pre>
       <p lang="en">The simulator drives laps on a made-up 4 km track. The browser opens the live view; after a
         few laps the session also appears under <b>Analysis</b>. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 
+      <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
+        <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Start-Briefing und knappem Sprit.
+        Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.</p>
+      <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
+        <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, a start briefing and tight fuel.
+        Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.</p>
+
       <h3 lang="de">Mit iRacing</h3>
       <h3 lang="en">With iRacing</h3>
 <pre><code>mre live --dashboard --voice</code></pre>
@@ -342,16 +349,20 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <table>
           <thead><tr><th>Ansage</th><th>Wann</th><th>Beispiel</th></tr></thead>
           <tbody>
-            <tr><td><code>sectors</code></td><td>An jeder Sektorgrenze, sobald es eine Bestzeit gibt. Angesagt wird das
-              aufgelaufene Delta zur Bestzeit an dieser Stelle.</td><td>„Sektor 2: 3 Zehntel schneller.“</td></tr>
-            <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit.</td>
-              <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller.“</td></tr>
+            <tr><td><code>sectors</code></td><td>An jeder Sektorgrenze, sobald es eine Bestzeit gibt: Gewinn oder Verlust in
+              diesem Sektor, ab dem zweiten auch der Gesamtstand der Runde. In Boxenrunden und ab 5 s Rückstand bleibt es still.</td>
+              <td>„Sektor 2: 3 Zehntel langsamer, insgesamt 5 Zehntel.“</td></tr>
+            <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit. Hat ein
+              Kurven-Tipp mindestens 1 Zehntel gegenüber der Vorrunde gebracht, wird das gesagt.</td>
+              <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller. Kurve 4 war besser, 2 Zehntel gewonnen.“</td></tr>
             <tr><td><code>corners</code></td><td>Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
               (eigene Bestzeit oder <a href="#garage61">Garage61-Runde</a>), ab 0,1 s Verlust, höchstens 2 pro Runde.
-              Standard: in der <b>nächsten Runde etwa 150 m vor dem Bremspunkt</b> der Referenz, damit du den Tipp gleich umsetzen
-              kannst. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
-              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m.</td>
-              <td>„Kurve 3: 12 Meter später bremsen, 6 km/h mehr Speed am Scheitel, 20 Meter früher aufs Gas.“</td></tr>
+              Standard: in der <b>nächsten Runde vor der Kurve</b>, so früh, dass der Tipp vor dem Bremspunkt der Referenz
+              fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
+              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet. Keine Tipps aus
+              verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren), nicht in
+              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause.</td>
+              <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“</td></tr>
             <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
               bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
@@ -392,16 +403,20 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <table>
           <thead><tr><th>Callout</th><th>When</th><th>Example</th></tr></thead>
           <tbody>
-            <tr><td><code>sectors</code></td><td>At every sector boundary, once a best lap exists. It announces the running
-              delta to the best lap at that point.</td><td>“Sector 2: 3 tenths faster.”</td></tr>
-            <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap.</td>
-              <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster.”</td></tr>
+            <tr><td><code>sectors</code></td><td>At every sector boundary, once a best lap exists: time gained or lost in that sector, from the
+              second one on also the lap total. Silent on pit laps and when you are more than 5 s down.</td>
+              <td>“Sector 2: 3 tenths slower, 5 tenths overall.”</td></tr>
+            <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap. If a corner tip gained
+              at least a tenth over the lap before, it says so.</td>
+              <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster. Turn 4 was better, gained 2 tenths.”</td></tr>
             <tr><td><code>corners</code></td><td>Corner tips for the corners where you lost the most time against the reference
               (your best lap or a <a href="#garage61">Garage61 lap</a>), from 0.1 s loss, at most 2 per lap.
-              By default in the <b>next lap about 150 m before the reference brake point</b>, so you can act on the tip
-              right away. Alternatively right after the lap (settings page). Hints only when they are clear:
-              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m.</td>
-              <td>“Turn 3: brake 12 metres later, carry 6 km/h more to the apex, back on throttle 20 metres earlier.”</td></tr>
+              By default in the <b>next lap before the corner</b>, early enough to finish speaking before the reference
+              brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
+              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5. No tips from
+              botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost), and none on pit laps.
+              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap.</td>
+              <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.”</td></tr>
             <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
               missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
               or refuelling, averaged over the last 5.</td>
@@ -529,6 +544,16 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             Renningenieur, wo der schnellere Fahrer später bremst, mehr Speed mitnimmt oder früher aufs Gas geht. Die Rundenansage
             nennt weiter deine eigene Bestzeit.</li>
         </ul>
+        <h3>Runden aus Datei importieren (ohne Token)</h3>
+        <p>In der Analyse, Karte „Vergleich mit Garage61“: erst eine eigene Session mit dem passenden Auto und der passenden Strecke
+          wählen, dann <b>Datei importieren</b>. Gelesen werden Telemetrie-CSV (Komma, Semikolon oder Tab) und JSON (Liste von Messpunkten,
+          Kanäle als Listen oder <code>columns</code>/<code>rows</code>). Nötig sind Position (<code>LapDistPct</code>) und Geschwindigkeit
+          (<code>Speed</code>); Gas und Bremse braucht es für die Tipps. Die Rundenzeit kommt aus der Datei oder dem Dateinamen
+          (z. B. <code>01.22.489</code>), sonst aus Anzahl und fester Rate der Messpunkte (z. B. 60 pro Sekunde). Passt sie nicht auf 3 % genau
+          zu Streckenlänge und Geschwindigkeit, gehört die Datei zu einer anderen Strecke und wird abgelehnt. Gespeichert wird in <code>data/imports/</code>.</p>
+        <p>Importierte Runden lassen sich wie Garage61-Runden vergleichen und mit <b>„Als Live-Referenz“</b> für Delta und Kurven-Tipps
+          nutzen. Ohne Token nimmt „Live-Delta gegen: Garage61-Runde“ automatisch die schnellste importierte Runde für Auto und Strecke,
+          wenn keine passende festgelegt ist.</p>
         <p>Auto und Strecke werden über die iRacing-IDs bzw. den Namen zugeordnet. Geladene Telemetrie wird in
           <code>data/garage61/</code> zwischengespeichert, um das Anfragelimit zu schonen. Das CSV-Format der Telemetrie ist nicht
           dokumentiert; erkannt werden übliche Spaltennamen (z. B. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>).</p>
@@ -556,6 +581,16 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
             track). The live delta and corner tips then refer to that lap – the race engineer tells you where the faster driver
             brakes later, carries more speed or gets back on the throttle earlier. The lap callout still uses your own best lap.</li>
         </ul>
+        <h3>Import laps from a file (no token)</h3>
+        <p>In the analysis, card “Compare with Garage61”: first select one of your sessions with the matching car and track, then
+          <b>Import file</b>. Telemetry CSV (comma, semicolon or tab) and JSON (list of samples, channels as lists, or
+          <code>columns</code>/<code>rows</code>) are supported. Position (<code>LapDistPct</code>) and speed (<code>Speed</code>) are
+          required; tips also need throttle and brake. The lap time comes from the file or its name (e.g. <code>01.22.489</code>),
+          otherwise from the number and fixed rate of the samples (e.g. 60 per second). If it does not match track length and speed
+          within 3 %, the file belongs to another track and is rejected. Files are stored in <code>data/imports/</code>.</p>
+        <p>Imported laps can be compared like Garage61 laps and used for delta and corner tips with <b>“Use as live reference”</b>.
+          Without a token, “Garage61 lap” as live reference automatically picks the fastest imported lap for the car and track if no
+          matching one is set.</p>
         <p>Car and track are matched by iRacing ID or name. Downloaded telemetry is cached in <code>data/garage61/</code> to
           stay within the rate limit. The telemetry CSV format is not documented; common column names
           (e.g. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>) are recognized.</p>
@@ -691,6 +726,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
           <tr><td><code>POST /api/briefing</code></td><td lang="de">Start-Briefing nochmal ansagen (nur Live, 409 vor der Startaufstellung)</td><td lang="en">Repeat the start briefing (live only, 409 before the grid)</td></tr>
+          <tr><td><code>POST /api/demo</code></td><td lang="de">Simulationsdemo starten oder stoppen: <code>{"action": "start"}</code> bzw. <code>"stop"</code> (nur Live, 409 sobald iRacing verbunden ist)</td><td lang="en">Start or stop the simulation demo: <code>{"action": "start"}</code> or <code>"stop"</code> (live only, 409 once iRacing is connected)</td></tr>
+          <tr><td><code>GET/POST /api/imports</code>, <code>POST /api/imports/delete</code></td><td lang="de">Importierte Runden zu <code>?session=</code>; importieren mit <code>{"session", "filename", "text", "driver"}</code>; löschen mit <code>{"id"}</code></td><td lang="en">Imported laps for <code>?session=</code>; import with <code>{"session", "filename", "text", "driver"}</code>; delete with <code>{"id"}</code></td></tr>
           <tr><td><code>GET /api/garage61/status</code></td><td lang="de">Token prüfen: Benutzer, Plan, Berechtigungen</td><td lang="en">Check the token: user, plan, permissions</td></tr>
           <tr><td><code>GET /api/garage61/laps?session=&lt;id&gt;</code></td><td lang="de">Schnellste Garage61-Runden für Auto/Strecke der Session</td><td lang="en">Fastest Garage61 laps for the session's car/track</td></tr>
           <tr><td><code>GET /api/garage61/compare?session=&lt;id&gt;&amp;b=&lt;n&gt;&amp;lap=&lt;id&gt;&amp;lap_time=&lt;s&gt;</code></td><td lang="de">Delta eigene Runde B gegen Garage61-Runde; Kanäle über <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td><td lang="en">Delta of your lap B vs a Garage61 lap; channels via <code>/api/garage61/laps/&lt;id&gt;?lap_time=</code></td></tr>
@@ -714,6 +751,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
   recorder.py       SessionRecorder, load_lap
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
   engineer.py       RaceEngineer
+  feed.py           feed – Schleife / loop
+  demo.py           DemoRunner
+  imports.py        ImportStore
   voice/
     speaker.py      WindowsSpeaker, PrintSpeaker, list_voices
   dashboard/

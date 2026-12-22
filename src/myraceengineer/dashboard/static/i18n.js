@@ -21,6 +21,15 @@ export const STRINGS = {
     "g61.noToken": "Kein Garage61-Token eingetragen – siehe Einstellungen.",
     "g61.loading": "Lade …",
     "g61.none": "Keine Garage61-Runden gefunden.",
+    "imp.title": "Runden aus Datei importieren",
+    "imp.hint": "Bei Garage61 die Telemetrie einer Runde herunterladen (CSV oder JSON) und hier importieren. Ein Token ist dafür nicht nötig. Die Runde gilt für Auto und Strecke der oben gewählten Session.",
+    "imp.driver": "Fahrername (optional)",
+    "imp.pick": "Datei importieren",
+    "imp.none": "Noch keine importierten Runden für dieses Auto auf dieser Strecke.",
+    "imp.done": "Importiert",
+    "imp.computed": "Zeit aus der Telemetrie berechnet",
+    "imp.delete": "Löschen",
+    "imp.confirm": "Importierte Runde löschen: {name}?",
     "g61.driver": "Fahrer",
     "g61.date": "Datum",
     "g61.telemetry": "Telemetrie",
@@ -110,6 +119,10 @@ export const STRINGS = {
 
     "live.unavailable": "Keine Live-Daten. Starte die Aufzeichnung mit Dashboard:",
     "live.waiting": "Warte auf Telemetrie …",
+    "demo.start": "Demo starten",
+    "demo.stop": "Demo stoppen",
+    "demo.hint": "Simuliertes Rennen, etwa 10 Minuten. Es wird nichts aufgezeichnet.",
+    "demo.running": "Simulationsdemo läuft – das sind keine echten Daten.",
     "live.delta": "Delta zur Referenz",
     "live.current": "Aktuelle Runde",
     "live.last": "Letzte Runde",
@@ -185,6 +198,15 @@ export const STRINGS = {
     "g61.noToken": "No Garage61 token set – see Settings.",
     "g61.loading": "Loading …",
     "g61.none": "No Garage61 laps found.",
+    "imp.title": "Import laps from a file",
+    "imp.hint": "Download the telemetry of a lap from Garage61 (CSV or JSON) and import it here. No token needed. The lap applies to the car and track of the session selected above.",
+    "imp.driver": "Driver name (optional)",
+    "imp.pick": "Import file",
+    "imp.none": "No imported laps for this car on this track yet.",
+    "imp.done": "Imported",
+    "imp.computed": "time computed from telemetry",
+    "imp.delete": "Delete",
+    "imp.confirm": "Delete imported lap: {name}?",
     "g61.driver": "Driver",
     "g61.date": "Date",
     "g61.telemetry": "Telemetry",
@@ -274,6 +296,10 @@ export const STRINGS = {
 
     "live.unavailable": "No live data. Start recording with the dashboard:",
     "live.waiting": "Waiting for telemetry …",
+    "demo.start": "Start demo",
+    "demo.stop": "Stop demo",
+    "demo.hint": "Simulated race, about 10 minutes. Nothing is recorded.",
+    "demo.running": "Simulation demo running – this is not real data.",
     "live.delta": "Delta to reference",
     "live.current": "Current lap",
     "live.last": "Last lap",
@@ -360,6 +386,7 @@ export function applyStatic(root = document) {
   root.querySelectorAll("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n);
   });
+  root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   root.querySelectorAll("[data-i18n-title]").forEach((el) => {
     el.title = t(el.dataset.i18nTitle);
     el.setAttribute("aria-label", el.title);

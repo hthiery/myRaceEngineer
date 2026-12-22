@@ -1,0 +1,50 @@
+"""Verarbeitungsschleife Telemetrie -> LiveSession/LiveController; für echte Sessions und die Demo."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Iterator
+
+from myraceengineer.controller import LiveController
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.laps import Lap
+from myraceengineer.live import LiveSession
+from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.voice.speaker import NullSpeaker
+
+
+def make_engineer(settings: dict, info: SessionInfo) -> RaceEngineer:
+    """Ingenieur nach den Einstellungen; die Stimme setzt später der LiveController."""
+    return RaceEngineer(
+        NullSpeaker(),
+        lang=settings["voice"]["lang"],
+        sectors=settings["engineer"]["sectors"],
+        callouts=frozenset(settings["voice"]["callouts"]),
+        track_length_m=info.track_length_m,
+        min_corner_loss=settings["engineer"]["min_corner_loss"],
+        corner_timing=settings["engineer"]["corner_timing"],
+        corner_tips=settings["engineer"]["corner_tips"],
+    )
+
+
+def feed(source, session: LiveSession, controller: LiveController) -> Iterator[tuple[TelemetrySample, Lap | None]]:
+    """Alle Samples der Quelle verarbeiten; liefert je Sample auch die gerade beendete Runde (oder None)."""
+    session_type_fn = getattr(source, "current_session_type", None)
+    cars_fn = getattr(source, "cars", None)
+    briefing_fn = getattr(source, "briefing_info", None)
+    last_session_check = time.monotonic()
+    last_cars = last_briefing = -1e9
+    for s in source.samples():
+        finished = session.process(s)
+        if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
+            last_cars = s.session_time
+            cars = cars_fn()
+            if cars is not None:
+                session.update_cars(*cars)
+        if briefing_fn is not None and abs(s.session_time - last_briefing) >= 1.0:
+            last_briefing = s.session_time
+            controller.on_briefing_info(briefing_fn())
+        if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
+            last_session_check = time.monotonic()
+            controller.set_session_type(session_type_fn())
+        yield s, finished

@@ -191,6 +191,11 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn-primary:hover:not(:disabled) { background: var(--series-1); filter: brightness(1.08); }
 .btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
 .btn-quiet { border-color: transparent; color: var(--text-secondary); }
+.demo-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+#imp-driver { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
+#g61-card h3 { font-size: 14px; margin: 20px 0 8px; }
+#g61-card .notice { margin: 12px 0; }
+.demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 16px; }
 .notice-error { border-style: solid; border-color: var(--bad); color: var(--text-primary); }
 .notice-ok { border-style: solid; border-color: var(--good); color: var(--text-primary); }
 .error-text { color: var(--bad); }

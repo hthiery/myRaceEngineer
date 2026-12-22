@@ -32,7 +32,18 @@
         <span data-i18n="live.unavailable"></span>
         <code>mre live --dashboard</code>
       </div>
-      <div id="live-waiting" class="notice" hidden data-i18n="live.waiting"></div>
+      <div id="live-waiting" class="notice" hidden>
+        <span data-i18n="live.waiting"></span>
+        <div id="demo-offer" class="demo-offer" hidden>
+          <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
+          <span class="small" data-i18n="demo.hint"></span>
+        </div>
+      </div>
+      <div id="demo-banner" class="notice demo-banner" role="status" hidden>
+        <span data-i18n="demo.running"></span>
+        <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
+      </div>
+      <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-content" hidden>
         <div class="live-head">
           <div id="live-session" class="muted"></div>
@@ -178,6 +189,15 @@
           <p class="muted" data-i18n="g61.hint"></p>
           <div id="g61-status" class="notice" hidden></div>
           <div id="g61-laps"></div>
+          <h3 data-i18n="imp.title"></h3>
+          <p class="muted" data-i18n="imp.hint"></p>
+          <div class="demo-offer">
+            <input type="text" id="imp-driver" maxlength="80" data-i18n-placeholder="imp.driver" data-i18n-title="imp.driver">
+            <button type="button" class="btn btn-primary" id="imp-pick" data-i18n="imp.pick"></button>
+            <input type="file" id="imp-file" accept=".csv,.json,.txt" multiple hidden>
+          </div>
+          <div id="imp-status" class="notice" role="status" hidden></div>
+          <div id="imp-laps"></div>
         </div>
         <div class="card">
           <div class="card-head">

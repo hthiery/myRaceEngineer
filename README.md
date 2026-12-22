@@ -46,6 +46,10 @@ mre voices                       # installierte Windows-Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 
+Ohne iRacing: In der Live-Ansicht des Dashboards startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
+
+Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
+
 Die vollständige Dokumentation (Deutsch/Englisch) liegt in [docs/index.html](docs/index.html).
 
 Aufzeichnungen landen in `data/sessions/<datum>_<strecke>/`.
@@ -77,6 +81,9 @@ src/myraceengineer/
   live.py                 LiveSession (Live-Zustand fürs Dashboard)
   recorder.py             Speichern und Laden von Runden
   analysis.py             Sektoren, Resampling, Rundenvergleich, Kurvenerkennung
+  feed.py                 Verarbeitungsschleife Telemetrie -> Session
+  imports.py              Import heruntergeladener Runden (CSV/JSON)
+  demo.py                 Simulationsdemo (Knopf im Dashboard)
   engineer.py             RaceEngineer (Ansagen DE/EN)
   voice/                  Sprachausgabe über Windows-Stimmen
   dashboard/              Webserver und Oberfläche

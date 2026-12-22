@@ -359,6 +359,7 @@ const analysis = {
   group: new ChartGroup(),
   compareData: null,
   g61: null,      // gewählte Garage61-Runde als A
+  imports: null,  // importierte Runden für Auto/Strecke der aktuellen Session
   g61List: null,  // Ergebnis von /api/garage61/laps für die aktuelle Session
 };
 
@@ -390,7 +391,14 @@ async function loadSession(id) {
     analysis.b = other?.number ?? null;
   }
   if (location.hash !== `#analysis/${id}`) history.replaceState(null, "", `#analysis/${id}`);
-  if (analysis.g61List?.session !== id) { analysis.g61 = null; analysis.g61List = null; }
+  if (analysis.g61Session !== id) {
+    analysis.g61Session = id;
+    analysis.g61 = null;
+    analysis.g61List = null;
+    analysis.imports = null;
+    document.getElementById("imp-status").hidden = true;
+    loadImports();
+  }
   renderAnalysis();
   renderG61Laps();
   await loadCompare();
@@ -477,12 +485,68 @@ async function loadG61Laps() {
   renderG61Laps();
 }
 
+async function loadImports() {
+  const id = analysis.sessionId;
+  const [data, cur] = await Promise.all([
+    getJSON(`/api/imports?session=${encodeURIComponent(id)}`).catch(() => null),
+    getJSON("/api/settings").catch(() => null),
+  ]);
+  if (analysis.sessionId !== id) return;
+  analysis.g61LiveId = cur?.settings.garage61.lap_id || null;
+  analysis.imports = data ? { session: id, laps: data.laps, imported: true } : null;
+  renderG61Laps();
+}
+
+async function importFiles(files) {
+  const status = document.getElementById("imp-status");
+  const button = document.getElementById("imp-pick");
+  const driver = document.getElementById("imp-driver");
+  const session = analysis.sessionId;
+  const lines = [];
+  let failed = false;
+  button.disabled = true;
+  status.hidden = false;
+  status.className = "notice";
+  status.textContent = t("g61.loading");
+  for (const file of files) {
+    try {
+      const lap = await sendJSON("/api/imports", "POST",
+        { session, filename: file.name, text: await file.text(), driver: driver.value });
+      lines.push(`${t("imp.done")}: ${lap.driver} · ${fmtTime(lap.lap_time)}`
+        + (lap.lap_time_source === "computed" ? ` (${t("imp.computed")})` : ""));
+    } catch (err) {
+      failed = true;
+      lines.push(`${file.name}: ${err.message || err}`);
+    }
+  }
+  button.disabled = false;
+  driver.value = "";
+  status.className = `notice ${failed ? "notice-error" : "notice-ok"}`;
+  status.replaceChildren(...lines.map((l) => el("div", { text: l })));
+  await loadImports();
+}
+
+async function deleteImport(lap) {
+  if (!confirm(t("imp.confirm").replace("{name}", `${lap.driver} · ${fmtTime(lap.lap_time)}`))) return;
+  try {
+    await sendJSON("/api/imports/delete", "POST", { id: lap.id });
+    if (analysis.g61LiveId === lap.id) await sendJSON("/api/settings", "PUT", { garage61: { lap_id: "" } });
+    if (analysis.g61?.id === lap.id) { analysis.g61 = null; renderAnalysis(); loadCompare(); }
+  } catch (err) {
+    const status = document.getElementById("imp-status");
+    status.className = "notice notice-error";
+    status.textContent = String(err.message || err);
+    status.hidden = false;
+  }
+  await loadImports();
+}
+
 async function useAsLiveReference(lap, list) {
-  const status = document.getElementById("g61-status");
+  const status = document.getElementById(list.imported ? "imp-status" : "g61-status");
   try {
     await sendJSON("/api/settings", "PUT", { garage61: {
       reference: "garage61", lap_id: lap.id, lap_time: lap.lap_time, lap_driver: lap.driver || "",
-      lap_car: list.car_id, lap_track: list.track_id,
+      lap_car: list.car_id || 0, lap_track: list.track_id || 0,
     } });
     analysis.g61LiveId = lap.id;
     status.className = "notice notice-ok";
@@ -496,10 +560,13 @@ async function useAsLiveReference(lap, list) {
 }
 
 function renderG61Laps() {
-  const box = document.getElementById("g61-laps");
-  const list = analysis.g61List;
+  renderExternalLaps(document.getElementById("g61-laps"), analysis.g61List);
+  renderExternalLaps(document.getElementById("imp-laps"), analysis.imports);
+}
+
+function renderExternalLaps(box, list) {
   if (!list || list.session !== analysis.sessionId) { box.replaceChildren(); return; }
-  if (!list.laps.length) { box.replaceChildren(el("p", { class: "muted", text: t("g61.none") })); return; }
+  if (!list.laps.length) { box.replaceChildren(el("p", { class: "muted", text: t(list.imported ? "imp.none" : "g61.none") })); return; }
   const best = list.laps[0].lap_time;
   const head = el("tr", {}, [
     el("th", { class: "pick", text: "A" }),
@@ -528,10 +595,12 @@ function renderG61Laps() {
     el("td", {}, [lap.telemetry ? (analysis.g61LiveId === lap.id
       ? el("span", { class: "muted small", text: `★ ${t("g61.isLive")}` })
       : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"),
-          onclick: () => useAsLiveReference(lap, list) })) : null]),
+          onclick: () => useAsLiveReference(lap, list) })) : null,
+      list.imported ? el("button", { type: "button", class: "btn btn-small btn-quiet", text: t("imp.delete"),
+        onclick: () => deleteImport(lap) }) : null]),
   ]));
   box.replaceChildren(
-    el("p", { class: "muted small", text: `${t("g61.total")}: ${list.total}` }),
+    ...(list.imported ? [] : [el("p", { class: "muted small", text: `${t("g61.total")}: ${list.total}` })]),
     el("div", { class: "table-wrap" }, [el("table", {}, [el("thead", {}, head), el("tbody", {}, rows)])]),
   );
 }
@@ -598,6 +667,7 @@ async function pollLive() {
     s = { available: false };
   }
   live.last = s;
+  if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
 }
@@ -608,6 +678,9 @@ function renderLive() {
   document.getElementById("live-unavailable").hidden = s.available;
   document.getElementById("live-waiting").hidden = !s.available || s.connected;
   document.getElementById("live-content").hidden = !(s.available && s.connected);
+  const demo = s.demo || { available: false, running: false };
+  document.getElementById("demo-offer").hidden = !demo.available || demo.running;
+  document.getElementById("demo-banner").hidden = !demo.running;
   if (!s.available || !s.connected) return;
 
   document.getElementById("live-session").textContent = `${s.track ?? ""} · ${s.car ?? ""}`;
@@ -855,6 +928,24 @@ form.addEventListener("input", (e) => {
 field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
 document.getElementById("set-g61-lap-clear").addEventListener("click", () => saveSettings({ garage61: { lap_id: "" } }));
+async function setDemo(action, button) {
+  const error = document.getElementById("demo-error");
+  error.hidden = true;
+  button.disabled = true;
+  try {
+    await sendJSON("/api/demo", "POST", { action });
+    await pollLive();
+  } catch (err) {
+    error.textContent = String(err.message || err);
+    error.hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+}
+for (const action of ["start", "stop"]) {
+  const button = document.getElementById(`demo-${action}`);
+  button.addEventListener("click", () => setDemo(action, button));
+}
 document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
   try {
     await sendJSON("/api/briefing", "POST", {});
@@ -950,6 +1041,12 @@ document.querySelectorAll(".tab").forEach((tab) =>
 window.addEventListener("hashchange", route);
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;
+});
+document.getElementById("imp-pick").addEventListener("click", () => document.getElementById("imp-file").click());
+document.getElementById("imp-file").addEventListener("change", async (e) => {
+  const files = [...e.target.files];
+  e.target.value = "";
+  if (files.length) await importFiles(files);
 });
 document.getElementById("g61-load").addEventListener("click", () => loadG61Laps());
 document.getElementById("sector-select").addEventListener("change", () => {

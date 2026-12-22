@@ -10,8 +10,11 @@ import webbrowser
 from pathlib import Path
 
 from myraceengineer.controller import LiveController
-from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.demo import DemoRunner
+from myraceengineer.engineer import ALL_CALLOUTS
+from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.imports import ImportStore
 from myraceengineer.live import LiveSession
 from myraceengineer.voice import list_voices, make_speaker
 from myraceengineer.voice.speaker import NullSpeaker
@@ -83,7 +86,8 @@ def _speaker_factory(args: argparse.Namespace):
 
 def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service:
     cache = Path(args.config).parent / "garage61" if args.config else None
-    return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=cache)
+    imports = ImportStore(Path(args.data_dir).parent / "imports")
+    return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=cache, imports=imports)
 
 
 def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
@@ -110,12 +114,13 @@ def _voice_tester(store: SettingsStore, factory, current_speaker=lambda: None):
 
 
 def _start_dashboard(args: argparse.Namespace, store: SettingsStore, garage61: Garage61Service,
-                     live_snapshot=None, voice_test=None, briefing=None):
+                     live_snapshot=None, voice_test=None, briefing=None, demo=None):
     from myraceengineer.dashboard import DashboardServer
 
     server = DashboardServer(
         Path(args.data_dir), host=args.host, port=args.port, live_snapshot=live_snapshot,
         settings=store, garage61=garage61, voices=list_voices, voice_test=voice_test, briefing=briefing,
+        demo=demo,
     )
     _print_dashboard_urls(server)
     return server
@@ -136,18 +141,26 @@ def run_live(args: argparse.Namespace) -> int:
     garage61 = _garage61(store, args)
     source = _make_source(args)
     holder: dict = {}
+    demo = DemoRunner(store, factory)  # per Knopf im Dashboard, solange iRacing nicht läuft
     server = None
     if args.dashboard:
         # Dashboard sofort starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie".
         def snapshot() -> dict:
             if "session" not in holder:
-                return {"connected": False}
-            return {**holder["session"].snapshot(), **holder["controller"].status()}
+                return {**demo.snapshot(), "demo": demo.status()}
+            return {**holder["session"].snapshot(), **holder["controller"].status(), "demo": demo.status()}
+
+        def active_controller() -> LiveController | None:
+            return holder.get("controller") or demo.controller
+
+        def repeat_briefing() -> str | None:
+            controller = active_controller()
+            return controller.repeat_briefing() if controller is not None else None
 
         server = _start_dashboard(
             args, store, garage61, snapshot,
-            voice_test=_voice_tester(store, factory, lambda: getattr(holder.get("controller"), "speaker", None)),
-            briefing=lambda: holder["controller"].repeat_briefing() if "controller" in holder else None,
+            voice_test=_voice_tester(store, factory, lambda: getattr(active_controller(), "speaker", None)),
+            briefing=repeat_briefing, demo=demo,
         )
         server.start()
         if not args.no_browser:
@@ -158,10 +171,12 @@ def run_live(args: argparse.Namespace) -> int:
         while not source.connect():
             time.sleep(1.0)
     except KeyboardInterrupt:
+        demo.block()
         if server is not None:
             server.stop()
         print("\nBeendet.")
         return 0
+    demo.block()  # echte Telemetrie hat Vorrang
 
     info = source.session_info()
     print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
@@ -172,16 +187,7 @@ def run_live(args: argparse.Namespace) -> int:
     settings = store.get()
     # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
     # kann über die Einstellungsseite jederzeit eingeschaltet werden.
-    engineer = RaceEngineer(
-        NullSpeaker(),
-        lang=settings["voice"]["lang"],
-        sectors=settings["engineer"]["sectors"],
-        callouts=frozenset(settings["voice"]["callouts"]),
-        track_length_m=info.track_length_m,
-        min_corner_loss=settings["engineer"]["min_corner_loss"],
-        corner_timing=settings["engineer"]["corner_timing"],
-        corner_tips=settings["engineer"]["corner_tips"],
-    )
+    engineer = make_engineer(settings, info)
     session = LiveSession(recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
     from myraceengineer.analysis import SessionStore
 
@@ -200,25 +206,8 @@ def run_live(args: argparse.Namespace) -> int:
     if settings["garage61"]["reference"] == "garage61":
         print("Garage61-Referenz wird geladen …")
     last_print = 0.0
-    last_session_check = time.monotonic()
-    session_type_fn = getattr(source, "current_session_type", None)
-    cars_fn = getattr(source, "cars", None)
-    briefing_fn = getattr(source, "briefing_info", None)
-    last_cars = last_briefing = -1e9
     try:
-        for s in source.samples():
-            finished = session.process(s)
-            if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
-                last_cars = s.session_time
-                cars = cars_fn()
-                if cars is not None:
-                    session.update_cars(*cars)
-            if briefing_fn is not None and abs(s.session_time - last_briefing) >= 1.0:
-                last_briefing = s.session_time
-                controller.on_briefing_info(briefing_fn())
-            if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
-                last_session_check = time.monotonic()
-                controller.set_session_type(session_type_fn())
+        for s, finished in feed(source, session, controller):
             if finished is not None:
                 if finished.valid:
                     status = "gültig"

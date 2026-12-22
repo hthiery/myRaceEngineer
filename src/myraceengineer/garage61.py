@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import time
 import urllib.error
@@ -141,10 +142,11 @@ def _friendly(status: int, message: str, retry: float | None) -> str:
 # --- Telemetrie-CSV → Lap ------------------------------------------------------------
 
 _COLUMNS = {
-    "pct": ["lapdistpct", "lapdistancepct", "distancepct", "distpct", "lappct", "pct"],
+    "pct": ["lapdistpct", "lapdistancepct", "distancepct", "distpct", "lappct", "trackpct", "pct"],
     "dist": ["lapdist", "lapdistance", "distance", "dist"],
     "time": ["sessiontime", "time", "laptime", "lapcurrentlaptime", "elapsed", "t"],
     "speed": ["speed", "speedms", "velocity", "vel"],
+    "speed_kmh": ["speedkmh", "speedkph"],
     "throttle": ["throttle", "throttleraw"],
     "brake": ["brake", "brakeraw"],
     "clutch": ["clutch"],
@@ -174,9 +176,28 @@ def _find_columns(header: list[str]) -> dict[str, str]:
 
 def _num(value: str, default: float = 0.0) -> float:
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
         return default
+    return number if math.isfinite(number) else default
+
+
+SAMPLE_RATES = (60, 30, 20, 15, 10)  # Hz; iRacing liefert 60
+
+
+def sample_rate(count: int, lap_time: float, tolerance: float) -> int | None:
+    """Übliche feste Abtastrate, bei der `count` Messpunkte diese Rundenzeit ergeben."""
+    return next((r for r in SAMPLE_RATES if abs(count / r - lap_time) <= tolerance * lap_time), None)
+
+
+def _trim_wrap(rows: list[dict], pct_name: str) -> list[dict]:
+    """Einzelne Samples vor bzw. nach der Ziellinie abschneiden, die noch zur Nachbarrunde gehören."""
+    pct = [_num(r.get(pct_name)) for r in rows]
+    half = max(pct) / 2
+    wraps = [i for i in range(1, len(pct)) if pct[i - 1] - pct[i] > half]
+    start = max((i for i in wraps if i <= len(rows) * 0.1), default=0)
+    end = min((i for i in wraps if i >= len(rows) * 0.9), default=len(rows))
+    return rows[start:end]
 
 
 def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_m: float | None = None) -> Lap:
@@ -189,7 +210,7 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
     if not reader.fieldnames:
         raise Garage61Error("Leere Telemetrie-CSV", code="bad_csv")
     cols = _find_columns(reader.fieldnames)
-    if "speed" not in cols or ("pct" not in cols and "dist" not in cols):
+    if not {"speed", "speed_kmh"} & cols.keys() or ("pct" not in cols and "dist" not in cols):
         raise Garage61Error(
             "Unbekanntes CSV-Format (Spalten: " + ", ".join(reader.fieldnames[:20]) + ")", code="bad_csv"
         )
@@ -201,7 +222,9 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
         name = cols.get(key)
         return [_num(r.get(name), default) if name else default for r in rows]
 
-    speed = col("speed")
+    if "pct" in cols:
+        rows = _trim_wrap(rows, cols["pct"])
+    speed = col("speed") if "speed" in cols else [v / 3.6 for v in col("speed_kmh")]
     if max(speed) > 120:  # offenbar km/h statt m/s
         speed = [v / 3.6 for v in speed]
 
@@ -229,11 +252,21 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
     lon = col("long_accel")
     pos_type = col("position_type", 3.0)
 
+    times = None
     if "time" in cols:
         t = col("time")
-        t0 = t[0]
-        times = [x - t0 for x in t]
-    else:
+        # Nur eine echte, laufende Zeitspalte verwenden (nicht z. B. eine konstante Rundenzeit)
+        if all(b >= a for a, b in zip(t, t[1:])) and abs((t[-1] - t[0]) - lap_time) <= 0.05 * lap_time:
+            times = [x - t[0] for x in t]
+    rate = sample_rate(len(rows), lap_time, 0.004) if times is None else None
+    if rate is not None:
+        # Gleichmäßig abgetastet: genauer als aus der Geschwindigkeit, weil die Ideallinie
+        # nicht so lang ist wie die Strecke
+        rest = max(0.0, lap_time - (len(rows) - 1) / rate)
+        gap = pct[0] + max(0.0, 1.0 - pct[-1])
+        first = rest * pct[0] / gap if gap > 0 else 0.0
+        times = [first + i / rate for i in range(len(rows))]
+    elif times is None:
         times = [0.0]
         for i in range(1, len(rows)):
             dp = max(0.0, pct[i] - pct[i - 1])
@@ -300,10 +333,12 @@ class Garage61Service:
 
     CONTENT_TTL = 24 * 3600
 
-    def __init__(self, token_getter, cache_dir: Path | None = None, base_url: str = DEFAULT_BASE_URL) -> None:
+    def __init__(self, token_getter, cache_dir: Path | None = None, base_url: str = DEFAULT_BASE_URL,
+                 imports=None) -> None:
         self._token_getter = token_getter
         self.cache_dir = Path(cache_dir) if cache_dir else None
         self.base_url = base_url
+        self.imports = imports  # ImportStore mit heruntergeladenen Runden (ohne Token nutzbar)
         self._content: dict[str, tuple[float, list[dict]]] = {}
         self._status: tuple[float, str, dict] | None = None
 
@@ -313,6 +348,10 @@ class Garage61Service:
     @property
     def configured(self) -> bool:
         return bool(self._token_getter())
+
+    @property
+    def has_imports(self) -> bool:
+        return self.imports is not None and bool(self.imports.list())
 
     def status(self, force: bool = False) -> dict:
         token = self._token_getter()
@@ -389,7 +428,16 @@ class Garage61Service:
 
     def chosen_reference(self, meta: dict, g61: dict) -> tuple[dict, Lap] | None:
         """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste."""
-        if g61.get("lap_id"):
+        if self.imports is not None:
+            matching = self.imports.list(meta)
+            chosen = next((e for e in matching if e["id"] == g61.get("lap_id")), None)
+            if chosen is None and matching and not self.configured:
+                chosen = matching[0]  # ohne Token: schnellste importierte Runde für Auto/Strecke
+            if chosen is not None:
+                return chosen, self.imports.load(chosen["id"])
+            if not self.configured:
+                return None
+        if g61.get("lap_id") and not str(g61["lap_id"]).startswith("import-"):
             car, track = self.resolve(meta)
             if (car, track) == (g61.get("lap_car"), g61.get("lap_track")):
                 entry = {"id": g61["lap_id"], "lap_time": g61["lap_time"], "driver": g61.get("lap_driver", "")}
@@ -397,7 +445,9 @@ class Garage61Service:
         return self.fastest_reference(meta, drivers=g61.get("drivers", "visible"), team=g61.get("team", ""))
 
     def load_lap(self, lap_id: str, lap_time: float, track_length_m: float | None = None) -> Lap:
-        """Telemetrie einer Garage61-Runde laden (mit Festplatten-Cache)."""
+        """Telemetrie einer Garage61-Runde laden (mit Festplatten-Cache) oder eine importierte Runde."""
+        if self.imports is not None and str(lap_id).startswith("import-"):
+            return self.imports.load(lap_id)
         _check_id(lap_id)
         text = None
         cache = self.cache_dir / f"{lap_id}.csv" if self.cache_dir else None
