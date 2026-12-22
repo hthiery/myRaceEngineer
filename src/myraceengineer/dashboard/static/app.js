@@ -494,6 +494,16 @@ async function loadCompare() {
 
 // ---------- Garage61 in der Analyse ---------------------------------------------------
 
+// Eingestellte Live-Referenz; bei eigener Bestzeit ist keine der Runden hier gemeint
+function liveRefId(cur) {
+  const g = cur?.settings.garage61;
+  return g?.reference === "garage61" ? g.lap_id || null : null;
+}
+// Überall gleich: Zeile mit .row-ref und dieses Schild
+function refBadge(loading = false) {
+  return el("span", { class: "ref-badge", text: loading ? t("g61.refLoading") : `★ ${t("g61.isLive")}` });
+}
+
 async function loadG61Laps() {
   const id = analysis.sessionId;
   const status = document.getElementById("g61-status");
@@ -503,7 +513,7 @@ async function loadG61Laps() {
   try {
     const data = await getJSON(`/api/garage61/laps?session=${encodeURIComponent(id)}`);
     const cur = await getJSON("/api/settings").catch(() => null);
-    analysis.g61LiveId = cur?.settings.garage61.lap_id || null;
+    analysis.g61LiveId = liveRefId(cur);
     analysis.g61List = { session: id, ...data };
     status.hidden = true;
   } catch (err) {
@@ -521,7 +531,7 @@ async function loadImports() {
     getJSON("/api/settings").catch(() => null),
   ]);
   if (analysis.sessionId !== id) return;
-  analysis.g61LiveId = cur?.settings.garage61.lap_id || null;
+  analysis.g61LiveId = liveRefId(cur);
   analysis.imports = data ? { session: id, laps: data.laps, imported: true } : null;
   renderG61Laps();
 }
@@ -565,19 +575,32 @@ async function runImport(files, session, driver, status, button, done) {
   status.replaceChildren(...lines.map((l) => el("div", { text: l })));
 }
 
-async function deleteImport(lap) {
-  if (!confirm(t("imp.confirm").replace("{name}", `${lap.driver} · ${fmtTime(lap.lap_time)}`))) return;
+// × zum Löschen einer gespeicherten Runde; die Beschriftung steht im Tooltip und für Vorleseprogramme
+function deleteButton(lap, statusId) {
+  const label = `${t("imp.delete")}: ${lap.driver || "—"} · ${fmtTime(lap.lap_time)}`;
+  return el("button", { type: "button", class: "btn btn-small btn-delete", text: "×", title: label, "aria-label": label,
+    onclick: () => deleteImport(lap, statusId) });
+}
+
+async function deleteImport(lap, statusId) {
+  const status = document.getElementById(statusId);
   try {
+    const isRef = liveRefId(await getJSON("/api/settings")) === lap.id;
+    const question = t("imp.confirm").replace("{name}", `${lap.driver || "—"} · ${fmtTime(lap.lap_time)}`);
+    if (!confirm(isRef ? `${question}\n\n${t("imp.confirmRef")}` : question)) return;
     await sendJSON("/api/imports/delete", "POST", { id: lap.id });
-    if (analysis.g61LiveId === lap.id) await sendJSON("/api/settings", "PUT", { garage61: { lap_id: "" } });
+    // Ohne Runde zählt wieder die eigene Bestzeit, nicht irgendeine andere fremde Runde
+    if (isRef) await sendJSON("/api/settings", "PUT", { garage61: { reference: "own", lap_id: "" } });
     if (analysis.g61?.id === lap.id) { analysis.g61 = null; renderAnalysis(); loadCompare(); }
+    status.hidden = true;
   } catch (err) {
-    const status = document.getElementById("imp-status");
     status.className = "notice notice-error";
     status.textContent = String(err.message || err);
     status.hidden = false;
   }
-  await loadImports();
+  if (live.refsSession) loadLiveRefs(live.refsSession);
+  loadRivals();
+  if (analysis.imports) await loadImports();
 }
 
 async function useAsLiveReference(lap, list) {
@@ -616,7 +639,7 @@ function renderExternalLaps(box, list) {
     el("th", { class: "status", text: t("g61.telemetry") }),
     el("th"),
   ]);
-  const rows = list.laps.map((lap) => el("tr", { class: lap.telemetry ? "" : "invalid" }, [
+  const rows = list.laps.map((lap) => el("tr", { class: !lap.telemetry ? "invalid" : analysis.g61LiveId === lap.id ? "row-ref" : "" }, [
     el("td", { class: "pick" }, [el("input", {
       type: "radio", name: "pick-a", class: "pick-a", "aria-label": `A ${lap.driver}`,
       disabled: !lap.telemetry, checked: analysis.g61?.id === lap.id,
@@ -633,11 +656,10 @@ function renderExternalLaps(box, list) {
     el("td", { text: lap.date ? new Date(lap.date).toLocaleDateString(getLang()) : "—" }),
     el("td", { class: "status", text: lap.telemetry ? "✓" : t("g61.noTelemetry") }),
     el("td", {}, [lap.telemetry ? (analysis.g61LiveId === lap.id
-      ? el("span", { class: "muted small", text: `★ ${t("g61.isLive")}` })
+      ? refBadge()
       : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"),
           onclick: () => useAsLiveReference(lap, list) })) : null,
-      list.imported ? el("button", { type: "button", class: "btn btn-small btn-quiet", text: t("imp.delete"),
-        onclick: () => deleteImport(lap) }) : null]),
+      list.imported ? deleteButton(lap, "imp-status") : null]),
   ]));
   box.replaceChildren(
     ...(list.imported ? [] : [el("p", { class: "muted small", text: `${t("g61.total")}: ${list.total}` })]),
@@ -768,6 +790,7 @@ function renderLive() {
   const ref = s.reference;
   // Ist die eigene Bestzeit schon die Referenz, wäre es zweimal dieselbe Zahl
   document.getElementById("live-delta-best-row").hidden = !ref || ref.source === "own" || !("delta_best" in s);
+  document.getElementById("live-reference").classList.toggle("is-ref", !!ref && ref.source !== "own");
   document.getElementById("live-reference").textContent = !ref ? ""
     : ref.source === "garage61" ? `${t("live.refG61")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
     : ref.source === "rival" ? `${t("live.refRival")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
@@ -775,6 +798,13 @@ function renderLive() {
     : `${t("live.refOwn")} · ${fmtTime(ref.lap_time)}`;
   document.getElementById("live-last").textContent = fmtTime(s.last_lap);
   document.getElementById("live-best").textContent = fmtTime(s.best_lap);
+  const alltime = s.alltime_best;
+  document.getElementById("live-alltime-tile").hidden = !alltime;
+  if (alltime) {
+    document.getElementById("live-alltime").textContent = fmtTime(alltime.lap_time);
+    document.getElementById("live-alltime-sub").textContent = alltime.new ? `★ ${t("live.alltimeNew")}`
+      : alltime.started ? new Date(alltime.started).toLocaleDateString(getLang()) : "";
+  }
 
   renderGaps(s.gaps);
   renderLiveRefs(s);
@@ -846,13 +876,18 @@ function renderLiveRefs(s) {
   card.hidden = !session || !live.refs;
   if (card.hidden) return;
   const status = s.reference_status || {};
-  const active = status.state !== "ok" ? null : status.source === "alltime" ? "alltime" : status.lap_id;
-  const key = `${getLang()}|${session}|${active}|${s.mode}|${s.best_lap}`;
+  // Gerade gewählt und noch nicht geladen: schon markieren, damit der Klick sofort sichtbar ist
+  const current = status.state !== "ok" ? null : status.source === "alltime" ? "alltime" : status.lap_id;
+  const waited = Date.now() - live.refSince;
+  if (current === live.refChosen || waited > 15000 || (status.state === "error" && waited > 1500)) live.refChosen = null;
+  const loading = live.refChosen != null;
+  const active = loading ? live.refChosen : current;
+  const key = `${getLang()}|${session}|${active}|${loading}|${s.mode}|${s.best_lap}`;
   if (key === live.refsKey) return;
   live.refsKey = key;
   const pb = live.refs.personal_best;
   const rows = live.refs.laps.map((lap) => ({
-    id: lap.id, name: lap.driver, sub: lap.file_car, time: lap.lap_time,
+    id: lap.id, lap, name: lap.driver, sub: lap.file_car, time: lap.lap_time,
     settings: { reference: "garage61", lap_id: lap.id, lap_time: lap.lap_time, lap_driver: lap.driver || "",
       lap_car: 0, lap_track: 0 },
   }));
@@ -865,12 +900,13 @@ function renderLiveRefs(s) {
   document.getElementById("live-refs-laps").replaceChildren(...(rows.length ? [el("div", { class: "table-wrap" }, [el("table", {}, [
     el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("table.time") }),
       el("th", { text: t("live.refsGap") }), el("th")])),
-    el("tbody", {}, rows.map((r) => el("tr", {}, [
+    el("tbody", {}, rows.map((r) => el("tr", { class: active === r.id ? "row-ref" : "" }, [
       el("td", {}, [r.name || "—", r.sub ? el("div", { class: "muted small", text: r.sub }) : null]),
       el("td", { class: "time", text: fmtTime(r.time) }),
       el("td", { class: "time", text: s.best_lap ? fmtDelta(s.best_lap - r.time) : "—" }),
-      el("td", {}, [active === r.id ? el("span", { class: "muted small", text: `★ ${t("g61.isLive")}` })
-        : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"), onclick: () => chooseLiveRef(r.settings) })]),
+      el("td", {}, el("div", { class: "row-actions" }, [active === r.id ? refBadge(loading)
+        : el("button", { type: "button", class: "btn btn-small", text: t("g61.useLive"), onclick: () => chooseLiveRef(r.settings, r.id) }),
+        r.lap ? deleteButton(r.lap, "live-imp-status") : el("span", { class: "btn-delete-gap" })])),
     ]))),
   ])])] : []));
 }
@@ -909,7 +945,7 @@ function renderRivals() {
   document.getElementById("live-rivals-table").replaceChildren(el("div", { class: "table-wrap" }, [el("table", {}, [
     el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("rivals.best") }),
       el("th", { text: t("live.refsGap") }), el("th", { text: t("rivals.last") }), el("th", { text: t("rivals.recorded") }), el("th")])),
-    el("tbody", {}, rows.map((r) => el("tr", { class: r.me ? "row-me" : "" }, [
+    el("tbody", {}, rows.map((r) => el("tr", { class: active === `rival-${r.idx}` ? "row-ref" : r.me ? "row-me" : "" }, [
       el("td", {}, [r.me ? `${r.name} (${t("rivals.me")})` : r.name,
         el("div", { class: "muted small", text: [r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
       el("td", { class: "time", text: fmtTime(r.best) }),
@@ -917,6 +953,7 @@ function renderRivals() {
       el("td", { class: "time", text: fmtTime(r.last) }),
       el("td", { class: "time", text: r.me ? "" : fmtTime(r.recorded) }),
       el("td", {}, r.recorded == null ? [] : el("div", { class: "row-actions" }, [
+        active === `rival-${r.idx}` ? refBadge() : null,
         active === `rival-${r.idx}` ? button(t("rivals.stop"), () => rivalAction("reference", null))
           : button(t("g61.useLive"), () => rivalAction("reference", r.idx)),
         r.saved_id ? el("span", { class: "muted small", text: t("rivals.saved") })
@@ -939,18 +976,23 @@ async function rivalAction(action, idx) {
 
 document.getElementById("live-rivals-filter").addEventListener("change", renderRivals);
 
-async function chooseLiveRef(garage61) {
+async function chooseLiveRef(garage61, id) {
   const status = document.getElementById("live-imp-status");
+  live.refChosen = id;
+  live.refSince = Date.now();
+  if (live.last) renderLiveRefs(live.last);
   try {
     // Dieselbe Runde kann schon eingestellt sein; dann ändert erst das Beenden etwas
     if (live.last?.reference_status?.source === "rival") await sendJSON("/api/rivals/reference", "POST", { idx: null });
     await sendJSON("/api/settings", "PUT", { garage61 });
     status.hidden = true;
   } catch (err) {
+    live.refChosen = null;
     status.className = "notice notice-error";
     status.textContent = String(err.message || err);
     status.hidden = false;
   }
+  if (live.last) renderLiveRefs(live.last);
 }
 
 document.getElementById("live-imp-pick").addEventListener("click", () => document.getElementById("live-imp-file").click());
@@ -1061,6 +1103,9 @@ function fillSettings() {
   field("engineer.min_corner_loss").value = st.engineer.min_corner_loss;
   field("engineer.corner_timing").value = st.engineer.corner_timing;
   field("engineer.corner_tips").value = st.engineer.corner_tips;
+  field("engineer.brake_cue").value = st.engineer.brake_cue ?? "voice";
+  field("engineer.brake_lead").value = st.engineer.brake_lead ?? 0.3;
+  field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
   document.getElementById("set-ask").hidden = !settingsUI.data.buttons;
   renderButtons();
   document.getElementById("set-ask-hint").textContent = t("ask.buttonHint");
@@ -1121,6 +1166,11 @@ function collectSettings() {
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
+      ...("brake_cue" in settingsUI.data.settings.engineer ? {
+        brake_cue: field("engineer.brake_cue").value,
+        brake_lead: Number(field("engineer.brake_lead").value),
+        brake_feedback: field("engineer.brake_feedback").checked,
+      } : {}),
     },
     garage61: {
       reference: field("garage61.reference").value,

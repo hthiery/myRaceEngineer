@@ -79,6 +79,11 @@
             <div class="tile-label" data-i18n="live.best"></div>
             <div class="tile-value num" id="live-best">—</div>
           </div>
+          <div class="tile" id="live-alltime-tile" hidden>
+            <div class="tile-label" data-i18n="live.alltime"></div>
+            <div class="tile-value num" id="live-alltime">—</div>
+            <div class="tile-sub muted" id="live-alltime-sub"></div>
+          </div>
           <div class="tile">
             <div class="tile-label" data-i18n="live.speed"></div>
             <div class="tile-value num"><span id="live-speed">—</span> <small>km/h</small></div>
@@ -361,6 +366,20 @@
             <label><span data-i18n="set.cornerTips"></span>
               <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
             </label>
+            <label><span data-i18n="set.brakeCue"></span>
+              <select name="engineer.brake_cue">
+                <option value="voice" data-i18n="set.brakeCueVoice"></option>
+                <option value="tone" data-i18n="set.brakeCueTone"></option>
+                <option value="off" data-i18n="set.brakeCueOff"></option>
+              </select>
+            </label>
+            <label><span data-i18n="set.brakeLead"></span>
+              <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
+            </label>
+          </div>
+          <div class="field-group">
+            <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
+            <span class="muted small" data-i18n="set.brakeHint"></span>
           </div>
           <div class="field-group" id="set-ask" hidden>
             <div class="button-row" data-button="corner">

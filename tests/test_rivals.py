@@ -182,6 +182,9 @@ def test_api_lists_uses_and_saves(tmp_path):
         status, entry = call(srv, "/api/rivals/save", {"idx": 1})
         assert status == 200 and len(list(tmp_path.rglob(entry["id"] + ".*"))) == 2
         assert call(srv, "/api/rivals")[1]["drivers"][0]["saved_id"] == entry["id"]
+        assert call(srv, "/api/imports/delete", {"id": entry["id"]})[0] == 200
+        assert call(srv, "/api/rivals")[1]["drivers"][0]["saved_id"] is None  # wieder speicherbar
+        assert not list(tmp_path.rglob("import-*"))
         assert call(srv, "/api/rivals/save", {"idx": 0})[0] == 404
         assert call(srv, "/api/rivals/save", {"idx": None})[0] == 400
         assert call(srv, "/api/rivals/reference", {"idx": True})[0] == 400

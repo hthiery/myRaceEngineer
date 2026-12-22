@@ -16,3 +16,11 @@ def recorded_session(tmp_path):
     for s in src.samples():
         live.process(s)
     return tmp_path, rec.path.name, live
+
+
+@pytest.fixture(autouse=True)
+def silent_cues(monkeypatch):
+    """Tests spielen keine Töne auf dem Rechner ab."""
+    from myraceengineer.voice import cue
+
+    monkeypatch.setattr(cue, "_play_file", lambda path: None)

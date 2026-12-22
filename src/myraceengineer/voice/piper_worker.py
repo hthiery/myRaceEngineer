@@ -7,12 +7,14 @@ verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TE
 from __future__ import annotations
 
 import io
+import os
 import re
 import sys
 import wave
 
 THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
 SENTENCE_PAUSE_S = 0.12
+FILE_MARK = "\tFILE\t"  # dahinter Pfad, Tabulator, Text
 
 # Aussprache: Schreibweisen, die Piper im Deutschen falsch liest
 _SPOKEN_DE = [
@@ -68,6 +70,14 @@ def to_wav(audio, rate: int, volume: int) -> bytes:
     return out.getvalue()
 
 
+def trim(audio, hz: int):
+    """Stille am Anfang entfernen, damit ein Signal sofort zu hören ist."""
+    import numpy as np
+
+    loud = np.flatnonzero(np.abs(audio) > 0.05 * max(1e-6, float(np.abs(audio).max())))
+    return audio[max(0, int(loud[0]) - int(0.01 * hz)):] if len(loud) else audio
+
+
 def main(argv: list[str]) -> int:
     import winsound
 
@@ -83,19 +93,32 @@ def main(argv: list[str]) -> int:
     voice.session = onnxruntime.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
     config = SynthesisConfig(length_scale=length_scale(rate))
 
-    def render(text: str) -> bytes:
+    def render(text: str, cue: bool = False) -> bytes:
         parts, hz = [], 22050
         for chunk in voice.synthesize(spoken(text, lang), config):
             hz = chunk.sample_rate
             parts += [chunk.audio_float_array, np.zeros(int(SENTENCE_PAUSE_S * hz))]
         audio = np.concatenate(parts) if parts else np.zeros(1)
+        if cue:
+            audio = trim(audio, hz)
         return to_wav(radio_effect(audio, hz) if radio else audio, hz, volume)
 
     render("Funkcheck.")  # der erste Lauf ist der langsamste
     out = sys.stdout
     print("READY", flush=True, file=out)
     for raw in sys.stdin.buffer:
-        text = raw.decode("utf-8", errors="replace").strip()
+        line = raw.decode("utf-8", errors="replace")
+        if line.startswith(FILE_MARK):  # nicht sprechen, sondern als Datei ablegen
+            path, text = line[len(FILE_MARK):].strip().split("\t", 1)
+            try:
+                with open(path + ".part", "wb") as f:
+                    f.write(render(text, cue=True))
+                os.replace(path + ".part", path)
+            except OSError:
+                pass
+            print("DONE", flush=True, file=out)
+            continue
+        text = line.strip()
         if text:
             try:
                 winsound.PlaySound(render(text), winsound.SND_MEMORY)

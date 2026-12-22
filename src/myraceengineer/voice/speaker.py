@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from myraceengineer.voice.piper_worker import FILE_MARK
+
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
 DEFAULT_MAX_AGE = 8.0
 
@@ -237,6 +239,11 @@ class PiperSpeaker(_ProcessSpeaker):
         super().__init__([sys.executable, "-m", "myraceengineer.voice.piper_worker", voice["path"],
                           voice["culture"][:2], str(int(rate)), str(int(volume)), "1" if radio else "0"], max_age)
         self.voice_name = voice["label"]
+
+    def render_file(self, text: str, path: Path) -> None:
+        """Text im Hintergrund als WAV ablegen statt sprechen."""
+        self._counter += 1
+        self._queue.put(_Item((-100, self._counter), f"{FILE_MARK}{path}\t{text}", time.monotonic()))
 
 
 def piper_voices(directory: Path | None) -> list[dict]:

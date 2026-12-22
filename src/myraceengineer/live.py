@@ -41,6 +41,8 @@ class LiveSession:
         self.external: ReferenceLap | None = None
         self.external_info: dict | None = None
         self.last_lap: Lap | None = None
+        self.alltime: dict | None = None  # Allzeit-Bestzeit mit diesem Auto auf dieser Strecke
+        self.find_alltime = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
         self.delta: float | None = None
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
@@ -85,7 +87,7 @@ class LiveSession:
                 self.delta = None
             self._last = s
             if self.engineer is not None:
-                self.engineer.on_sample(s, self.delta)
+                self.engineer.on_sample(s, self.delta, ref)
         return finished
 
     def _finish_lap(self, lap: Lap) -> None:
@@ -94,6 +96,8 @@ class LiveSession:
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
             self.recorder.save_lap(lap, extra)
+            if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
+                self.update_alltime(new=True)
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
@@ -122,6 +126,17 @@ class LiveSession:
                 corner_ref = previous_best  # nicht mit sich selbst vergleichen
             self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
                                  fuel=self.fuel.status(lap.samples[-1] if lap.samples else None))
+
+    def update_alltime(self, new: bool = False) -> None:
+        """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""
+        if self.find_alltime is None:
+            return
+        try:
+            best = self.find_alltime()
+        except (OSError, ValueError, KeyError, StopIteration) as e:
+            print(f"\nAllzeit-Bestzeit nicht gespeichert: {e}")
+            return
+        self.alltime = {**best, "new": new} if best else None
 
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
@@ -234,6 +249,7 @@ class LiveSession:
                 "gear": s.gear if s else None,
                 "rpm": s.rpm if s else None,
                 "best_lap": self.best.lap_time if self.best else None,
+                "alltime_best": self.alltime,
                 "incidents": s.incidents if s else None,
                 "last_lap": self.last_lap.lap_time if self.last_lap else None,
                 "reference": reference if ref is not None else None,

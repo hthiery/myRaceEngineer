@@ -34,7 +34,7 @@ def test_cli_sim_run(tmp_path, capsys):
     assert rc == 0
     out = capsys.readouterr().out
     assert "Runde   1:" in out and "gültig" in out
-    sessions = list(tmp_path.iterdir())
+    sessions = list(d for d in tmp_path.iterdir() if d.name != "_alltime")
     assert len(sessions) == 1
     assert (sessions[0] / "lap_001.csv").exists()
     assert (sessions[0] / "lap_002.csv").exists()

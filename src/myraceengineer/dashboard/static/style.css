@@ -211,6 +211,9 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
 .row-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .row-me { background: var(--accent-wash); }
+.btn-delete { width: 28px; padding: 3px 0; text-align: center; font-size: 15px; line-height: 1.2; color: var(--text-secondary); }
+.btn-delete:hover:not(:disabled), .btn-delete:focus-visible { background: #c62f3b; border-color: #c62f3b; color: #fff; }
+.btn-delete-gap { width: 28px; }
 .btn-quiet { border-color: transparent; color: var(--text-secondary); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }
@@ -282,7 +285,7 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 }
 .tile-label { font-weight: 600; }
 .tile:not(.tile-hero) .tile-label { color: color-mix(in srgb, var(--hue) 75%, var(--text-primary)); }
-.tile:has(#live-best) { --hue: var(--hue-violet); }
+.tile:has(#live-best), #live-alltime-tile { --hue: var(--hue-violet); }
 .tile:has(#live-speed), .tile:has(#live-gear) { --hue: var(--hue-teal); }
 #live-pos-tile, #live-ahead-tile, #live-behind-tile { --hue: var(--hue-pink); }
 #live-fuel-tile, #live-inc-tile { --hue: var(--hue-amber); }
@@ -325,3 +328,15 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
   background: var(--surface-1); border: 1px solid var(--bad); border-left-width: 6px; border-radius: 10px;
 }
 .app-down[hidden], .is-down #view-live, .is-down #view-settings, .is-down #mode-switch, .is-down #no-sessions { display: none; }
+
+/* Gewählte Live-Referenz: in jeder Liste dieselbe Farbe, die sonst keine Zeile bekommt */
+:root { --ref: #f0a92e; }
+tr.row-ref td, tbody tr.row-ref:hover td { background: color-mix(in srgb, var(--ref) 24%, transparent); font-weight: 600; }
+tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
+.ref-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  background: var(--ref); color: #1c1300; font-size: 12px; font-weight: 700;
+}
+.tile-sub.is-ref::before {
+  content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--ref);
+}

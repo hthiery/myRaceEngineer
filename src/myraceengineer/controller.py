@@ -12,6 +12,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.rivals import to_lap
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
+from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
 
 SpeakerFactory = Callable[[dict], Speaker]
@@ -36,6 +37,7 @@ class LiveController:
         self.info = info
         self.speaker_factory = speaker_factory
         self.garage61 = garage61
+        self.cue_factory = BrakeCue
         self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
@@ -55,6 +57,9 @@ class LiveController:
         self._apply_voice(settings["voice"])
         self._apply_engineer(settings)
         self._apply_reference(settings["garage61"])
+        if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
+            self.session.find_alltime = lambda: self.history.alltime(self._combo())
+            self.session.update_alltime()
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -63,6 +68,9 @@ class LiveController:
         with self._lock:
             speaker, self.speaker = self.speaker, NullSpeaker()
             self.engineer.configure(speaker=self.speaker)
+            cue, self.engineer.brake_cue = self.engineer.brake_cue, None
+        if cue is not None:
+            cue.close()
         (getattr(speaker, "abort", speaker.close) if abort else speaker.close)()
 
     def status(self) -> dict:
@@ -163,6 +171,8 @@ class LiveController:
     def _on_change(self, old: dict, new: dict) -> None:
         if any(old["voice"][k] != new["voice"][k] for k in _VOICE_KEYS):
             self._apply_voice(new["voice"])
+        elif old["engineer"]["brake_cue"] != new["engineer"]["brake_cue"]:
+            self._apply_cue(new)
         self._update_mode(new)
         if old["engineer"]["sectors"] != new["engineer"]["sectors"]:
             self.session.set_sectors(new["engineer"]["sectors"])
@@ -181,13 +191,23 @@ class LiveController:
                 self.speaker = NullSpeaker()
             self.engineer.configure(speaker=self.speaker)
             old.close()
+        self._apply_cue(self.store.get())
+
+    def _apply_cue(self, settings: dict) -> None:
+        """Bremssignal passend zur Stimme neu erzeugen."""
+        v, kind = settings["voice"], settings["engineer"]["brake_cue"]
+        old = self.engineer.brake_cue
+        wanted = v["enabled"] and kind != "off" and not isinstance(self.speaker, NullSpeaker)
+        self.engineer.brake_cue = self.cue_factory(kind, v["lang"], v["volume"], self.speaker) if wanted else None
+        if old is not None:
+            old.close()
 
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
-            speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"],
+            speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
         )
 
     def _apply_reference(self, g61: dict) -> None:

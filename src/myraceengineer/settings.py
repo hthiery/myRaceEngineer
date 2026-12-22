@@ -44,6 +44,9 @@ DEFAULTS: dict = {
         "min_corner_loss": 0.1,  # s
         "corner_timing": "before",  # Kurven-Tipps: "before" = vor der Kurve, "after" = nach der Runde
         "corner_tips": 2,  # höchstens so viele Kurven-Tipps pro Runde
+        "brake_cue": "voice",  # Signal am Bremspunkt der Referenz, nur im Coaching: "voice", "tone" oder "off"
+        "brake_lead": 0.3,  # s, so viel früher kommt es (Reaktionszeit)
+        "brake_feedback": True,  # nach der Kurve: richtig, zu viel oder zu wenig gebremst (Coaching)
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
@@ -171,6 +174,11 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if e["corner_timing"] not in ("before", "after"):
         raise SettingsError("engineer.corner_timing: before oder after")
     e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
+    if not isinstance(e["brake_feedback"], bool):
+        raise SettingsError("engineer.brake_feedback: true/false erwartet")
+    if e["brake_cue"] not in ("voice", "tone", "off"):
+        raise SettingsError("engineer.brake_cue: voice, tone oder off")
+    e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
     for key in ACTIONS.values():
         if not valid_binding(e[key]):
             raise SettingsError(f"engineer.{key}: ungültiger Knopf")

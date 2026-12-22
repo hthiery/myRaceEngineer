@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import re
+import shutil
 from bisect import bisect_left
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from myraceengineer.laps import Lap
-from myraceengineer.recorder import load_lap
+from myraceengineer.recorder import load_lap, write_json
 from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3
@@ -71,6 +73,10 @@ class LapTrace:
             return t[-1] + (self.lap_time - t[-1]) * (pct - p[-1]) / (1 - p[-1])
         i = bisect_left(p, pct)
         return _lerp(p[i - 1], p[i], t[i - 1], t[i], pct)
+
+    def pct_at(self, seconds: float) -> float:
+        """Position zu einer Rundenzeit."""
+        return self.pct[min(bisect_left(self.time, seconds), len(self.pct) - 1)]
 
     def channel_at(self, name: str, pct: float) -> float:
         p, v = self.pct, self.channels[name]
@@ -238,6 +244,50 @@ def brake_point(
     return pct[i]
 
 
+EXIT_LAT_ACCEL = 4.0  # m/s², darunter ist das Auto praktisch wieder geradeaus
+EXIT_FALLBACK_S = 3.0  # s nach dem Scheitel, wenn sich das Kurvenende nicht bestimmen lässt
+
+
+def corner_exit(trace: LapTrace, c: Corner) -> float:
+    """Ende der Kurve: wieder fast geradeaus; ohne Seitenkraft in den Daten zählt volles Gas."""
+    pct = trace.pct
+    i = bisect_left(pct, max(c.apex_pct, c.span[1] if c.span is not None else 0.0))
+    last = min(bisect_left(pct, c.end_pct), len(pct) - 1)
+    if any(trace.lat_accel):
+        while i < last and abs(trace.lat_accel[i]) >= EXIT_LAT_ACCEL:
+            i += 1
+        return pct[min(i, last)]
+    point = _throttle_point(trace, c.apex_pct, c.end_pct, 95.0)
+    return point if point is not None else min(trace.pct_at(trace.time_at(c.apex_pct) + EXIT_FALLBACK_S), pct[last])
+
+
+MIN_BRAKE_DROP = 10.0  # km/h, schwächeres Anbremsen bekommt kein Signal
+BRAKE_POINTS_APART_S = 1.5  # dichter aufeinander folgende Bremspunkte zählen als einer
+
+
+def brake_zones(trace: LapTrace, corners: list[Corner]) -> list[tuple[float, Corner]]:
+    """Bremspunkte einer Runde mit ihrer Kurve, für Signal und Urteil im Coaching."""
+    pct, brake = trace.pct, trace.channels["brake"]
+    zones: list[tuple[float, Corner]] = []
+    for c in corners:
+        p = brake_point(pct, brake, c.start_pct, c.apex_pct)
+        if p is None or trace.channel_at("speed_kmh", p) - c.min_speed_kmh < MIN_BRAKE_DROP:
+            continue
+        i = bisect_left(pct, p)
+        while i > 0 and brake[i - 1] >= 5.0:  # Bremszone beginnt vor dem Abschnitt der Kurve
+            i -= 1
+        if i == 0 and brake[0] >= 5.0:  # sogar vor der Linie: Anfang am Ende der Runde suchen
+            i = len(pct)
+            while i > 1 and brake[i - 1] >= 5.0:
+                i -= 1
+            i = min(i, len(pct) - 1)
+        p = pct[i]
+        if zones and p < c.apex_pct and trace.time_at(p) - trace.time_at(zones[-1][0]) < BRAKE_POINTS_APART_S and zones[-1][0] < c.apex_pct:
+            continue  # gehört noch zur vorigen Bremszone
+        zones.append((p, c))
+    return zones
+
+
 def _throttle_point(trace: LapTrace, apex: float, end: float, threshold: float = 80.0) -> float | None:
     """Erster Punkt nach dem Scheitel, ab dem wieder mindestens threshold % Gas anliegt."""
     pct, throttle = trace.pct, trace.channels["throttle"]
@@ -284,6 +334,9 @@ def compare(a: LapTrace, b: LapTrace, points: int = 500) -> dict[str, list[float
     """Delta von b gegenüber a über die Runde (positiv = b langsamer)."""
     grid = [i / (points - 1) for i in range(points)]
     return {"pct": grid, "delta": [b.time_at(x) - a.time_at(x) for x in grid]}
+
+
+ALLTIME_DIR = "_alltime"  # ohne session.json direkt darin, zählt also nicht als Session
 
 
 class SessionStore:
@@ -338,7 +391,53 @@ class SessionStore:
                 if lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"]):
                     best = {"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"],
                             "started": other.get("started")}
+        saved = self._saved_best(meta)
+        if saved is not None and saved["source"] != exclude and (best is None or saved["lap_time"] < best["lap_time"]):
+            best = {k: saved[k] for k in ("session", "number", "lap_time", "started")}  # Session gibt es nicht mehr
         return best
+
+    def _saved_best(self, meta: dict) -> dict | None:
+        """Dauerhaft gespeicherte Allzeit-Bestzeit; unlesbare Einträge zählen als nicht vorhanden."""
+        base = self.base_dir / ALLTIME_DIR
+        for file in sorted(base.glob("*/session.json")) if base.is_dir() else []:
+            try:
+                other = json.loads(file.read_text(encoding="utf-8"))
+                lap = other["laps"][0]
+                if _same_combo(meta, other) and (file.parent / lap["file"]).is_file():
+                    return {"session": f"{ALLTIME_DIR}/{file.parent.name}", "number": lap["number"],
+                            "lap_time": lap["lap_time"], "started": other.get("started"),
+                            "source": other.get("source"), "dir": file.parent}
+            except (OSError, ValueError, KeyError, IndexError):
+                continue
+        return None
+
+    def alltime(self, meta: dict) -> dict | None:
+        """Allzeit-Bestzeit; ist eine Session schneller als der gespeicherte Stand, wird deren Runde kopiert.
+
+        Die Kopie bleibt auch dann, wenn der Ordner der Session gelöscht wird.
+        """
+        best = self.personal_best(meta)
+        saved = self._saved_best(meta)
+        if best is not None and (saved is None or best["lap_time"] < saved["lap_time"]):
+            self._save_alltime(meta, best, saved["dir"] if saved else None)
+        return {"lap_time": best["lap_time"], "started": best["started"]} if best else None
+
+    def _save_alltime(self, meta: dict, best: dict, folder: Path | None) -> None:
+        source = self.base_dir / best["session"]
+        other = json.loads((source / "session.json").read_text(encoding="utf-8"))
+        entry = next(l for l in other["laps"] if l["number"] == best["number"] and l["lap_time"] == best["lap_time"])
+        if folder is None:
+            ids = f"{meta.get('track_id') or 0}_{meta.get('car_id') or 0}"
+            names = "_".join(str(meta.get(k) or "") for k in ("track", "track_config", "car"))
+            folder = self.base_dir / ALLTIME_DIR / f"{ids}_{re.sub(r'[^A-Za-z0-9]+', '_', names).strip('_').lower()[:80]}"
+        folder.mkdir(parents=True, exist_ok=True)
+        name = f"{best['session']}_{entry['file']}"
+        shutil.copyfile(source / entry["file"], folder / name)
+        write_json(folder / "session.json", {**other, "source": best["session"], "best_lap": entry["lap_time"],
+                                             "laps": [{**entry, "file": name}]})
+        for old in folder.glob("*.csv"):
+            if old.name != name:
+                old.unlink()
 
     def fuel_per_lap(self, meta: dict, exclude: str | None = None, last: int = 20) -> float | None:
         """Ø Verbrauch der letzten gemessenen Runden mit demselben Auto auf derselben Strecke."""
@@ -357,6 +456,12 @@ class SessionStore:
         return sum(recent) / len(recent)
 
     def load_lap(self, session_id: str, number: int) -> Lap:
+        if session_id.startswith(f"{ALLTIME_DIR}/"):
+            name = session_id.split("/", 1)[1]
+            folder = next((d for d in (self.base_dir / ALLTIME_DIR).iterdir() if d.name == name), None)
+            if folder is None:
+                raise KeyError(session_id)
+            return load_lap(folder / json.loads((folder / "session.json").read_text(encoding="utf-8"))["laps"][0]["file"])
         path = self.session_dir(session_id) / f"lap_{int(number):03d}.csv"
         if not path.is_file():
             raise KeyError(f"{session_id}/{number}")

@@ -262,7 +262,11 @@ class DashboardServer:
                 return {**imports.add(fields["filename"], fields["text"], meta, fields["driver"]),
                         "session": meta.get("id")}
             if method == "POST" and parts == ["imports", "delete"]:
-                self._imports().delete(self._text_fields(body, "id")["id"])
+                lap_id = self._text_fields(body, "id")["id"]
+                self._imports().delete(lap_id)
+                access = self.live_access() if self.live_access is not None else None
+                if access:
+                    access[0].rivals.forget_saved(lap_id)
                 return {"ok": True}
             if method == "POST" and parts in (["rivals", "reference"], ["rivals", "save"]):
                 return self._rivals_post(parts[1], body)

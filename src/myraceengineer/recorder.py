@@ -80,6 +80,13 @@ class SessionRecorder:
         (self.path / "session.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def write_json(path: Path, data: dict) -> None:
+    """Erst daneben schreiben, dann ersetzen: ein Abbruch lässt die alte Datei heil."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
 def _opt(value: str | None, kind):
     """Optionale Spalte (fehlt in älteren Aufzeichnungen oder ist leer)."""
     if value in (None, ""):

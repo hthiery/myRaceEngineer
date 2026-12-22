@@ -134,6 +134,13 @@ class RivalTracker:
                 raise KeyError(idx)
             return self._drivers[idx], car.best
 
+    def forget_saved(self, lap_id: str) -> None:
+        """Gespeicherte Runde wurde gelöscht: sie lässt sich wieder speichern."""
+        with self._lock:
+            for car in self._cars.values():
+                if car.saved_id == lap_id:
+                    car.saved_id = None
+
     def mark_saved(self, idx: int, lap: RivalLap, lap_id: str) -> None:
         with self._lock:
             car = self._cars.get(idx)

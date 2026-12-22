@@ -1,6 +1,7 @@
 """Persönliche Bestzeit über alle gespeicherten Sessions als Referenz."""
 
 import copy
+import shutil
 from dataclasses import replace
 from datetime import datetime
 
@@ -111,3 +112,53 @@ def test_personal_best_callout():
     assert "Persönliche Bestzeit, 4 Zehntel schneller" in said[-1]
     eng.on_lap(lap, None, personal_best=lap.lap_time - 1)
     assert "Persönliche" not in said[-1]
+
+
+META = {"car": "Simulator GT3", "track": "Simulator Ring"}
+
+
+def test_alltime_survives_deleted_session(tmp_path):
+    sid, old = record(tmp_path, seed=1)
+    store = SessionStore(tmp_path)
+    assert store.alltime(META)["lap_time"] == old.best.lap_time
+    assert [s["id"] for s in store.list_sessions()] == [sid]  # die Kopie ist keine Session
+    shutil.rmtree(tmp_path / sid)
+    assert store.alltime(META)["lap_time"] == old.best.lap_time
+    best = store.personal_best(META)
+    lap = store.load_lap(best["session"], best["number"])
+    assert lap.lap_time == old.best.lap_time and lap.valid and len(lap.samples) > 100
+    assert store.personal_best(META, exclude=sid) is None
+    assert store.alltime({"car": "Anderes Auto", "track": "Simulator Ring"}) is None
+
+
+def test_alltime_keeps_only_the_fastest(tmp_path):
+    times = []
+    for i in range(3):
+        _, live = record(tmp_path, seed=i + 1, minute=i)
+        times.append(live.best.lap_time)
+        assert SessionStore(tmp_path).alltime(META)["lap_time"] == min(times)
+    folders = list((tmp_path / "_alltime").iterdir())
+    assert len(folders) == 1 and len(list(folders[0].glob("*.csv"))) == 1
+    (folders[0] / "session.json").write_text("kaputt", encoding="utf-8")
+    assert SessionStore(tmp_path).alltime(META)["lap_time"] == min(times)  # aus den Sessions neu angelegt
+
+
+def test_live_session_shows_and_saves_alltime(tmp_path):
+    src = SimulatedSource(laps=3, realtime=False, seed=4)
+    info = src.session_info()
+    engineer = RaceEngineer(NullSpeaker())
+    live = LiveSession(SessionRecorder(tmp_path, info), info=info, engineer=engineer)
+    ctl = LiveController(SettingsStore(None), live, engineer, info, lambda v: NullSpeaker(), history=SessionStore(tmp_path))
+    ctl.start()
+    assert live.snapshot()["alltime_best"] is None
+    for s in src.samples():
+        live.process(s)
+    ctl.close()
+    shown = live.snapshot()["alltime_best"]
+    assert shown["new"] and shown["lap_time"] == live.best.lap_time
+    # Nächste Session: gleich beim Start da, nicht mehr als neu
+    again = LiveSession(info=info, engineer=engineer)
+    ctl = LiveController(SettingsStore(None), again, engineer, info, lambda v: NullSpeaker(), history=SessionStore(tmp_path))
+    ctl.start()
+    ctl.close()
+    assert again.snapshot()["alltime_best"]["lap_time"] == shown["lap_time"] and not again.alltime["new"]

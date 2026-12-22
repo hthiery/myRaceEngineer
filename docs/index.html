@@ -583,6 +583,13 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
         </table>
+        <p><b>Signal am Bremspunkt:</b> Im Coaching sagt die Stimme vor jeder Bremszone „Jetzt“, sobald es eine Referenz gibt. Maßgeblich ist der
+          Bremspunkt der Referenz; bist du schneller unterwegs, kommt das Signal etwas früher. Statt der Stimme gehen auch drei Töne (tief, tief,
+          hoch), der hohe ist der Bremspunkt. Mit <b>Signal früher um</b> stellst du deine Reaktionszeit ein (Standard 0,3 s). In Runden mit
+          Boxengasse, bei deutlich weniger Tempo oder wenn du schon bremst, bleibt es still.</p>
+        <p><b>Urteil am Ende der Kurve</b> (wenn das Auto wieder fast geradeaus fährt): „Richtig gebremst“, „Zu viel gebremst, 7 km/h zu langsam“ oder „Zu wenig gebremst, 6 km/h zu schnell“.
+          Verglichen wird das Tempo am Scheitel mit der Referenz; warst du in der Kurve schneller als sie, war die Bremsung richtig. Passt der
+          Bremsdruck nicht zum Tempo, hörst du nur die Abweichung am Scheitel. Das Urteil entfällt, wenn die nächste Bremszone gleich kommt.</p>
         <p><b>Tipp auf Knopfdruck:</b> Im Coaching kannst du jederzeit den Tipp für die nächste Kurve abfragen, auch wenn sie nicht zu den
           angesagten gehört. Den Knopf legst du unter Einstellungen → Renningenieur mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
           Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Windows liefert höchstens 32 Knöpfe pro Gerät. In der
@@ -606,6 +613,13 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
               from practice to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>
         </table>
+        <p><b>Brake point signal:</b> in coaching the voice says “Now” before every braking zone as soon as there is a reference. The reference's
+          brake point counts; if you arrive faster, the signal comes slightly earlier. Three tones (low, low, high) are available instead, the high
+          one marks the brake point. <b>Signal earlier by</b> sets your reaction time (default 0.3 s). It stays silent on laps through the pit
+          lane, at much lower speed or when you are already braking.</p>
+        <p><b>Verdict at the end of the corner</b> (once the car is almost straight again): “Braking was right”, “Too much brake, 7 km/h too slow” or “Not enough brake, 6 km/h too fast”. It
+          compares your apex speed with the reference; if you were quicker through the corner, the braking was right. If brake pressure does not
+          explain the speed, you only hear the difference at the apex. The verdict is skipped when the next braking zone is close.</p>
         <p><b>Tip on demand:</b> In coaching you can ask for the tip for the next corner at any time, even if it is not one of the announced
           ones. Assign the button under Settings → Race engineer with “Assign button”: on the wheel, or a function, numpad or navigation key.
           iRacing still receives the button. Windows reports at most 32 buttons per device. The live view also has a “Say the tip” button.</p>
@@ -656,7 +670,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           nutzen. Ohne Token nimmt „Live-Delta gegen: Garage61-Runde“ automatisch die schnellste importierte Runde für Auto und Strecke,
           wenn keine passende festgelegt ist; Runden mit deinem Auto haben Vorrang vor denen anderer Autos.</p>
         <p>Gehst du auf einen Server, zeigt die Live-Ansicht unter <b>„Vergleichsdaten“</b>, was es für diese Strecke gibt: importierte Runden
-          und deine Bestzeit aus früheren Sessions. Ein Klick macht eine davon zur Live-Referenz.</p>
+          und deine Bestzeit aus früheren Sessions. Ein Klick macht eine davon zur Live-Referenz. Mit <b>×</b> löschst du eine
+          gespeicherte Runde nach einer Rückfrage; war sie die Live-Referenz, gilt danach deine eigene Bestzeit.</p>
         <p>Auto und Strecke werden über die iRacing-IDs bzw. den Namen zugeordnet. Geladene Telemetrie wird in
           <code>data/garage61/</code> zwischengespeichert, um das Anfragelimit zu schonen. Das CSV-Format der Telemetrie ist nicht
           dokumentiert; erkannt werden übliche Spaltennamen (z. B. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>).</p>
@@ -696,7 +711,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           Without a token, “Garage61 lap” as live reference automatically picks the fastest imported lap for the car and track if no
           matching one is set; laps in your own car come before those in other cars.</p>
         <p>When you join a server, the live view lists what is available for that track under <b>“Comparison data”</b>: imported laps and
-          your best from earlier sessions. One click makes one of them the live reference.</p>
+          your best from earlier sessions. One click makes one of them the live reference. <b>×</b> deletes a saved lap after
+          asking you; if it was the live reference, your own best lap counts afterwards.</p>
         <p>Car and track are matched by iRacing ID or name. Downloaded telemetry is cached in <code>data/garage61/</code> to
           stay within the rate limit. The telemetry CSV format is not documented; common column names
           (e.g. <code>LapDistPct</code>, <code>Speed</code>, <code>Throttle</code>) are recognized.</p>
@@ -723,6 +739,9 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>Für Live-Delta und Kurven-Tipps wählst du auf der Einstellungsseite: Bestzeit dieser Session, <b>persönliche Bestzeit
           aller Sessions</b> (gleiches Auto, gleiche Strecke; wird die Session-Bestzeit schneller, übernimmt sie) oder eine
           Garage61-Runde. Fährst du schneller als je zuvor, sagt der Renningenieur „Persönliche Bestzeit“ an.</p>
+        <p>Die Kachel <b>Allzeit-Bestzeit</b> in der Live-Ansicht zeigt deine schnellste gültige Runde mit diesem Auto auf dieser
+          Strecke. Sie wird samt Telemetrie in <code>data/sessions/_alltime/</code> gesichert und bleibt auch dann, wenn du
+          alte Sessions löschst.</p>
         <h3>Statistik</h3>
         <p>Die Analyse zeigt je Session: Ø Rundenzeit und <b>Konstanz</b> (Standardabweichung) der gültigen Runden ohne Ausreißer
           (mehr als 5 % über der Bestzeit, z. B. Verkehr), das <b>Potenzial</b> (Bestzeit − theoretische Bestzeit), Sprit pro Runde
@@ -751,6 +770,8 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>For the live delta and corner tips you choose on the settings page: best lap of this session, <b>personal best of
           all sessions</b> (same car, same track; if your session best gets faster, it takes over) or a Garage61 lap.
           When you are faster than ever before, the race engineer calls out “personal best”.</p>
+        <p>The <b>All-time best</b> tile in the live view shows your fastest valid lap with this car on this track. It is kept
+          with its telemetry in <code>data/sessions/_alltime/</code> and stays even when you delete old sessions.</p>
         <h3>Statistics</h3>
         <p>The analysis shows per session: average lap and <b>consistency</b> (standard deviation) of valid laps without outliers
           (more than 5 % above the best lap, e.g. traffic), the <b>potential</b> (best lap − theoretical best), fuel per lap
