@@ -245,6 +245,11 @@ class LiveController:
         ):
             self._apply_reference(new["garage61"])
 
+    def watch_friend(self, history, track: str, names: list[str]) -> None:
+        """Zeiten von woanders (Demo) setzen und wie beim Start ansagen."""
+        self.session.friend.history, self.session.friend.track = history, track
+        self._announce_friend(names)
+
     def _announce_friend(self, names: list[str]) -> None:
         """Bestzeiten auf dieser Strecke ansagen; Garage61 im Hintergrund fragen."""
         history = self.session.friend.history

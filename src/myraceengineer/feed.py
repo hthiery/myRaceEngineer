@@ -40,6 +40,7 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
     if hasattr(source, "rivals"):
         source.rivals = session.rivals
     session.pit_command = getattr(source, "pit_command", None)
+    session.friend_rows = getattr(source, "friend_rows", None)
     last_session_check = time.monotonic()
     last_cars = last_briefing = last_setup = last_pit = last_track = -1e9
     for s in source.samples():

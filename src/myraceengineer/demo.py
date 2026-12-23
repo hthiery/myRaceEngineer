@@ -14,6 +14,7 @@ from collections.abc import Callable
 from myraceengineer.analysis import SessionStore
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.feed import feed, make_engineer
+from myraceengineer.friend import watched
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
@@ -27,6 +28,9 @@ RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "inciden
 
 
 FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS
+# Im Demo-Rennen "drückt" die Demo selbst ein paar Knöpfe: (Sekunde, Aktion wie in buttons.py)
+COMMANDS = ((25.0, "ffb"), (45.0, "friend"), (70.0, "fuel_status"), (100.0, "position"), (130.0, "pit_fuel"),
+            (140.0, "pit_tyres"), (200.0, "last_lap"), (240.0, "friend"), (300.0, "time_left"))
 
 
 class DemoUnavailable(RuntimeError):
@@ -67,6 +71,22 @@ class _NoGarage61:
 
     def chosen_reference(self, meta: dict, settings: dict) -> None:
         return None
+
+    def reference_laps(self, meta: dict, **kwargs) -> dict:
+        return {"laps": []}
+
+
+class _DemoFriendTimes:
+    """Erfundene frühere Bestzeit, damit die Demo auch die Ansage beim Start zeigt."""
+
+    def __init__(self, car: str) -> None:
+        self._car = car
+
+    def times(self, name: str, track: str) -> list[dict]:
+        return [{"car": self._car, "lap_time": SIM_LAP_TIME - 0.6}]
+
+    def record(self, *args) -> None:
+        pass  # die Demo speichert nichts
 
 
 class _Run:
@@ -181,6 +201,9 @@ class DemoRunner:
             run.source = source
             info = source.session_info()
             settings = self.store.get()
+            friends = watched(settings["friend"])[:3]
+            if friends and hasattr(source, "rename_nearby"):
+                source.rename_nearby(friends)
             engineer = make_engineer(settings, info)
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
             history = _PracticeHistory(source)
@@ -189,11 +212,16 @@ class DemoRunner:
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
                                         _NoGarage61(), history=history)
             controller.start()
+            if friends:
+                controller.watch_friend(_DemoFriendTimes(info.car), f"{info.track}|", friends)
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")
-            for _ in feed(source, session, controller):
+            pending = list(COMMANDS) if run.scenario == FULL_RACE else []
+            for sample, _ in feed(source, session, controller):
                 if run.stop.is_set():
                     break
+                while pending and sample.session_time >= pending[0][0]:
+                    controller.on_button(pending.pop(0)[1])
             else:  # Rennen zu Ende: letzte Ansagen noch ausreden lassen
                 while not run.stop.is_set() and not getattr(controller.speaker, "wait_idle", lambda timeout: True)(0.2):
                     pass

@@ -24,6 +24,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Freund im Blick**
 - Beim Start seine Bestzeiten auf der Strecke (Garage61 und aus gemeinsamen Sessions)
 - Seine Rundenzeiten, Platz und Abstand zu dir, Box, Ausritte, Positionswechsel
+In der Demo heißt der Gegner direkt vor dir wie dein Freund, und die Demo drückt selbst ein paar Knöpfe (FFB, Freund, Sprit, Boxenbefehle).
 
 **Befehle und Overlay**
 - Per Lenkradknopf, Taste oder Stimme: Reifen, Nachtanken, Schnellreparatur, Scheibe; Fragen nach Sprit, Platz, Rundenzeit, Restzeit, Freund; Funkstille

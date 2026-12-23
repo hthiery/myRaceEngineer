@@ -395,6 +395,36 @@ class SimulatedSource:
         car = (whole + lo - t / lap_time, FAST_CLASS_LAP, 0.0, 0 if leader else 1, "Test Auto")
         self._opponents = [*self._opponents, car]  # cars() liest in einem anderen Thread
 
+    def rename_nearby(self, names: list[str]) -> None:
+        """Die Gegner, die dir beim Start am nächsten sind, heißen wie `names` (für "Freund im Blick" in der Demo)."""
+        order = sorted(range(len(self._opponents)), key=lambda i: (abs(self._opponents[i][0]), -self._opponents[i][0]))
+        opponents = list(self._opponents)
+        for i, name in zip(order, names):
+            opponents[i] = (*opponents[i][:4], name)
+        self._opponents = opponents
+        # idx wie in cars() -> [Runde, Zeit der Linie, letzte, beste Rundenzeit]
+        self._named = {i + 1: [None, None, None, None] for i, _ in zip(order, names)}
+        self.friend_rows = self._friend_rows
+
+    def _friend_rows(self) -> list[dict]:
+        """Rundenzeiten der umbenannten Gegner, wie die Zeitenliste von iRacing."""
+        cars, _ = self.cars()
+        t, rows = self._state[0], []
+        for car in cars:
+            if car.idx not in self._named:
+                continue
+            state = self._named[car.idx]
+            if state[0] is not None and car.lap > state[0]:
+                crossed = t - car.pct * SIM_LAP_TIME * self._opponent_scale  # Linie zwischen zwei Abfragen
+                if state[1] is not None:
+                    state[2] = crossed - state[1]
+                    state[3] = min(state[2], state[3] or state[2])
+                state[1] = crossed
+            state[0] = car.lap
+            rows.append({"idx": car.idx, "name": car.name, "last": state[2], "best": state[3],
+                         "car": self.session_info().car})
+        return rows
+
     def connect(self) -> bool:
         return True
 
