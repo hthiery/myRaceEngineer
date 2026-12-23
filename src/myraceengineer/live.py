@@ -186,6 +186,7 @@ class LiveSession:
         with self._lock:
             if info is None or self._last is None:
                 return
+            info = {**info, "length": self.info.track_length_m if self.info else None}
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
                 self.engineer.on_pit(events)
@@ -236,7 +237,7 @@ class LiveSession:
         elapsed = self.detector.elapsed(s) if s else None
         if s is not None and elapsed and s.lap_dist_pct > 0.2:
             return elapsed / s.lap_dist_pct
-        return None
+        return self.fuel.lap_time
 
     # --- Einstellungen während der Fahrt ------------------------------------------
 
@@ -265,8 +266,10 @@ class LiveSession:
         return self._last
 
     def alert_inputs(self) -> tuple[dict | None, dict | None]:
-        """Verkehr und Sprit fürs Warnband."""
+        """Verkehr und Sprit fürs Warnband; in der Boxengasse ist beides überholt."""
         with self._lock:
+            if self._last is not None and self._last.on_pit_road:
+                return None, None
             fuel = self.fuel.status(self._last)
             return self.gaps.traffic(), {**fuel, "box": self.pit.due} if fuel else None
 
@@ -316,6 +319,7 @@ class LiveSession:
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
                 "traffic": self.gaps.traffic(),
+                "pit": self.pit.view,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

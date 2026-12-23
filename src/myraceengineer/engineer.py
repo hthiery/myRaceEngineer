@@ -203,6 +203,8 @@ _TEXT = {
         "pit_rejoin": "Danach etwa P{p}.",
         "pit_repair": "Reparatur, {n} Sekunden.",
         "pit_repair_opt": "Freiwillige Reparatur, {n} Sekunden.",
+        "pit_stall": "Noch {m} Meter bis zu deinem Platz.",
+        "pit_stall_mark": "{m} Meter.",
         "pit_go": "Fertig, los!",
         "pit_position": "Du bist auf P{p}.",
         "fuel_ok": "Reicht bis ins Ziel.",
@@ -350,6 +352,8 @@ _TEXT = {
         "pit_rejoin": "You should come out around P{p}.",
         "pit_repair": "Repairs, {n} seconds.",
         "pit_repair_opt": "Optional repairs, {n} seconds.",
+        "pit_stall": "{m} metres to your stall.",
+        "pit_stall_mark": "{m} metres.",
         "pit_go": "Done, go go go!",
         "pit_position": "You are P{p}.",
         "fuel_ok": "Enough to the finish.",
@@ -1277,7 +1281,7 @@ class RaceEngineer:
                 if e["short"] is not None:
                     parts.append(t["fuel_short"].format(l=e["short"]) if e["short"] else t["fuel_ok"])
             else:
-                parts = [t[f"pit_{kind}"].format(v=e.get("limit"), n=e.get("seconds"))]
+                parts = [t[f"pit_{kind}"].format(v=e.get("limit"), n=e.get("seconds"), m=e.get("metres"))]
             if kind == "box":
                 parts.append(t["pit_full"] if e["full"] else t["pit_litres"].format(l=e["litres"]))
                 if e["position"]:

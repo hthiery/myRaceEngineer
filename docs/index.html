@@ -189,11 +189,13 @@ pip install -e ".[dev]"</code></pre>
       <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
         <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Start-Briefing, knappem Sprit und einem Regenschauer.
         Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.<br>
+        Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 2 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start, Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe. Sie laufen auf jeder Strecke.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
       <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
         <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, a start briefing, tight fuel and a rain shower.
         Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.<br>
+        Under <b>Scenario</b> there are, besides the full race, short demos of 2 to 5 minutes: a fuel stop right after the start, a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty. They run on every track.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
         valid laps (up to 8 in turn, timing slightly varied); opponents, fuel and incidents are made up.</p>
 
@@ -471,7 +473,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td><code>pit</code></td><td>Boxenstopp. <b>Im Rennen:</b> ab wann ein Stopp bis ins Ziel reicht, eine Runde vorher und in der letzten möglichen
               Runde die Box mit Spritmenge und ungefährer Position danach, nach dem Stopp Platz und Reichweite. Die Position kommt erst, wenn im Rennen jemand
               gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
-              Warnung bei zu hohem Tempo, vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
+              Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
               <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
             <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
               „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
@@ -557,7 +559,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td><code>pit</code></td><td>Pit stop. <b>In races:</b> when one stop is enough to finish, one lap ahead and on the last possible lap the call to
               box with the fuel amount and the approximate position afterwards, after the stop your position and range. The position needs at least one observed stop in
               the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
-              fast, a forgotten limiter, repair time and “Done, go go go!”.</td>
+              fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time and “Done, go go go!”.</td>
               <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
             <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
               “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
@@ -928,7 +930,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
           <tr><td><code>POST /api/briefing</code></td><td lang="de">Start-Briefing nochmal ansagen (nur Live, 409 vor der Startaufstellung)</td><td lang="en">Repeat the start briefing (live only, 409 before the grid)</td></tr>
-          <tr><td><code>POST /api/demo</code></td><td lang="de">Simulationsdemo starten oder stoppen: <code>{"action": "start"}</code> bzw. <code>"stop"</code>, für echte Strecken mit <code>"track"</code> aus <code>GET /api/demo</code> (nur Live, 409 sobald iRacing verbunden ist)</td><td lang="en">Start or stop the simulation demo: <code>{"action": "start"}</code> or <code>"stop"</code>, for real tracks with <code>"track"</code> from <code>GET /api/demo</code> (live only, 409 once iRacing is connected)</td></tr>
+          <tr><td><code>POST /api/demo</code></td><td lang="de">Simulationsdemo starten oder stoppen: <code>{"action": "start"}</code> bzw. <code>"stop"</code>, für echte Strecken mit <code>"track"</code>, für kurze Abläufe mit <code>"scenario"</code>, beide aus <code>GET /api/demo</code> (nur Live, 409 sobald iRacing verbunden ist)</td><td lang="en">Start or stop the simulation demo: <code>{"action": "start"}</code> or <code>"stop"</code>, for real tracks with <code>"track"</code> from <code>GET /api/demo</code> (live only, 409 once iRacing is connected)</td></tr>
           <tr><td><code>GET/POST /api/imports</code>, <code>POST /api/imports/delete</code></td><td lang="de">Importierte Runden zu <code>?session=</code>; importieren mit <code>{"session", "filename", "text", "driver"}</code>; löschen mit <code>{"id"}</code></td><td lang="en">Imported laps for <code>?session=</code>; import with <code>{"session", "filename", "text", "driver"}</code>; delete with <code>{"id"}</code></td></tr>
           <tr><td><code>GET /api/garage61/status</code></td><td lang="de">Token prüfen: Benutzer, Plan, Berechtigungen</td><td lang="en">Check the token: user, plan, permissions</td></tr>
           <tr><td><code>GET /api/garage61/laps?session=&lt;id&gt;</code></td><td lang="de">Schnellste Garage61-Runden für Auto/Strecke der Session</td><td lang="en">Fastest Garage61 laps for the session's car/track</td></tr>

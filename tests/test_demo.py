@@ -2,18 +2,23 @@ import json
 import time
 import urllib.error
 import urllib.request
+from dataclasses import replace
+from importlib import resources
 
 import pytest
 
 from myraceengineer.analysis import SessionStore
+from myraceengineer.contact import ContactJudge
+from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
-from myraceengineer.demo import RACE, DemoRunner, DemoUnavailable
+from myraceengineer.demo import FULL_RACE, RACE, DemoRunner, DemoUnavailable, _PracticeHistory
+from myraceengineer.feed import feed, make_engineer
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
-from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
 
 
@@ -38,7 +43,7 @@ def setup():
 
 def test_start_shows_race_with_briefing_and_stop_ends_it(setup):
     demo, store, said = setup
-    assert demo.status() == {"available": True, "running": False, "recorded": False}
+    assert demo.status() == {"available": True, "running": False, "recorded": False, "scenario": None}
     assert demo.snapshot() == {"connected": False}
     demo.start()
     first = demo._run
@@ -52,7 +57,7 @@ def test_start_shows_race_with_briefing_and_stop_ends_it(setup):
     assert wait_for(lambda: any("Startplatz" in t for t in said))  # gesagt wird es kurz nach dem Anzeigen
     demo.stop()
     assert not first.thread.is_alive()
-    assert demo.status() == {"available": True, "running": False, "recorded": False}
+    assert demo.status() == {"available": True, "running": False, "recorded": False, "scenario": None}
     assert store._listeners == []  # beendete Demo hört nicht mehr auf Einstellungen
     demo.start()  # lässt sich erneut starten
     assert wait_for(lambda: demo.snapshot()["connected"])
@@ -78,7 +83,7 @@ def test_real_session_stops_and_blocks_demo(setup):
     demo, _, _ = setup
     demo.start()
     demo.block()
-    assert demo.status() == {"available": False, "running": False, "recorded": False}
+    assert demo.status() == {"available": False, "running": False, "recorded": False, "scenario": None}
     with pytest.raises(DemoUnavailable):
         demo.start()
 
@@ -107,8 +112,12 @@ def test_demo_api(tmp_path, setup):
             return err.code, None
 
     try:
-        assert post(server, {"action": "start"}) == (200, {"available": True, "running": True, "recorded": False})
-        assert post(server, {"action": "stop"}) == (200, {"available": True, "running": False, "recorded": False})
+        assert post(server, {"action": "start"}) == (200, {"available": True, "running": True, "recorded": False, "scenario": "race"})
+        assert post(server, {"action": "stop"}) == (200, {"available": True, "running": False, "recorded": False, "scenario": None})
+        assert post(server, {"action": "start", "scenario": "pit"})[1]["scenario"] == "pit"
+        assert post(server, {"action": "stop"})[0] == 200
+        assert post(server, {"action": "start", "scenario": "quatsch"})[0] == 404
+        assert post(server, {"action": "start", "scenario": 3})[0] == 400
         assert post(server, {"action": "x"})[0] == 400
         assert post(server, [])[0] == 400
         assert post(plain, {"action": "start"})[0] == 404
@@ -175,10 +184,75 @@ def test_demo_on_a_recorded_track(recordings):
         with pytest.raises(KeyError):
             demo.start("quatsch")
         demo.start(track["id"])
-        assert demo.status() == {"available": True, "running": True, "recorded": True}
+        assert demo.status() == {"available": True, "running": True, "recorded": True, "scenario": "race"}
         assert wait_for(lambda: demo.snapshot().get("briefing_text"))
         snap = demo.snapshot()
         assert snap["track"] == "Road America" and snap["session_id"] is None and snap["briefing"]["to_add"] > 0
     finally:
         demo.stop()
     assert len(list(recordings[0].base_dir.iterdir())) == 1  # nichts aufgezeichnet
+
+
+def run_scenario(name, source=None, seed=1):
+    """Ablauf im Schnelldurchlauf: alle Ansagen, die Arten im Warnband und die Session."""
+    scenario = SCENARIOS[name]
+    source = source or SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=seed)
+    store, said, band = SettingsStore(None), [], set()
+    store.update({"mode": {"race_callouts": [*store.get()["mode"]["race_callouts"], "contact"]}})
+    info = source.session_info()
+    engineer = make_engineer(store.get(), info)
+    live, history = LiveSession(info=info, engineer=engineer), _PracticeHistory(source)
+    if scenario.start_pct:
+        history.seed(live)
+    ctl = LiveController(store, live, engineer, info, lambda v: CallbackSpeaker(lambda t, _: said.append(t)), history=history)
+    ctl.start()
+    for i, _ in enumerate(feed(source, live, ctl)):
+        if i % 60 == 0:
+            band |= {a["kind"] for a in ctl.status()["alerts"]}
+    ctl.close()
+    return said, band
+
+
+EXPECTED = {
+    "pit": (["Box diese Runde. ", "Boxengasse", "100 Meter.", "50 Meter.", "Fertig, los!", "Du bist auf P"], {"box"}),
+    "crash": (["Kontakt", "Boxengasse", "Reparatur, 25 Sekunden.", "Fertig, los!"], set()),
+    "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),
+    "traffic": (["Blaue Flagge", "Schnellere Klasse"], {"leader", "faster_class"}),
+    "penalty": (["Strecke verlassen", "Kontakt", "Kontrolle verloren"], {"limit", "penalty"}),
+}
+
+
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize("name", SCENARIOS)
+def test_scenarios_show_what_they_promise(name, recorded, recordings):
+    source = None
+    if recorded:
+        store = recordings[0]
+        source = ReplaySource.from_store(store, recorded_tracks(store)[0]["id"], realtime=False, seed=3, scenario=SCENARIOS[name])
+    said, band = run_scenario(name, source)
+    texts, kinds = EXPECTED[name]
+    found = [next((i for i, t in enumerate(said) if t.startswith(x)), None) for x in texts]
+    assert None not in found and found == sorted(found), said
+    assert kinds <= band
+
+
+def test_crash_is_always_someone_elses_fault():
+    scenario = replace(SCENARIOS["crash"], laps=1, events=SCENARIOS["crash"].events[:1])
+    for seed in range(12):
+        source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=seed)
+        judge, last, verdicts = ContactJudge(source.TRACK_LENGTH_M), -1.0, []
+        for s in source.samples():
+            if s.session_time - last >= 0.25:
+                last = s.session_time
+                judge.on_cars(*source.cars())
+            verdicts.append(judge.on_sample(s, bool(s.incident_report)))
+            if s.session_time > 8:
+                break
+        assert [v.kind for v in verdicts if v] == ["hit"], seed
+
+
+def test_every_scenario_can_be_chosen():
+    static = resources.files("myraceengineer.dashboard").joinpath("static")
+    texts, dev = (static.joinpath(n).read_text(encoding="utf-8") for n in ("i18n.js", "dev.html"))
+    for name in (FULL_RACE, *SCENARIOS):
+        assert texts.count(f'"demo.sc_{name}"') == 2 and f'<option value="{name}">' in dev

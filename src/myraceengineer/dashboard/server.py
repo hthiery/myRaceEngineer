@@ -17,8 +17,8 @@ API:
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
-  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID} (nur Live)
-  GET  /api/demo                                  Echte Strecken für die Demo, aus den Aufzeichnungen
+  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
+  GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
@@ -49,7 +49,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
-from myraceengineer.demo import DemoRunner, DemoUnavailable
+from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
@@ -227,7 +227,8 @@ class DashboardServer:
                 if parts == ["live"]:
                     return self._live()
                 if parts == ["demo"]:
-                    return {"tracks": self.demo.tracks() if self.demo is not None else []}
+                    return {"tracks": self.demo.tracks(), "scenarios": [FULL_RACE, *SCENARIOS]} if self.demo is not None else {
+                        "tracks": [], "scenarios": []}
                 if parts == ["rivals"]:
                     access = self.live_access() if self.live_access is not None else None
                     return {"drivers": access[0].rivals.rows() if access else []}
@@ -404,7 +405,10 @@ class DashboardServer:
             track = body.get("track")
             if track is not None and not isinstance(track, str):
                 raise _ApiError(HTTPStatus.BAD_REQUEST, "track muss eine ID aus GET /api/demo sein")
-            self.demo.start(track or None)
+            scenario = body.get("scenario", FULL_RACE)
+            if not isinstance(scenario, str):
+                raise _ApiError(HTTPStatus.BAD_REQUEST, "scenario muss einer aus GET /api/demo sein")
+            self.demo.start(track or None, scenario)
         elif action == "stop":
             self.demo.stop()
         else:

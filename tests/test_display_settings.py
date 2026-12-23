@@ -9,7 +9,7 @@ from myraceengineer.dashboard.server import DashboardServer
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 
 
-@pytest.mark.parametrize("bad", [{"lang": "fr"}, {"theme": "red"}, {"flipped": 1}, {"demo_track": 5}])
+@pytest.mark.parametrize("bad", [{"lang": "fr"}, {"theme": "red"}, {"flipped": 1}, {"demo_track": 5}, {"demo_scenario": None}])
 def test_checked(bad):
     with pytest.raises(SettingsError):
         validate({"display": bad})
@@ -20,7 +20,7 @@ def test_saved_in_file_and_written_into_the_page(tmp_path):
     server = DashboardServer(tmp_path, port=0, settings=SettingsStore(path))
     server.start()
     try:
-        display = {"lang": "en", "theme": "dark", "flipped": True, "demo_track": 'a"><b>'}
+        display = {"lang": "en", "theme": "dark", "flipped": True, "demo_track": 'a"><b>', "demo_scenario": "pit"}
         request = urllib.request.Request(server.url + "api/settings", json.dumps({"display": display}).encode(),
                                          {"Content-Type": "application/json"}, method="PUT")
         urllib.request.urlopen(request).close()

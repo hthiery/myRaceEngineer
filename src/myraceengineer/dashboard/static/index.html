@@ -73,6 +73,8 @@
         <div id="demo-offer" class="demo-offer" hidden>
           <label class="small" for="demo-track" data-i18n="demo.track"></label>
           <select id="demo-track"></select>
+          <label class="small" for="demo-scenario" data-i18n="demo.scenario"></label>
+          <select id="demo-scenario"></select>
           <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
           <span class="small" data-i18n="demo.hint"></span>
         </div>
@@ -109,10 +111,18 @@
             </section>
           </div>
           <div class="live-hero">
-            <div class="live-label"><span data-i18n="live.delta"></span> <span id="live-reference"></span></div>
-            <div id="live-delta">—</div>
-            <div id="live-delta-best-row" hidden>
-              <span class="muted" data-i18n="live.deltaBest"></span> <span class="num" id="live-delta-best">—</span>
+            <div id="live-delta-box">
+              <div class="live-label"><span data-i18n="live.delta"></span> <span id="live-reference"></span></div>
+              <div id="live-delta">—</div>
+              <div id="live-delta-best-row" hidden>
+                <span class="muted" data-i18n="live.deltaBest"></span> <span class="num" id="live-delta-best">—</span>
+              </div>
+            </div>
+            <div id="live-pit" class="is-off">
+              <div class="live-caption"><h2 data-i18n="pit.title"></h2><span id="pit-limiter"></span></div>
+              <div id="pit-main"></div>
+              <div class="gap-line" aria-hidden="true"><i id="pit-stall"></i><b id="pit-me"></b></div>
+              <div class="gap-names"><span id="pit-state"></span><span id="pit-limit"></span></div>
             </div>
           </div>
           <dl class="live-times">

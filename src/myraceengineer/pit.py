@@ -19,6 +19,11 @@ REMIND_PCT = 0.85  # ab hier noch einmal an die Box erinnern
 SPEED_TOLERANCE = 0.6  # m/s über dem Limit
 REPEAT_S = 5.0  # s zwischen zwei Warnungen vor zu hohem Tempo
 SETTLE_S = 1.5  # s nach der Boxenausfahrt
+STALL_MARKS = (100, 50)  # m bis zum Standplatz, die angesagt werden
+FIRST_MARK_M = 150  # ab dieser Entfernung kommt schon bei der Einfahrt eine Ansage
+LANE_GUESS_M = 150.0  # von der Box bis Ein- und Ausfahrt, solange die Stellen unbekannt sind
+JUMP = 0.01  # Rundenanteil: ein weiterer Sprung ist Abschleppen, keine Fahrt
+LEAD_S = 0.7  # s, so viel früher ansagen: bis die Zahl ausgesprochen ist, bist du schon weiter
 STOP_RANGE = (8.0, 120.0)  # s in der Boxengasse: kürzer ist kein Stopp, länger eine Reparatur
 
 
@@ -38,6 +43,7 @@ class PitWatcher:
         self._in: dict[int, tuple[float, float] | None] = {}  # wer in der Boxengasse ist, seit wann und wo
         self._known: set[int] = set()
         self._cars: list[CarState] = []
+        self._last_cars: list[CarState] = []
         self._me: CarState | None = None
         self._lap_time: float | None = None
         self._was_on_road: bool | None = None
@@ -49,6 +55,14 @@ class PitWatcher:
         self._told_lap: int | None = None  # "Box diese Runde" gesagt
         self._reminded = self._next_told = False
         self._window: bool | None = None
+        self.view: dict | None = None  # Anzeige in der Boxengasse, None auf der Strecke
+        self._from: float | None = None  # m bis zum Standplatz bei der Einfahrt
+        self._lane_ends: dict[str, float] = {}  # Rundenanteile von Ein- ("in") und Ausfahrt ("out")
+        self._own_ends: set[str] = set()  # davon selbst gefahren, genauer als bei anderen beobachtet
+        self._pct: float | None = None  # letzter eigener Messpunkt
+        self._own_stall: float | None = None  # wo du zuletzt standest, falls iRacing den Platz nicht meldet
+        self._marks: list[int] = []  # noch nicht angesagte Entfernungen
+        self._stopped = self._serviced = False
 
     # --- Zeitverlust und Position ------------------------------------------------------
 
@@ -56,7 +70,11 @@ class PitWatcher:
         self._me = next((c for c in cars if c.idx == player_idx), None)
         self._cars, self._lap_time = cars, lap_time
         inside: dict[int, tuple[float, float] | None] = {}
+        before = {c.idx: c for c in self._last_cars}
+        self._last_cars = cars
         for c in cars:
+            if (old := before.get(c.idx)) is not None and old.on_pit_road != c.on_pit_road and min(old.pct, c.pct) >= 0:
+                self._learn_end("in" if c.on_pit_road else "out", old.pct, c.pct, own=False)
             if c.on_pit_road:
                 # wer schon drin steht, wenn wir ihn zum ersten Mal sehen, zählt nicht
                 inside[c.idx] = self._in.get(c.idx, (now, c.progress) if c.idx in self._known else None)
@@ -87,10 +105,14 @@ class PitWatcher:
         """Mehrmals pro Sekunde; liefert, was der Renningenieur sagen soll."""
         now = s.session_time
         if now < max(self._entered, self._left, self._speeding_at):  # neue Session
-            losses = self.losses
+            kept = self.losses, self._lane_ends, self._own_ends, self._own_stall
             self.__init__()
-            self.losses = losses
+            self.losses, self._lane_ends, self._own_ends, self._own_stall = kept
+        if self._was_on_road is not None and self._pct is not None and self._was_on_road != s.on_pit_road:
+            self._learn_end("in" if s.on_pit_road else "out", self._pct, s.lap_dist_pct, own=True)
+        self._pct = s.lap_dist_pct
         events = self._lane(now, s, info, fuel, race)
+        events += self._stall(s, info)
         self.due = None
         if race and not s.on_pit_road:
             events += self._strategy(s, info.get("tank"), fuel)
@@ -142,6 +164,81 @@ class PitWatcher:
                     and s.fuel_level is not None and s.fuel_level > self._fuel_in):
                 short = 0 if left >= goal else math.ceil(fuel["to_add"])
             events.append({"kind": "exit", "position": self.position(0.0), "short": short})
+        return events
+
+    def _learn_end(self, end: str, before: float, now: float, own: bool) -> None:
+        """Ein- oder Ausfahrt der Boxengasse, wie sie du oder ein anderer gerade passiert hat."""
+        if abs((now - before + 0.5) % 1.0 - 0.5) <= JUMP and (own or end not in self._own_ends):
+            self._lane_ends[end] = now
+            if own:
+                self._own_ends.add(end)
+
+    def _along(self, pct: float, stall: float, length: float, info: dict) -> tuple[float, float, float | None]:
+        """Lage auf der Linie von der Ein- bis zur Ausfahrt (0..1): du und deine Box; dazu m bis zur Ausfahrt."""
+        def metres(x: float) -> float:
+            return ((x - stall + 0.5) % 1.0 - 0.5) * length
+
+        first = self._lane_ends.get("in")
+        last = self._lane_ends.get("out", info.get("exit_pct"))
+        begin = metres(first) if first is not None else 0.0
+        end = metres(last) if last is not None else 0.0
+        known = end > 0
+        begin, end = begin if begin < 0 else -LANE_GUESS_M, end if known else LANE_GUESS_M
+        here = metres(pct)
+        return (min(1.0, max(0.0, (here - begin) / (end - begin))), -begin / (end - begin),
+                max(0.0, end - here) if known else None)
+
+    def _stall(self, s: TelemetrySample, info: dict) -> list[dict]:
+        """Weg bis zum Standplatz: Anzeige und Ansagen. Gemessen entlang der Strecke, also ungefähr."""
+        if not s.on_pit_road:
+            # auf der Ausfahrtsspur bleibt die Anzeige, bis du wieder auf der Strecke bist
+            self.view = {**self.view, "phase": "exit", "distance": None, "way": 1.0, "limit": None, "speeding": False,
+                         "limiter": info.get("limiter")} if self.view and info.get("approaching") else None
+            self._from, self._marks = None, list(STALL_MARKS)
+            self._stopped = self._serviced = False
+            return []
+        events: list[dict] = []
+        here, stall, length = bool(info.get("in_stall")), info.get("stall_pct"), info.get("length")
+        if stall is None:
+            if here:
+                self._own_stall = s.lap_dist_pct
+            stall = self._own_stall
+        self._stopped |= here
+        self._serviced |= bool(here and info.get("service"))
+        distance = None
+        if not self._stopped and stall is not None and length:
+            ahead = (stall - s.lap_dist_pct) % 1.0
+            distance = ahead * length if ahead < 0.5 else None  # sonst schon vorbei
+        if distance is not None:
+            if self._from is None:
+                self._from = distance
+                self._marks = [m for m in self._marks if m < distance]
+                if distance >= FIRST_MARK_M:
+                    events.append({"kind": "stall", "metres": round(distance / 10) * 10})
+            reached = [m for m in self._marks if distance - s.speed * LEAD_S <= m]
+            if reached:
+                self._marks = [m for m in self._marks if m not in reached]
+                events.append({"kind": "stall_mark", "metres": min(reached)})
+        limit = info.get("limit")
+        missed = distance is None and stall is not None and bool(length)
+        phase = "stall" if here else "exit" if self._stopped or missed else "entry"
+        way, box, to_exit = 0.0, 0.5, None
+        if stall is not None and length:
+            way, box, to_exit = self._along(s.lap_dist_pct, stall, length, info)
+        if phase == "exit":
+            distance = to_exit  # jetzt zählt der Weg bis zur Ausfahrt
+        self.view = {
+            "phase": phase,
+            "distance": None if distance is None else round(distance),
+            "way": box if phase == "stall" else way,
+            "box": box,
+            "limit": round(limit * 3.6) if limit else None,
+            "speeding": bool(limit and s.speed > limit + SPEED_TOLERANCE),
+            "limiter": info.get("limiter"),
+            "service": bool(here and info.get("service")),
+            "serviced": self._serviced,
+            "repair": math.ceil((info.get("repair") or 0) + (info.get("repair_opt") or 0)),
+        }
         return events
 
     def _strategy(self, s: TelemetrySample, tank: float | None, fuel: dict | None) -> list[dict]:

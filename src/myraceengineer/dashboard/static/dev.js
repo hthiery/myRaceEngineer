@@ -5,7 +5,7 @@ const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender 
   faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", box: "Box diese Runde", limit: "Kurz vor Strafgrenze" };
 const CALLOUTS = {
   "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
-  "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },
+  "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
@@ -66,7 +66,7 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`)));
-$("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
+$("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning, scenario: $("dev-scenario").value }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
 
 /** Eine Zeile je Einstellung; neu gebaut wird nur, wenn sich etwas geändert hat. */
 function fillSettings(rows, path) {
@@ -133,6 +133,7 @@ async function refresh() {
   $("dev-dashboard").href = `${d.app.Dashboard}#live`;
   $("dev-demo").textContent = demoRunning ? "Demo stoppen" : "Demo starten";
   $("dev-demo").disabled = !d.demo.available;
+  $("dev-scenario").disabled = demoRunning;
   simButtons.forEach((b) => { b.disabled = !demoRunning; });
   fillList("dev-app", d.app);
   fillList("dev-session", d.session);
