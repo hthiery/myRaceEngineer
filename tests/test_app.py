@@ -119,7 +119,7 @@ def test_menu_changes_settings(make_app):
     find(menu, "Sprachansagen").action()
     st = app.store.get()
     assert st["mode"]["active"] == "coaching"
-    assert (st["voice"]["volume"], st["voice"]["name"], st["voice"]["enabled"]) == (60, "thorsten", True)
+    assert (st["voice"]["volume"], st["voice"]["name"], st["voice"]["enabled"]) == (60, "thorsten", False)
     menu = app.menu()
     assert find(menu, "Modus", "Coaching").checked and not find(menu, "Modus", "Auto").checked
     assert "Zira" not in [i.text for i in find(menu, "Stimme").children]  # nur Stimmen zur Sprache

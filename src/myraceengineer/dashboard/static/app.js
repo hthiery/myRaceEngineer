@@ -1547,7 +1547,8 @@ document.getElementById("setup-combo").addEventListener("change", (e) => loadSet
 function route() {
   const [view, id] = location.hash.replace(/^#/, "").split("/");
   const current = ["analysis", "setup", "settings"].includes(view) ? view : "live";
-  document.querySelectorAll(".tab").forEach((tab) => tab.setAttribute("aria-selected", tab.dataset.view === current));
+  document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
+    tab.setAttribute(tab.matches(".tab") ? "aria-selected" : "aria-pressed", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
   document.getElementById("view-analysis").hidden = current !== "analysis";
   document.getElementById("view-setup").hidden = current !== "setup";
@@ -1574,7 +1575,7 @@ function showError(err) {
   box.textContent = String(err.message || err);
 }
 
-document.querySelectorAll(".tab").forEach((tab) =>
+document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
   tab.addEventListener("click", () => { location.hash = tab.dataset.view === "analysis" && analysis.sessionId ? `#analysis/${analysis.sessionId}` : `#${tab.dataset.view}`; }));
 window.addEventListener("hashchange", route);
 document.getElementById("session-select").addEventListener("change", (e) => {

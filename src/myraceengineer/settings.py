@@ -29,7 +29,7 @@ def effective_mode(active: str, session_type: str | None) -> str:
 
 DEFAULTS: dict = {
     "voice": {
-        "enabled": False,
+        "enabled": True,
         "driver": "",  # so spricht der Renningenieur dich an; leer = ohne Namen
         "lang": "de",
         "name": "",  # leer = erste Stimme passend zur Sprache

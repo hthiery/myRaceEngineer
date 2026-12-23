@@ -92,6 +92,7 @@ def _run_laps(live, laps=3, seed=5):
 def test_controller_applies_voice_and_sectors(tmp_path):
     store = SettingsStore(tmp_path / "s.json")
     spoken = []
+    store.update({"voice": {"enabled": False}})
     factory_calls = []
 
     def factory(v):
@@ -181,10 +182,10 @@ def request(srv, method, path, payload=None, headers=None):
 def test_api_get_and_put_settings(api):
     srv, store, _ = api
     status, body = request(srv, "GET", "/api/settings")
-    assert status == 200 and body["settings"]["voice"]["enabled"] is False and body["live"] is False
-    status, body = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}, "garage61": {"token": "secret-token-1234"}})
+    assert status == 200 and body["settings"]["voice"]["enabled"] is True and body["live"] is False
+    status, body = request(srv, "PUT", "/api/settings", {"voice": {"enabled": False}, "garage61": {"token": "secret-token-1234"}})
     assert status == 200
-    assert body["settings"]["voice"]["enabled"] is True
+    assert body["settings"]["voice"]["enabled"] is False
     assert body["settings"]["garage61"]["token"] == "" and body["settings"]["garage61"]["token_set"]
     assert "secret-token-1234" not in json.dumps(body)
     assert store.get()["garage61"]["token"] == "secret-token-1234"
@@ -199,15 +200,15 @@ def test_api_put_rejects_invalid(api):
 
 def test_api_put_blocks_foreign_origin_and_non_json(api):
     srv, store, _ = api
-    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": False}},
                         headers={"Origin": "http://evil.example"})
     assert status == 403
-    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": False}},
                         headers={"Content-Type": "text/plain"})
     assert status == 415
-    assert store.get()["voice"]["enabled"] is False
+    assert store.get()["voice"]["enabled"] is True
     host = srv.url.split("//")[1].rstrip("/")
-    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": True}},
+    status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": False}},
                         headers={"Origin": f"http://{host}"})
     assert status == 200
 

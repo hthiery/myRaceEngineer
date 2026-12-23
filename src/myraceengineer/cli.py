@@ -58,8 +58,8 @@ def _load_settings(args: argparse.Namespace) -> SettingsStore:
     """Einstellungen aus der Datei laden; Kommandozeilen-Optionen gelten nur für diesen Lauf."""
     store = SettingsStore(Path(args.config) if args.config else None)
     overrides: dict = {"voice": {}, "engineer": {}, "mode": {}}
-    if getattr(args, "voice", False):
-        overrides["voice"]["enabled"] = True
+    if getattr(args, "voice", None) is not None:
+        overrides["voice"]["enabled"] = args.voice
     for attr, key in (("voice_lang", "lang"), ("voice_name", "name"), ("voice_rate", "rate")):
         if getattr(args, attr, None) is not None:
             overrides["voice"][key] = getattr(args, attr)
@@ -284,7 +284,8 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
     live.add_argument("--host", default="127.0.0.1", help=_HOST_HELP)
     live.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
-    live.add_argument("--voice", action="store_true", help="Sprachansagen des Renningenieurs einschalten")
+    live.add_argument("--voice", action=argparse.BooleanOptionalAction, default=None,
+                      help="Sprachansagen des Renningenieurs ein/aus (Standard: Einstellungen, sonst an)")
     live.add_argument(
         "--callouts", default=None,
         help="Welche Ansagen, im Training, kommagetrennt: sectors, laps, fuel, incidents, gaps (Standard: Einstellungen)",

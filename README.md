@@ -42,7 +42,7 @@ mre live --sim      # Simulator statt iRacing
 mre live --sim --fast --laps 5   # 5 simulierte Runden ohne Echtzeit
 mre live --no-record             # nur anzeigen
 mre live --dashboard             # zusätzlich Web-Dashboard mit Live-Ansicht
-mre live --voice                 # Sprachansagen des Renningenieurs (--voice-lang en für Englisch)
+mre live --no-voice              # ohne Sprachansagen (Standard: an, --voice-lang en für Englisch)
 mre dashboard                    # gespeicherte Sessions auswerten
 mre voices                       # installierte Windows-Stimmen
 mre say "Box, box"               # Sprachausgabe testen

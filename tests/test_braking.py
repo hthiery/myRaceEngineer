@@ -117,6 +117,7 @@ def test_tones_until_the_word_is_ready():
 
 def test_controller_creates_the_signal_from_settings():
     store = SettingsStore(None)
+    store.update({"voice": {"enabled": False}})
     info = SimulatedSource().session_info()
     eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
     controller = LiveController(store, LiveSession(None, info=info, engineer=eng), eng, info,

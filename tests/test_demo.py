@@ -59,7 +59,7 @@ def test_start_shows_race_with_briefing_and_stop_ends_it(setup):
 
 
 def test_demo_ends_by_itself():
-    demo = DemoRunner(SettingsStore(None), lambda v: None,
+    demo = DemoRunner(SettingsStore(None), lambda v: CallbackSpeaker(lambda text, prio: None),
                       lambda: SimulatedSource(**{**RACE, "laps": 1}, realtime=False))
     demo.start()
     assert wait_for(lambda: not demo.running)
@@ -69,7 +69,7 @@ def test_demo_ends_by_itself():
 def test_failing_demo_is_cleaned_up():
     def broken():
         raise RuntimeError("kaputt")
-    demo = DemoRunner(SettingsStore(None), lambda v: None, broken)
+    demo = DemoRunner(SettingsStore(None), lambda v: CallbackSpeaker(lambda text, prio: None), broken)
     demo.start()
     assert wait_for(lambda: not demo.running)
 
