@@ -22,6 +22,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
+- Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
 - Incidents: Grund, Punktestand und Abstand zur Strafe oder Disqualifikation, auch mit eigener Ligaregel
 - Wetter und Reifenwahl: Urteil am Start, Warnung bei falschen Reifen, Hinweise bei Regen und Abtrocknen
@@ -133,6 +134,7 @@ src/myraceengineer/
   Session
     live.py                 LiveSession (Live-Zustand fürs Dashboard)
     laps.py                 LapDetector, ReferenceLap (Delta)
+    contact.py              Wer hat wen getroffen
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
     gaps.py                 Abstände und Verkehr

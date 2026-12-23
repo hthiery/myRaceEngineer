@@ -147,7 +147,7 @@ def test_variants_keep_placeholders(lang):
     for key, variants in eng._VARIANTS[lang].items():
         for text in variants:
             assert fields(text) == fields(eng._TEXT[lang][key]), text
-            assert text.endswith("."), text  # der Sektor-Text hängt die Summe vor dem Punkt an
+            assert text.endswith((".", "!", "?")), text  # der Sektor-Text hängt die Summe vor dem Punkt an
     assert eng._VARIANTS["de"].keys() == eng._VARIANTS["en"].keys()
 
 

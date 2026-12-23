@@ -421,6 +421,16 @@
           </div>
           <p class="muted small" id="set-traffic-hint" data-i18n="set.trafficHint"></p>
           <div class="form-grid">
+            <label><span data-i18n="set.contact"></span>
+              <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
+                <option value="off" data-i18n="set.contactOff"></option>
+                <option value="dry" data-i18n="set.contactDry"></option>
+                <option value="strong" data-i18n="set.contactStrong"></option>
+              </select>
+            </label>
+          </div>
+          <p class="muted small" id="set-contact-hint" data-i18n="set.contactHint"></p>
+          <div class="form-grid">
             <label><span data-i18n="set.penaltyAt"></span>
               <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
             </label>
