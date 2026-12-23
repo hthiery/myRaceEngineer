@@ -106,7 +106,7 @@ def test_controller_announces_briefing_in_simulated_race(tmp_path):
     session.process(next(gen))
     ctl.on_briefing_info(src.briefing_info())
     ctl.on_briefing_info(src.briefing_info())  # nur einmal
-    briefs = [t for t in said if t.startswith("Startplatz")]
+    briefs = [t for t in said if "Startplatz" in t]
     assert len(briefs) == 1
     b = ctl.status()["briefing"]
     assert 1 <= b["grid_position"] <= 6 and b["field_size"] == 6

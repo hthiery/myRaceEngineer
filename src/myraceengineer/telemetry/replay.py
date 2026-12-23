@@ -82,7 +82,8 @@ class ReplaySource(SimulatedSource):
             laps=max_laps or int(race_laps) + 1, realtime=realtime, seed=seed,
             fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
             race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
-            session_type=self._info.session_type, opponents=9 if race else 0)
+            session_type=self._info.session_type, opponents=9 if race else 0,
+            rain=race)
         self._opponent_scale = typical / SIM_LAP_TIME
 
     @classmethod
