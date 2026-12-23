@@ -309,7 +309,10 @@ pip install -e ".[dev]"</code></pre>
         <ul>
           <li><b>Delta zur Referenz</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen. Ist die Referenz nicht deine eigene Runde, steht darunter der Abstand <b>zu deiner schnellsten Runde</b> dieser Session.</li>
           <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
-          <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
+          <li><b>Delta über die laufende Runde</b>: ein Band über die ganze Strecke zeigt, wo du gegenüber der Referenz Zeit gewinnst (oben) oder verlierst (unten); darunter die Sektoren der laufenden Runde.</li>
+          <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden.</li>
+          <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel.</li>
+          <li>Ein <b>gelbes Band</b> ganz oben erscheint nur, wenn die falschen Reifen montiert sind.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen.</li>
           <li><b>Fahrer in dieser Session</b>: Bestzeit, letzte Runde, Auto und dein Rückstand. Saubere Runden der anderen werden mitgeschrieben, aber nur im Arbeitsspeicher; nach dem Beenden sind sie weg. <b>Als Live-Referenz</b> gilt nur für die laufende Session. Dauerhaft bleibt nur, was du mit <b>Speichern</b> auswählst (dann unter „Vergleichsdaten“). iRacing liefert von anderen nur die Position: Zeiten sind genau, Tempo und Bremspunkt daraus berechnet, Tipps zum Gas gibt es nicht.</li>
@@ -321,7 +324,10 @@ pip install -e ".[dev]"</code></pre>
         <ul>
           <li><b>Delta to the reference</b>: negative (green) = faster, positive (red) = slower, always with a sign. If the reference is not your own lap, the gap <b>to your fastest lap</b> of this session is shown below.</li>
           <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
-          <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
+          <li><b>Delta over the current lap</b>: a band across the whole track shows where you gain (up) or lose (down) time against the reference; the sectors of the current lap are below it.</li>
+          <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds.</li>
+          <li><b>Fuel</b>: range in laps, the mark shows the finish.</li>
+          <li>A <b>yellow band</b> at the top only appears when the wrong tyres are fitted.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
           <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
@@ -756,7 +762,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>Für Live-Delta und Kurven-Tipps wählst du auf der Einstellungsseite: Bestzeit dieser Session, <b>persönliche Bestzeit
           aller Sessions</b> (gleiches Auto, gleiche Strecke; wird die Session-Bestzeit schneller, übernimmt sie) oder eine
           Garage61-Runde. Fährst du schneller als je zuvor, sagt der Renningenieur „Persönliche Bestzeit“ an.</p>
-        <p>Die Kachel <b>Allzeit-Bestzeit</b> in der Live-Ansicht zeigt deine schnellste gültige Runde mit diesem Auto auf dieser
+        <p>Die Zeile <b>Allzeit-Bestzeit</b> in der Live-Ansicht zeigt deine schnellste gültige Runde mit diesem Auto auf dieser
           Strecke. Sie wird samt Telemetrie in <code>data/sessions/_alltime/</code> gesichert und bleibt auch dann, wenn du
           alte Sessions löschst.</p>
         <h3>Statistik</h3>
@@ -787,7 +793,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>For the live delta and corner tips you choose on the settings page: best lap of this session, <b>personal best of
           all sessions</b> (same car, same track; if your session best gets faster, it takes over) or a Garage61 lap.
           When you are faster than ever before, the race engineer calls out “personal best”.</p>
-        <p>The <b>All-time best</b> tile in the live view shows your fastest valid lap with this car on this track. It is kept
+        <p>The <b>All-time best</b> line in the live view shows your fastest valid lap with this car on this track. It is kept
           with its telemetry in <code>data/sessions/_alltime/</code> and stays even when you delete old sessions.</p>
         <h3>Statistics</h3>
         <p>The analysis shows per session: average lap and <b>consistency</b> (standard deviation) of valid laps without outliers
@@ -921,7 +927,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
     piper_worker.py Sprechprozess für Piper, Funkeffekt
   dashboard/
     server.py       DashboardServer
-    static/         index.html, app.js, i18n.js, style.css
+    static/         index.html, app.js, i18n.js, style.css, Schrift Barlow (OFL)
   runtime.py        Runtime – gemeinsamer Kern / shared core
   app.py            App – Tray-Anwendung / tray application
   tray.py           WindowsTray

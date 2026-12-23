@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>myRaceEngineer</title>
+  <link rel="preload" href="/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="viz-root">
@@ -22,7 +24,11 @@
     </div>
     <div class="tools">
       <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
-      <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">◐</button>
+      <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>
+        </svg>
+      </button>
       <button id="settings-open" class="icon-btn" type="button" data-view="settings" data-i18n-title="nav.settings">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
           <path d="M10.3 4.8L10.5 1.5L13.5 1.5L13.7 4.8L15.9 5.7L18.4 3.5L20.5 5.6L18.3 8.1L19.2 10.3L22.5 10.5L22.5 13.5L19.2 13.7L18.3 15.9L20.5 18.4L18.4 20.5L15.9 18.3L13.7 19.2L13.5 22.5L10.5 22.5L10.3 19.2L8.1 18.3L5.6 20.5L3.5 18.4L5.7 15.9L4.8 13.7L1.5 13.5L1.5 10.5L4.8 10.3L5.7 8.1L3.5 5.6L5.6 3.5L8.1 5.7Z"/><circle cx="12" cy="12" r="3"/>
@@ -35,6 +41,8 @@
     <strong data-i18n="down.title"></strong>
     <span data-i18n="down.hint"></span>
   </div>
+
+  <div id="live-warning" role="alert" hidden><strong></strong> <span></span></div>
 
   <main>
     <!-- Live-Ansicht -->
@@ -58,115 +66,97 @@
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-content" hidden>
-        <div class="live-head">
-          <div id="live-session" class="muted"></div>
+        <div class="live-info">
+          <span id="live-session"></span>
+          <span id="live-remain"></span>
+          <span id="live-weather"></span>
+          <span id="live-inc"></span>
+          <span class="num"><span id="live-speed">—</span> km/h, <span data-i18n="live.gear"></span> <span id="live-gear">—</span></span>
           <a id="live-open-analysis" href="#" class="link" data-i18n="live.openAnalysis" hidden></a>
         </div>
-        <div class="tiles live-tiles">
-          <div class="tile tile-hero">
-            <div class="tile-label" data-i18n="live.delta"></div>
-            <div class="tile-value" id="live-delta">—</div>
-            <div class="tile-sub muted" id="live-reference"></div>
-            <div class="tile-second" id="live-delta-best-row" hidden>
+
+        <div class="live-top">
+          <div class="live-side">
+            <section id="live-gaps" hidden>
+              <div class="live-caption"><h2 id="live-pos"></h2><span data-i18n="live.gapUnit"></span></div>
+              <div class="gap-values"><span id="live-behind"></span><span id="live-ahead"></span></div>
+              <div class="gap-line" aria-hidden="true">
+                <i id="live-behind-mark"></i><b id="live-me-mark"></b><i id="live-ahead-mark"></i>
+              </div>
+              <div class="gap-names"><span id="live-behind-sub"></span><span id="live-ahead-sub"></span></div>
+            </section>
+            <section id="live-fuel-row" hidden>
+              <div class="live-caption"><h2 id="live-fuel"></h2><span id="live-fuel-use"></span></div>
+              <div class="fuel-bar" id="live-fuel-bar" aria-hidden="true"><i></i><b></b></div>
+              <div class="gap-names"><span id="live-fuel-left"></span><span id="live-fuel-sub"></span></div>
+            </section>
+          </div>
+          <div class="live-hero">
+            <div class="live-label"><span data-i18n="live.delta"></span> <span id="live-reference"></span></div>
+            <div id="live-delta">—</div>
+            <div id="live-delta-best-row" hidden>
               <span class="muted" data-i18n="live.deltaBest"></span> <span class="num" id="live-delta-best">—</span>
             </div>
           </div>
-          <div class="tile">
-            <div class="tile-label"><span data-i18n="live.current"></span> <span id="live-lap"></span></div>
-            <div class="tile-value num" id="live-elapsed">—</div>
-          </div>
-          <div class="tile">
-            <div class="tile-label" data-i18n="live.last"></div>
-            <div class="tile-value num" id="live-last">—</div>
-          </div>
-          <div class="tile">
-            <div class="tile-label" data-i18n="live.best"></div>
-            <div class="tile-value num" id="live-best">—</div>
-          </div>
-          <div class="tile" id="live-alltime-tile" hidden>
-            <div class="tile-label" data-i18n="live.alltime"></div>
-            <div class="tile-value num" id="live-alltime">—</div>
-            <div class="tile-sub muted" id="live-alltime-sub"></div>
-          </div>
-          <div class="tile">
-            <div class="tile-label" data-i18n="live.speed"></div>
-            <div class="tile-value num"><span id="live-speed">—</span> <small>km/h</small></div>
-          </div>
-          <div class="tile">
-            <div class="tile-label" data-i18n="live.gear"></div>
-            <div class="tile-value num" id="live-gear">—</div>
-          </div>
-          <div class="tile" id="live-pos-tile" hidden>
-            <div class="tile-label" data-i18n="live.position"></div>
-            <div class="tile-value num" id="live-pos">—</div>
-          </div>
-          <div class="tile" id="live-ahead-tile" hidden>
-            <div class="tile-label" data-i18n="live.ahead"></div>
-            <div class="tile-value num" id="live-ahead">—</div>
-            <div class="tile-sub muted" id="live-ahead-sub"></div>
-          </div>
-          <div class="tile" id="live-behind-tile" hidden>
-            <div class="tile-label" data-i18n="live.behind"></div>
-            <div class="tile-value num" id="live-behind">—</div>
-            <div class="tile-sub muted" id="live-behind-sub"></div>
-          </div>
-          <div class="tile" id="live-inc-tile" hidden>
-            <div class="tile-label" data-i18n="live.incidents"></div>
-            <div class="tile-value num" id="live-inc">—</div>
-          </div>
-          <div class="tile" id="live-fuel-tile" hidden>
-            <div class="tile-label" data-i18n="live.fuel"></div>
-            <div class="tile-value num"><span id="live-fuel">—</span> <small>l</small></div>
-            <div class="tile-sub muted" id="live-fuel-sub"></div>
-          </div>
+          <dl class="live-times">
+            <div><dt><span data-i18n="live.current"></span> <span id="live-lap"></span></dt><dd id="live-elapsed">—</dd></div>
+            <div><dt data-i18n="live.last"></dt><dd id="live-last">—</dd></div>
+            <div><dt data-i18n="live.best"></dt><dd id="live-best">—</dd></div>
+            <div id="live-alltime-row" hidden><dt><span data-i18n="live.alltime"></span> <span id="live-alltime-sub"></span></dt><dd id="live-alltime">—</dd></div>
+          </dl>
         </div>
-        <div class="card" id="live-ask" hidden>
-          <div class="card-head">
-            <h2 data-i18n="ask.title"></h2>
-            <button type="button" class="btn btn-primary" id="live-ask-btn" data-i18n="ask.now"></button>
+
+        <section class="live-track">
+          <div class="live-caption"><span data-i18n="live.deltaTrace"></span><span data-i18n="live.traceHint"></span></div>
+          <div id="live-strip" role="img"></div>
+          <div id="live-sectors"></div>
+        </section>
+
+        <div class="live-bottom">
+          <section>
+            <div class="live-caption">
+              <h2 data-i18n="live.callouts"></h2>
+              <button type="button" class="text-btn" id="live-ask-btn" data-i18n="ask.now" data-i18n-title="ask.hint" hidden></button>
+            </div>
+            <p class="muted" id="live-ask-text" role="status" hidden></p>
+            <p id="live-no-callouts" class="muted"><span data-i18n="live.noCallouts"></span> <code>--voice</code></p>
+            <ol id="live-callouts" class="callouts" tabindex="0"></ol>
+            <details id="live-briefing" hidden>
+              <summary data-i18n="live.briefing"></summary>
+              <p id="live-briefing-text"></p>
+              <button type="button" class="text-btn" id="live-briefing-repeat" data-i18n="live.briefingRepeat"></button>
+            </details>
+          </section>
+          <section>
+            <div class="live-caption"><h2 data-i18n="analysis.laps"></h2></div>
+            <div id="live-laps"></div>
+          </section>
+          <div class="live-lists">
+          <section id="live-rivals" hidden>
+            <div class="live-caption">
+              <h2 data-i18n="rivals.title"></h2>
+              <select id="live-rivals-filter" data-i18n-title="rivals.filter">
+                <option value="car" data-i18n="rivals.car"></option>
+                <option value="class" data-i18n="rivals.class" selected></option>
+                <option value="all" data-i18n="rivals.all"></option>
+              </select>
+            </div>
+            <div id="live-rivals-status" class="notice notice-error" role="status" hidden></div>
+            <div id="live-rivals-table"></div>
+            <p class="muted" data-i18n="rivals.hint"></p>
+          </section>
+
+          <section id="live-refs" hidden>
+            <div class="live-caption">
+              <h2 id="live-refs-title"></h2>
+              <button type="button" class="btn" id="live-imp-pick" data-i18n="imp.pick"></button>
+              <input type="file" id="live-imp-file" accept=".csv,.json,.txt" multiple hidden>
+            </div>
+            <p class="muted" id="live-refs-hint"></p>
+            <div id="live-imp-status" class="notice" role="status" hidden></div>
+            <div id="live-refs-laps"></div>
+          </section>
           </div>
-          <p class="muted" id="live-ask-text" role="status" data-i18n="ask.hint"></p>
-        </div>
-        <div class="card" id="live-refs" hidden>
-          <div class="card-head">
-            <h2 id="live-refs-title"></h2>
-            <button type="button" class="btn" id="live-imp-pick" data-i18n="imp.pick"></button>
-            <input type="file" id="live-imp-file" accept=".csv,.json,.txt" multiple hidden>
-          </div>
-          <p class="muted" id="live-refs-hint"></p>
-          <div id="live-imp-status" class="notice" role="status" hidden></div>
-          <div id="live-refs-laps"></div>
-        </div>
-        <div class="card" id="live-rivals" hidden>
-          <div class="card-head">
-            <h2 data-i18n="rivals.title"></h2>
-            <select id="live-rivals-filter" data-i18n-title="rivals.filter">
-              <option value="car" data-i18n="rivals.car"></option>
-              <option value="class" data-i18n="rivals.class" selected></option>
-              <option value="all" data-i18n="rivals.all"></option>
-            </select>
-          </div>
-          <p class="muted" data-i18n="rivals.hint"></p>
-          <div id="live-rivals-status" class="notice notice-error" role="status" hidden></div>
-          <div id="live-rivals-table"></div>
-        </div>
-        <div class="card" id="live-briefing" hidden>
-          <h2 data-i18n="live.briefing"></h2>
-          <p id="live-briefing-text"></p>
-          <button type="button" class="btn" id="live-briefing-repeat" data-i18n="live.briefingRepeat"></button>
-        </div>
-        <div class="card">
-          <h2 data-i18n="live.deltaTrace"></h2>
-          <div id="live-delta-chart"></div>
-        </div>
-        <div class="card">
-          <h2 data-i18n="live.callouts"></h2>
-          <p id="live-no-callouts" class="muted"><span data-i18n="live.noCallouts"></span> <code>--voice</code></p>
-          <ol id="live-callouts" class="callouts"></ol>
-        </div>
-        <div class="card">
-          <h2 data-i18n="analysis.laps"></h2>
-          <div id="live-laps"></div>
         </div>
       </div>
     </section>

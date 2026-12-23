@@ -53,6 +53,8 @@ class LiveSession:
         self.rivals = RivalTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
+        self._splits: list[float | None] = []  # Zeit an den Sektorgrenzen der laufenden Runde
+        self._split_from: tuple[float, float] | None = None  # letzter Punkt (Anteil der Runde, Zeit)
         self._last: TelemetrySample | None = None
         self._lock = threading.Lock()
 
@@ -76,6 +78,7 @@ class LiveSession:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
             elapsed = self.detector.elapsed(s)
+            self._track_splits(s.lap_dist_pct, elapsed)
             self.delta_best = (self.best.delta(s.lap_dist_pct, elapsed)
                                if self.best is not None and elapsed is not None else None)
             ref = self.reference
@@ -89,6 +92,26 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.on_sample(s, self.delta, ref)
         return finished
+
+    def _track_splits(self, pct: float, elapsed: float | None) -> None:
+        """Zeiten an den Sektorgrenzen der laufenden Runde mitschreiben."""
+        if elapsed is None:
+            self._splits, self._split_from = [], None
+            return
+        before = self._split_from
+        if before is not None and elapsed < before[1]:  # neue Runde
+            self._splits, before = [], (0.0, 0.0)
+        while len(self._splits) < self.sectors - 1 and pct >= (len(self._splits) + 1) / self.sectors:
+            line = (len(self._splits) + 1) / self.sectors
+            if before is None or pct <= before[0] or line < before[0]:
+                self._splits.append(None)  # erst hinter der Grenze dazugekommen
+            else:
+                self._splits.append(before[1] + (elapsed - before[1]) * (line - before[0]) / (pct - before[0]))
+        self._split_from = (pct, elapsed)
+
+    def _split_times(self) -> list[float | None]:
+        marks = [0.0, *self._splits]
+        return [b - a if a is not None and b is not None else None for a, b in zip(marks, marks[1:])]
 
     def _finish_lap(self, lap: Lap) -> None:
         self.last_lap = lap
@@ -200,6 +223,7 @@ class LiveSession:
         """Sektoranzahl ändern; Sektorzeiten bisheriger Runden werden neu berechnet."""
         with self._lock:
             self.sectors = sectors
+            self._splits = []
             for idx, trace in self._valid_traces.items():
                 self.laps[idx]["sectors"] = trace.sector_times(sectors)
             if self.engineer is not None:
@@ -247,6 +271,9 @@ class LiveSession:
                 "delta_best": self.delta_best,
                 "speed_kmh": s.speed_kmh if s else None,
                 "gear": s.gear if s else None,
+                "session_time_remain": s.session_time_remain if s else None,
+                "session_laps_remain": s.session_laps_remain if s else None,
+                "splits": self._split_times(),
                 "rpm": s.rpm if s else None,
                 "best_lap": self.best.lap_time if self.best else None,
                 "alltime_best": self.alltime,

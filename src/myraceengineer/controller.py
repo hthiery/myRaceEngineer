@@ -50,6 +50,7 @@ class LiveController:
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
         self._weather_watch = WeatherWatcher()
+        self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
 
     # --- Start / Ende --------------------------------------------------------------
@@ -82,6 +83,7 @@ class LiveController:
             "mode": self.mode,
             "mode_setting": self.store.get()["mode"]["active"],
             "session_type": self.session_type,
+            "weather": self.weather,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
         }
@@ -95,6 +97,7 @@ class LiveController:
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
+        self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):
             self.engineer.announce_weather(events, weather)
             return
