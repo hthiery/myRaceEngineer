@@ -66,6 +66,11 @@ class PitWatcher:
 
     # --- Zeitverlust und Position ------------------------------------------------------
 
+    @property
+    def entry_pct(self) -> float | None:
+        """Rundenanteil der Boxeneinfahrt; bekannt, sobald du einmal hineingefahren bist."""
+        return self._lane_ends.get("in")
+
     def on_cars(self, now: float, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         self._me = next((c for c in cars if c.idx == player_idx), None)
         self._cars, self._lap_time = cars, lap_time

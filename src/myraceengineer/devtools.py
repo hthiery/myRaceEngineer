@@ -11,8 +11,7 @@ import os
 import platform
 import threading
 import time
-from collections.abc import Callable
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
@@ -22,14 +21,10 @@ from urllib.parse import urlparse
 from myraceengineer import devlog
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
-from myraceengineer.contact import Verdict
 from myraceengineer.demo import FULL_RACE, SCENARIOS
-from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
-from myraceengineer.gaps import Gap, Traffic
+from myraceengineer.samples import CALLOUTS, sample_text
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
-from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.version import version
-from myraceengineer.voice.speaker import CallbackSpeaker
 
 HOST = "127.0.0.1"
 STARTED = time.time()
@@ -40,71 +35,25 @@ _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 ALERTS = {
     "penalty": {"kind": "penalty", "level": "red", "penalty": "drive_through", "count": 20},
     "dq": {"kind": "dq", "level": "red", "count": 25},
+    "flag_yellow": {"kind": "flag_yellow", "level": "yellow", "number": "96", "name": "Test Dreher", "hazard": "stopped", "metres": 350.0}, "flag_debris": {"kind": "flag_debris", "level": "yellow"},
+    "flag_blue": {"kind": "flag_blue", "level": "blue"}, "flag_green": {"kind": "flag_green", "level": "green"},
+    "flag_white": {"kind": "flag_white", "level": "white"}, "flag_checkered": {"kind": "flag_checkered", "level": "white"},
+    "flag_red": {"kind": "flag_red", "level": "red"}, "flag_black": {"kind": "flag_black", "level": "red"},
+    "flag_furled": {"kind": "flag_furled", "level": "red"}, "flag_repair": {"kind": "flag_repair", "level": "red"},
+    "flag_dq": {"kind": "flag_dq", "level": "red"},
     "leader": {"kind": "leader", "level": "blue", **_CAR},
     "lapping": {"kind": "lapping", "level": "blue", **_CAR},
     "faster_class": {"kind": "faster_class", "level": "blue", **_CAR},
+    "car_repair": {"kind": "car_repair", "level": "red", "value": None},
+    "car_repair_opt": {"kind": "car_repair_opt", "level": "yellow", "value": None},
+    "car_water": {"kind": "car_water", "level": "red", "value": 124.0}, "car_oil": {"kind": "car_oil", "level": "red", "value": 142.0},
+    "car_oil_pressure": {"kind": "car_oil_pressure", "level": "red", "value": None},
+    "car_fuel_pressure": {"kind": "car_fuel_pressure", "level": "yellow", "value": None},
     "wrong_dry": {"kind": "wrong_dry", "level": "yellow", "wetness": 4},
     "wrong_wet": {"kind": "wrong_wet", "level": "yellow", "wetness": 1},
     "fuel": {"kind": "fuel", "level": "yellow", "laps_left": 1.8, "laps_to_go": 4.3},
     "box": {"kind": "box", "level": "yellow", "litres": 42, "full": False, "position": 8},
     "limit": {"kind": "limit", "level": "yellow", "penalty": "drive_through", "left": 2},
-}
-
-
-def _traffic(side: str, kind: str) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_traffic([(side, Traffic(9, "9", "Kai Sommer", 2.1, kind))])
-
-
-def _weather(event: str, wetness: int, rain: float) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.announce_weather([event], {"wetness": wetness, "rain": rain})
-
-
-def _incident(before: int, after: int) -> Callable[[RaceEngineer], None]:
-    def run(e: RaceEngineer) -> None:
-        s = replace(next(SimulatedSource().samples()), session_time=0.0, incidents=before)
-        e.on_sample(s, None)
-        e.set_incident_rules({"first": 20, "every": 10, "kind": "drive_through", "dq": None})
-        e.on_sample(replace(s, session_time=60.0, incidents=after), None)
-    return run
-
-
-def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.comment_contact(Verdict(kind, "", "9", "Kai Sommer", count), style)
-
-
-def _pit(kind: str, **values) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_pit([{"kind": kind, **values}])
-
-
-def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
-    def car(name: str, gap: float, trend: float, position: int) -> dict:
-        return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
-    status = {"race": True, "position": 5, "ahead": car("Lena Vogel", 1.2, -0.3, 4), "behind": car("Tim Keller", 2.5, 0.2, 6)}
-    return lambda e: e.on_gaps(status, **kwargs)
-
-
-# Beispiele, formuliert vom echten Renningenieur
-CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
-    "leader": _traffic("behind", "leader"), "lapping": _traffic("behind", "lapping"),
-    "faster_class": _traffic("behind", "faster_class"), "lapped": _traffic("ahead", "lapped"),
-    "slower_class": _traffic("ahead", "slower_class"),
-    "gaps": _gaps(line=True), "close_behind": _gaps(close_behind=Gap(6, "6", "Tim Keller", 0.6, 0, None, 6)),
-    "incident": _incident(3, 4), "limit": _incident(17, 18), "penalty": _incident(18, 20),
-    "contact_hit_dry": _contact("hit", 1, "dry"),
-    "contact_hit_strong": _contact("hit", 1, "strong"),
-    "contact_again_strong": _contact("hit", 2, "strong"),
-    "contact_own_dry": _contact("own", 0, "dry"),
-    "contact_own_strong": _contact("own", 0, "strong"),
-    "fuel": lambda e: e._fuel_callout({"laps_left": 1.8, "to_add": 4.2}),
-    "pit_window": _pit("window"), "pit_next": _pit("next"), "pit_box": _pit("box", litres=42, full=False, position=8),
-    "pit_box_again": _pit("box_again"), "pit_approach": _pit("approach", limit=72), "pit_speeding": _pit("speeding", limit=72),
-    "pit_stall": _pit("stall", metres=180), "pit_stall_mark": _pit("stall_mark", metres=50),
-    "pit_repair": _pit("repair", seconds=40), "pit_go": _pit("go"), "pit_exit": _pit("exit", position=8, short=0),
-    "pit_limiter_off": _pit("limiter_off"),
-    "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
-    "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
-    "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
-                                              "brake_bias": 54.5, "tc": 3, "abs": 2, "track_temp": 31, "air_temp": 19}),
 }
 
 
@@ -199,12 +148,7 @@ class DevTools:
         if kind is not None:
             if kind not in CALLOUTS:
                 raise DevError(f"Unbekannte Ansage: {kind}")
-            v, said = self.runtime.store.get()["voice"], []
-            engineer = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=v["lang"], callouts=ALL_CALLOUTS)
-            engineer.configure(varied=v["varied"], driver=v["driver"],
-                               contact_texts=self.runtime.store.get()["engineer"]["contact_texts"])
-            CALLOUTS[kind](engineer)
-            text = " ".join(said)
+            text = sample_text(kind, self.runtime.store.get())
         if not isinstance(text, str) or not text.strip() or len(text) > 500:
             raise DevError("Text fehlt oder ist zu lang")
         self.runtime.voice_test(text, upset=kind is not None and kind.endswith("_strong"))

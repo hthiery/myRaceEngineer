@@ -11,11 +11,14 @@ from pathlib import Path
 
 from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
+from myraceengineer.damage import OPTIONS as DAMAGE_OPTIONS
+from myraceengineer.flags import OPTIONS as FLAG_OPTIONS
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather")
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
+                 "spotter", "flags", "damage", "progress")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -41,7 +44,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -64,10 +67,11 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather"],
-        "callouts_version": 4,  # Stand der Ansagearten, siehe _migrate()
+        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
+                          "spotter", "flags", "damage", "progress"],
+        "callouts_version": 5,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -102,6 +106,32 @@ DEFAULTS["alerts"] = {  # Warnband der Live-Ansicht, siehe alerts.py
     "penalty_s": 15,  # s, so lange steht eine Strafe da
     "fuel_laps": 2.5,  # Sprit für weniger Runden
     "limit_left": 5,  # so viele Incidents vor der Strafgrenze
+}
+
+DEFAULTS["spotter"] = {  # siehe spotter.py
+    "clear": True,  # auch ansagen, wenn wieder frei ist
+    "repeat_s": 5,  # s: "Immer noch links", solange jemand neben dir bleibt; 0 = aus
+    "display": True,  # farbiger Balken am Rand der Live-Ansicht
+}
+
+DEFAULTS["flags"] = {  # Ansage und Warnband, siehe flags.py
+    **dict.fromkeys(FLAG_OPTIONS, True),
+    "distance": True,  # bei Gelb die Entfernung zur Gefahrenstelle, siehe hazard.py
+}
+
+DEFAULTS["damage"] = {  # siehe damage.py
+    **dict.fromkeys(DAMAGE_OPTIONS, True),
+    "water_max": 0,  # °C, ab hier warnen; 0 = nur die Warnung des Autos
+    "oil_max": 0,
+    "repeat_s": 120,  # s, so oft wiederholen, solange es zu heiß ist; 0 = nur einmal
+}
+
+DEFAULTS["progress"] = {  # nur im Rennen, siehe progress.py
+    "minutes": [30, 15, 10, 5, 2],  # Restzeiten, die angesagt werden
+    "laps": [10, 5, 3, 2],  # ebenso Restrunden (in Rennen über eine feste Rundenzahl)
+    "half": True,
+    "position": True,  # Platz gewonnen oder verloren
+    "summary": True,  # im Ziel: Platz, beste Runde, Incidents
 }
 
 SECRET_FIELDS = {("garage61", "token")}
@@ -215,6 +245,19 @@ def validate(data: dict, base: dict | None = None) -> dict:
     a["fuel_laps"] = round(_float(a["fuel_laps"], "alerts.fuel_laps", 0.5, 10.0), 1)
     a["limit_left"] = _int(a["limit_left"], "alerts.limit_left", 1, 50)
 
+    for section in ("spotter", "flags", "damage", "progress"):
+        for key, default in DEFAULTS[section].items():
+            if isinstance(default, bool) and not isinstance(result[section][key], bool):
+                raise SettingsError(f"{section}.{key}: true/false erwartet")
+    result["spotter"]["repeat_s"] = _int(result["spotter"]["repeat_s"], "spotter.repeat_s", 0, 60)
+    for key, top in (("water_max", 200), ("oil_max", 250), ("repeat_s", 3600)):
+        result["damage"][key] = _int(result["damage"][key], f"damage.{key}", 0, top)
+    for key, top in (("minutes", 1440), ("laps", 999)):
+        values = result["progress"][key]
+        if not isinstance(values, list) or len(values) > 12:
+            raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
+        result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
     e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
@@ -307,7 +350,13 @@ def _migrate(raw) -> None:
         kinds = mode.get("race_callouts")
         if isinstance(kinds, list) and "pit" not in kinds:
             kinds.append("pit")
-        mode["callouts_version"] = 4
+    if version in (0, 1, 2, 3, 4):
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list):
+                new = ["spotter", "flags", "damage"] + ["progress"] * (key == "race_callouts")
+                kinds += [k for k in new if k not in kinds]
+        raw.setdefault("mode", {})["callouts_version"] = 5
 
 
 class SettingsStore:

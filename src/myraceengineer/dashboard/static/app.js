@@ -346,19 +346,38 @@ function renderPit(pit) {
   setText("pit-limiter", pit.limiter == null ? "" : t(pit.limiter ? "pit.limiterOn" : "pit.limiterOff"));
 }
 
+/** Weitere Gegner um deine Position als Rechtecke, alle anderen als Kreise; Elemente bleiben je Auto bestehen, damit sie gleiten. */
+function renderNearby(cars, scale) {
+  const line = document.getElementById("live-gap-line");
+  const shown = new Map(cars.map((c) => [String(c.idx), c]));
+  for (const dot of line.querySelectorAll("u")) if (!shown.has(dot.dataset.idx)) dot.remove();
+  for (const [idx, car] of shown) {
+    let dot = line.querySelector(`u[data-idx="${idx}"]`);
+    if (!dot) { dot = el("u", {}); dot.dataset.idx = idx; line.prepend(dot); }
+    dot.className = `is-${car.side}${car.role ? ` is-${car.role}` : car.position ? " is-rival" : ""}`;
+    dot.style.zIndex = car.position ? 100 - Math.round(car.gap * 5) : 300;  // das nähere Auto liegt oben
+    dot.style.setProperty("--way", Math.min(1, car.gap / scale));
+    dot.textContent = car.position ? `P${car.position}` : "";
+  }
+}
+
+const GAP_WINDOW = 10;  // s: weiter entfernte Autos stehen nicht auf der Linie, siehe NEARBY_S in gaps.py
+
 function renderGaps(g) {
   const cars = [g?.behind, g?.ahead];
   document.getElementById("live-gaps").hidden = !g || !(g.position || cars.some(Boolean));
   if (!g) return;
   setText("live-pos", g.position ? `${t("live.position")} ${g.position}` : t("live.gapTitle"));
   setText("live-me-mark", g.position ? `P${g.position}` : t("live.you"));
-  // Du stehst in der Mitte; der Weg zum Nachbarn entspricht den Sekunden (Überrundete ganz außen)
-  const scale = Math.max(3, ...cars.filter((c) => c && !c.laps).map((c) => c.gap));
+  // Du stehst in der Mitte; der Weg zum anderen Auto entspricht den Sekunden
+  const near = (c) => c && !c.laps && c.gap <= GAP_WINDOW;
+  const scale = Math.max(g.nearby?.length ? GAP_WINDOW : 3, ...cars.filter(near).map((c) => c.gap));
+  renderNearby(g.nearby ?? [], scale);
   for (const key of ["ahead", "behind"]) {
     const car = g[key];
-    const way = !car ? 0 : car.laps ? 1 : Math.min(1, Math.max(0, car.gap) / scale);
+    const way = near(car) ? Math.max(0, car.gap) / scale : 0;
     const mark = document.getElementById(`live-${key}-mark`);
-    mark.hidden = !car;
+    mark.hidden = !near(car);
     mark.style.setProperty("--way", way);
     mark.textContent = g.race && car?.position ? `P${car.position}` : "";
     document.getElementById(`live-${key}`).replaceChildren(...(!car ? [] : [car.laps
@@ -497,12 +516,14 @@ function renderAlerts(alerts, slot) {
   [...box.children].forEach((item, i) => renderAlert(item, alerts[i], i > 0));
 }
 
+const fmtMetres = (m) => `${fmtNumber(Math.round(m / 10) * 10)} m`;
+
 function renderAlert(item, a, optional) {
   const [icon, title, text, gap] = item.children;
   item.hidden = !a && optional;
-  const now = a?.gap != null ? `${fmtNumber(a.gap, 1)} s` : "";
+  const now = a?.metres != null ? fmtMetres(a.metres) : a?.gap != null ? `${fmtNumber(a.gap, 1)} s` : "";
   if (gap.textContent !== now) gap.textContent = now;
-  const key = JSON.stringify([getLang(), a && { ...a, gap: null, laps_left: a.laps_left?.toFixed(1), laps_to_go: a.laps_to_go?.toFixed(1) }]);
+  const key = JSON.stringify([getLang(), a && { ...a, gap: null, metres: a.metres != null, laps_left: a.laps_left?.toFixed(1), laps_to_go: a.laps_to_go?.toFixed(1) }]);
   if (key === item.dataset.key) return;  // sonst liest ein Screenreader die Warnung ständig neu vor
   item.dataset.key = key;
   item.className = `alert-item ${a ? `is-${a.level}` : "is-empty"}`;
@@ -513,7 +534,10 @@ function renderAlert(item, a, optional) {
 }
 
 // sonst heißt das Symbol wie die Meldung
-const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres",
+  flag_yellow: "flag", flag_debris: "flag", flag_blue: "flag", flag_green: "flag", flag_white: "flag", flag_checkered: "checkered",
+  flag_red: "flag", flag_black: "flag", flag_furled: "flag", flag_repair: "damage", flag_dq: "dq", car_repair: "damage", car_repair_opt: "damage",
+  car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
 
 function alertText(a) {
   const reached = () => t("alert.reached").replace("{n}", a.count);
@@ -526,7 +550,12 @@ function alertText(a) {
     case "fuel": return [t("alert.fuel"), t("alert.fuelLaps").replace("{n}", fmtNumber(a.laps_left, 1)).replace("{m}", fmtNumber(a.laps_to_go, 1))];
     case "wrong_dry": case "wrong_wet":
       return [t("weather.wrongTitle"), t(`weather.${a.kind}`).replace("{state}", t(`weather.wet${a.wetness}`))];
-    default: return [t(`alert.${a.kind}`), `#${a.number} ${a.name}`.trim()];
+    case "car_water": case "car_oil": return [t(`alert.${a.kind}`), a.value == null ? "" : `${fmtNumber(a.value, 0)} °C`];
+    case "flag_yellow": return [t("alert.flag_yellow"), a.hazard ? `#${a.number} ${a.name} ${t(`alert.hz_${a.hazard}`)}` : t("alert.flag_yellow_sub")];
+    case "flag_blue": return [t("alert.flag_blue"), a.name ? `#${a.number} ${a.name}` : t("alert.flag_blue_sub")];
+    case "flag_black": case "flag_repair": return [t(`alert.${a.kind}`), t(a.metres != null ? "alert.pitEntry" : `alert.${a.kind}_sub`)];
+    default: if (/^(flag|car)_/.test(a.kind)) return [t(`alert.${a.kind}`), t(`alert.${a.kind}_sub`)];
+      return [t(`alert.${a.kind}`), `#${a.number} ${a.name}`.trim()];
   }
 }
 
@@ -945,6 +974,7 @@ function showLive(s) {
   if (s.available && !s.connected && live.last?.connected && Date.now() < live.holdUntil) return;
   const joined = s.connected && !live.last?.connected;
   live.last = s;
+  renderSides(s.connected ? s.side : null);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
@@ -965,10 +995,20 @@ function deltaClass(d) {
 }
 
 // Werte, die sich ständig ändern; läuft höchstens einmal pro Bild
+/** Spotter: Balken am Bildschirmrand, auf der Seite des anderen Autos. */
+function renderSides(side) {
+  for (const x of ["left", "right"]) {
+    document.getElementById(`live-side-${x}`).hidden = !(side === "both" || side?.startsWith(x));
+  }
+}
+
 function renderFast() {
   live.frame = 0;
   const s = live.last;
+  renderSides(s?.connected ? s.side : null);
   if (!s?.connected) return;
+  const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
+  if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
   setText("live-delta", fmtDelta(s.delta, 2));
   setClass("live-delta", s.delta == null ? "is-empty" : deltaClass(s.delta));
   setText("live-delta-best", fmtDelta(s.delta_best));
@@ -1259,6 +1299,8 @@ document.addEventListener("visibilitychange", () => {
 const settingsUI = { data: null, voices: null, loaded: false };
 const form = document.getElementById("settings-form");
 
+const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress"];
+
 function field(name) { return form.elements.namedItem(name); }
 
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
@@ -1341,6 +1383,12 @@ function fillSettings() {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
   }
+  for (const section of OPTION_SECTIONS) {
+    for (const [key, value] of Object.entries(st[section] ?? {})) {
+      const input = field(`${section}.${key}`);
+      if (input.type === "checkbox") input.checked = value; else input.value = Array.isArray(value) ? value.join(", ") : value;
+    }
+  }
   field("engineer.contact_comments").value = st.engineer.contact_comments ?? "dry";
   field("engineer.contact_texts").value = (st.engineer.contact_texts ?? []).join("\n");
   field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
@@ -1371,6 +1419,7 @@ function fillSettings() {
   testBtn.disabled = !canTest;
   testBtn.title = canTest ? "" : t("set.voiceTestNA");
   document.getElementById("set-contact-play").disabled = !canTest;
+  for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   field("app.developer").checked = !!st.app.developer;
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -1435,6 +1484,12 @@ function collectSettings() {
       const input = field(`alerts.${key}`);
       return [key, input.type === "checkbox" ? input.checked : Number(input.value)];
     })) } : {}),
+    ...Object.fromEntries(OPTION_SECTIONS.filter((x) => x in settingsUI.data.settings).map((section) => [section,
+      Object.fromEntries(Object.keys(settingsUI.data.settings[section]).map((key) => {
+        const input = field(`${section}.${key}`);
+        return [key, input.type === "checkbox" ? input.checked
+          : "list" in input.dataset ? input.value.split(/[\s,;]+/).filter(Boolean).map(Number) : Number(input.value)];
+      }))])),
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
@@ -1676,6 +1731,17 @@ document.getElementById("set-voice-test").addEventListener("click", async () => 
   const text = name ? t("set.voiceTestText").replace(".", `, ${name}.`) : t("set.voiceTestText");
   try {
     await sendJSON("/api/voice-test", "POST", { text });
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+});
+/** Beispiel zu einer Ansage; jeder weitere Klick spielt das nächste. */
+form.addEventListener("click", async (e) => {
+  const button = e.target.closest("[data-callout]");
+  if (!button) return;
+  try {
+    const { text } = await sendJSON("/api/voice-test", "POST", { callout: button.dataset.callout });
+    setMessage(t("set.contactPlaying").replace("{text}", () => text));
   } catch (err) {
     setMessage(String(err.message || err), true);
   }

@@ -1,6 +1,6 @@
 """Warnband der Live-Ansicht: höchstens zwei Meldungen, die wichtigsten gewinnen.
 
-Vorrang: Strafe oder Disqualifikation, wer dich überrundet (auch schnellere Klassen), falsche
+Vorrang: Strafe oder Disqualifikation, Flaggen, wer dich überrundet (auch schnellere Klassen), Schäden, falsche
 Reifen, knapper Sprit oder fälliger Boxenstopp, kurz vor der Strafgrenze. Strafen und Grenze stehen nur kurz da, der Rest,
 solange er gilt. Die Texte macht das Dashboard aus "kind".
 """
@@ -8,7 +8,7 @@ solange er gilt. Die Texte macht das Dashboard aus "kind".
 from __future__ import annotations
 
 # Situationen in der Reihenfolge ihres Vorrangs; jede lässt sich einzeln abschalten (Einstellungen "alerts")
-SITUATIONS = ("penalty", "lapped", "faster_class", "tyres", "fuel", "limit")
+SITUATIONS = ("penalty", "flags", "lapped", "faster_class", "damage", "tyres", "fuel", "limit")
 LIMIT_S = 10.0
 MAX_SHOWN = 2  # so viele Meldungen haben im Band übereinander Platz
 _SITUATION = {"dq": "penalty", "penalty": "penalty", "leader": "lapped", "lapping": "lapped",
@@ -55,8 +55,8 @@ def needs_slot(cfg: dict) -> bool:
 
 
 def choose(cfg: dict, race: bool, incident: dict | None, traffic: dict | None, weather: dict | None,
-           fuel: dict | None) -> list[dict]:
-    """Die wichtigsten eingeschalteten Meldungen, wichtigste zuerst. Außerhalb des Rennens gibt es nur die Reifen."""
+           fuel: dict | None, flag: dict | None = None, damage: dict | None = None) -> list[dict]:
+    """Die wichtigsten eingeschalteten Meldungen, wichtigste zuerst. Außerhalb des Rennens nur Reifen, Flaggen und Schäden."""
     found: dict[str, dict] = {}
     if weather and (weather.get("verdict") or "").startswith("wrong"):
         found["tyres"] = {"kind": weather["verdict"], "level": "yellow", "wetness": weather["wetness"]}
@@ -70,4 +70,9 @@ def choose(cfg: dict, race: bool, incident: dict | None, traffic: dict | None, w
             found["fuel"] = {"kind": "box", "level": "yellow", **fuel["box"]}
         elif left is not None and goal is not None and left < cfg["fuel_laps"] and left < goal:
             found["fuel"] = {"kind": "fuel", "level": "yellow", "laps_left": left, "laps_to_go": goal}
+    # Blau steht schon da, wenn der Überrundende angezeigt wird
+    if flag is not None and not (flag["kind"] == "flag_blue" and "lapped" in found and cfg["lapped"]):
+        found["flags"] = flag
+    if damage is not None and not (damage["kind"] == "car_repair" and cfg["flags"] and (flag or {}).get("kind") == "flag_repair"):
+        found["damage"] = damage
     return [found[k] for k in SITUATIONS if cfg[k] and k in found][:MAX_SHOWN]

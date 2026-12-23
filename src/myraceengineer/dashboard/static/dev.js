@@ -2,8 +2,16 @@
 const $ = (id) => document.getElementById(id);
 
 const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender kommt", lapping: "Du wirst überrundet",
-  faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", box: "Box diese Runde", limit: "Kurz vor Strafgrenze" };
+  faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", box: "Box diese Runde", limit: "Kurz vor Strafgrenze",
+  flag_yellow: "Gelb", flag_debris: "Trümmer", flag_blue: "Blau", flag_green: "Grün", flag_white: "Letzte Runde", flag_checkered: "Zielflagge",
+  flag_red: "Rot", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Schwarz (Disqualifikation)",
+  car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" };
 const CALLOUTS = {
+  "Runden und Kurven": { sector: "Sektor", lap: "Neue Bestzeit", corner: "Kurven-Tipp" },
+  "Spotter": { spot_left: "Links", spot_right: "Rechts", spot_both: "Drei nebeneinander", spot_left2: "Zwei links", spot_still_left: "Immer noch links", spot_clear: "Frei" },
+  "Flaggen": { flag_green: "Grün, los", flag_yellow: "Gelb", flag_yellow_at: "Gelb mit Entfernung", flag_hazard: "Gefahrenstelle", flag_clear: "Strecke frei", flag_blue: "Blau", flag_white: "Letzte Runde", flag_checkered: "Zielflagge", flag_red: "Rot", flag_debris: "Trümmer", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Disqualifikation" },
+  "Schäden und Motor": { car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" },
+  "Rennverlauf": { prog_minutes: "Restzeit", prog_laps: "Restrunden", prog_half: "Halbzeit", prog_gained: "Platz gewonnen", prog_lost: "Plätze verloren", prog_summary: "Im Ziel" },
   "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
   "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
@@ -12,16 +20,23 @@ const CALLOUTS = {
 };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
+  ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
+  ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
+  ["damage", "repair", "Schaden"], ["damage", "water", "Wasser zu heiß"], ["damage", "oil_pressure", "Öldruck fällt"], ["damage", "none", "Auto wieder in Ordnung"],
   ["pit", null, "Am Rundenende zur Box"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
 
 // Icons aus icons.svg; sonst heißt das Icon wie die Meldung
-const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
-const GROUP_ICONS = { "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Incidents und Strafen": "line-incidents",
-  "Kontakte": "contact", "Start und Wetter": "line-weather" };
-const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact" };
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres",
+  flag_yellow: "flag", flag_debris: "flag", flag_blue: "flag", flag_green: "flag", flag_white: "flag", flag_checkered: "checkered",
+  flag_red: "flag", flag_black: "flag", flag_furled: "flag", flag_repair: "damage", flag_dq: "dq", car_repair: "damage", car_repair_opt: "damage",
+  car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
+const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Incidents und Strafen": "line-incidents",
+  "Kontakte": "contact", "Start und Wetter": "line-weather",
+  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress" };
+const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage" };
 
 let demoRunning = false;
 let last = null; // {time, samples} für die Messrate

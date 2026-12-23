@@ -15,7 +15,7 @@ API:
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   GET  /api/voices                                Installierte Windows-Stimmen
-  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen
+  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart)
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
@@ -53,6 +53,7 @@ from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailabl
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
+from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
@@ -146,6 +147,7 @@ class DashboardServer:
         self._voices_fn = voices
         self._voices_cache: list[dict] | None = None
         self.voice_test = voice_test
+        self._sample_steps: dict[str, int] = {}  # Ansageart -> zuletzt gespieltes Beispiel
         self.briefing = briefing
         self.demo = demo
         self.ask_corner = ask_corner
@@ -254,6 +256,14 @@ class DashboardServer:
             if method == "POST" and parts == ["voice-test"]:
                 if self.voice_test is None:
                     raise _ApiError(HTTPStatus.NOT_FOUND, "Sprachausgabe nicht verfügbar")
+                kind = body.get("callout") if isinstance(body, dict) else None
+                if kind is not None:  # Beispiel zu einer Ansageart, bei jedem Aufruf das nächste
+                    if self.settings is None or not isinstance(kind, str) or kind not in KINDS:
+                        raise _ApiError(HTTPStatus.BAD_REQUEST, "Unbekannte Ansage")
+                    step = self._sample_steps[kind] = self._sample_steps.get(kind, -1) + 1
+                    text, upset = kind_sample(kind, step, self.settings.get())
+                    self.voice_test(text, **({"upset": True} if upset else {}))
+                    return {"ok": True, "text": text}
                 text = body.get("text") if isinstance(body, dict) else None
                 if text is not None and (not isinstance(text, str) or len(text) > 200):
                     raise _ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")

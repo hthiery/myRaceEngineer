@@ -17,7 +17,7 @@ from dataclasses import replace
 from myraceengineer.analysis import SessionStore
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.telemetry.simulated import SIM_LAP_TIME, Scenario, SimulatedSource
+from myraceengineer.telemetry.simulated import RACE_EVENTS, SIM_LAP_TIME, Scenario, SimulatedSource
 
 MAX_LAPS = 8  # so viele der schnellsten Runden wechseln sich ab
 MAX_SLOWER = 1.05  # langsamere Runden (Verkehr, Fehler) fahren nicht mit
@@ -84,7 +84,7 @@ class ReplaySource(SimulatedSource):
             fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
             race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
             session_type=self._info.session_type, opponents=9 if race else 0,
-            rain=race, traffic=race, pit_stops=race)
+            rain=race, traffic=race, pit_stops=race, events=RACE_EVENTS if race else ())
         if scenario is not None:
             args = scenario.source_args(typical, self._per_lap)
         super().__init__(realtime=realtime, seed=seed, **args)
@@ -136,7 +136,7 @@ class ReplaySource(SimulatedSource):
         incident_at = self._next_incident()
         pending: list | None = None  # [Ticks bis zu den Punkten, (Punkte, Meldung, neben der Strecke)]
         next_wall = time.perf_counter()
-        final = False
+        end: float | None = None
         while True:
             a, v = trace.at(elapsed / stretch)
             pct = min(v["lap_dist_pct"], 0.999999)
@@ -160,7 +160,7 @@ class ReplaySource(SimulatedSource):
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
             ))
             self._state, self._fuel_now = (t, lap, pct), fuel
-            if final:
+            if end is not None and t >= end:
                 break
             t += dt
             elapsed += dt * speed / free  # in der Boxengasse langsamer als aufgezeichnet
@@ -172,7 +172,7 @@ class ReplaySource(SimulatedSource):
                 lap += 1
                 trace, stretch = self._next_trace(trace)
                 incident_at = self._next_incident()
-                final = self._laps is not None and lap > self._laps
+                end = self._end(t, lap)
             if self._realtime:
                 next_wall += dt
                 sleep = next_wall - time.perf_counter()

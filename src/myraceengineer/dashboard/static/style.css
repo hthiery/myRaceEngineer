@@ -364,6 +364,16 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .alert-sample { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-right: 8px; border-radius: 6px; vertical-align: middle; background: var(--me); color: var(--on-me); }
 .alert-sample svg { width: 24px; height: 24px; }
 .alert-sample.is-red { background: #b3261e; color: #fff; }
+.co-test { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.co-test:hover:not(:disabled) { background: var(--accent-wash); }
+.co-test:disabled { cursor: default; }
+.co-test .co-play { width: 0.95em; height: 0.95em; color: var(--text-secondary); }
+.co-test:hover:not(:disabled) .co-play { color: var(--hue-blue); }
+.co-test:disabled .co-play { visibility: hidden; }
+.side-bar { position: fixed; z-index: 20; top: 0; bottom: 0; width: 18px; background: #ff7a00; pointer-events: none; }
+.side-bar.is-left { left: 0; }
+.side-bar.is-right { right: 0; }
+.side-bar[hidden] { display: none; }
 .alert-sample.is-blue { background: #1d5fc4; color: #fff; }
 .settings .alert-table th, .settings .alert-table td { text-align: left; }
 .settings .alert-when { display: flex; align-items: center; gap: 10px; }
@@ -372,6 +382,7 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .set-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px; align-items: start; }
 .settings fieldset:not(.card) { border: 0; padding: 0; }
 .settings .hue-violet { --hue: var(--hue-violet); }
+.settings .hue-pink { --hue: var(--hue-pink); }
 .settings .hue-amber { --hue: var(--hue-amber); }
 .settings .card > h2 { margin: 0; }
 .row-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
@@ -396,11 +407,13 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   .callout-table td label { padding-block: 3px; }
   .callout-table :is(th, td) { padding-block: 3px; }
   .callout-table td:has(> label) { padding-block: 0; }
-  .alert-sample { width: 30px; height: 30px; }
+  .alert-sample { width: 27px; height: 27px; }
 }
 .alert-table td > .muted { padding: 0 10px; }
 .alert-item.is-red { background: #b3261e; color: #fff; }
 .alert-item.is-blue { background: #1d5fc4; color: #fff; }
+.alert-item.is-green { background: #1b7f3b; color: #fff; }
+.alert-item.is-white { background: #fff; color: #111; box-shadow: inset 0 0 0 2px #111; }
 .alert-item.is-empty { background: none; }
 body:has(#view-live[hidden]) #live-warning { display: none; }
 .live-info { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; font-size: 16px; color: var(--text-secondary); }
@@ -479,6 +492,20 @@ main:has(#view-live:not([hidden])) { max-width: none; }
 .gap-line i:not(:empty) { width: 36px; }
 #live-ahead-mark { left: calc(50% + var(--off)); }
 #live-behind-mark { left: calc(50% - var(--off)); }
+/* Rechtecke: weitere Gegner um deine Position. Kreise: grau = fährt nur in der Nähe, blau = schneller von hinten, rot = langsamer vor dir */
+.gap-line u {
+  --off: calc(46px + var(--way, 0) * (50% - 64px));
+  position: absolute; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); border-radius: 50%;
+  background: #8b929c; color: #fff; font: 600 15px/22px "Barlow Condensed", Barlow, system-ui, sans-serif; text-align: center; text-decoration: none; box-shadow: 0 0 0 2px var(--surface-1); transition: left 0.3s linear;
+}
+.gap-line u.is-ahead { left: calc(50% + var(--off)); }
+.gap-line u.is-behind { left: calc(50% - var(--off)); }
+.gap-line u.is-rival { width: 28px; height: 22px; border-radius: 0; background: #59616c; }
+.gap-line { isolation: isolate; }
+.gap-line i { z-index: 200; }
+.gap-line b { z-index: 400; }
+.gap-line u.is-faster { background: #2f7de0; }
+.gap-line u.is-slower { background: #d8392f; }
 .gap-line i.is-close { background: var(--bad); }
 .gap-line b {
   position: absolute; left: 50%; top: 0; min-width: 48px; height: 38px; padding: 0 8px; transform: translateX(-50%);
@@ -605,4 +632,4 @@ main:has(#view-live:not([hidden])) { max-width: none; }
   .live-info { justify-content: flex-start; }
   #live-reference { display: block; margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .gap-line :is(i, #pit-me) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gap-line :is(i, u, #pit-me) { transition: none; } }
