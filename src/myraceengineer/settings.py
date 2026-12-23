@@ -82,6 +82,13 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "open_browser": True,  # beim Start das Dashboard öffnen
 }
 
+DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
+    "lang": "",  # Sprache der Oberfläche: "de", "en" oder leer = wie im Browser
+    "theme": "",  # "light", "dark" oder leer = wie im System
+    "flipped": False,  # Live-Ansicht: Wichtiges unten
+    "demo_track": None,  # Strecke der Demo; "" = erfundene, None = zuletzt gefahrene
+}
+
 SECRET_FIELDS = {("garage61", "token")}
 
 
@@ -172,6 +179,16 @@ def validate(data: dict, base: dict | None = None) -> dict:
     for key in DEFAULTS["app"]:
         if not isinstance(result["app"][key], bool):
             raise SettingsError(f"app.{key}: true/false erwartet")
+
+    d = result["display"]
+    if d["lang"] not in ("", "de", "en"):
+        raise SettingsError("display.lang: de, en oder leer")
+    if d["theme"] not in ("", "light", "dark"):
+        raise SettingsError("display.theme: light, dark oder leer")
+    if not isinstance(d["flipped"], bool):
+        raise SettingsError("display.flipped: true/false erwartet")
+    if d["demo_track"] is not None and (not isinstance(d["demo_track"], str) or len(d["demo_track"]) > 200):
+        raise SettingsError("display.demo_track: ungültig")
 
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
