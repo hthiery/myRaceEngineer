@@ -344,6 +344,8 @@
 
         <fieldset class="card" role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
           <legend><h2 data-i18n="set.tabCallouts"></h2></legend>
+          <div class="set-cols">
+          <div class="set-col">
           <div class="table-wrap">
             <table class="callout-table">
               <thead><tr>
@@ -411,6 +413,8 @@
             </table>
           </div>
           <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.raceHint"></span></p>
+          </div>
+          <div class="set-col">
           <div class="form-grid">
             <label><span data-i18n="set.sectors"></span>
               <input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num">
@@ -445,6 +449,8 @@
             </label>
           </div>
           <p class="muted small" id="set-penalty-hint" data-i18n="set.penaltyHint"></p>
+          </div>
+          </div>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-alerts" aria-labelledby="set-tab-alerts" data-settings-panel="alerts">
@@ -597,8 +603,8 @@
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" data-i18n="set.save"></button>
           <span id="set-message" class="muted" role="status"></span>
+          <span class="muted small" id="set-path"></span>
         </div>
-        <p class="muted small" id="set-path"></p>
       </form>
     </section>
   </main>
