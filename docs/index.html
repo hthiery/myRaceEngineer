@@ -187,12 +187,12 @@ pip install -e ".[dev]"</code></pre>
         few laps the session also appears under <b>Analysis</b>. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 
       <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
-        <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Start-Briefing und knappem Sprit.
+        <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Start-Briefing, knappem Sprit und einem Regenschauer.
         Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
       <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
-        <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, a start briefing and tight fuel.
+        <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, a start briefing, tight fuel and a rain shower.
         Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
         valid laps (up to 8 in turn, timing slightly varied); opponents, fuel and incidents are made up.</p>
@@ -250,7 +250,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
           <tr><td><code>--voice</code>, <code>--no-voice</code></td><td lang="de">Sprachansagen ein- oder ausschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn voice callouts on or off (see <a href="#voice">Voice callouts</a>)</td><td lang="de">Einstellung (an)</td><td lang="en">setting (on)</td></tr>
-          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
+          <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, <code>weather</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, <code>weather</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
           <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
           <tr><td><code>--mode auto|training|coaching|race</code></td><td lang="de">Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
           <tr><td><code>--config <span lang="de">DATEI</span><span lang="en">FILE</span></code></td><td lang="de">Einstellungsdatei (siehe <a href="#settings">Einstellungen</a>)</td><td lang="en">Settings file (see <a href="#settings">Settings</a>)</td><td><code>data/settings.json</code></td></tr>
@@ -260,6 +260,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--sim</code></td><td lang="de">Simulator statt iRacing</td><td lang="en">Use the simulator instead of iRacing</td><td>–</td></tr>
           <tr><td><code>--sim-session</code>, <code>--sim-minutes</code>, <code>--sim-fuel</code>, <code>--sim-incidents</code></td><td lang="de">(Simulator) Sessionart (z. B. <code>Race</code>), Dauer in Minuten, Liter zu Beginn, Incident-Wahrscheinlichkeit pro Runde</td><td lang="en">(Simulator) session type (e.g. <code>Race</code>), duration in minutes, litres at start, incident probability per lap</td><td><code>Practice</code>, –, <code>60</code>, <code>0</code></td></tr>
           <tr><td><code>--sim-opponents</code></td><td lang="de">(Simulator) Anzahl Gegner auf der Strecke</td><td lang="en">(Simulator) number of opponents on track</td><td><code>0</code></td></tr>
+          <tr><td><code>--sim-rain</code></td><td lang="de">(Simulator) nach zwei Minuten ein Regenschauer, gefahren wird auf Trockenreifen</td><td lang="en">(Simulator) a rain shower after two minutes, driving on dry tyres</td><td>–</td></tr>
           <tr><td><code>--laps N</code></td><td lang="de">(Simulator) nach N Runden beenden</td><td lang="en">(Simulator) stop after N laps</td><td lang="de">endlos</td><td lang="en">endless</td></tr>
           <tr><td><code>--fast</code></td><td lang="de">(Simulator) so schnell wie möglich statt Echtzeit</td><td lang="en">(Simulator) as fast as possible instead of real time</td><td>–</td></tr>
           <tr><td><code>--seed N</code></td><td lang="de">(Simulator) reproduzierbare Rundenzeiten</td><td lang="en">(Simulator) reproducible lap times</td><td>–</td></tr>
@@ -452,6 +453,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               Briefing als Karte mit Knopf „Nochmal ansagen“.</td>
               <td>„Startplatz 6 von 10. Getankt 30,0 Liter, reicht für etwa 12 Runden. Rennen 20 Minuten, etwa 14 Runden. Bis ins Ziel
               fehlen etwa 7 Liter, Boxenstopp einplanen. Bremsbalance 54,5, Traktionskontrolle 3, ABS 2. Strecke 31 Grad, Luft 19 Grad.“</td></tr>
+            <tr><td><code>weather</code></td><td><b>Reifenwahl:</b> in der Startaufstellung, ob Trocken- oder Regenreifen zur Strecke passen (am Anfang des
+              Start-Briefings). Während der Fahrt eine Warnung bei falschen Reifen: Trockenreifen ab „leicht nass“, Regenreifen bis „fast trocken“;
+              dazwischen geht beides. Sie kommt alle drei Minuten, höchstens dreimal, und nur, wenn das Auto Regenreifen hat und sie freigegeben sind.
+              <b>Wetter:</b> Beginn und Ende von Regen, feucht werdende und abtrocknende Strecke.</td>
+              <td>„Achtung, falsche Reifen: Strecke leicht nass, Regenreifen wären richtig.“</td></tr>
           </tbody>
         </table>
         <h3>Kurvenerkennung</h3>
@@ -520,6 +526,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               sessions with this car on this track. The live view shows the briefing as a card with a “Say it again” button.</td>
               <td>“Starting P6 of 10. Fuel on board 30.0 litres, good for about 12 laps. Race 20 minutes, about 14 laps. About 7 litres
               short to the finish, plan a pit stop. Brake bias 54.5, traction control 3, ABS 2. Track 31 degrees, air 19 degrees.”</td></tr>
+            <tr><td><code>weather</code></td><td><b>Tyre choice:</b> on the grid, whether dry or wet tyres suit the track (at the start of the briefing).
+              While driving, a warning about wrong tyres: dry tyres from “lightly wet”, wet tyres up to “mostly dry”; in between either works.
+              It comes every three minutes, three times at most, and only if the car has wet tyres and they are allowed.
+              <b>Weather:</b> start and end of rain, a track getting damp or drying.</td>
+              <td>“Warning, wrong tyres: track is lightly wet, wet tyres would be right.”</td></tr>
           </tbody>
         </table>
         <h3>Corner detection</h3>
@@ -582,9 +593,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
-            <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände, Wetter), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
-            <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing)</td><td>immer eigene Bestzeit</td></tr>
+            <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter)</td><td>immer eigene Bestzeit</td></tr>
             <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
               Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
@@ -612,9 +623,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
-            <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps, weather), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
-            <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing)</td><td>always your own best lap</td></tr>
+            <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather)</td><td>always your own best lap</td></tr>
             <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. You always pick coaching yourself. When the weekend moves
               from practice to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>

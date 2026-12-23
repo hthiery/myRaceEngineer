@@ -14,6 +14,7 @@ from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, eff
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
+from myraceengineer.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
 
@@ -48,6 +49,7 @@ class LiveController:
         self._ref_generation = 0
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
+        self._weather_watch = WeatherWatcher()
         self.briefing: dict | None = None
 
     # --- Start / Ende --------------------------------------------------------------
@@ -92,13 +94,18 @@ class LiveController:
             return
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
+        weather, events = raw.get("weather"), self._weather_watch.update(raw)
         if not self._briefing_watch.check(raw):
+            self.engineer.announce_weather(events, weather)
             return
         self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time())
+        if events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
+            self.briefing["weather"] = {"event": events[0], "wetness": weather["wetness"], "rain": weather["rain"]}
         text = self.briefing_text()
         if text:
             print(f"\nStart-Briefing: {text}")
-        self.engineer.announce_briefing(self.briefing)
+        if self.engineer.announce_briefing(self.briefing) is None:
+            self.engineer.announce_weather(events, weather)
 
     def briefing_text(self) -> str | None:
         return self.engineer.briefing_text(self.briefing) if self.briefing else None

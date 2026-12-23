@@ -11,7 +11,7 @@ from pathlib import Path
 
 from myraceengineer.buttons import ACTIONS, valid_binding
 
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing")
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing", "weather")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -37,7 +37,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -54,9 +54,10 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing"],
+        "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing", "weather"],
+        "callouts_version": 1,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -192,6 +193,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         m[key] = [c for c in CALLOUT_KINDS if c in m[key]]
     m["coaching_callouts"] = [c for c in m["coaching_callouts"] if c != "corners"]  # sind dort immer an
 
+    m["callouts_version"] = _int(m["callouts_version"], "mode.callouts_version", 0, 1000)
+
     g = result["garage61"]
     if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
         raise SettingsError("garage61.token: ungültiger Token")
@@ -217,6 +220,18 @@ def validate(data: dict, base: dict | None = None) -> dict:
     return result
 
 
+def _migrate(raw) -> None:
+    """Ansagen, die es beim Speichern noch nicht gab, sind sonst abgewählt statt neu."""
+    if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):
+        return  # lehnt validate() ab
+    if raw.get("mode", {}).get("callouts_version", 0) == 0:
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list) and "weather" not in kinds:
+                kinds.append("weather")
+        raw.setdefault("mode", {})["callouts_version"] = 1
+
+
 class SettingsStore:
     """Hält die aktuellen Einstellungen, speichert sie und benachrichtigt Abonnenten."""
 
@@ -231,6 +246,7 @@ class SettingsStore:
             return copy.deepcopy(DEFAULTS)
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
+            _migrate(raw)
             return validate(raw)
         except (OSError, json.JSONDecodeError, SettingsError) as exc:
             print(f"Einstellungen in {self.path} ungültig ({exc}) – verwende Standardwerte.")

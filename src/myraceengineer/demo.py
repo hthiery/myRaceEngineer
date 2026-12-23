@@ -20,8 +20,10 @@ from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import SimulatedSource
 
-# Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen.
-RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race"}
+# Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
+# der Schauer zeigt die Ansagen zu Wetter und Reifen.
+RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
+        "rain": True}
 
 
 class DemoUnavailable(RuntimeError):

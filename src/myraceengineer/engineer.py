@@ -33,8 +33,9 @@ from myraceengineer.analysis import (
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
+from myraceengineer.weather import RAIN_MIN, VERDICTS
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing", "weather"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -43,6 +44,7 @@ PRIO_FUEL = 2
 PRIO_INCIDENT = 3
 PRIO_GAP = 2
 PRIO_CLOSE = 3
+PRIO_WEATHER = 3
 RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
@@ -152,6 +154,18 @@ _TEXT = {
         "brief_abs": "ABS {v}",
         "brief_temps": "Strecke {t} Grad, Luft {a} Grad.",
         "brief_end": "Viel Erfolg!",
+        "wetness": ("", "trocken", "fast trocken", "leicht feucht", "leicht nass", "nass", "sehr nass", "extrem nass"),
+        "weather_raining": "Es regnet.",
+        "weather_ok_dry": "Strecke {state}, Trockenreifen sind die richtige Wahl.",
+        "weather_ok_wet": "Strecke {state}, Regenreifen sind die richtige Wahl.",
+        "weather_damp": "Strecke {state}, bei den Reifen geht beides.",
+        "weather_not_allowed": "Strecke {state}, aber Regenreifen sind noch nicht freigegeben.",
+        "weather_wrong_dry": "Achtung, falsche Reifen: Strecke {state}, Regenreifen wären richtig.",
+        "weather_wrong_wet": "Achtung, falsche Reifen: Strecke {state}, Trockenreifen wären richtig.",
+        "weather_rain_start": "Es fängt an zu regnen.",
+        "weather_rain_stop": "Der Regen hat aufgehört.",
+        "weather_damp_up": "Die Strecke wird feucht, Regenreifen könnten bald nötig sein.",
+        "weather_damp_down": "Die Strecke trocknet ab, Trockenreifen könnten bald schneller sein.",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -256,6 +270,18 @@ _TEXT = {
         "brief_abs": "ABS {v}",
         "brief_temps": "Track {t} degrees, air {a} degrees.",
         "brief_end": "Good luck!",
+        "wetness": ("", "dry", "mostly dry", "slightly damp", "lightly wet", "wet", "very wet", "extremely wet"),
+        "weather_raining": "It is raining.",
+        "weather_ok_dry": "Track is {state}, dry tyres are the right choice.",
+        "weather_ok_wet": "Track is {state}, wet tyres are the right choice.",
+        "weather_damp": "Track is {state}, either tyre can work.",
+        "weather_not_allowed": "Track is {state}, but wet tyres are not allowed yet.",
+        "weather_wrong_dry": "Warning, wrong tyres: track is {state}, wet tyres would be right.",
+        "weather_wrong_wet": "Warning, wrong tyres: track is {state}, dry tyres would be right.",
+        "weather_rain_start": "It is starting to rain.",
+        "weather_rain_stop": "The rain has stopped.",
+        "weather_damp_up": "The track is getting damp, wet tyres may be needed soon.",
+        "weather_damp_down": "The track is drying, dry tyres may soon be faster.",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -1001,6 +1027,8 @@ class RaceEngineer:
     def briefing_text(self, b: dict) -> str:
         t, lang = self._t, self.lang
         parts = []
+        if b.get("weather") and "weather" in self.callouts:
+            parts.append(self.weather_text(b["weather"]["event"], b["weather"]))
         if b.get("grid_position"):
             if b.get("grid_class_position") and b.get("class_size"):
                 parts.append(t["brief_grid_class"].format(p=b["grid_position"], cp=b["grid_class_position"],
@@ -1110,6 +1138,19 @@ class RaceEngineer:
             name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang)) for key, g in near]
         self._say(" ".join(parts), PRIO_GAP, "gap")
         return True
+
+    def weather_text(self, event: str, w: dict) -> str:
+        text = self._t[f"weather_{event}"].format(state=self._t["wetness"][w.get("wetness") or 0])
+        if event.startswith("wrong"):
+            text = address(text, self.driver)
+        if event in VERDICTS and (w.get("rain") or 0) >= RAIN_MIN:
+            text = f"{self._t['weather_raining']} {text}"
+        return text
+
+    def announce_weather(self, events: list[str], w: dict) -> None:
+        """Ereignisse aus weather.WeatherWatcher in einer Ansage zusammenfassen."""
+        if events and "weather" in self.callouts:
+            self._say(" ".join(self.weather_text(e, w) for e in events), PRIO_WEATHER, "weather")
 
     def _fuel_callout(self, fuel: dict) -> None:
         t = self._t

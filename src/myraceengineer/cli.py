@@ -45,6 +45,7 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
             laps=args.laps, realtime=not args.fast, seed=args.seed, fuel=args.sim_fuel,
             race_seconds=args.sim_minutes * 60 if args.sim_minutes else None,
             incident_rate=args.sim_incidents, session_type=args.sim_session, opponents=args.sim_opponents,
+            rain=args.sim_rain,
         )
     from myraceengineer.telemetry.iracing import IRacingSource
 
@@ -276,6 +277,7 @@ def build_parser() -> argparse.ArgumentParser:
                       help="(Simulator) Wahrscheinlichkeit pro Runde für einen Incident, 0..1")
     live.add_argument("--sim-session", default="Practice", help="(Simulator) Sessionart, z. B. Race")
     live.add_argument("--sim-opponents", type=int, default=0, help="(Simulator) Anzahl Gegner auf der Strecke")
+    live.add_argument("--sim-rain", action="store_true", help="(Simulator) nach zwei Minuten ein Regenschauer")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
     live.add_argument("--sectors", type=int, default=None,
@@ -288,7 +290,7 @@ def build_parser() -> argparse.ArgumentParser:
                       help="Sprachansagen des Renningenieurs ein/aus (Standard: Einstellungen, sonst an)")
     live.add_argument(
         "--callouts", default=None,
-        help="Welche Ansagen, im Training, kommagetrennt: sectors, laps, fuel, incidents, gaps (Standard: Einstellungen)",
+        help="Welche Ansagen, im Training, kommagetrennt: sectors, laps, fuel, incidents, gaps, weather (Standard: Einstellungen)",
     )
     live.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
     live.add_argument(

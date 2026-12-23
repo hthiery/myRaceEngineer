@@ -79,6 +79,7 @@ class SimulatedSource:
         incident_rate: float = 0.0,
         session_type: str = "Practice",
         opponents: int = 0,
+        rain: bool = False,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
@@ -86,6 +87,7 @@ class SimulatedSource:
         ändert die Rundenzeiten nicht).
         opponents: Anzahl Gegner; sie starten in einer Reihe um dich herum und fahren
         gleichmäßige Rundenzeiten um 1:28 (eigener Zufall, ändert deine Runden nicht).
+        rain: ein Schauer nach RAIN; gefahren wird durchgehend auf Trockenreifen.
         """
         self._laps = laps
         self._dt = 1.0 / hz
@@ -97,6 +99,7 @@ class SimulatedSource:
         self._incident_rate = incident_rate
         self._incident_rng = random.Random(None if seed is None else seed + 1000)
         self._session_type = session_type
+        self._rain = rain
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
@@ -231,7 +234,17 @@ class SimulatedSource:
             "laps_total": self._laps if race and self._race_seconds is None else None,
             "time_total": self._race_seconds,
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
+            "time": t, "weather": self._weather(t),
         }
+
+    # (ab Sekunde, Regen, Streckennässe nach irsdk_TrackWetness)
+    RAIN = ((0.0, 0.0, 1), (120.0, 0.3, 1), (150.0, 0.4, 2), (170.0, 0.5, 3), (210.0, 0.5, 4), (260.0, 0.4, 5),
+            (330.0, 0.0, 4), (380.0, 0.0, 3), (430.0, 0.0, 2))
+
+    def _weather(self, t: float) -> dict:
+        _, rain, wetness = next(x for x in reversed(self.RAIN) if t >= x[0]) if self._rain else self.RAIN[0]
+        return {"wetness": wetness, "rain": rain, "declared_wet": wetness >= 3, "tyre": "dry", "wets": True,
+                "on_pit_road": False}
 
     def setup_info(self) -> dict:
         """Festes Beispiel-Setup, aufgebaut wie bei iRacing."""

@@ -234,6 +234,23 @@ class IRacingSource:
             "abs": _opt_float(_safe(lambda: ir["dcABS"])),
             "track_temp": _opt_float(_safe(lambda: ir["TrackTempCrew"])) or _opt_float(_safe(lambda: ir["TrackTemp"])),
             "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
+            "time": _opt_float(ir["SessionTime"]),
+            "weather": self._weather(driver_info),
+        }
+
+    def _weather(self, driver_info: dict) -> dict:
+        """Nässe, Regen und Reifen. PlayerTireCompound verweist auf DriverTires ("Hard", "Soft", "Wet" …)."""
+        ir = self._ir
+        kinds = {t.get("TireIndex"): "wet" if "wet" in str(t.get("TireCompoundType")).lower() else "dry"
+                 for t in driver_info.get("DriverTires") or [] if t.get("TireCompoundType")}
+        declared = _safe(lambda: ir["WeatherDeclaredWet"])
+        return {
+            "wetness": _to_int(_safe(lambda: ir["TrackWetness"])),
+            "rain": _opt_float(_safe(lambda: ir["Precipitation"])),
+            "declared_wet": None if declared is None else bool(declared),
+            "tyre": kinds.get(_to_int(_safe(lambda: ir["PlayerTireCompound"]))),
+            "wets": "wet" in kinds.values(),
+            "on_pit_road": bool(ir["OnPitRoad"]),
         }
 
     def setup_info(self) -> dict | None:
