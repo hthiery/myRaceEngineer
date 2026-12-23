@@ -56,6 +56,7 @@ class LiveSession:
         self._splits: list[float | None] = []  # Zeit an den Sektorgrenzen der laufenden Runde
         self._split_from: tuple[float, float] | None = None  # letzter Punkt (Anteil der Runde, Zeit)
         self._last: TelemetrySample | None = None
+        self.sample_count = 0
         self._lock = threading.Lock()
 
     @property
@@ -72,6 +73,7 @@ class LiveSession:
         return (self.external_info or {}).get("source", "garage61")
 
     def process(self, s: TelemetrySample) -> Lap | None:
+        self.sample_count += 1
         finished = self.detector.feed(s)
         with self._lock:
             if finished is not None:
@@ -237,6 +239,15 @@ class LiveSession:
             self.external = ref
             self.external_info = info if ref is not None else None
             self._delta_trace = []
+
+    @property
+    def last_sample(self) -> TelemetrySample | None:
+        return self._last
+
+    def alert_inputs(self) -> tuple[dict | None, dict | None]:
+        """Verkehr und Sprit fürs Warnband."""
+        with self._lock:
+            return self.gaps.traffic(), self.fuel.status(self._last)
 
     def fast_snapshot(self) -> dict:
         """Nur die Werte, die sich ständig ändern; klein und schnell genug für viele Abrufe pro Sekunde."""

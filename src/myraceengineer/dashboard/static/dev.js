@@ -1,0 +1,108 @@
+// Entwickler-Seite: eigener Server, siehe devtools.py
+const $ = (id) => document.getElementById(id);
+
+const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender kommt", lapping: "Du wirst überrundet",
+  faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", limit: "Kurz vor Strafgrenze" };
+const CALLOUTS = { leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus",
+  slower_class: "Langsamere Klasse", gaps: "Abstände", close_behind: "Hinten dran", incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe",
+  fuel: "Sprit", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet", briefing: "Start-Briefing" };
+const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?" };
+const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
+  ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
+  ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
+
+let demoRunning = false;
+let last = null; // {time, samples} für die Messrate
+
+function message(text, error = false) {
+  $("dev-message").textContent = text;
+  $("dev-message").className = error ? "error-text" : "muted";
+}
+
+async function post(path, body, done) {
+  try {
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    message(data.text ? `Angesagt: „${data.text}“` : done);
+  } catch (err) {
+    message(err.message || String(err), true);
+  }
+  refresh();
+}
+
+function button(parent, text, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn";
+  b.textContent = text;
+  b.addEventListener("click", onClick);
+  $(parent).append(b);
+  return b;
+}
+
+for (const [kind, text] of Object.entries(ALERTS)) {
+  button("dev-alerts", text, () => post("/api/alert", { kind, seconds: Number($("dev-seconds").value) }, `Im Warnband: ${text}`));
+}
+$("dev-alert-off").addEventListener("click", () => post("/api/alert", { kind: null }, "Testmeldung ausgeblendet"));
+for (const [kind, text] of Object.entries(CALLOUTS)) button("dev-callouts", text, () => post("/api/callout", { kind }));
+for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
+$("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
+const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`)));
+$("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
+
+/** Nur bei Änderung schreiben: Auswahl und Scrollposition bleiben erhalten. */
+function setText(id, text) {
+  if ($(id).textContent !== text) $(id).textContent = text;
+}
+
+function fillList(id, data) {
+  const list = $(id);
+  const entries = Object.entries(data ?? { "": "Keine Session" });
+  if (list.children.length !== entries.length * 2) {
+    list.replaceChildren(...entries.flatMap(() => [document.createElement("dt"), document.createElement("dd")]));
+  }
+  entries.forEach(([key, value], i) => {
+    const shown = value == null ? "–" : typeof value === "number" && !Number.isInteger(value) ? value.toFixed(3) : String(value);
+    if (list.children[2 * i].textContent !== key) list.children[2 * i].textContent = key;
+    if (list.children[2 * i + 1].textContent !== shown) list.children[2 * i + 1].textContent = shown;
+  });
+}
+
+const clock = (s) => new Date(s * 1000).toLocaleTimeString("de");
+const lines = (items) => items.map((x) => `${clock(x.time)}  ${x.kind ? `[${x.kind}] ` : ""}${x.text}`).join("\n") || "–";
+
+async function refresh() {
+  let d;
+  try {
+    d = await (await fetch("/api/overview")).json();
+  } catch {
+    $("dev-state").textContent = "Anwendung antwortet nicht";
+    return;
+  }
+  const now = performance.now();
+  const rate = last && d.samples > last.samples ? Math.round((d.samples - last.samples) / ((now - last.time) / 1000)) : 0;
+  last = { time: now, samples: d.samples };
+  demoRunning = d.demo.running;
+  const source = { demo: "Demo läuft", iracing: "iRacing verbunden" }[d.source];
+  $("dev-state").textContent = source ? source + (rate ? `, ${rate} Messpunkte/s` : "") : "Keine Session";
+  $("dev-dashboard").href = `${d.app.Dashboard}#live`;
+  $("dev-demo").textContent = demoRunning ? "Demo stoppen" : "Demo starten";
+  $("dev-demo").disabled = !d.demo.available;
+  simButtons.forEach((b) => { b.disabled = !demoRunning; });
+  fillList("dev-app", d.app);
+  fillList("dev-session", d.session);
+  fillList("dev-sample", d.sample);
+  setText("dev-history", lines(d.callouts));
+  const log = $("dev-log");
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+  setText("dev-log", lines(d.log));
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  for (const [id, data] of [["dev-live", d.live], ["dev-raw", d.raw], ["dev-settings", d.settings]]) {
+    if ($(id).parentElement.open) setText(id, JSON.stringify(data, null, 2));
+  }
+}
+for (const x of document.querySelectorAll("details")) x.addEventListener("toggle", refresh);
+
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); }, 1000);

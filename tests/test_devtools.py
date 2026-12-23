@@ -1,0 +1,143 @@
+import json
+import time
+import urllib.error
+import urllib.request
+
+import pytest
+
+from myraceengineer import devlog
+from myraceengineer.devtools import ALERTS, CALLOUTS, DevError
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.runtime import Runtime
+from myraceengineer.settings import SettingsStore
+from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.voice.speaker import CallbackSpeaker
+
+
+@pytest.fixture
+def runtime(tmp_path):
+    store = SettingsStore(None)
+    said = []
+    rt = Runtime(store, lambda v: CallbackSpeaker(lambda text, prio: said.append(text)), Garage61Service(store, tmp_path / "g61"),
+                 tmp_path / "sessions", tmp_path / "voices")
+    rt.said = said
+    yield rt
+    rt.close()
+
+
+def call(url, body=None, **headers):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url, data, {"Content-Type": "application/json", **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as res:
+            return res.status, res.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read()
+
+
+def wait_for(condition, seconds=5):
+    end = time.monotonic() + seconds
+    while not condition() and time.monotonic() < end:
+        time.sleep(0.02)
+    assert condition()
+
+
+def test_page_only_runs_when_switched_on_and_only_locally(runtime):
+    server = runtime.open_dashboard("127.0.0.1", 0)
+    assert runtime.dev_server is None
+    assert call(server.url + "dev.html")[0] == 404
+    runtime.store.update({"app": {"developer": True}})
+    dev = runtime.dev_server
+    assert dev.url != server.url and dev.httpd.server_address[0] == "127.0.0.1"
+    assert json.loads(call(server.url + "api/settings")[1])["dev_url"] == dev.url
+    assert b"Entwickler" in call(dev.url)[1]
+    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == 200
+    assert call(dev.url + "../settings.py")[0] == 404
+    assert call(dev.url + "api/overview", Host="evil.example:80")[0] == 403
+    assert call(dev.url + "api/alert", {"kind": None}, Origin="http://evil.example")[0] == 403
+    assert call(dev.url + "api/alert", {"kind": "x"})[0] == 409
+    assert call(dev.url + "api/alert", {"kind": "fuel", "seconds": 0})[0] == 409
+    assert call(dev.url + "api/nix", {})[0] == 404
+    runtime.store.update({"app": {"developer": False}})
+    assert runtime.dev_server is None
+    with pytest.raises(urllib.error.URLError):
+        call(dev.url)
+
+
+def test_alerts_reach_the_live_view_and_end(runtime):
+    def shown(state=None):
+        return [a["kind"] for a in runtime.dev.apply(state or {}).get("alerts", [])]
+
+    for kind in ALERTS:
+        runtime.dev.alert(None, 10)
+        runtime.dev.alert(kind, 10)
+        assert runtime.snapshot()["alerts"][0] == ALERTS[kind] and runtime.snapshot()["alert_test"]
+    real = {"alerts": [ALERTS["fuel"], ALERTS["limit"]]}
+    runtime.dev.alert(None, 10)
+    assert shown(real) == ["fuel", "limit"]
+    runtime.dev.alert("fuel", 10)
+    assert shown(real) == ["fuel", "limit"]
+    runtime.dev.alert("penalty", 10)
+    assert shown(real) == ["penalty", "fuel"]
+    runtime.dev.alert("leader", 10)  # die älteste Testmeldung macht Platz
+    assert shown() == ["penalty", "leader"]
+    runtime.dev.alert("penalty", 0)
+    assert shown() == ["leader"]
+    runtime.dev.alert(None, 10)
+    assert "alert_test" not in runtime.snapshot()
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_every_callout_says_something(runtime, lang):
+    runtime.store.update({"voice": {"lang": lang}})
+    texts = {kind: runtime.dev.callout(kind, None)["text"] for kind in CALLOUTS}
+    assert len(set(texts.values())) == len(texts), texts
+    wait_for(lambda: len(runtime.said) == len(texts))
+    with pytest.raises(DevError):
+        runtime.dev.callout(None, " ")
+
+
+def test_token_is_never_shown(runtime):
+    runtime.store.update({"garage61": {"token": "geheim-123"}})
+    assert "geheim-123" not in json.dumps(runtime.dev.overview(), default=str)
+
+
+def test_demo_can_be_influenced(runtime):
+    with pytest.raises(DevError):
+        runtime.dev.simulate("incidents", 1)
+    with pytest.raises(DevError):
+        runtime.dev.button("ahead")
+    runtime.dev.demo(True)
+    wait_for(lambda: runtime.current is not None and runtime.current[0].last_sample is not None)
+    before = runtime.current[0].last_sample.incidents or 0
+    runtime.dev.simulate("incidents", 4)
+    runtime.dev.simulate("fuel", 1.5)
+    wait_for(lambda: runtime.current[0].last_sample.incidents == before + 4)
+    d = runtime.dev.overview()
+    assert d["source"] == "demo" and d["samples"] > 0 and d["session"]["Strecke"]
+    assert runtime.dev.button("ahead")["text"]
+    for bad in (("incidents", 3), ("weather", "snow"), ("car", None), ("x", 1), ("fuel", True)):
+        with pytest.raises(ValueError):
+            runtime.dev.simulate(*bad)
+    runtime.dev.demo(False)
+    wait_for(lambda: runtime.current is None)
+
+
+@pytest.mark.parametrize("kind", ["leader", "faster_class"])
+def test_injected_car_catches_up(kind):
+    source = SimulatedSource(realtime=False)
+    samples = source.samples()
+    for _ in range(100):
+        next(samples)
+    count = len(source._opponents)
+    source.inject("car", kind)
+    assert len(source._opponents) == count + 1
+
+
+def test_log_keeps_whole_lines(capsys):
+    devlog.LINES.clear()
+    with devlog.captured():
+        print("eins", "zwei")
+        print("offen", end="")
+    assert [x["text"] for x in devlog.LINES] == ["eins zwei"]
+    assert capsys.readouterr().out == "eins zwei\noffen"

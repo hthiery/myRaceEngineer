@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>myRaceEngineer – Entwickler</title>
+  <link rel="stylesheet" href="/style.css">
+  <style>
+    .dev { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: 16px; padding: 16px 24px; align-items: start; }
+    .dev section { min-width: 0; padding: 14px 18px; background: var(--surface-1); border: 1px solid var(--grid); border-radius: 8px; }
+    .dev .wide { grid-column: 1 / -1; }
+    .dev h2 { margin: 0 0 10px; font-size: 18px; }
+    .dev h3 { margin: 14px 0 6px; font-size: 14px; color: var(--text-secondary); }
+    .dev .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .dev dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: 14px; }
+    .dev dt { color: var(--text-secondary); }
+    .dev dd { margin: 0; overflow-wrap: anywhere; }
+    .dev pre { margin: 0; max-height: 340px; overflow: auto; font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .dev details + details { margin-top: 10px; }
+    .dev summary { cursor: pointer; font-weight: 600; }
+    .dev input[type=number] { width: 80px; }
+    .dev input[type=text] { flex: 1 1 200px; }
+    #dev-message { min-height: 1.5em; margin: 0; }
+  </style>
+</head>
+<body class="viz-root">
+  <header class="topbar">
+    <div class="brand">myRaceEngineer <small>Entwickler</small></div>
+    <span id="dev-state" role="status"></span>
+    <a id="dev-dashboard" class="link" target="_blank" rel="noopener">Dashboard öffnen</a>
+  </header>
+  <main class="dev">
+    <section class="wide"><p id="dev-message" role="status" class="muted">Auslöser wirken sofort auf Dashboard und Stimme.</p></section>
+    <section>
+      <h2>Warnband</h2>
+      <p class="muted small">Erscheint in der Live-Ansicht, auch wenn die Situation in den Einstellungen aus ist. Zwei nacheinander angeklickte Meldungen stehen übereinander.</p>
+      <div class="row" id="dev-alerts"></div>
+      <h3>Dauer</h3>
+      <div class="row"><label>Sekunden <input type="number" id="dev-seconds" class="num" min="1" max="600" value="10"></label>
+        <button type="button" class="btn btn-quiet" id="dev-alert-off">Band ausblenden</button></div>
+    </section>
+    <section>
+      <h2>Ansagen</h2>
+      <p class="muted small">Beispiele mit erfundenen Werten, gesprochen mit deiner Stimme.</p>
+      <div class="row" id="dev-callouts"></div>
+      <h3>Eigener Text</h3>
+      <form class="row" id="dev-say"><input type="text" maxlength="500" aria-label="Eigener Text" required> <button class="btn">Ansagen</button></form>
+      <h3>Knopfdruck am Lenkrad</h3>
+      <div class="row" id="dev-buttons"></div>
+    </section>
+    <section>
+      <h2>Demo beeinflussen</h2>
+      <p class="muted small">Ändert die Telemetrie der Demo. Alles Weitere (Band, Ansage, Anzeige) macht die Anwendung selbst, nach deinen Einstellungen. In echten Sessions gesperrt.</p>
+      <div class="row"><button type="button" class="btn" id="dev-demo"></button></div>
+      <h3>Ereignisse</h3>
+      <div class="row" id="dev-simulate"></div>
+      <p class="muted small">Autos von hinten erscheinen erst ab Runde 2. Das Wetter muss einige Sekunden beständig sein, bevor der Renningenieur reagiert.</p>
+    </section>
+    <section><h2>Anwendung</h2><dl id="dev-app"></dl></section>
+    <section><h2>Session</h2><dl id="dev-session"></dl></section>
+    <section><h2>Letzter Messpunkt</h2><dl id="dev-sample"></dl></section>
+    <section><h2>Letzte Ansagen</h2><pre id="dev-history"></pre></section>
+    <section><h2>Protokoll</h2><pre id="dev-log"></pre></section>
+    <section class="wide">
+      <h2>Rohdaten</h2>
+      <details><summary>Zustand der Live-Ansicht</summary><pre id="dev-live"></pre></details>
+      <details><summary>Session-Daten der Telemetriequelle</summary><pre id="dev-raw"></pre></details>
+      <details><summary>Einstellungen (ohne Token)</summary><pre id="dev-settings"></pre></details>
+    </section>
+  </main>
+  <script type="module" src="/dev.js"></script>
+</body>
+</html>

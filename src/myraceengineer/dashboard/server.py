@@ -133,6 +133,7 @@ class DashboardServer:
         buttons: ButtonWatcher | None = None,
         live_fast: Callable[[], dict] | None = None,
         live_access: Callable[[], tuple | None] | None = None,
+        dev_url: Callable[[], str | None] = lambda: None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -149,6 +150,9 @@ class DashboardServer:
         self.demo = demo
         self.ask_corner = ask_corner
         self.buttons = buttons
+        self.dev_url = dev_url
+        self.streams = 0  # offene Live-Ansichten
+        self._streams_lock = threading.Lock()
         handler = self._make_handler()
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.httpd.daemon_threads = True
@@ -425,6 +429,7 @@ class DashboardServer:
             "buttons": self.buttons is not None,
             "button_keys": sys.platform == "win32",  # Tasten der Tastatur gehen nur dort
             "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
+            "dev_url": self.dev_url(),
             "path": str(self.settings.path) if self.settings.path else None,
         }
 
@@ -501,11 +506,16 @@ class DashboardServer:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
+                with server._streams_lock:
+                    server.streams += 1
                 try:
                     for chunk in server.live_events():
                         self.wfile.write(chunk.encode("utf-8"))
                 except OSError:
                     pass  # Browser hat die Seite geschlossen
+                finally:
+                    with server._streams_lock:
+                        server.streams -= 1
 
             def do_PUT(self) -> None:  # noqa: N802
                 self._write("PUT")

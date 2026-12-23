@@ -47,7 +47,19 @@
     <span data-i18n="down.hint"></span>
   </div>
 
-  <div id="live-warning" role="alert" hidden><strong></strong> <span></span></div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-penalty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M12 7v6M12 17v.1"/></symbol>
+    <symbol id="i-dq" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 8l8 8M16 8l-8 8"/></symbol>
+    <symbol id="i-lapped" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3"/><path d="M5 4h15l-4 4.5 4 4.5H5z" fill="currentColor"/></symbol>
+    <symbol id="i-faster_class" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l8-8 8 8M4 20l8-8 8 8"/></symbol>
+    <symbol id="i-tyres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5"/><path d="M12 2v5.5M12 16.500V22M2 12h5.500M16.500 12H22"/></symbol>
+    <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18M2 22h14M4 10h10M14 13h2a2 2 0 0 1 2 2v2.500a2 2 0 0 0 4 0V8l-4-4"/></symbol>
+    <symbol id="i-limit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.1"/></symbol>
+  </svg>
+  <div id="live-warning" hidden>
+    <div class="alert-item" role="alert"><svg aria-hidden="true"><use></use></svg><strong></strong> <span></span> <b class="num" aria-hidden="true"></b></div>
+    <div class="alert-item" role="alert"><svg aria-hidden="true"><use></use></svg><strong></strong> <span></span> <b class="num" aria-hidden="true"></b></div>
+  </div>
 
   <main>
     <!-- Live-Ansicht -->
@@ -296,9 +308,11 @@
         <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
           <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice" data-i18n="set.tabVoice"></button>
           <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts" data-i18n="set.tabCallouts"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts" data-i18n="set.tabAlerts"></button>
           <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners" data-i18n="set.tabCorners"></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons" data-i18n="set.tabButtons"></button>
           <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference" data-i18n="set.tabReference"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer" data-i18n="set.tabDeveloper"></button>
         </div>
 
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
@@ -423,6 +437,52 @@
           <p class="muted small" id="set-penalty-hint" data-i18n="set.penaltyHint"></p>
         </fieldset>
 
+        <fieldset class="card" role="tabpanel" id="set-panel-alerts" aria-labelledby="set-tab-alerts" data-settings-panel="alerts">
+          <legend><h2 data-i18n="set.tabAlerts"></h2></legend>
+          <p class="muted small" data-i18n="alertset.hint"></p>
+          <div class="table-wrap">
+            <table class="callout-table alert-table">
+              <thead><tr>
+                <th scope="col" data-i18n="alertset.on"></th>
+                <th scope="col" data-i18n="alertset.situation"></th>
+                <th scope="col" data-i18n="alertset.when"></th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.penalty" aria-labelledby="al-penalty"></label></td>
+                  <th scope="row"><span class="alert-sample is-red"><svg aria-hidden="true"><use href="#i-penalty"></use></svg></span> <span id="al-penalty" data-i18n="alertset.penalty"></span></th>
+                  <td><label class="alert-when"><span data-i18n="alertset.seconds"></span> <input type="number" name="alerts.penalty_s" min="3" max="120" step="1" class="num"></label></td>
+                </tr>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.lapped" aria-labelledby="al-lapped"></label></td>
+                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="#i-lapped"></use></svg></span> <span id="al-lapped" data-i18n="alertset.lapped"></span></th>
+                  <td><span class="muted" data-i18n="alertset.gap"></span></td>
+                </tr>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.faster_class" aria-labelledby="al-faster_class"></label></td>
+                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="#i-faster_class"></use></svg></span> <span id="al-faster_class" data-i18n="alertset.faster_class"></span></th>
+                  <td><span class="muted" data-i18n="alertset.gap"></span></td>
+                </tr>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.tyres" aria-labelledby="al-tyres"></label></td>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-tyres"></use></svg></span> <span id="al-tyres" data-i18n="alertset.tyres"></span></th>
+                  <td><span class="muted" data-i18n="alertset.tyresWhen"></span></td>
+                </tr>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.fuel" aria-labelledby="al-fuel"></label></td>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-fuel"></use></svg></span> <span id="al-fuel" data-i18n="alertset.fuel"></span></th>
+                  <td><label class="alert-when"><span data-i18n="alertset.laps"></span> <input type="number" name="alerts.fuel_laps" min="0.5" max="10" step="0.1" class="num"></label></td>
+                </tr>
+                <tr>
+                  <td><label><input type="checkbox" name="alerts.limit" aria-labelledby="al-limit"></label></td>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-limit"></use></svg></span> <span id="al-limit" data-i18n="alertset.limit"></span></th>
+                  <td><label class="alert-when"><span data-i18n="alertset.points"></span> <input type="number" name="alerts.limit_left" min="1" max="50" step="1" class="num"></label></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+
         <fieldset class="card" role="tabpanel" id="set-panel-corners" aria-labelledby="set-tab-corners" data-settings-panel="corners">
           <legend><h2 data-i18n="set.tabCorners"></h2></legend>
           <div class="form-grid">
@@ -515,6 +575,13 @@
             <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
           </div>
           <div id="set-g61-status" class="notice" hidden></div>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">
+          <legend><h2 data-i18n="set.tabDeveloper"></h2></legend>
+          <label class="check"><input type="checkbox" name="app.developer" aria-describedby="set-dev-hint"> <span data-i18n="set.developer"></span></label>
+          <p class="muted small" id="set-dev-hint" data-i18n="set.developerHint"></p>
+          <p hidden><span data-i18n="set.developerOpen"></span> <a id="set-dev-link" class="link" target="_blank" rel="noopener noreferrer"></a></p>
         </fieldset>
 
         <div class="form-actions">

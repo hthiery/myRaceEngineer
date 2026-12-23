@@ -936,6 +936,10 @@ class RaceEngineer:
             now = self.incident_status()
             self._penalties_said = now["given"] if now else None  # frühere Strafen nicht nachträglich ansagen
 
+    @property
+    def incident_rules(self) -> dict | None:
+        return self._incident_rules
+
     def incident_status(self) -> dict | None:
         """Punktestand gegen die nächste Grenze, siehe penalties.status."""
         if self._prev_incidents is None:

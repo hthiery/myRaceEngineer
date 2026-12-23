@@ -144,7 +144,7 @@ class GapTracker:
         if not self.race or not self.traffic_gap:
             self._traffic = None
             return []
-        self._traffic = {"behind": None, "ahead": None}
+        traffic: dict[str, Traffic | None] = {"behind": None, "ahead": None}
         near: dict[tuple[int, str], tuple[str, Traffic]] = {}
         if not me.on_pit_road and me.lap > self._first_lap:  # nicht im Startgetümmel
             for c in others:
@@ -154,13 +154,15 @@ class GapTracker:
         self._traffic_seen = {key: self._traffic_seen.get(key, 0) + 1 for key in near}
         self._traffic_said &= near.keys()
         new = []
-        for side in self._traffic:
+        for side in traffic:
             cars = [t for key, (s, t) in near.items()
-                    if s == side and t.gap <= self.traffic_gap and self._traffic_seen[key] >= TRAFFIC_STEADY]
-            nearest = self._traffic[side] = min(cars, key=lambda t: t.gap, default=None)
+                    if s == side and (t.gap <= self.traffic_gap or key in self._traffic_said)  # am Rand nicht flackern
+                    and self._traffic_seen[key] >= TRAFFIC_STEADY]
+            nearest = traffic[side] = min(cars, key=lambda t: t.gap, default=None)
             if nearest is not None and (nearest.idx, nearest.kind) not in self._traffic_said:
                 self._traffic_said.add((nearest.idx, nearest.kind))
                 new.append((side, nearest))
+        self._traffic = traffic
         return new
 
     def traffic(self) -> dict | None:

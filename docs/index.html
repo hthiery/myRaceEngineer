@@ -312,7 +312,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Delta über die laufende Runde</b>: ein Band über die ganze Strecke zeigt, wo du gegenüber der Referenz Zeit gewinnst (oben) oder verlierst (unten); darunter die Sektoren der laufenden Runde.</li>
           <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden. Im Rennen steht an jedem Auto seine Position (in der Klasse).</li>
           <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel.</li>
-          <li>Ein <b>gelbes Band</b> ganz oben erscheint nur, wenn die falschen Reifen montiert sind.</li>
+          <li>Das <b>Warnband</b> ganz oben zeigt bis zu zwei Meldungen übereinander, die wichtigsten zuerst, in dieser Reihenfolge: Strafe oder Disqualifikation (rot, 15 s), wer dich überrundet oder eine schnellere Klasse von hinten (blau, bis das Auto vorbei ist), falsche Reifen, Sprit für weniger als 2,5 Runden und nicht bis ins Ziel, kurz vor der Strafgrenze (gelb, 10 s). Außer den Reifen gilt alles nur im Rennen; dort bleibt der Platz des Bandes frei, damit nichts springt. Ein Symbol zeigt, worum es geht. Unter Einstellungen → Warnband schaltest du jede Situation einzeln ab und legst fest, ab wann sie erscheint.</li>
           <li>Der Knopf mit den <b>zwei Pfeilen</b> oben rechts tauscht oben und unten: Delta, Zeiten und Warnung stehen dann am unteren Rand, z. B. für einen Bildschirm über dem Lenkrad. Die Wahl gilt für alle Geräte. Den Knopf gibt es ab etwa 1100 × 560 Pixeln.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen.</li>
@@ -328,7 +328,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Delta over the current lap</b>: a band across the whole track shows where you gain (up) or lose (down) time against the reference; the sectors of the current lap are below it.</li>
           <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds. In a race each car is labelled with its position (in class).</li>
           <li><b>Fuel</b>: range in laps, the mark shows the finish.</li>
-          <li>A <b>yellow band</b> at the top only appears when the wrong tyres are fitted.</li>
+          <li>The <b>warning band</b> at the top shows up to two messages, one above the other, the most important first, in this order: penalty or disqualification (red, 15 s), a car lapping you or a faster class from behind (blue, until it has passed), wrong tyres, fuel for less than 2.5 laps and not to the finish, close to the penalty limit (yellow, 10 s). Except for tyres this applies to races only; there the space for the band stays free so nothing jumps. An icon shows what it is about. Under Settings → Warning band you switch each situation on or off and set when it appears.</li>
           <li>The button with <b>two arrows</b> at the top right swaps top and bottom: delta, times and the warning then sit at the bottom edge, e.g. for a screen above the wheel. The choice applies to all devices. The button is available from about 1100 × 560 pixels.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
@@ -577,6 +577,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Kurven &amp; Bremsen:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt.</li>
           <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
           <li><b>Referenz &amp; Garage 61:</b> Zugangstoken, Referenz fürs Live-Delta, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
+          <li><b>Entwickler:</b> schaltet eine eigene Webseite ein, auf dem nächsten Port nach dem Dashboard (meist <code>8766</code>). Sie zeigt den Zustand der Anwendung, den letzten Messpunkt, Ansagen und Protokoll und löst zum Testen Meldungen im Warnband, Ansagen und Ereignisse in der Demo aus. Sie ist nur auf dem Rechner selbst erreichbar; in echte Sessions greift sie nicht ein.</li>
         </ul>
         <p>Gespeichert wird in <code>data/settings.json</code> (änderbar mit <code>--config</code>). Optionen auf der Kommandozeile
           (z. B. <code>--voice</code>, <code>--sectors 5</code>) gelten nur für diesen Lauf und überschreiben die Datei nicht.</p>
@@ -593,6 +594,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Corners &amp; braking:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point.</li>
           <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
           <li><b>Reference &amp; Garage 61:</b> access token, reference for the live delta, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
+          <li><b>Developer:</b> turns on a separate website on the next port after the dashboard (usually <code>8766</code>). It shows the state of the app, the latest sample, callouts and log, and triggers warning band messages, callouts and demo events for testing. It is only reachable on the computer itself and never interferes with real sessions.</li>
         </ul>
         <p>Settings are stored in <code>data/settings.json</code> (change with <code>--config</code>). Command-line options
           (e.g. <code>--voice</code>, <code>--sectors 5</code>) apply to that run only and do not overwrite the file.</p>
