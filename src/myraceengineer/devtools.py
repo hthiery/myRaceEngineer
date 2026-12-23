@@ -22,6 +22,7 @@ from urllib.parse import urlparse
 from myraceengineer import devlog
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
+from myraceengineer.contact import Verdict
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.gaps import Gap, Traffic
 from myraceengineer.settings import public_view
@@ -64,6 +65,10 @@ def _incident(before: int, after: int) -> Callable[[RaceEngineer], None]:
     return run
 
 
+def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.comment_contact(Verdict(kind, "", "9", "Kai Sommer", count), style)
+
+
 def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
     def car(name: str, gap: float, trend: float, position: int) -> dict:
         return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
@@ -78,6 +83,11 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "slower_class": _traffic("ahead", "slower_class"),
     "gaps": _gaps(line=True), "close_behind": _gaps(close_behind=Gap(6, "6", "Tim Keller", 0.6, 0, None, 6)),
     "incident": _incident(3, 4), "limit": _incident(17, 18), "penalty": _incident(18, 20),
+    "contact_hit_dry": _contact("hit", 1, "dry"),
+    "contact_hit_strong": _contact("hit", 1, "strong"),
+    "contact_again_strong": _contact("hit", 2, "strong"),
+    "contact_own_dry": _contact("own", 0, "dry"),
+    "contact_own_strong": _contact("own", 0, "strong"),
     "fuel": lambda e: e._fuel_callout({"laps_left": 1.8, "to_add": 4.2}),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
@@ -120,6 +130,7 @@ class DevTools:
         if session is not None:
             speaker = controller.speaker
             sample, engineer = session.last_sample, controller.engineer
+            contact = engineer.last_contact
             result |= {
                 "session": {
                     "Strecke": controller.info.track, "Auto": controller.info.car, "Sessionart": controller.session_type,
@@ -127,6 +138,7 @@ class DevTools:
                     "Stimme": type(speaker).__name__, "Stimmenname": getattr(speaker, "voice_name", None),
                     "Wartende Ansagen": getattr(getattr(speaker, "_queue", None), "unfinished_tasks", 0),
                     "Strafregeln": json.dumps(engineer.incident_rules, ensure_ascii=False),
+                    "Letzter Kontakt": f"{contact.kind or 'unklar'}: {contact.reason}" if contact else None,
                     "Aufzeichnung": session.recorder.path.name if session.recorder else None,
                 },
                 "sample": asdict(sample) if sample else None, "raw": controller.raw, "samples": session.sample_count,

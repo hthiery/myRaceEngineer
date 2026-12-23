@@ -5,10 +5,13 @@ const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender 
   faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", limit: "Kurz vor Strafgrenze" };
 const CALLOUTS = { leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus",
   slower_class: "Langsamere Klasse", gaps: "Abstände", close_behind: "Hinten dran", incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe",
+  contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)",
+  contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)",
   fuel: "Sprit", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet", briefing: "Start-Briefing" };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
+  ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
 
 let demoRunning = false;

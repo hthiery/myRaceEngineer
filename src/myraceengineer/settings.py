@@ -53,6 +53,7 @@ DEFAULTS: dict = {
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
+        "contact_comments": "off",  # Kommentar nach klaren Kontakten: "off", "dry" (trocken) oder "strong" (deftig)
         "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
         "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
         "penalty_kind": "drive_through",  # oder "stop_go"
@@ -220,6 +221,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
     e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
+    if e["contact_comments"] not in ("off", "dry", "strong"):
+        raise SettingsError("engineer.contact_comments: off, dry oder strong")
     for key in ("penalty_at", "penalty_every"):
         e[key] = _int(e[key], f"engineer.{key}", 0, 999)
     if e["penalty_kind"] not in PENALTY_KINDS:

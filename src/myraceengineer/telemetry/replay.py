@@ -142,12 +142,12 @@ class ReplaySource(SimulatedSource):
                 if pending[0] < 0:
                     incidents += pending[1][0]
                     pending = None
-            yield TelemetrySample(
+            yield self._bumped(TelemetrySample(
                 session_time=t, lap=lap, lap_dist_pct=pct, speed=v["speed"] / stretch,
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
-            )
+            ))
             self._state, self._fuel_now = (t, lap, pct), fuel
             if final:
                 break

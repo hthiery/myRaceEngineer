@@ -7,6 +7,7 @@ import random
 import time
 from collections import deque
 from collections.abc import Iterator
+from dataclasses import replace
 
 from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -22,6 +23,7 @@ _PROFILE: list[tuple[float, float]] = [
 
 
 FUEL_PER_LAP = 2.6  # l, ungefährer Verbrauch auf der erfundenen Strecke
+BUMP_DELAY_S = 2.0  # so lange nach dem Auslösen kommt der Kontakt
 SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Strecke
 # Erfunden; ohne Ziffern, weil der Renningenieur nur den Nachnamen sagt
 OPPONENTS = ("Tim Keller", "Jonas Brandt", "Lena Vogel", "Marco Rossi", "Paul Winter", "Nina Berger", "Erik Lund",
@@ -119,11 +121,13 @@ class SimulatedSource:
         self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
         self._fuel_now = fuel
         self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._bump: list | None = None  # [Zeitpunkt, Richtung (+1 = von hinten), Punkte schon gezählt]
         self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
 
     def inject(self, event: str, value: object) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
-        oder "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt)."""
+        "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt) oder
+        "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if event == "incidents" and number and value in (1, 2, 4) or event == "fuel" and number and 0 < value <= 100:
             self._injected.append((event, value))
@@ -131,10 +135,35 @@ class SimulatedSource:
             self._forced_weather = {"wet": (0.5, 5), "dry": (0.0, 1), None: None}[value]
         elif event == "car" and value in ("leader", "faster_class"):
             self._add_chaser(leader=value == "leader")
+        elif event == "contact" and value in ("behind", "ahead"):
+            self._bump = [self._state[0] + BUMP_DELAY_S, 1 if value == "behind" else -1, False]
         else:
             raise ValueError(f"Unbekanntes Ereignis: {event} {value}")
 
+    def _bumped(self, s: TelemetrySample) -> TelemetrySample:
+        """Ruck und Meldung eines ausgelösten Kontakts; ohne einen bleibt der Messpunkt, wie er ist."""
+        bump = self._bump
+        since = s.session_time - bump[0] if bump is not None else -1.0
+        if not 0 <= since < 2:
+            return s
+        push = (2.0 if bump[1] > 0 else -5.0) * min(1.0, since / 0.1, (2 - since) / 1.5)  # m/s
+        return replace(s, speed=max(0.0, s.speed + push), long_accel=push * 10 if since < 0.1 else s.long_accel,
+                       incident_report=0x08 if since < 1 else 0)
+
+    def _bump_car(self, t: float, lap: int, pct: float) -> list[CarState]:
+        """Das Auto zum ausgelösten Kontakt: kommt näher, berührt dich und fällt zurück."""
+        bump = self._bump
+        if bump is None or not -BUMP_DELAY_S <= t - bump[0] <= 5:
+            return []
+        dist = 4.6 + (4.0 * (bump[0] - t) if t < bump[0] else 6.0 * (t - bump[0]))
+        p = lap + pct - bump[1] * dist / (self.session_info().track_length_m or self.TRACK_LENGTH_M)
+        return [CarState(idx=60, number="99", name="Test Rempler", lap=int(p), pct=p % 1.0)]
+
     def _apply_injected(self, incidents: int, fuel: float) -> tuple[int, float]:
+        bump = self._bump
+        if bump is not None and not bump[2] and self._state[0] >= bump[0] + 0.1:
+            bump[2] = True
+            incidents += 4
         while self._injected:
             event, value = self._injected.popleft()
             if event == "incidents":
@@ -197,7 +226,7 @@ class SimulatedSource:
             curvature = abs(math.sin(pct * math.pi * 7)) * (1 - min(1.0, speed / 70))
             steering = curvature * 0.6 * (1 if int(pct * 7) % 2 else -1)
 
-            yield TelemetrySample(
+            yield self._bumped(TelemetrySample(
                 session_time=t,
                 lap=lap,
                 lap_dist_pct=pct,
@@ -213,7 +242,7 @@ class SimulatedSource:
                 fuel_level=round(fuel, 4),
                 incidents=incidents,
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
-            )
+            ))
             self._state = (t, lap, pct)
             self._fuel_now = fuel
             if final:
@@ -261,7 +290,7 @@ class SimulatedSource:
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale))
-        return cars, 0
+        return cars + self._bump_car(t, lap, pct), 0
 
     def _opponent_pct(self, time_frac: float) -> float:
         return _pct_at(time_frac)

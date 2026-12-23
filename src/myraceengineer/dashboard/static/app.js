@@ -1270,6 +1270,7 @@ function fillSettings() {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
   }
+  field("engineer.contact_comments").value = st.engineer.contact_comments ?? "off";
   field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
   field("engineer.penalty_at").value = st.engineer.penalty_at ?? 0;
   field("engineer.penalty_every").value = st.engineer.penalty_every ?? 0;
@@ -1344,6 +1345,7 @@ function collectSettings() {
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
+      ...("contact_comments" in settingsUI.data.settings.engineer ? { contact_comments: field("engineer.contact_comments").value } : {}),
       ...("traffic_gap" in settingsUI.data.settings.engineer ? { traffic_gap: Number(field("engineer.traffic_gap").value) } : {}),
       ...("penalty_at" in settingsUI.data.settings.engineer ? {
         penalty_at: Number(field("engineer.penalty_at").value),

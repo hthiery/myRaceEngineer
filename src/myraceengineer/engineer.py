@@ -21,6 +21,7 @@ from bisect import bisect_left
 from collections import deque
 
 from myraceengineer import penalties
+from myraceengineer.contact import ContactJudge, Verdict
 from myraceengineer.analysis import (
     Corner,
     CornerComparison,
@@ -53,6 +54,9 @@ REPORT_WAIT_S = 0.5  # s, so lange auf den Grund von iRacing warten, falls er na
 REPORT_AGE_S = 1.0  # s, so alt darf er sein, falls er vor den Punkten kam
 # irsdk_IncidentFlags: unteres Byte = Grund, oberes = Strafe (1 = 0x, also ohne Punkte)
 _REPORTED = {1: "control", 2: "off", 3: "off", 5: "object", 6: "object", 8: "contact"}
+_CAR_CONTACT = (7, 8)  # Berührung und Zusammenstoß mit einem Auto, mit und ohne Punkte
+COMMENT_AFTER_S = 2.5  # s nach dem Kontakt: erst das Auto wieder im Griff haben
+COMMENT_UNTIL_S = 8.0  # danach nicht mehr
 OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
 FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
 
@@ -122,6 +126,12 @@ _TEXT = {
         "incident_1": "Incident",
         "cause_off": "Strecke verlassen",
         "cause_contact": "Kontakt",
+        "contact_hit_dry": "Der ist dir hinten reingefahren. Weiter, Kopf runter.",
+        "contact_hit_strong": "Was macht der denn da? Der ist dir einfach hinten reingefahren!",
+        "contact_again_dry": "Schon wieder die {number}. Halt Abstand zu dem.",
+        "contact_again_strong": "Schon wieder die {number}! Hat der keine Bremse?",
+        "contact_own_dry": "Das war deiner. Mehr Abstand.",
+        "contact_own_strong": "Das war deiner! Das da vorne ist ein Auto, kein Bremspunkt.",
         "cause_control": "Kontrolle verloren",
         "cause_object": "Hindernis berührt",
         "cause_unknown": "Strafe",
@@ -249,6 +259,12 @@ _TEXT = {
         "incident_1": "incident",
         "cause_off": "Off track",
         "cause_contact": "Contact",
+        "contact_hit_dry": "They ran into the back of you. Head down, keep going.",
+        "contact_hit_strong": "What are they doing? They just drove straight into the back of you!",
+        "contact_again_dry": "Car {number} again. Give them some room.",
+        "contact_again_strong": "Car {number} again! Have they got no brakes?",
+        "contact_own_dry": "That one was yours. Leave more room.",
+        "contact_own_strong": "That one was yours! That's a car ahead, not a braking marker.",
         "cause_control": "Lost control",
         "cause_object": "Hit an obstacle",
         "cause_unknown": "Penalty",
@@ -337,6 +353,15 @@ _VARIANTS = {
         "personal_best": ["Klasse, persönliche Bestzeit, {amount} schneller als je zuvor.",
                           "So schnell warst du hier noch nie, {amount} besser."],
         "incident": ["{cause}, jetzt {total} {word}. Die Runde zählt nicht."],
+        "contact_hit_dry": ["Er hat dich getroffen, nicht umgekehrt. Weiter geht's.",
+            "Das war seine Schuld, nicht deine. Weiterfahren."],
+        "contact_hit_strong": ["Verdammt noch mal, hat der keine Augen im Kopf?",
+            "Unfassbar! Hat der seinen Führerschein im Lotto gewonnen?",
+            "Sag mal, geht's noch? Bremsen ist da vorne, nicht in deinem Heck!"],
+        "contact_again_dry": ["Die {number} zum zweiten Mal. Lass den lieber ziehen."],
+        "contact_again_strong": ["Die {number} schon wieder! Ist das hier Autoscooter?"],
+        "contact_own_dry": ["Du bist aufgefahren. Etwas früher bremsen."],
+        "contact_own_strong": ["Mann, der war deiner! Bremsen, nicht schieben!"],
         "gap_pos": ["Position {p}.", "Du bist P{p}."],
         "rank_pos": ["Position {p} von {n}.", "Du bist P{p} von {n}."],
         "rank_ahead": ["{name} ist vor dir, {amount} schneller.", "Auf {name} vor dir fehlen {amount}."],
@@ -367,6 +392,15 @@ _VARIANTS = {
         "personal_best": ["Brilliant, personal best, {amount} faster than ever before.",
                           "You've never been this quick here, {amount} better."],
         "incident": ["{cause}, now {total} {word}. That lap won't count."],
+        "contact_hit_dry": ["They hit you, not the other way round. Carry on.",
+            "That was their fault, not yours. Keep going."],
+        "contact_hit_strong": ["Bloody hell, are they driving with their eyes shut?",
+            "Unbelievable! Did they win their licence in a raffle?",
+            "Seriously? The brakes are in their car, not on your bumper!"],
+        "contact_again_dry": ["That's car {number} for the second time. Better let them go."],
+        "contact_again_strong": ["Car {number} again! Are these bumper cars?"],
+        "contact_own_dry": ["You ran into them. Brake a little earlier."],
+        "contact_own_strong": ["Come on, that was yours! Brake, don't push!"],
         "gap_pos": ["Position {p}.", "You're P{p}."],
         "rank_pos": ["Position {p} of {n}.", "You're P{p} of {n}."],
         "rank_ahead": ["{name} is ahead of you, {amount} faster.", "Next ahead is {name}, {amount} faster."],
@@ -568,6 +602,10 @@ class RaceEngineer:
         self._off_track_at: float | None = None  # zuletzt neben der Strecke
         self._report: tuple[float, str] | None = None  # von iRacing gemeldeter Grund, noch nicht angesagt
         self._report_flags = 0  # Meldung im vorigen Messpunkt
+        self.contact_comments = "off"  # Kommentar nach Kontakten: "off", "dry" oder "strong"
+        self.contacts = ContactJudge(track_length_m)
+        self.last_contact: Verdict | None = None
+        self._comment: tuple[float, Verdict] | None = None  # noch nicht gesagt: Zeitpunkt, Urteil
         self._incident_wait: tuple[float, str] | None = None  # Punkte da, Grund noch nicht: Zeit, abgeleiteter Grund
         self._incident_run: tuple[float, int] | None = None  # letzter Vorfall: Zeitpunkt, Punkte
         self._prev_lap: int | None = None
@@ -590,6 +628,7 @@ class RaceEngineer:
         driver: str | None = None,
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
+        contact_comments: str | None = None,
     ) -> None:
         """Einstellungen während der Fahrt ändern."""
         if corner_timing is not None:
@@ -628,6 +667,8 @@ class RaceEngineer:
             self.brake_lead = brake_lead
         if brake_feedback is not None:
             self.brake_feedback = brake_feedback
+        if contact_comments is not None:
+            self.contact_comments = contact_comments
         if driver is not None:
             self.driver = driver
         if speaker is not None:
@@ -649,6 +690,7 @@ class RaceEngineer:
             if s.off_track:
                 self._off_track_at = s.session_time
             flags = s.incident_report or 0
+            contact = flags != self._report_flags and flags & 0xFF in _CAR_CONTACT
             if flags != self._report_flags and (reported := _reported_cause(flags)):
                 self._report = (s.session_time, reported)
             self._report_flags = flags
@@ -656,8 +698,10 @@ class RaceEngineer:
             if prev_inc is not None and s.incidents > prev_inc:
                 self._now_incidents.append(s.lap_dist_pct)
                 self._incident_wait = (s.session_time, self._incident_cause(s, s.incidents - prev_inc))
+                contact |= s.incident_report is None and self._incident_wait[1] == "contact"
             if self._incident_wait is not None:
                 self._announce_incident(s)
+            self._judge_contact(s, contact)
         pct = s.lap_dist_pct
         if prev_pct is not None and prev_pct - pct > 0.5:
             self._pit_lap = False
@@ -923,6 +967,26 @@ class RaceEngineer:
             text = self._t["incident"].format(cause=self._t[f"cause_{cause}"], total=s.incidents,
                                               word=self._incident_word(s.incidents))
             self._say(" ".join(filter(None, [text, self._penalty_text()])), PRIO_INCIDENT, "incident")
+
+    def _judge_contact(self, s: TelemetrySample, contact: bool) -> None:
+        verdict = self.contacts.on_sample(s, contact)
+        if verdict is not None:
+            self.last_contact = verdict
+            print(f"\nKontakt: {verdict.kind or 'unklar'} ({verdict.reason})")  # zum Abgleich der Schwellen
+            self._comment = (s.session_time, verdict) if verdict.kind else None
+        if self._comment is None:
+            return
+        waited = s.session_time - self._comment[0]
+        if not 0 <= waited <= COMMENT_UNTIL_S:
+            self._comment = None
+        elif waited >= COMMENT_AFTER_S and not s.off_track:
+            verdict, self._comment = self._comment[1], None
+            if self.contact_comments != "off":
+                self.comment_contact(verdict, self.contact_comments)
+
+    def comment_contact(self, verdict: Verdict, style: str) -> None:
+        kind = "again" if verdict.count > 1 and verdict.number else verdict.kind
+        self._say(self._t[f"contact_{kind}_{style}"].format(number=verdict.number), PRIO_LAP, "incident")
 
     def _incident_word(self, n: int) -> str:
         return self._t["incident_1" if n == 1 else "incidents_n"]

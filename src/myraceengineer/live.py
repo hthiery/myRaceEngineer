@@ -168,6 +168,7 @@ class LiveSession:
         with self._lock:
             events = self.gaps.update(cars, player_idx, self._gap_lap_time())
             if self.engineer is not None:
+                self.engineer.contacts.on_cars(cars, player_idx)
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                 self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
