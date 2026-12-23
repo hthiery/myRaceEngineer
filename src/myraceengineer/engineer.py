@@ -38,7 +38,8 @@ from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
+                          "spotter", "flags", "damage", "progress"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -49,6 +50,11 @@ PRIO_GAP = 2
 PRIO_CLOSE = 3
 PRIO_WEATHER = 3
 PRIO_PIT = 4  # vor allem anderen: Tempolimit und Einfahrt dulden keinen Aufschub
+PRIO_SPOTTER = 6
+PRIO_FLAG = 5
+PRIO_DAMAGE = 4
+PRIO_PROGRESS = 2
+SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
 RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
@@ -194,6 +200,59 @@ _TEXT = {
         "pit_approach": "Boxengasse, Limit {v}.",
         "pit_speeding": "Zu schnell! Limit {v}!",
         "pit_limiter_off": "Limiter aus!",
+        "spot_left": "Links!",
+        "spot_right": "Rechts!",
+        "spot_both": "Drei nebeneinander, du in der Mitte!",
+        "spot_left2": "Zwei links!",
+        "spot_right2": "Zwei rechts!",
+        "spot_clear": "Frei.",
+        "spot_clear_left": "Links frei.",
+        "spot_clear_right": "Rechts frei.",
+        "spot_still_left": "Immer noch links.",
+        "spot_still_right": "Immer noch rechts.",
+        "spot_still_both": "Immer noch auf beiden Seiten.",
+        "flag_green": "Grün, los!",
+        "flag_yellow": "Gelbe Flagge, Vorsicht!",
+        "flag_clear": "Strecke wieder frei.",
+        "flag_yellow_stopped": "Gelbe Flagge! In {m} Metern steht ein Auto.",
+        "flag_yellow_slow": "Gelbe Flagge! Langsames Auto in {m} Metern.",
+        "flag_yellow_off": "Gelbe Flagge! Auto neben der Strecke in {m} Metern.",
+        "flag_hazard": "Gefahrenstelle, {m} Meter.",
+        "flag_blue": "Blaue Flagge.",
+        "flag_white": "Weiße Flagge, letzte Runde!",
+        "flag_checkered": "Zielflagge!",
+        "flag_red": "Rote Flagge, Session unterbrochen!",
+        "flag_debris": "Achtung, Trümmer auf der Strecke.",
+        "flag_black": "Schwarze Flagge! Du musst an die Box.",
+        "flag_furled": "Verwarnung! Tempo rausnehmen, bis die Flagge weg ist.",
+        "flag_repair": "Reparaturflagge! Du musst an die Box.",
+        "flag_dq": "Schwarze Flagge, du bist disqualifiziert.",
+        "car_repair": "Schaden am Auto, das muss repariert werden.",
+        "car_repair_opt": "Leichter Schaden. In der Box lässt sich das reparieren.",
+        "car_water": "Wasser zu heiß{v}! Raus aus dem Windschatten.",
+        "car_oil": "Öl zu heiß{v}! Dreh nicht so hoch.",
+        "car_oil_pressure": "Öldruck fällt! Der Motor hält nicht mehr lange.",
+        "car_fuel_pressure": "Benzindruck fällt, der Tank ist fast leer.",
+        "degrees": ", {n} Grad",
+        "prog_minutes": "Noch {n} Minuten.",
+        "prog_minutes_1": "Noch eine Minute.",
+        "prog_laps": "Noch {n} Runden.",
+        "prog_laps_1": "Letzte Runde.",
+        "prog_half": "Halbzeit.",
+        "prog_gained": "Platz gewonnen, jetzt P{p}.",
+        "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
+        "prog_lost": "Platz verloren, jetzt P{p}.",
+        "prog_lost_n": "{n} Plätze verloren, jetzt P{p}.",
+        "sum_finish": "Ziel!",
+        "sum_position": "Du bist P{p}.",
+        "sum_gained": "{n} Plätze gewonnen.",
+        "sum_gained_1": "Einen Platz gewonnen.",
+        "sum_lost": "{n} Plätze verloren.",
+        "sum_lost_1": "Einen Platz verloren.",
+        "sum_held": "Startplatz gehalten.",
+        "sum_best": "Beste Runde {time}.",
+        "sum_clean": "Ohne Incident, saubere Arbeit!",
+        "sum_incidents": "{n} {word}.",
         "pit_window": "Boxenfenster offen. Ab jetzt reicht ein Stopp bis ins Ziel.",
         "pit_next": "Nächste Runde Box.",
         "pit_box": "Box diese Runde.",
@@ -343,6 +402,59 @@ _TEXT = {
         "pit_approach": "Pit lane, limit {v}.",
         "pit_speeding": "Too fast! Limit {v}!",
         "pit_limiter_off": "Limiter off!",
+        "spot_left": "Car left!",
+        "spot_right": "Car right!",
+        "spot_both": "Three wide, you're in the middle!",
+        "spot_left2": "Two cars left!",
+        "spot_right2": "Two cars right!",
+        "spot_clear": "Clear.",
+        "spot_clear_left": "Clear left.",
+        "spot_clear_right": "Clear right.",
+        "spot_still_left": "Still there, left.",
+        "spot_still_right": "Still there, right.",
+        "spot_still_both": "Still there on both sides.",
+        "flag_green": "Green, go go go!",
+        "flag_yellow": "Yellow flag, careful!",
+        "flag_clear": "Track is clear again.",
+        "flag_yellow_stopped": "Yellow flag! Stopped car in {m} metres.",
+        "flag_yellow_slow": "Yellow flag! Slow car in {m} metres.",
+        "flag_yellow_off": "Yellow flag! Car off track in {m} metres.",
+        "flag_hazard": "Hazard, {m} metres.",
+        "flag_blue": "Blue flag.",
+        "flag_white": "White flag, last lap!",
+        "flag_checkered": "Checkered flag!",
+        "flag_red": "Red flag, session stopped!",
+        "flag_debris": "Careful, debris on track.",
+        "flag_black": "Black flag! You have to pit.",
+        "flag_furled": "Warning! Slow down until the flag is gone.",
+        "flag_repair": "Repair flag! You have to pit.",
+        "flag_dq": "Black flag, you are disqualified.",
+        "car_repair": "Damage to the car, it needs repairs.",
+        "car_repair_opt": "Light damage. It can be repaired in the pits.",
+        "car_water": "Water too hot{v}! Get out of the slipstream.",
+        "car_oil": "Oil too hot{v}! Keep the revs down.",
+        "car_oil_pressure": "Oil pressure is dropping! The engine won't last.",
+        "car_fuel_pressure": "Fuel pressure is dropping, the tank is nearly empty.",
+        "degrees": ", {n} degrees",
+        "prog_minutes": "{n} minutes to go.",
+        "prog_minutes_1": "One minute to go.",
+        "prog_laps": "{n} laps to go.",
+        "prog_laps_1": "Last lap.",
+        "prog_half": "Halfway.",
+        "prog_gained": "Position gained, now P{p}.",
+        "prog_gained_n": "{n} positions gained, now P{p}.",
+        "prog_lost": "Position lost, now P{p}.",
+        "prog_lost_n": "{n} positions lost, now P{p}.",
+        "sum_finish": "That's the finish!",
+        "sum_position": "You are P{p}.",
+        "sum_gained": "{n} positions gained.",
+        "sum_gained_1": "One position gained.",
+        "sum_lost": "{n} positions lost.",
+        "sum_lost_1": "One position lost.",
+        "sum_held": "Grid position held.",
+        "sum_best": "Best lap {time}.",
+        "sum_clean": "No incidents, clean drive!",
+        "sum_incidents": "{n} {word}.",
         "pit_window": "Pit window open. One stop gets you to the finish from here.",
         "pit_next": "Box next lap.",
         "pit_box": "Box this lap.",
@@ -1269,6 +1381,63 @@ class RaceEngineer:
             self._say(self._t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang)),
                       PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
 
+    def on_spotter(self, events: list[str]) -> None:
+        """Wer neben dir fährt, siehe spotter.Spotter. Veraltetes wird nicht mehr gesprochen."""
+        if "spotter" in self.callouts:
+            for e in events:
+                self._say(self._t[f"spot_{e}"], PRIO_SPOTTER, "spotter", ttl=SPOTTER_TTL_S)
+
+    def on_flags(self, events: list[str], hazard: dict | None = None) -> None:
+        """hazard: Gefahrenstelle bei Gelb, siehe hazard.HazardWatcher.ahead."""
+        if "flags" not in self.callouts:
+            return
+        for e in events:
+            if e == "blue" and "traffic" in self.callouts:  # sonst sagt der Verkehr, wer kommt
+                continue
+            key = f"flag_yellow_{hazard['hazard']}" if e == "yellow" and hazard else f"flag_{e}"
+            metres = max(50, round(hazard["metres"] / 50) * 50) if hazard else 0
+            self._say(self._t[key].format(m=metres), PRIO_FLAG, "flags")
+
+    def on_damage(self, events: list[dict]) -> None:
+        if "damage" in self.callouts:
+            for e in events:
+                degrees = self._t["degrees"].format(n=round(e["value"])) if e.get("value") is not None else ""
+                self._say(self._t[f"car_{e['kind']}"].format(v=degrees), PRIO_DAMAGE, "damage")
+
+    def on_progress(self, events: list[dict], best: float | None = None, incidents: int | None = None) -> None:
+        """Restzeit, Platzwechsel und Zusammenfassung, siehe progress.ProgressWatcher."""
+        if "progress" not in self.callouts:
+            return
+        t = self._t
+        for e in events:
+            kind = e["kind"]
+            if kind == "summary":
+                text = self._summary(e, best, incidents)
+            elif kind == "half":
+                left, n = ("laps", e["laps"]) if e["laps"] else ("minutes", e["minutes"])
+                text = t["prog_half"] + (" " + self._left(left, n) if n else "")
+            elif kind in ("minutes", "laps"):
+                text = self._left(kind, e["n"])
+            else:
+                text = t[f"prog_{kind}" + ("_n" if e["n"] > 1 else "")].format(n=e["n"], p=e["position"])
+            self._say(text, PRIO_LAP if kind == "summary" else PRIO_PROGRESS, "progress")
+
+    def _left(self, unit: str, n: int) -> str:
+        return self._t[f"prog_{unit}" + ("_1" if n == 1 else "")].format(n=n)
+
+    def _summary(self, e: dict, best: float | None, incidents: int | None) -> str:
+        t, parts, gained = self._t, [self._t["sum_finish"]], e["gained"]
+        if e["position"]:
+            parts.append(t["sum_position"].format(p=e["position"]))
+        if gained is not None:
+            key = "sum_held" if not gained else f"sum_{'gained' if gained > 0 else 'lost'}" + ("_1" if abs(gained) == 1 else "")
+            parts.append(t[key].format(n=abs(gained)))
+        if best:
+            parts.append(t["sum_best"].format(time=speak_lap_time(best, self.lang)))
+        if incidents is not None:
+            parts.append(t["sum_incidents"].format(n=incidents, word=self._incident_word(incidents)) if incidents else t["sum_clean"])
+        return " ".join(parts)
+
     def on_pit(self, events: list[dict]) -> None:
         """Boxenstrategie und Boxengasse, siehe pit.PitWatcher."""
         if "pit" not in self.callouts:
@@ -1465,6 +1634,6 @@ class RaceEngineer:
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
-    def _say(self, text: str, priority: int, kind: str, upset: bool = False) -> None:
+    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
         self.history.append({"time": time.time(), "kind": kind, "text": text})
-        self.speaker.say(text, priority, upset=upset)
+        self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))

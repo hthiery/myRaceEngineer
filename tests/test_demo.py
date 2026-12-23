@@ -219,6 +219,12 @@ EXPECTED = {
     "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),
     "traffic": (["Blaue Flagge", "Schnellere Klasse"], {"leader", "faster_class"}),
     "penalty": (["Strecke verlassen", "Kontakt", "Kontrolle verloren"], {"limit", "penalty"}),
+    "battle": (["Links!", "Immer noch links.", "Rechts!", "Drei nebeneinander", "Rechts frei."], set()),
+    "flags": (["Gelbe Flagge! In ", "Gefahrenstelle, 300 Meter.", "Strecke wieder frei.", "Achtung, Trümmer", "Schwarze Flagge"],
+              {"flag_yellow", "flag_blue", "flag_debris", "flag_black"}),
+    "damage": (["Wasser zu heiß, 124 Grad!", "Leichter Schaden.", "Schaden am Auto", "Reparatur, 20 Sekunden."],
+               {"car_water", "car_repair_opt", "car_repair"}),
+    "finish": (["Noch 2 Minuten.", "Weiße Flagge", "Ziel! Du bist P"], {"flag_white", "flag_checkered"}),
 }
 
 

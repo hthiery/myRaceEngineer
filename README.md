@@ -6,7 +6,8 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Live-Ansicht im Browser**
 - Alles auf einer Seite: Delta zur Referenz, Rundenzeiten, Sektoren, Abstände, Sprit, Incidents, Wetter
-- Warnband für das Wichtigste: Strafe, Überrundung, falsche Reifen, knapper Sprit, Boxenstopp
+- Warnband für das Wichtigste: Strafe, Flaggen, Überrundung, Schäden, falsche Reifen, knapper Sprit, Boxenstopp
+- Positionsanzeige mit deinen Nachbarn und Gegnern bis 10 Sekunden Abstand; andere Autos als Kreise; Balken am Rand, wenn jemand neben dir fährt
 - Oben und unten tauschbar, z. B. für einen Bildschirm über dem Lenkrad
 - Deutsch/Englisch, Hell/Dunkel
 
@@ -16,11 +17,14 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
-- Je Modus wählbar, was angesagt wird
+- Spotter: wer links oder rechts neben dir fährt
+- Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
+- Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören
 
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse
+- Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
@@ -45,7 +49,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen
-- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Kollision am Start, Regen, Überrundung, Strafe)
+- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
 ## Stand
@@ -139,6 +143,11 @@ src/myraceengineer/
     live.py                 LiveSession (Live-Zustand fürs Dashboard)
     laps.py                 LapDetector, ReferenceLap (Delta)
     contact.py              Wer hat wen getroffen
+    spotter.py              Wer neben dir fährt
+    flags.py                Flaggen
+    hazard.py               Gefahrenstelle bei Gelb
+    damage.py               Schäden und Motorwarnungen
+    progress.py             Restzeit, Platzwechsel, Zusammenfassung
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
     gaps.py                 Abstände und Verkehr
@@ -148,6 +157,7 @@ src/myraceengineer/
     rivals.py               Andere Fahrer: Zeitenliste und Runden
   Renningenieur
     engineer.py             RaceEngineer (Ansagen DE/EN)
+    samples.py              Beispielansagen zum Anhören
     buttons.py              Lenkradknöpfe und Tasten für Abfragen
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten

@@ -33,14 +33,15 @@ STUCK_AFTER = 60.0  # s: so lange spricht keine Ansage
 
 
 class Speaker(Protocol):
-    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
-        """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren. upset: aufgebracht sprechen."""
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+        """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren. upset: aufgebracht sprechen. ttl: nach so
+        vielen Sekunden Warten verwerfen (z. B. "Auto links")."""
 
     def close(self) -> None: ...
 
 
 class NullSpeaker:
-    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
         pass
 
     def close(self) -> None:
@@ -53,7 +54,7 @@ class PrintSpeaker:
     def __init__(self, stream=None) -> None:
         self.stream = stream or sys.stdout
 
-    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
         print(f"\n🔊 {text}", file=self.stream, flush=True)
 
     def close(self) -> None:
@@ -66,7 +67,7 @@ class CallbackSpeaker:
     def __init__(self, fn: Callable[[str, int], None]) -> None:
         self.fn = fn
 
-    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
         self.fn(text, priority)
 
     def close(self) -> None:
@@ -78,6 +79,7 @@ class _Item:
     sort_key: tuple
     text: str = field(compare=False)
     created: float = field(compare=False)
+    ttl: float | None = field(default=None, compare=False)
 
 
 _PS_SCRIPT = r"""
@@ -141,12 +143,12 @@ class _QueueSpeaker:
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
-    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
         if self._closed or not text.strip():
             return
         self._counter += 1
         clean = (UPSET_MARK if upset else "") + " ".join(text.split())
-        self._queue.put(_Item((-priority, self._counter), clean, time.monotonic()))
+        self._queue.put(_Item((-priority, self._counter), clean, time.monotonic(), ttl))
 
     @property
     def broken(self) -> bool:
@@ -164,7 +166,7 @@ class _QueueSpeaker:
             if self._closed:
                 self._queue.task_done()
                 break
-            if time.monotonic() - item.created > self.max_age:
+            if time.monotonic() - item.created > (self.max_age if item.ttl is None else item.ttl):
                 self.dropped += 1  # veraltet
                 self._queue.task_done()
                 continue

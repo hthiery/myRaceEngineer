@@ -18,12 +18,12 @@ from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
-from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
+from myraceengineer.telemetry.simulated import FUEL_PER_LAP, RACE_EVENTS, SCENARIOS, SIM_LAP_TIME, SimulatedSource
 
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
 # der Schauer zeigt die Ansagen zu Wetter und Reifen.
 RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
-        "rain": True, "traffic": True, "pit_stops": True}
+        "rain": True, "traffic": True, "pit_stops": True, "events": RACE_EVENTS}
 
 
 FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS

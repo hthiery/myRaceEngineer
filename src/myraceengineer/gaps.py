@@ -24,6 +24,8 @@ TRAFFIC_RESET = 1.5  # s: erst so viel weiter weg wird dasselbe Auto erneut ange
 TRAFFIC_STEADY = 3  # Meldungen in Folge: Runde und Position springen an der Linie nicht immer gleichzeitig
 CLASS_DIFF = 0.01  # so viel müssen sich die typischen Rundenzeiten zweier Klassen unterscheiden
 SIDE_BY_SIDE = 0.1  # s: darunter fahrt ihr nebeneinander – keine Ansage nötig
+NEARBY_S = 10.0  # s: so nah zeigt die Positionsanzeige auch andere Autos als deine Nachbarn
+NEARBY_MAX = 8  # höchstens so viele je Seite
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +40,7 @@ class CarState:
     class_id: int = 0
     on_pit_road: bool = False
     class_lap_time: float = 0.0  # s, typische Rundenzeit der Klasse, 0 = unbekannt
+    off_track: bool = False
 
     @property
     def progress(self) -> float:
@@ -79,6 +82,7 @@ class GapTracker:
         self._traffic_said: set[tuple[int, str]] = set()
         self.ahead: Gap | None = None
         self.behind: Gap | None = None
+        self.nearby: list[dict] = []  # Autos auf der Strecke um dich, die nicht deine Nachbarn in der Wertung sind
         self.position: int = 0
         self.class_position: int = 0
         self.race: bool = False
@@ -95,6 +99,7 @@ class GapTracker:
         me = next((c for c in cars if c.idx == player_idx), None)
         if me is None or not lap_time or me.pct < 0:
             self.ahead = self.behind = self._traffic = None
+            self.nearby = []
             return events
         others = [c for c in cars if c.idx != player_idx and c.pct >= 0]
         self.position, self.class_position = me.position, me.class_position
@@ -136,8 +141,28 @@ class GapTracker:
                 events["close_behind"] = b
             elif b.gap > CLOSE_RESET:
                 self._close_warned = False
+        self.nearby = self._nearby(me, others, lap_time)
         events["traffic"] = self._update_traffic(me, others, lap_time)
         return events
+
+    def _nearby(self, me: CarState, others: list[CarState], lap_time: float) -> list[dict]:
+        """Weitere Autos bis NEARBY_S vor und hinter dir, nach dem Abstand auf der Strecke. role: "faster" (kommt von hinten und ist
+        schneller oder überrundet dich), "slower" (vor dir, überrundet oder langsamere Klasse) oder None."""
+        shown = {g.idx for g in (self.ahead, self.behind) if g is not None and not g.laps}
+        sides: dict[str, list[dict]] = {"ahead": [], "behind": []}
+        for c in others:
+            if c.idx in shown or c.on_pit_road:
+                continue
+            side, dist, kind = _traffic_kind(me, c)
+            if dist * lap_time > NEARBY_S:
+                continue
+            if not self.race or me.lap <= self._first_lap:  # im Startgetümmel stimmen die Runden noch nicht
+                kind = None
+            rival = kind is None and c.class_id == me.class_id  # fährt um eine Position in deiner Klasse
+            sides[side].append({"idx": c.idx, "number": c.number, "name": c.name, "side": side, "gap": dist * lap_time,
+                                "position": (c.class_position or c.position or None) if rival else None,
+                                "role": kind and ("faster" if side == "behind" else "slower")})
+        return [car for cars in sides.values() for car in sorted(cars, key=lambda x: x["gap"])[:NEARBY_MAX]]
 
     def _update_traffic(self, me: CarState, others: list[CarState], lap_time: float) -> list[tuple[str, Traffic]]:
         """Nächstes Auto je Seite, das nicht um deine Position fährt; liefert, was neu anzusagen ist."""
@@ -195,6 +220,7 @@ class GapTracker:
             "position": self.class_position or self.position or None,
             "ahead": self.ahead.as_dict() if self.ahead else None,
             "behind": self.behind.as_dict() if self.behind else None,
+            "nearby": self.nearby,
         }
 
 

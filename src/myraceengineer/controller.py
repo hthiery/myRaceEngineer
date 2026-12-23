@@ -80,7 +80,7 @@ class LiveController:
 
     def _alerts(self, cfg: dict, race: bool) -> list[dict]:
         traffic, fuel = self.session.alert_inputs()
-        return alerts.choose(cfg, race, self._incident_alert.current(), traffic, self.weather, fuel)
+        return alerts.choose(cfg, race, self._incident_alert.current(), traffic, self.weather, fuel, *self.session.watch_alerts())
 
     def status(self) -> dict:
         alert_cfg, race = self.store.get()["alerts"], briefing.is_race(self.session_type)
@@ -173,6 +173,7 @@ class LiveController:
         if session_type == self.session_type:
             return
         self.session_type = session_type
+        self.session.race = briefing.is_race(session_type)
         self._update_mode(self.store.get())
 
     def _update_mode(self, settings: dict, announce: bool = True) -> None:
@@ -235,6 +236,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
+        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress")}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],

@@ -133,6 +133,7 @@ class IRacingSource:
         class_positions = ir["CarIdxClassPosition"] or []
         classes = ir["CarIdxClass"] or []
         pit = ir["CarIdxOnPitRoad"] or []
+        surfaces = _safe(lambda: ir["CarIdxTrackSurface"]) or []
         cars = []
         for drv in driver_info.get("Drivers", []):
             idx = drv.get("CarIdx")
@@ -151,6 +152,7 @@ class IRacingSource:
                 class_id=int(classes[idx]) if idx < len(classes) else 0,
                 on_pit_road=bool(pit[idx]) if idx < len(pit) else False,
                 class_lap_time=_opt_float(drv.get("CarClassEstLapTime")) or 0.0,
+                off_track=idx < len(surfaces) and surfaces[idx] == 0,  # irsdk_OffTrack
             ))
         return cars, int(player)
 
@@ -242,6 +244,19 @@ class IRacingSource:
             "time": _opt_float(ir["SessionTime"]),
             "weather": self._weather(driver_info),
             "incidents": self._incident_limits(),
+        }
+
+    def track_info(self) -> dict | None:
+        """Autos neben dir (irsdk_CarLeftRight), Flaggen, Motorwarnungen und Temperaturen (°C)."""
+        ir = self._ir
+        if not self.connected:
+            return None
+        return {
+            "side": _to_int(_safe(lambda: ir["CarLeftRight"])),
+            "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
+            "engine": _to_int(_safe(lambda: ir["EngineWarnings"])),
+            "water": _opt_float(_safe(lambda: ir["WaterTemp"])),
+            "oil": _opt_float(_safe(lambda: ir["OilTemp"])),
         }
 
     def pit_info(self) -> dict | None:

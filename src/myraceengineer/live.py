@@ -5,14 +5,20 @@ from __future__ import annotations
 import threading
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
+from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.flags import FlagWatcher
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
+from myraceengineer.hazard import HazardWatcher
 from myraceengineer.pit import PitWatcher
+from myraceengineer.progress import ProgressWatcher
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
+from myraceengineer.settings import DEFAULTS
+from myraceengineer.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
@@ -53,6 +59,12 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
+        self.damage, self.progress = DamageWatcher(), ProgressWatcher()
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
+        self.race: bool | None = None  # laut Sessionart, setzt der LiveController
+        self._grid: int | None = None  # Startplatz (in der Klasse)
+        self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
         self.setups = SetupLog()
         self.rivals = RivalTracker()
@@ -154,8 +166,10 @@ class LiveSession:
             corner_ref = self.reference if self.external is not None else None
             if corner_ref is self.best and previous_best is not None:
                 corner_ref = previous_best  # nicht mit sich selbst vergleichen
+            fuel = self.fuel.status(lap.samples[-1] if lap.samples else None)
+            to_go = (fuel or {}).get("laps_to_go")
             self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
-                                 fuel=self.fuel.status(lap.samples[-1] if lap.samples else None))
+                                 fuel=None if to_go is not None and to_go < 0.05 else fuel)  # im Ziel egal
 
     def update_alltime(self, new: bool = False) -> None:
         """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""
@@ -175,10 +189,12 @@ class LiveSession:
             events = self.gaps.update(cars, player_idx, lap_time)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
+                self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(cars, player_idx)
-                self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
-                self.engineer.on_traffic(events["traffic"])
+                if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
+                    self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
+                    self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
 
     def update_pit(self, info: dict | None) -> None:
@@ -190,6 +206,59 @@ class LiveSession:
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
                 self.engineer.on_pit(events)
+
+    def update_track(self, info: dict | None) -> None:
+        """Spotter, Flaggen, Motorwarnungen und Rennverlauf; mehrmals pro Sekunde."""
+        with self._lock:
+            s, cfg = self._last, self.watch_cfg
+            if info is None or s is None:
+                return
+            now, race = s.session_time, self.gaps.race if self.race is None else self.race
+            moving = not s.on_pit_road and s.speed >= SPOTTER_MIN_SPEED
+            sides = self.spotter.update(now, info.get("side"), moving, cfg["spotter"])
+            flags = self.flags.update(now, info.get("flags"), race, cfg["flags"])
+            hazard = self._hazard()
+            if "yellow" in flags:
+                self.hazards.told(hazard)
+            if self.hazards.remind(hazard, self.flags.yellow and cfg["flags"]["yellow"]):
+                flags.append("hazard")
+            damage = self.damage.update(now, info, s.rpm, s.on_pit_road, cfg["damage"])
+            progress = self.progress.update(
+                now, race, s.lap, s.session_time_remain, s.session_laps_remain, self._race_total,
+                self.gaps.class_position or self.gaps.position or 0, self._grid, s.on_pit_road, self.flags.checkered, cfg["progress"])
+            if self.engineer is None:
+                return
+            if any(e["kind"] == "repair" for e in damage) or (info.get("engine") or 0) & 0x80 and cfg["damage"]["body"] \
+                    and "damage" in self.engineer.callouts:
+                flags = [f for f in flags if f != "repair"]  # dasselbe sagt schon die Schadensmeldung
+            if any(e["kind"] == "summary" for e in progress) and "progress" in self.engineer.callouts:
+                flags = [f for f in flags if f != "checkered"]  # die Zusammenfassung sagt es auch
+            self.engineer.on_spotter(sides)
+            self.engineer.on_flags(flags, hazard)
+            self.engineer.on_damage(damage)
+            self.engineer.on_progress(progress, self.best.lap_time if self.best else None, s.incidents)
+
+    @property
+    def _length(self) -> float | None:
+        return self.info.track_length_m if self.info else None
+
+    def _hazard(self) -> dict | None:
+        s = self._last
+        return self.hazards.ahead(s.lap_dist_pct) if self.watch_cfg["flags"]["distance"] and not s.on_pit_road else None
+
+    def _flag_alert(self) -> dict | None:
+        """Wichtigste Flagge mit dem, was dazu bekannt ist: Entfernung (m) oder das Auto hinter dir."""
+        alert, s = self.flags.alert(self.watch_cfg["flags"]), self._last
+        if alert is None or s is None or s.on_pit_road:
+            return alert
+        if alert["kind"] == "flag_yellow":
+            return {**alert, **(self._hazard() or {})}
+        if alert["kind"] == "flag_blue":
+            car = min((c for c in self.gaps.nearby if c["role"] == "faster"), key=lambda c: c["gap"], default=None)
+            return {**alert, **({k: car[k] for k in ("number", "name", "gap")} if car else {})}
+        if alert["kind"] in ("flag_black", "flag_repair") and self.pit.entry_pct is not None and self._length:
+            return {**alert, "metres": (self.pit.entry_pct - s.lap_dist_pct) % 1.0 * self._length}
+        return alert
 
     def _announce_ranking(self, line: bool) -> None:
         """Außerhalb des Rennens kurz nach jeder Runde: Platz und Nachbarn nach Bestzeit."""
@@ -206,6 +275,9 @@ class LiveSession:
         """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde."""
         with self._lock:
             self.setups.on_car_state(info)
+            if info:
+                self._race_total = info.get("time_total"), info.get("laps_total")
+                self._grid = info.get("grid_class_position") or info.get("grid_position")
 
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
         """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
@@ -273,6 +345,12 @@ class LiveSession:
             fuel = self.fuel.status(self._last)
             return self.gaps.traffic(), {**fuel, "box": self.pit.due} if fuel else None
 
+    def watch_alerts(self) -> tuple[dict | None, dict | None]:
+        """Flagge und Schaden fürs Warnband."""
+        with self._lock:
+            in_pits = self._last is not None and self._last.on_pit_road
+            return self._flag_alert(), None if in_pits else self.damage.alert(self.watch_cfg["damage"])
+
     def fast_snapshot(self) -> dict:
         """Nur die Werte, die sich ständig ändern; klein und schnell genug für viele Abrufe pro Sekunde."""
         with self._lock:
@@ -280,7 +358,9 @@ class LiveSession:
             if s is None:
                 return {}
             return {"lap": s.lap, "pct": s.lap_dist_pct, "elapsed": self.detector.elapsed(s), "delta": self.delta,
-                    "delta_best": self.delta_best, "speed_kmh": s.speed_kmh, "gear": s.gear}
+                    "delta_best": self.delta_best, "speed_kmh": s.speed_kmh, "gear": s.gear,
+                    "flag_metres": (self._flag_alert() or {}).get("metres"),
+                    "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None}
 
     def snapshot(self) -> dict:
         """JSON-fähiger Zustand für das Dashboard (thread-sicher)."""
@@ -320,6 +400,8 @@ class LiveSession:
                 "gaps": self.gaps.status(),
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
+                "flag_metres": (self._flag_alert() or {}).get("metres"),
+                "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

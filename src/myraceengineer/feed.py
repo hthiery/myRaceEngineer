@@ -36,10 +36,11 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
     setup_fn = getattr(source, "setup_info", None)
     tyre_fn = getattr(source, "tyre_info", None)
     pit_fn = getattr(source, "pit_info", None)
+    track_fn = getattr(source, "track_info", None)
     if hasattr(source, "rivals"):
         source.rivals = session.rivals
     last_session_check = time.monotonic()
-    last_cars = last_briefing = last_setup = last_pit = -1e9
+    last_cars = last_briefing = last_setup = last_pit = last_track = -1e9
     for s in source.samples():
         finished = session.process(s)
         if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
@@ -50,6 +51,9 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
         if pit_fn is not None and abs(s.session_time - last_pit) >= 0.2:  # das Tempolimit braucht schnelle Antworten
             last_pit = s.session_time
             session.update_pit(pit_fn())
+        if track_fn is not None and abs(s.session_time - last_track) >= 0.1:  # der Spotter muss schnell sein
+            last_track = s.session_time
+            session.update_track(track_fn())
         if briefing_fn is not None and abs(s.session_time - last_briefing) >= 1.0:
             last_briefing = s.session_time
             info = briefing_fn()
