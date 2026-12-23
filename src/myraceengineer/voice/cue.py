@@ -10,6 +10,8 @@ import array
 import io
 import math
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import wave
@@ -37,7 +39,27 @@ def tone_wav(volume: int) -> bytes:
     return buf.getvalue()
 
 
+def linux_player() -> str | None:
+    """Programm, das unter Linux WAV-Dateien abspielt."""
+    return next(filter(None, map(shutil.which, ("paplay", "pw-play", "aplay"))), None)
+
+
+def play_wav(data: bytes) -> None:
+    """WAV unter Linux abspielen; kehrt nach dem Ende zurück."""
+    player = linux_player()
+    if player is None:
+        return
+    with tempfile.TemporaryFile() as f:  # ohne Namen: bleibt auch bei einem Abbruch nicht liegen
+        f.write(data)
+        f.seek(0)
+        subprocess.run([player, "/dev/stdin"], stdin=f, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                       timeout=60)
+
+
 def _play_file(path: Path) -> None:
+    if sys.platform != "win32":
+        play_wav(path.read_bytes())
+        return
     import winsound
 
     winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
@@ -81,6 +103,6 @@ class BrakeCue:
                 break
             try:
                 self._play(self._next)
-            except (ImportError, RuntimeError, OSError):
-                pass  # kein Ausgabegerät oder kein Windows
+            except (ImportError, RuntimeError, OSError, subprocess.SubprocessError):
+                pass  # kein Ausgabegerät
         shutil.rmtree(self._dir, ignore_errors=True)

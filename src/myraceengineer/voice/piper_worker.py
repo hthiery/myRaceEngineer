@@ -9,8 +9,11 @@ from __future__ import annotations
 import io
 import os
 import re
+import subprocess
 import sys
 import wave
+
+from myraceengineer.voice.cue import play_wav
 
 THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
 SENTENCE_PAUSE_S = 0.12
@@ -78,9 +81,16 @@ def trim(audio, hz: int):
     return audio[max(0, int(loud[0]) - int(0.01 * hz)):] if len(loud) else audio
 
 
-def main(argv: list[str]) -> int:
+def play(data: bytes) -> None:
+    if sys.platform != "win32":
+        play_wav(data)
+        return
     import winsound
 
+    winsound.PlaySound(data, winsound.SND_MEMORY)
+
+
+def main(argv: list[str]) -> int:
     import numpy as np
     import onnxruntime
     from piper_tts import PiperVoice
@@ -121,8 +131,8 @@ def main(argv: list[str]) -> int:
         text = line.strip()
         if text:
             try:
-                winsound.PlaySound(render(text), winsound.SND_MEMORY)
-            except RuntimeError:  # kein Ausgabegerät: diese Ansage entfällt
+                play(render(text))
+            except (RuntimeError, OSError, subprocess.SubprocessError):  # kein Ausgabegerät: diese Ansage entfällt
                 pass
         print("DONE", flush=True, file=out)
     return 0

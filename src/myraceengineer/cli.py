@@ -48,7 +48,10 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
         )
     from myraceengineer.telemetry.iracing import IRacingSource
 
-    return IRacingSource()
+    try:
+        return IRacingSource()
+    except RuntimeError as exc:
+        raise SystemExit(f"{exc} – ohne iRacing: mre live --sim") from None
 
 
 def _load_settings(args: argparse.Namespace) -> SettingsStore:
@@ -217,7 +220,7 @@ def _add_voice_options(p: argparse.ArgumentParser, defaults: bool = True) -> Non
     p.add_argument("--voice-rate", type=int, default=1 if defaults else None, help="Sprechtempo -10..10")
     p.add_argument(
         "--speaker", choices=["auto", "windows", "print"], default="auto",
-        help="auto = Piper-Stimme, sonst Windows, sonst Konsole; windows = nur Windows-Stimmen; print = nur in der Konsole ausgeben",
+        help="auto = Piper-Stimme, sonst Windows bzw. eSpeak NG (Linux), sonst Konsole; windows = nur Windows-Stimmen; print = nur in der Konsole ausgeben",
     )
 
 

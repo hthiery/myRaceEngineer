@@ -2,7 +2,7 @@
 
 Unter Windows spricht ein dauerhaft laufender PowerShell-Prozess über System.Speech (SAPI),
 ohne zusätzliche Python-Pakete. Ist Piper installiert und eine Stimme dafür da, spricht stattdessen
-diese natürlichere Stimme (piper_worker.py). Ansagen laufen über eine Warteschlange in einem eigenen
+diese natürlichere Stimme (piper_worker.py). Unter Linux spricht sonst eSpeak NG. Ansagen laufen über eine Warteschlange in einem eigenen
 Thread, damit die Telemetrie-Verarbeitung nie blockiert. Veraltete Ansagen werden verworfen.
 """
 
@@ -11,8 +11,10 @@ from __future__ import annotations
 import base64
 import importlib.util
 import json
+import os
 import queue
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -22,6 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from myraceengineer.voice.cue import linux_player
 from myraceengineer.voice.piper_worker import FILE_MARK
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
@@ -120,28 +123,16 @@ def build_ps_script(lang: str = "de", voice: str = "", rate: int = 1, volume: in
     )
 
 
-class _ProcessSpeaker:
-    """Spricht über einen Hintergrundprozess: eine Zeile je Ansage, Antwort DONE, am Anfang READY."""
+class _QueueSpeaker:
+    """Warteschlange mit eigenem Thread; _speak() spricht eine Ansage und kehrt danach zurück."""
 
-    def __init__(
-        self,
-        command: list[str],
-        max_age: float = DEFAULT_MAX_AGE,
-    ) -> None:
+    def __init__(self, max_age: float = DEFAULT_MAX_AGE) -> None:
         self.max_age = max_age
         self._queue: queue.PriorityQueue[_Item] = queue.PriorityQueue()
         self._counter = 0
         self._closed = False
         self.spoken = 0
         self.dropped = 0
-        self._proc = subprocess.Popen(
-            command,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        self.voice_name = self._read_until("READY").removeprefix("READY ").strip()
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
@@ -152,23 +143,8 @@ class _ProcessSpeaker:
         clean = " ".join(text.split())
         self._queue.put(_Item((-priority, self._counter), clean, time.monotonic()))
 
-    def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        self._queue.put(_Item((-999, 0), "", 0.0))  # Thread aufwecken
-        try:
-            if self._proc.stdin:
-                self._proc.stdin.close()
-            self._proc.wait(timeout=5)
-        except Exception:
-            self._proc.kill()
-
-    def abort(self) -> None:
-        """Sofort verstummen, auch mitten in einer Ansage."""
-        self._closed = True
-        self._queue.put(_Item((-999, 0), "", 0.0))
-        self._proc.kill()
+    def _speak(self, text: str) -> None:
+        raise NotImplementedError
 
     def _run(self) -> None:
         while not self._closed:
@@ -181,8 +157,7 @@ class _ProcessSpeaker:
                 self._queue.task_done()
                 continue
             try:
-                self._write(item.text)
-                self._read_until("DONE")
+                self._speak(item.text)
                 self.spoken += 1
             except (OSError, ValueError):
                 break
@@ -195,6 +170,58 @@ class _ProcessSpeaker:
         while self._queue.unfinished_tasks and time.monotonic() < end:
             time.sleep(0.05)
         return self._queue.unfinished_tasks == 0
+
+
+class _ProcessSpeaker(_QueueSpeaker):
+    """Spricht über einen Hintergrundprozess: eine Zeile je Ansage, Antwort DONE, am Anfang READY."""
+
+    def __init__(
+        self,
+        command: list[str],
+        max_age: float = DEFAULT_MAX_AGE,
+    ) -> None:
+        self._proc = subprocess.Popen(
+            command,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            start_new_session=True,  # eigene Prozessgruppe für _kill(); unter Windows ohne Wirkung
+        )
+        self.voice_name = self._read_until("READY").removeprefix("READY ").strip()
+        super().__init__(max_age)
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._queue.put(_Item((-999, 0), "", 0.0))  # Thread aufwecken
+        try:
+            if self._proc.stdin:
+                self._proc.stdin.close()
+            self._proc.wait(timeout=5)
+        except Exception:
+            self._kill()
+
+    def abort(self) -> None:
+        """Sofort verstummen, auch mitten in einer Ansage."""
+        self._closed = True
+        self._queue.put(_Item((-999, 0), "", 0.0))
+        self._kill()
+
+    def _kill(self) -> None:
+        """Unter Linux samt Abspielprogramm, sonst spräche die Ansage zu Ende."""
+        if sys.platform == "win32":
+            self._proc.kill()
+        elif self._proc.poll() is None:
+            try:
+                os.killpg(self._proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def _speak(self, text: str) -> None:
+        self._write(text)
+        self._read_until("DONE")
 
     def _write(self, line: str) -> None:
         assert self._proc.stdin is not None
@@ -246,9 +273,62 @@ class PiperSpeaker(_ProcessSpeaker):
         self._queue.put(_Item((-100, self._counter), f"{FILE_MARK}{path}\t{text}", time.monotonic()))
 
 
+_ESPEAK_VOICES = [
+    {"name": "espeak-de", "culture": "de-DE", "gender": "", "label": "eSpeak NG (Deutsch)"},
+    {"name": "espeak-en", "culture": "en-US", "gender": "", "label": "eSpeak NG (English)"},
+]
+
+
+def _espeak() -> str | None:
+    return None if sys.platform == "win32" else shutil.which("espeak-ng")
+
+
+class EspeakSpeaker(_QueueSpeaker):
+    """Sprachausgabe unter Linux: je Ansage ein Aufruf von espeak-ng."""
+
+    def __init__(self, lang: str = "de", rate: int = 1, volume: int = 100, max_age: float = DEFAULT_MAX_AGE) -> None:
+        exe = _espeak()
+        if exe is None:
+            raise RuntimeError("espeak-ng nicht gefunden")
+        words = round(175 * 3 ** (max(-10, min(10, int(rate))) / 10))  # pro Minute; Tempo wie bei Windows
+        self._command = [exe, "-v", {"en": "en-us"}.get(lang, lang), "-s", str(words),
+                         "-a", str(max(0, min(100, int(volume)))), "--stdin"]
+        self._proc: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+        self.voice_name = "eSpeak NG"
+        super().__init__(max_age)
+
+    def _speak(self, text: str) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            self._proc = subprocess.Popen(self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL)
+        self._proc.communicate(text.encode("utf-8"))
+
+    def close(self) -> None:
+        """Die laufende Ansage darf noch ausreden."""
+        if self._closed:
+            return
+        self._closed = True
+        self._queue.put(_Item((-999, 0), "", 0.0))  # Thread aufwecken
+        self._thread.join(5)
+        self.abort()
+
+    def abort(self) -> None:
+        """Sofort verstummen, auch mitten in einer Ansage."""
+        with self._lock:
+            self._closed = True
+            if self._proc is not None and self._proc.poll() is None:
+                self._proc.kill()
+        self._queue.put(_Item((-999, 0), "", 0.0))
+
+
 def piper_voices(directory: Path | None) -> list[dict]:
-    """Piper-Stimmen im Ordner; leer, wenn Piper nicht installiert ist."""
-    if directory is None or sys.platform != "win32" or importlib.util.find_spec("piper_tts") is None:
+    """Piper-Stimmen im Ordner; leer, wenn Piper (oder unter Linux ein Abspielprogramm) fehlt."""
+    if directory is None or importlib.util.find_spec("piper_tts") is None:
+        return []
+    if sys.platform != "win32" and linux_player() is None:
         return []
     voices = []
     for path in sorted(Path(directory).glob("*.onnx")):
@@ -264,8 +344,10 @@ def piper_voices(directory: Path | None) -> list[dict]:
 
 
 def list_voices(piper_dir: Path | None = None) -> list[dict]:
-    """Verfügbare Stimmen (Name, Sprache, Geschlecht): Piper zuerst, dann die von Windows."""
+    """Verfügbare Stimmen (Name, Sprache, Geschlecht): Piper zuerst, dann die des Systems."""
     own = [{k: v for k, v in voice.items() if k != "path"} for voice in piper_voices(piper_dir)]
+    if _espeak() is not None:
+        return own + [dict(v) for v in _ESPEAK_VOICES]
     return own + _windows_voices()
 
 
@@ -295,7 +377,7 @@ def _windows_voices() -> list[dict]:
 
 def make_speaker(kind: str, lang: str = "de", voice: str = "", rate: int = 1, volume: int = 100,
                  radio: bool = False, piper_dir: Path | None = None) -> Speaker:
-    """kind: 'windows', 'print' oder 'auto' (Piper, sonst Windows, sonst Konsole).
+    """kind: 'windows', 'print' oder 'auto' (Piper, sonst Windows bzw. eSpeak NG, sonst Konsole).
 
     voice: Name aus list_voices(); leer = beste Stimme zur Sprache. radio wirkt nur bei Piper.
     """
@@ -310,7 +392,9 @@ def make_speaker(kind: str, lang: str = "de", voice: str = "", rate: int = 1, vo
             try:
                 return PiperSpeaker(found, rate, volume, radio)
             except OSError as exc:
-                print(f"\nPiper-Stimme startet nicht ({exc}) – nutze die Windows-Stimme")
+                print(f"\nPiper-Stimme startet nicht ({exc}) – nutze die Systemstimme")
+        if _espeak() is not None:
+            return EspeakSpeaker(lang=lang, rate=rate, volume=volume)
     if kind in ("auto", "windows"):
         try:
             return WindowsSpeaker(lang=lang, voice=voice, rate=rate, volume=volume)

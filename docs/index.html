@@ -403,6 +403,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>Mit <code>--voice</code> spricht ein Renningenieur über die Windows-Sprachausgabe mit dir. Es werden die
           Stimmen genutzt, die in Windows installiert sind (z. B. Hedda für Deutsch, Zira für Englisch); zusätzliche
           Software ist nicht nötig. Weitere Stimmen installierst du unter <i>Einstellungen → Zeit und Sprache → Sprache</i>.</p>
+        <p>Unter Linux spricht eSpeak NG (<code>sudo apt install espeak-ng</code>) oder Piper (siehe unten); abgespielt wird mit <code>paplay</code>, <code>pw-play</code> oder <code>aplay</code>.</p>
         <h3>Natürlichere Stimme mit Piper</h3>
         <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> berechnet eine natürlicher klingende Stimme auf deinem Rechner, ohne Internet:</p>
         <ol>
@@ -410,7 +411,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <li>Eine Stimme von <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a> laden, z. B. <code>de_DE-thorsten-medium</code>:
             die Dateien <code>.onnx</code> und <code>.onnx.json</code> in den Ordner <code>data/voices/</code> legen.</li>
         </ol>
-        <p>„Automatisch“ nimmt dann diese Stimme. Startet Piper nicht, spricht die Windows-Stimme. In den Einstellungen gibt es dazu einen
+        <p>„Automatisch“ nimmt dann diese Stimme. Startet Piper nicht, spricht die Windows-Stimme bzw. eSpeak NG. In den Einstellungen gibt es dazu einen
           <b>Funkeffekt</b>. Mit <b>Ansagen abwechselnd formulieren</b> klingt nicht jede Runde gleich (gilt für alle Stimmen).</p>
         <p>Unter <b>Dein Name</b> legst du fest, wie dich der Renningenieur anspricht: bei der Begrüßung, am Ende des Start-Briefings, bei einer
           neuen Bestzeit und wenn der Sprit knapp wird. Ohne Namen bleiben die Ansagen neutral.</p>
@@ -471,6 +472,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
         <p>With <code>--voice</code> a race engineer talks to you through Windows speech output. It uses the voices
           installed in Windows (e.g. Hedda for German, Zira for English); no extra software is needed. You can install more
           voices under <i>Settings → Time &amp; language → Language</i>.</p>
+        <p>On Linux, eSpeak NG speaks (<code>sudo apt install espeak-ng</code>) or Piper (see below); audio plays through <code>paplay</code>, <code>pw-play</code> or <code>aplay</code>.</p>
         <h3>A more natural voice with Piper</h3>
         <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> computes a more natural voice on your PC, without internet:</p>
         <ol>
@@ -478,7 +480,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           <li>Download a voice from <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a>, e.g. <code>en_US-ryan-medium</code>:
             put the <code>.onnx</code> and <code>.onnx.json</code> files into <code>data/voices/</code>.</li>
         </ol>
-        <p>“Automatic” then uses that voice. If Piper does not start, the Windows voice speaks. The settings also offer a
+        <p>“Automatic” then uses that voice. If Piper does not start, the Windows voice or eSpeak NG speaks. The settings also offer a
           <b>radio effect</b>. <b>Vary the wording of callouts</b> keeps laps from sounding the same (works with every voice).</p>
         <p><b>Your name</b> sets how the race engineer addresses you: in the greeting, at the end of the start briefing, on a new best lap and
           when fuel runs low. Without a name the callouts stay neutral.</p>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 from collections.abc import Iterator
 
@@ -16,6 +17,8 @@ class IRacingSource:
     IDLE_SLEEP = 0.002  # s, wenn noch kein neuer Messpunkt da ist
 
     def __init__(self) -> None:
+        if sys.platform != "win32":  # pyirsdk würde sonst jede Sekunde vergeblich suchen
+            raise RuntimeError("iRacing läuft nur unter Windows")
         try:
             import irsdk  # pyirsdk
         except ImportError as exc:  # pragma: no cover - abhängig von Installation
