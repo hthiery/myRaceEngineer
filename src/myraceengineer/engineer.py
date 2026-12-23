@@ -37,7 +37,7 @@ from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "briefing", "weather"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -56,6 +56,7 @@ REPORT_AGE_S = 1.0  # s, so alt darf er sein, falls er vor den Punkten kam
 _REPORTED = {1: "control", 2: "off", 3: "off", 5: "object", 6: "object", 8: "contact"}
 _CAR_CONTACT = (7, 8)  # Berührung und Zusammenstoß mit einem Auto, mit und ohne Punkte
 COMMENT_AFTER_S = 2.5  # s nach dem Kontakt: erst das Auto wieder im Griff haben
+OWN_TEXT_SHARE = 0.5  # so oft kommt ein eigener Text statt eines eingebauten
 COMMENT_UNTIL_S = 8.0  # danach nicht mehr
 OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
 FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
@@ -602,7 +603,9 @@ class RaceEngineer:
         self._off_track_at: float | None = None  # zuletzt neben der Strecke
         self._report: tuple[float, str] | None = None  # von iRacing gemeldeter Grund, noch nicht angesagt
         self._report_flags = 0  # Meldung im vorigen Messpunkt
-        self.contact_comments = "off"  # Kommentar nach Kontakten: "off", "dry" oder "strong"
+        self.contact_comments = "dry"  # Ton der Kommentare nach Kontakten: "dry" oder "strong"
+        self.contact_texts: list[str] = []  # eigene Texte, wenn dich jemand getroffen hat
+        self._contact_text = ""  # zuletzt gesagter eigener Text
         self.contacts = ContactJudge(track_length_m)
         self.last_contact: Verdict | None = None
         self._comment: tuple[float, Verdict] | None = None  # noch nicht gesagt: Zeitpunkt, Urteil
@@ -629,6 +632,7 @@ class RaceEngineer:
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
         contact_comments: str | None = None,
+        contact_texts: list[str] | None = None,
     ) -> None:
         """Einstellungen während der Fahrt ändern."""
         if corner_timing is not None:
@@ -669,6 +673,8 @@ class RaceEngineer:
             self.brake_feedback = brake_feedback
         if contact_comments is not None:
             self.contact_comments = contact_comments
+        if contact_texts is not None:
+            self.contact_texts = list(contact_texts)
         if driver is not None:
             self.driver = driver
         if speaker is not None:
@@ -981,12 +987,18 @@ class RaceEngineer:
             self._comment = None
         elif waited >= COMMENT_AFTER_S and not s.off_track:
             verdict, self._comment = self._comment[1], None
-            if self.contact_comments != "off":
+            if "contact" in self.callouts:
                 self.comment_contact(verdict, self.contact_comments)
 
     def comment_contact(self, verdict: Verdict, style: str) -> None:
         kind = "again" if verdict.count > 1 and verdict.number else verdict.kind
-        self._say(self._t[f"contact_{kind}_{style}"].format(number=verdict.number), PRIO_LAP, "incident")
+        text = self._t[f"contact_{kind}_{style}"].format(number=verdict.number)
+        if verdict.kind == "hit" and self.contact_texts and random.random() < OWN_TEXT_SHARE:
+            own = [x for x in self.contact_texts if x != self._contact_text] or self.contact_texts
+            text = self._contact_text = random.choice(own)
+            for key, value in (("{nummer}", verdict.number), ("{number}", verdict.number), ("{name}", spoken_name(verdict.name))):
+                text = text.replace(key, value)
+        self._say(text, PRIO_LAP, "incident")
 
     def _incident_word(self, n: int) -> str:
         return self._t["incident_1" if n == 1 else "incidents_n"]

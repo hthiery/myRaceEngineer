@@ -386,6 +386,12 @@
                   <td><label><input type="checkbox" name="mode.race_callouts" value="incidents" aria-labelledby="co-incidents co-race"></label></td>
                 </tr>
                 <tr>
+                  <th scope="row" id="co-contact" data-i18n="set.calloutContact"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="contact" aria-labelledby="co-contact co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="contact" aria-labelledby="co-contact co-race"></label></td>
+                </tr>
+                <tr>
                   <th scope="row" id="co-gaps" data-i18n="set.calloutGaps"></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="gaps" aria-labelledby="co-gaps co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="gaps" aria-labelledby="co-gaps co-coaching"></label></td>
@@ -424,14 +430,18 @@
             </label>
           </div>
           <p class="muted small" id="set-traffic-hint" data-i18n="set.trafficHint"></p>
-          <div class="form-grid">
+          <div class="form-grid contact-grid">
             <label><span data-i18n="set.contact"></span>
               <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
-                <option value="off" data-i18n="set.contactOff"></option>
                 <option value="dry" data-i18n="set.contactDry"></option>
                 <option value="strong" data-i18n="set.contactStrong"></option>
               </select>
             </label>
+            <div class="contact-texts">
+              <label for="set-contact-texts" data-i18n="set.contactTexts"></label>
+              <button type="button" class="btn btn-quiet" id="set-contact-play" data-i18n="set.contactPlay" data-i18n-title="set.contactPlayHint"></button>
+              <textarea name="engineer.contact_texts" id="set-contact-texts" rows="3" data-i18n-placeholder="set.contactTextsHint" aria-describedby="set-contact-hint"></textarea>
+            </div>
           </div>
           <p class="muted small" id="set-contact-hint" data-i18n="set.contactHint"></p>
           <div class="form-grid">

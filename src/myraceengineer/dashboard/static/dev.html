@@ -20,6 +20,10 @@
     .dev summary { cursor: pointer; font-weight: 600; }
     .dev input[type=number] { width: 80px; }
     .dev input[type=text] { flex: 1 1 200px; }
+    .dev-values { width: 100%; font-size: 14px; }
+    .dev-values :is(th, td) { text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .dev-values tbody th { font-weight: 400; }
+    .dev-values .is-changed :is(th, td:first-of-type) { font-weight: 700; color: var(--text-primary); }
     #dev-message { min-height: 1.5em; margin: 0; }
   </style>
 </head>
@@ -54,7 +58,7 @@
       <div class="row"><button type="button" class="btn" id="dev-demo"></button></div>
       <h3>Ereignisse</h3>
       <div class="row" id="dev-simulate"></div>
-      <p class="muted small">Autos von hinten erscheinen erst ab Runde 2. Kontakte kommen 2 Sekunden nach dem Klick; kommentiert werden sie nur, wenn das unter Einstellungen → Ansagen an ist und nicht noch ein Auto direkt daneben fährt. Das Wetter muss einige Sekunden beständig sein, bevor der Renningenieur reagiert.</p>
+      <p class="muted small">Autos von hinten erscheinen erst ab Runde 2. Kontakte kommen 2 Sekunden nach dem Klick; kommentiert werden sie nur, wenn „Kontakte“ unter Einstellungen → Ansagen für den Modus an ist und nicht noch ein Auto direkt daneben fährt. Das Wetter muss einige Sekunden beständig sein, bevor der Renningenieur reagiert.</p>
     </section>
     <section><h2>Anwendung</h2><dl id="dev-app"></dl></section>
     <section><h2>Session</h2><dl id="dev-session"></dl></section>
@@ -62,10 +66,18 @@
     <section><h2>Letzte Ansagen</h2><pre id="dev-history"></pre></section>
     <section><h2>Protokoll</h2><pre id="dev-log"></pre></section>
     <section class="wide">
+      <h2>Gespeicherte Werte</h2>
+      <div class="row"><span class="muted small" id="dev-settings-path"></span>
+        <label class="check"><input type="checkbox" id="dev-changed"> Nur geänderte</label></div>
+      <div class="table-wrap"><table class="dev-values">
+        <thead><tr><th scope="col">Einstellung</th><th scope="col">Gespeichert</th><th scope="col">Standard</th></tr></thead>
+        <tbody id="dev-settings"></tbody>
+      </table></div>
+    </section>
+    <section class="wide">
       <h2>Rohdaten</h2>
       <details><summary>Zustand der Live-Ansicht</summary><pre id="dev-live"></pre></details>
       <details><summary>Session-Daten der Telemetriequelle</summary><pre id="dev-raw"></pre></details>
-      <details><summary>Einstellungen (ohne Token)</summary><pre id="dev-settings"></pre></details>
     </section>
   </main>
   <script type="module" src="/dev.js"></script>

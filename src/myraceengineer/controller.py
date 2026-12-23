@@ -236,7 +236,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            contact_comments=e["contact_comments"],
+            contact_comments=e["contact_comments"], contact_texts=e["contact_texts"],
         )
 
     def _apply_reference(self, g61: dict) -> None:

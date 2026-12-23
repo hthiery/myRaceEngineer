@@ -363,6 +363,15 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .set-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px 32px; align-items: start; }
 .set-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .set-col .form-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.set-col .contact-grid { grid-template-columns: minmax(110px, 1fr) minmax(0, 3fr); align-items: start; }
+.contact-grid select { min-width: 0; }
+.contact-texts { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; font-size: 12px; }
+.contact-texts textarea { grid-column: 1 / -1; }
+.contact-texts .btn { padding: 0 6px; font-size: 13px; }
+.settings textarea {
+  width: 100%; min-height: 64px; resize: vertical; font: inherit; color: var(--text-primary);
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
+}
 .set-col .form-grid:not(:first-child) { margin-top: 8px; }
 @media (max-height: 800px) {
   .settings { gap: 10px; }

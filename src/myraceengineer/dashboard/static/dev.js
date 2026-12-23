@@ -54,6 +54,33 @@ $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`)));
 $("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
 
+/** Eine Zeile je Einstellung; neu gebaut wird nur, wenn sich etwas geändert hat. */
+function fillSettings(rows, path) {
+  setText("dev-settings-path", path ? `Datei: ${path}` : "Keine Datei, die Werte gelten nur bis zum Beenden");
+  const onlyChanged = $("dev-changed").checked;
+  const key = JSON.stringify([rows, onlyChanged]);
+  if ($("dev-settings").dataset.key === key) return;
+  $("dev-settings").dataset.key = key;
+  const show = (v) => (Array.isArray(v) ? v.join(v.some((x) => /\s/.test(x)) ? "\n" : ", ") || "(leer)"
+    : v === "" ? "(leer)" : v == null ? "–" : v === true ? "an" : v === false ? "aus" : String(v));
+  const items = rows.map((r) => ({ ...r, changed: JSON.stringify(r.value) !== JSON.stringify(r.default) }))
+    .filter((r) => r.changed || !onlyChanged);
+  $("dev-settings").replaceChildren(...items.map((r) => {
+    const tr = document.createElement("tr");
+    tr.className = r.changed ? "is-changed" : "";
+    const name = document.createElement("th");
+    name.scope = "row";
+    name.textContent = `${r.section}.${r.key}`;
+    tr.append(name, ...[r.value, r.default].map((v) => {
+      const td = document.createElement("td");
+      td.textContent = show(v);
+      return td;
+    }));
+    return tr;
+  }));
+}
+$("dev-changed").addEventListener("change", refresh);
+
 /** Nur bei Änderung schreiben: Auswahl und Scrollposition bleiben erhalten. */
 function setText(id, text) {
   if ($(id).textContent !== text) $(id).textContent = text;
@@ -97,11 +124,12 @@ async function refresh() {
   fillList("dev-session", d.session);
   fillList("dev-sample", d.sample);
   setText("dev-history", lines(d.callouts));
+  fillSettings(d.settings, d.app.Einstellungen);
   const log = $("dev-log");
   const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
   setText("dev-log", lines(d.log));
   if (atEnd) log.scrollTop = log.scrollHeight;
-  for (const [id, data] of [["dev-live", d.live], ["dev-raw", d.raw], ["dev-settings", d.settings]]) {
+  for (const [id, data] of [["dev-live", d.live], ["dev-raw", d.raw]]) {
     if ($(id).parentElement.open) setText(id, JSON.stringify(data, null, 2));
   }
 }

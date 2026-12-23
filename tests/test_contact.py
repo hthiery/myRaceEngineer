@@ -1,13 +1,16 @@
 """Wer hat wen getroffen: Urteil, Kommentar und Simulation."""
 
+import json
+
 import pytest
 
-from myraceengineer.contact import ContactJudge
+from myraceengineer import engineer as engineer_module
+from myraceengineer.contact import ContactJudge, Verdict
 from myraceengineer.controller import LiveController
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.gaps import CarState
 from myraceengineer.live import LiveSession
-from myraceengineer.settings import SettingsError, SettingsStore, validate
+from myraceengineer.settings import SettingsError, SettingsStore, callouts_for, validate
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -85,7 +88,9 @@ def test_unusually_slow_is_not_innocent():
 
 def drive(style, value, lang="de", times=1):
     store, src = SettingsStore(None), SimulatedSource(realtime=False, seed=1)
-    store.update({"voice": {"lang": lang, "varied": False}, "engineer": {"contact_comments": style}})
+    store.update({"voice": {"lang": lang, "varied": False}})
+    if style is not None:
+        store.update({"voice": {"callouts": ["incidents", "contact"]}, "engineer": {"contact_comments": style}})
     info = src.session_info()
     eng = make_engineer(store.get(), info)
     live = LiveSession(info=info, engineer=eng)
@@ -113,8 +118,51 @@ def test_simulated_contact_is_commented():
 
 
 def test_off_by_default():
-    assert SettingsStore(None).get()["engineer"]["contact_comments"] == "off"
-    eng, said = drive("off", "behind")
+    settings = SettingsStore(None).get()
+    assert not any("contact" in callouts_for(mode, settings) for mode in ("training", "coaching", "race"))
+    eng, said = drive(None, "behind")
     assert eng.last_contact.kind == "hit" and not any("reingefahren" in x for x in said)
     with pytest.raises(SettingsError):
-        validate({"engineer": {"contact_comments": "laut"}})
+        validate({"engineer": {"contact_comments": "off"}})
+
+
+@pytest.mark.parametrize("old, modes, tone", [("off", [], "dry"), (None, [], "dry"),
+                                              ("strong", ["training", "coaching", "race"], "strong")])
+def test_old_switch_becomes_a_callout(tmp_path, old, modes, tone):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"mode": {"race_callouts": ["laps"], "callouts_version": 2},
+                                "engineer": {"contact_comments": old} if old else {}}))
+    settings = SettingsStore(path).get()
+    assert [m for m in ("training", "coaching", "race") if "contact" in callouts_for(m, settings)] == modes
+    assert settings["engineer"]["contact_comments"] == tone
+    assert "laps" in settings["mode"]["race_callouts"] and "weather" not in settings["mode"]["race_callouts"]
+    assert "sectors" in settings["voice"]["callouts"]
+    store = SettingsStore(path)  # später abgewählt bleibt abgewählt
+    store.update({"mode": {"race_callouts": ["laps"]}})
+    assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps"]
+
+
+def test_own_texts(monkeypatch):
+    said = []
+    e = engineer_module.RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)))
+    texts = ["Na super, die {nummer}!", "{name} {kaputt} {0}", "Aua."]
+    e.configure(contact_texts=texts)
+    monkeypatch.setattr(engineer_module.random, "random", lambda: 0.0)
+    for _ in range(40):
+        e.comment_contact(Verdict("hit", "", "9", "Kai Sommer2", 1), "dry")
+    assert set(said) == {"Na super, die 9!", "Sommer {kaputt} {0}", "Aua."}
+    assert all(a != b for a, b in zip(said, said[1:]))  # nie zweimal hintereinander dasselbe
+    e.comment_contact(Verdict("own", "", "9", "Kai Sommer"), "dry")
+    assert said[-1] == "Das war deiner. Mehr Abstand."  # eigene Texte nur bei fremder Schuld
+    monkeypatch.setattr(engineer_module.random, "random", lambda: 0.9)
+    e.comment_contact(Verdict("hit", "", "9", "Kai Sommer", 1), "dry")
+    assert said[-1] == "Der ist dir hinten reingefahren. Weiter, Kopf runter."
+
+
+def test_own_texts_are_checked():
+    assert SettingsStore(None).get()["engineer"]["contact_texts"] == []
+    clean = validate({"engineer": {"contact_texts": ["  Aua. ", "", "Aua.", "So\tnicht!"]}})
+    assert clean["engineer"]["contact_texts"] == ["Aua.", "So nicht!"]
+    for bad in ("Aua", [1], ["x" * 201], [str(i) for i in range(21)]):
+        with pytest.raises(SettingsError):
+            validate({"engineer": {"contact_texts": bad}})
