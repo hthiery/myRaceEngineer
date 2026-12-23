@@ -18,7 +18,7 @@ from myraceengineer.penalties import KINDS as PENALTY_KINDS
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord")
+                 "spotter", "flags", "damage", "progress", "discord", "friend")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -44,7 +44,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friend"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -67,11 +67,11 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friend"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress"],
-        "callouts_version": 6,  # Stand der Ansagearten, siehe _migrate()
+                          "spotter", "flags", "damage", "progress", "friend"],
+        "callouts_version": 7,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -139,6 +139,10 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "client_id": "",  # eigene Anwendung aus dem Discord-Entwicklerportal
     "client_secret": "",
     "display": True,  # Zeile in der Live-Ansicht
+}
+
+DEFAULTS["friend"] = {  # siehe friend.py
+    "name": "",  # Name in iRacing, Vorname reicht, wenn er eindeutig ist; leer = aus
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -265,6 +269,11 @@ def validate(data: dict, base: dict | None = None) -> dict:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
 
+    fr = result["friend"]
+    if not isinstance(fr["name"], str) or len(fr["name"]) > 60 or any(not c.isalnum() and c not in " -'’." for c in fr["name"]):
+        raise SettingsError("friend.name: höchstens 60 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
+    fr["name"] = " ".join(fr["name"].split())
+
     dc = result["discord"]
     for key in ("enabled", "display"):
         if not isinstance(dc[key], bool):
@@ -377,7 +386,12 @@ def _migrate(raw) -> None:
             kinds = raw.get(section, {}).get(key)
             if isinstance(kinds, list) and "discord" not in kinds:
                 kinds.append("discord")
-        raw.setdefault("mode", {})["callouts_version"] = 6
+    if version in (0, 1, 2, 3, 4, 5, 6):  # ohne eingestellten Namen bleibt es still
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list) and "friend" not in kinds:
+                kinds.append("friend")
+        raw.setdefault("mode", {})["callouts_version"] = 7
 
 
 class SettingsStore:

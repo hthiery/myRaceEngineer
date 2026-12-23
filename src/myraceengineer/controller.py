@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from myraceengineer import alerts, briefing, penalties
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.friend import FriendHistory, matches
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
 from myraceengineer.rivals import to_lap
@@ -65,6 +66,9 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+            self.session.friend.history = FriendHistory(self.history.base_dir.parent / "friend_times.json")
+            self.session.friend.track = f"{self.info.track}|{self.info.track_config or ''}"
+            self._announce_friend(settings["friend"]["name"])
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -202,12 +206,33 @@ class LiveController:
         elif old["engineer"]["brake_cue"] != new["engineer"]["brake_cue"]:
             self._apply_cue(new)
         self._update_mode(new)
+        if old["friend"]["name"] != new["friend"]["name"]:
+            self._announce_friend(new["friend"]["name"])
         if old["engineer"]["sectors"] != new["engineer"]["sectors"]:
             self.session.set_sectors(new["engineer"]["sectors"])
         if any(old["garage61"][k] != new["garage61"][k] for k in new["garage61"] if k != "token") or (
             new["garage61"]["reference"] == "garage61" and old["garage61"]["token"] != new["garage61"]["token"]
         ):
             self._apply_reference(new["garage61"])
+
+    def _announce_friend(self, name: str) -> None:
+        """Seine Bestzeiten auf dieser Strecke ansagen; Garage61 im Hintergrund fragen."""
+        history = self.session.friend.history
+        if not name or history is None:
+            return
+
+        def load() -> None:
+            garage = None
+            if self.garage61 is not None and self.store.get()["garage61"]["token"]:
+                try:
+                    found = self.garage61.reference_laps({**self._combo(), "track_length_m": self.info.track_length_m},
+                                                         limit=200)
+                    garage = next((e for e in found["laps"] if matches(name, e["driver"])), None)
+                except Exception as exc:  # ohne Garage61 bleiben die selbst gesehenen Zeiten
+                    print(f"\nGarage61-Zeiten des Freundes nicht geladen: {exc}")
+            self.engineer.on_friend_history(name, garage, history.times(name, self.session.friend.track))
+
+        threading.Thread(target=load, name="friend-times", daemon=True).start()
 
     def restart_voice(self) -> None:
         self._apply_voice(self.store.get()["voice"])
@@ -236,7 +261,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
-        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress")}
+        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "friend")}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],

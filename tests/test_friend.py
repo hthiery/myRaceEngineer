@@ -1,0 +1,65 @@
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.friend import FriendHistory, FriendWatcher, matches
+from myraceengineer.gaps import CarState
+from myraceengineer.settings import SettingsStore, validate
+from myraceengineer.voice.speaker import CallbackSpeaker
+
+
+def _cars(friend_pct=0.6, position=4, **friend):
+    me = CarState(idx=0, number="1", name="Ich", lap=3, pct=0.5, class_position=5)
+    other = CarState(idx=1, number="2", name="Max Muster2", lap=3, pct=friend_pct, class_position=position, **friend)
+    return [me, other]
+
+
+def _rows(best=None, last=None):
+    return [{"idx": 0, "me": True, "name": "Ich", "best": None, "last": None},
+            {"idx": 1, "me": False, "name": "Max Muster2", "car": "GT3", "best": best, "last": last}]
+
+
+def test_matches_name():
+    assert matches("max", "Max Muster2") and matches("Max Muster", "Max Muster")
+    assert not matches("Max", "Maximilian Muster") and not matches("", "Max")
+
+
+def test_events(tmp_path):
+    watcher = FriendWatcher()
+    watcher.history, watcher.track = FriendHistory(tmp_path / "friend_times.json"), "Ring|"
+
+    def step(t, cars, rows):
+        return watcher.update(t, "Max", cars, 0, rows, 100.0, True)
+
+    here = step(0, _cars(), _rows())
+    assert here[0]["kind"] == "here" and here[0]["position"] == 4 and round(here[0]["gap"]) == 10
+    lap = step(1, _cars(), _rows(best=90.0, last=90.0))
+    assert [(e["kind"], e["time"], e["best"]) for e in lap] == [("lap", 90.0, True)]
+    assert step(2, _cars(on_pit_road=True), _rows(90.0, 90.0)) == [{"kind": "pit_in"}]
+    assert step(3, _cars(), _rows(90.0, 90.0)) == [{"kind": "pit_out"}]
+    assert step(4, _cars(off_track=True), _rows(90.0, 90.0)) == [{"kind": "off"}]
+    changes = [step(5 + i, _cars(position=3), _rows(90.0, 90.0)) for i in range(3)]
+    assert changes == [[], [], [{"kind": "up", "position": 3}]]
+    assert step(30, _cars()[:1], _rows(90.0, 90.0)) == [{"kind": "gone"}]
+    assert step(31, _cars(position=3), _rows(90.0, 90.0)) == [{"kind": "back"}]
+    assert FriendHistory(tmp_path / "friend_times.json").times("max", "Ring|")[0]["lap_time"] == 90.0
+
+
+def test_without_name_or_driver():
+    watcher = FriendWatcher()
+    assert watcher.update(0, "", _cars(), 0, _rows(), 100.0, True) == []
+    assert watcher.update(0, "Erika", _cars(), 0, _rows(), 100.0, True) == []
+
+
+def test_callouts():
+    said = []
+    engineer = RaceEngineer(CallbackSpeaker(lambda text, _: said.append(text)), lang="de")
+    engineer.configure(varied=False)
+    engineer.on_friend_history("Max Muster", None, [])
+    engineer.on_friend("Max Muster", [{"kind": "lap", "time": 90.0, "best": True, "position": 4, "gap": -3.2, "laps": 0}])
+    assert said[0] == "Zu Max habe ich auf dieser Strecke noch keine Zeiten."
+    assert said[1] == "Max fährt 1 Minute 30,0, seine Bestzeit. Platz 4. 3,2 Sekunden hinter dir."
+
+
+def test_setting_and_migration(tmp_path):
+    assert validate({"friend": {"name": "  Max   Muster "}})["friend"]["name"] == "Max Muster"
+    path = tmp_path / "settings.json"
+    path.write_text('{"mode": {"race_callouts": ["laps"], "callouts_version": 6}}', encoding="utf-8")
+    assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps", "friend"]

@@ -84,6 +84,9 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_summary": _progress("summary", position=5, gained=3),
     "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
     "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
+    "fr_history": lambda e: e.on_friend_history("Max", {"lap_time": 88.1}, []),
+    "fr_lap": lambda e: e.on_friend("Max", [{"kind": "lap", "time": 88.7, "best": False, "position": 4, "gap": 3.2, "laps": 0}]),
+    "fr_pit": lambda e: e.on_friend("Max", [{"kind": "pit_in"}]),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
@@ -102,6 +105,7 @@ KINDS = {
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"),
+    "friend": ("fr_history", "fr_lap", "fr_pit"),
 }
 
 

@@ -40,7 +40,7 @@ from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord"})
+                          "spotter", "flags", "damage", "progress", "discord", "friend"})
 
 PRIO_DISCORD = 0
 PRIO_SECTOR = 1
@@ -246,6 +246,25 @@ _TEXT = {
         "dc_left_n": "{names} haben den Sprachkanal verlassen.",
         "dc_and": " und ",
         "dc_someone": "Jemand",
+        "fr_g61": "{name}: Bestzeit mit diesem Auto in Garage 61 ist {time}.",
+        "fr_seen": "{name}: hier habe ich von ihm {times}.",
+        "fr_seen_one": "{time} mit dem {car}",
+        "fr_none": "Zu {name} habe ich auf dieser Strecke noch keine Zeiten.",
+        "fr_here": "{name} ist in der Session.",
+        "fr_lap": "{name} fährt {time}.",
+        "fr_lap_best": "{name} fährt {time}, seine Bestzeit.",
+        "fr_position": "Platz {p}.",
+        "fr_ahead": "{gap} vor dir.",
+        "fr_behind": "{gap} hinter dir.",
+        "fr_lapped_ahead": "Eine Runde oder mehr vor dir.",
+        "fr_lapped_behind": "Eine Runde oder mehr hinter dir.",
+        "fr_pit_in": "{name} ist an der Box.",
+        "fr_pit_out": "{name} ist wieder aus der Box.",
+        "fr_off": "{name} ist neben der Strecke.",
+        "fr_gone": "{name} ist nicht mehr auf der Strecke.",
+        "fr_back": "{name} ist wieder auf der Strecke.",
+        "fr_up": "{name} ist jetzt auf Platz {p}, nach vorn.",
+        "fr_down": "{name} ist auf Platz {p} zurückgefallen.",
         "prog_half": "Halbzeit.",
         "prog_gained": "Platz gewonnen, jetzt P{p}.",
         "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
@@ -454,6 +473,25 @@ _TEXT = {
         "dc_left_n": "{names} left the voice channel.",
         "dc_and": " and ",
         "dc_someone": "Someone",
+        "fr_g61": "{name}: best lap with this car on Garage 61 is {time}.",
+        "fr_seen": "{name}: here I have seen {times}.",
+        "fr_seen_one": "{time} in the {car}",
+        "fr_none": "I have no times for {name} on this track yet.",
+        "fr_here": "{name} is in the session.",
+        "fr_lap": "{name} did a {time}.",
+        "fr_lap_best": "{name} did a {time}, a personal best.",
+        "fr_position": "Position {p}.",
+        "fr_ahead": "{gap} ahead of you.",
+        "fr_behind": "{gap} behind you.",
+        "fr_lapped_ahead": "A lap or more ahead of you.",
+        "fr_lapped_behind": "A lap or more behind you.",
+        "fr_pit_in": "{name} is in the pits.",
+        "fr_pit_out": "{name} is out of the pits.",
+        "fr_off": "{name} is off the track.",
+        "fr_gone": "{name} is no longer on track.",
+        "fr_back": "{name} is back on track.",
+        "fr_up": "{name} moved up to position {p}.",
+        "fr_down": "{name} dropped to position {p}.",
         "prog_half": "Halfway.",
         "prog_gained": "Position gained, now P{p}.",
         "prog_gained_n": "{n} positions gained, now P{p}.",
@@ -1446,6 +1484,40 @@ class RaceEngineer:
             if names:
                 text = ", ".join(names[:-1]) + t["dc_and"] + names[-1] if len(names) > 1 else names[0]
                 self._say(t[f"dc_{kind}" + ("_n" if len(names) > 1 else "")].format(names=text), PRIO_DISCORD, "discord", ttl=15)
+
+    def on_friend_history(self, name: str, garage: dict | None, seen: list[dict]) -> None:
+        """Beim Start: was über die Zeiten des Freundes auf dieser Strecke bekannt ist."""
+        if "friend" not in self.callouts:
+            return
+        t, first, parts = self._t, name.split()[0], []
+        if garage:
+            parts.append(t["fr_g61"].format(name=first, time=speak_lap_time(garage["lap_time"], self.lang)))
+        if seen:
+            times = t["dc_and"].join(t["fr_seen_one"].format(time=speak_lap_time(e["lap_time"], self.lang), car=e["car"])
+                                     for e in seen[:3])
+            parts.append(t["fr_seen"].format(name=first, times=times))
+        self._say(" ".join(parts) or t["fr_none"].format(name=first), PRIO_GAP, "friend", ttl=30)
+
+    def on_friend(self, name: str, events: list[dict]) -> None:
+        """Wo der Freund ist und was bei ihm passiert, siehe friend.FriendWatcher."""
+        if "friend" not in self.callouts or not events:
+            return
+        t, first, parts = self._t, name.split()[0], []
+        for e in events:
+            kind = e["kind"]
+            if kind == "lap":
+                parts.append(t["fr_lap_best" if e["best"] else "fr_lap"].format(
+                    name=first, time=speak_lap_time(e["time"], self.lang)))
+            else:
+                parts.append(t[f"fr_{kind}"].format(name=first, p=e.get("position")))
+            if kind in ("here", "lap"):
+                if e["position"]:
+                    parts.append(t["fr_position"].format(p=e["position"]))
+                if e["gap"] is not None:
+                    side = "ahead" if e["gap"] > 0 else "behind"
+                    parts.append(t[f"fr_lapped_{side}"] if e["laps"] else
+                                 t[f"fr_{side}"].format(gap=speak_amount(e["gap"], self.lang)))
+        self._say(" ".join(parts), PRIO_GAP, "friend", ttl=15)
 
     def _left(self, unit: str, n: int) -> str:
         return self._t[f"prog_{unit}" + ("_1" if n == 1 else "")].format(n=n)

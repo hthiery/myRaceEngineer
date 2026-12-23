@@ -324,6 +324,9 @@
             <label><span data-i18n="set.driver"></span>
               <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
             </label>
+            <label><span data-i18n="set.friend"></span>
+              <input type="text" name="friend.name" maxlength="60" data-i18n-placeholder="set.friendHint">
+            </label>
             <label><span data-i18n="set.voiceLang"></span>
               <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
             </label>
@@ -468,6 +471,12 @@
                   <td><label><input type="checkbox" name="voice.callouts" value="discord" aria-labelledby="co-discord co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="discord" aria-labelledby="co-discord co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="friend"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-friend" data-i18n="set.calloutFriend"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="friend" aria-labelledby="co-friend co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="friend" aria-labelledby="co-friend co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="friend" aria-labelledby="co-friend co-race"></label></td>
                 </tr>
               </tbody>
             </table>
