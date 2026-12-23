@@ -143,6 +143,8 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 
 DEFAULTS["friend"] = {  # siehe friend.py
     "name": "",  # Name in iRacing, Vorname reicht, wenn er eindeutig ist; leer = aus
+    "team": "",  # Garage61-Gruppe (Slug), aus der ausgewählt wurde
+    "members": [],  # ganze Gruppe: alle Namen; leer = nur `name`
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -273,6 +275,11 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if not isinstance(fr["name"], str) or len(fr["name"]) > 60 or any(not c.isalnum() and c not in " -'’." for c in fr["name"]):
         raise SettingsError("friend.name: höchstens 60 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
     fr["name"] = " ".join(fr["name"].split())
+    if not isinstance(fr["team"], str) or len(fr["team"]) > 64:
+        raise SettingsError("friend.team: höchstens 64 Zeichen")
+    if not isinstance(fr["members"], list) or len(fr["members"]) > 60 or not all(isinstance(m, str) for m in fr["members"]):
+        raise SettingsError("friend.members: höchstens 60 Namen erwartet")
+    fr["members"] = [m for m in (" ".join(m.split()) for m in fr["members"]) if m and len(m) <= 60]
 
     dc = result["discord"]
     for key in ("enabled", "display"):

@@ -1444,6 +1444,8 @@ function fillSettings() {
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("friend.name").value = st.friend?.name ?? "";
   field("friend.name").disabled = !st.friend;  // ein älterer Server kennt es noch nicht
+  settingsUI.friendMembers = st.friend?.members ?? [];
+  fillFriendTeams(st.friend?.team ?? "");
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
   field("discord.client_id").value = dc?.client_id ?? "";
@@ -1458,6 +1460,55 @@ function fillSettings() {
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   updateOutputs();
 }
+
+// Freund im Blick: erst die Garage61-Gruppe, dann ein Fahrer daraus oder alle.
+const WHOLE_TEAM = "*";
+
+function fillFriendTeams(current) {
+  const sel = document.getElementById("set-friend-team");
+  const teams = settingsUI.teams || [];
+  sel.replaceChildren(el("option", { value: "", text: t("set.friendNoTeam") }),
+    ...teams.map((tm) => el("option", { value: tm.slug, text: tm.name })));
+  if (current && !teams.some((tm) => tm.slug === current)) sel.append(el("option", { value: current, text: current }));
+  sel.value = current;
+  loadFriendDrivers();
+}
+
+async function loadFriendDrivers() {
+  const sel = document.getElementById("set-friend-driver");
+  const hint = document.getElementById("set-friend-hint");
+  const team = field("friend.team").value;
+  let members = [];
+  let error = settingsUI.teams?.length ? "" : t("set.friendNeedsToken");
+  if (team) {
+    try {
+      members = (await getJSON(`/api/garage61/team?team=${encodeURIComponent(team)}`)).members;
+    } catch (err) {
+      error = String(err.message || err);
+    }
+    if (team !== field("friend.team").value) return;  // inzwischen andere Gruppe gewählt
+  }
+  const name = field("friend.name").value;
+  sel.replaceChildren(el("option", { value: "", text: t("set.friendNone") }),
+    ...(members.length ? [el("option", { value: WHOLE_TEAM, text: t("set.friendAll") })] : []),
+    ...members.map((m) => el("option", { value: m, text: m })));
+  sel.value = settingsUI.friendMembers.length ? WHOLE_TEAM : members.includes(name) ? name : "";
+  sel.disabled = !members.length;
+  hint.textContent = error;
+}
+
+document.getElementById("set-friend-team").addEventListener("change", () => {
+  settingsUI.friendMembers = [];
+  loadFriendDrivers();
+});
+document.getElementById("set-friend-driver").addEventListener("change", (ev) => {
+  const whole = ev.target.value === WHOLE_TEAM;
+  settingsUI.friendMembers = whole ? [...ev.target.options].map((o) => o.value).filter((v) => v && v !== WHOLE_TEAM) : [];
+  field("friend.name").value = whole ? "" : ev.target.value;
+});
+field("friend.name").addEventListener("input", () => {
+  settingsUI.friendMembers = [];  // ein eingetippter Name ersetzt die Gruppe
+});
 
 function fillTeams(current) {
   const sel = document.getElementById("set-team");
@@ -1529,7 +1580,7 @@ function collectSettings() {
     },
   };
   const token = field("garage61.token").value.trim();
-  if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim() };
+  if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim(), team: field("friend.team").value, members: settingsUI.friendMembers };
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
     const secret = field("discord.client_secret").value.trim();

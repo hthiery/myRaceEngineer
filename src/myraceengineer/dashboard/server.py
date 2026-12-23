@@ -27,6 +27,7 @@ API:
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
+  GET  /api/garage61/team?team=<slug>              Fahrer einer eigenen Garage61-Gruppe
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
   GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
   GET  /api/garage61/compare?session=<id>&b=<n>&lap=<lapId>&lap_time=<s>   Delta eigene Runde gegen Garage61
@@ -473,6 +474,8 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Garage61 nicht verfügbar")
         if parts == ["status"]:
             return self.garage61.status(force=query.get("refresh", ["0"])[0] == "1")
+        if parts == ["team"] and self.garage61.configured:
+            return self.garage61.team_members(_str_param(query, "team"))
         own_file = is_import(parts[1]) if len(parts) == 2 else is_import(query.get("lap", [""])[0])
         if not self.garage61.configured and not own_file:
             raise _ApiError(HTTPStatus.CONFLICT, "Kein Garage61-Token eingetragen")

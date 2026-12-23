@@ -162,3 +162,28 @@ class FriendWatcher:
             laps = int(abs(diff))
             gap = diff * lap_time
         return {"position": position, "gap": gap, "laps": laps}
+
+
+def watched(cfg: dict) -> list[str]:
+    """Wen die Einstellung meint: die ganze Gruppe oder einen Fahrer."""
+    return list(cfg.get("members") or []) or ([cfg["name"]] if cfg.get("name") else [])
+
+
+class FriendGroup:
+    """Ein FriendWatcher je Name; history und track gelten für alle."""
+
+    def __init__(self) -> None:
+        self.history: FriendHistory | None = None  # setzt der LiveController
+        self.track = ""
+        self._watchers: dict[str, FriendWatcher] = {}
+
+    def update(self, t: float, names: list[str], cars: list[CarState], player_idx: int, rows: list[dict],
+               lap_time: float | None, race: bool) -> list[tuple[str, list[dict]]]:
+        self._watchers = {n: self._watchers.get(n) or FriendWatcher() for n in names}
+        seen = []
+        for name, watcher in self._watchers.items():
+            watcher.history, watcher.track = self.history, self.track
+            events = watcher.update(t, name, cars, player_idx, rows, lap_time, race)
+            if events:
+                seen.append((name, events))
+        return seen
