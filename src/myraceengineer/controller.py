@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, penalties
+from myraceengineer import alerts, briefing, ffb, penalties, voicecmd
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.friend import FriendHistory, matches
 from myraceengineer.garage61 import Garage61Error, Garage61Service
@@ -40,6 +40,7 @@ class LiveController:
         self.speaker_factory = speaker_factory
         self.garage61 = garage61
         self.cue_factory = BrakeCue
+        self.listener: voicecmd.Listener | None = None  # setzt start()
         self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
@@ -63,12 +64,17 @@ class LiveController:
         self._apply_voice(settings["voice"])
         self._apply_engineer(settings)
         self._apply_reference(settings["garage61"])
+        if hasattr(self.history, "base_dir"):
+            self.listener = voicecmd.Listener(self.history.base_dir.parent / "vosk",
+                                              lambda: self.store.get()["commands"]["microphone"])
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
             self.session.friend.history = FriendHistory(self.history.base_dir.parent / "friend_times.json")
             self.session.friend.track = f"{self.info.track}|{self.info.track_config or ''}"
             self._announce_friend(settings["friend"]["name"])
+            if settings["commands"]["ffb_at_start"] and (values := ffb.read()):
+                self.engineer.answer_ffb(values)
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -145,8 +151,32 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "ahead" oder "behind"."""
-        return self.ask_next_corner() if action == "corner" else self.session.ask_neighbour(action)
+        """Festgelegter Knopf oder erkannter Sprachbefehl."""
+        if action == "corner":
+            return self.ask_next_corner()
+        if action in ("ahead", "behind"):
+            return self.session.ask_neighbour(action)
+        if action == "talk_on":
+            return self.listen()
+        return self.session.command(action)
+
+    def listen(self) -> str:
+        if self.listener is None:
+            return ""
+        lang = self.store.get()["voice"]["lang"]
+
+        def heard(text: str) -> None:
+            action = voicecmd.parse(text, lang)
+            print(f"\nGehört: {text!r} -> {action}")
+            if action is None:
+                self.engineer.command_reply("cmd_not_understood")
+            else:
+                self.on_button(action)
+
+        if problem := self.listener.listen(lang, heard):
+            print(f"\n{problem}")
+            return problem
+        return ""
 
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
@@ -261,6 +291,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
+        self.session.auto_fuel = settings["commands"]["auto_fuel"]
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "friend")}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
@@ -343,7 +374,7 @@ class LiveController:
     def _load_alltime(self) -> None:
         self._g61_ref = None
         best = None
-        if self.history is not None:
+        if hasattr(self.history, "base_dir"):
             meta = {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
                     "track_id": self.info.track_id, "track_config": self.info.track_config}
             current = self.session.recorder.path.name if self.session.recorder else None

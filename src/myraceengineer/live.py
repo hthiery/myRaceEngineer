@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from myraceengineer import commands, ffb
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
@@ -61,6 +62,11 @@ class LiveSession:
         self.gaps = GapTracker()
         self.pit = PitWatcher()
         self.friend = FriendWatcher()
+        self.pit_command = None  # setzt feed(): schickt Boxenaufträge an die Quelle
+        self.auto_fuel = False  # setzt der LiveController
+        self._tank: float | None = None
+        self._was_on_pit_road = False
+        self._neighbour_pit: dict[str, tuple[int, bool]] = {}
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "friend")}  # setzt der LiveController
@@ -189,6 +195,7 @@ class LiveSession:
         with self._lock:
             lap_time = self._gap_lap_time()
             events = self.gaps.update(cars, player_idx, lap_time)
+            self._watch_neighbour_pits(cars)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
                 self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
@@ -210,6 +217,8 @@ class LiveSession:
         with self._lock:
             if info is None or self._last is None:
                 return
+            self._tank = info.get("tank")
+            self._auto_fuel()
             info = {**info, "length": self.info.track_length_m if self.info else None}
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
@@ -294,6 +303,68 @@ class LiveSession:
             changed = self.setups.on_tyres(tyres) or changed
             if changed and self.recorder is not None:
                 self.recorder.save_setups(self.setups.setups, self.setups.tyres)
+
+    def _watch_neighbour_pits(self, cars: list[CarState]) -> None:
+        """Ansagen, wenn Vorder- oder Hintermann im Rennen an die Box geht."""
+        status = self.gaps.status()
+        if not self.gaps.race or not status or self.engineer is None:
+            return
+        for role in ("ahead", "behind"):
+            near = status.get(role)
+            car = next((c for c in cars if near and c.number == near["number"]), None)
+            if car is None:
+                continue
+            before = self._neighbour_pit.get(role)
+            self._neighbour_pit[role] = (car.idx, car.on_pit_road)
+            if before == (car.idx, False) and car.on_pit_road:
+                self.engineer.on_neighbour_pit(role, car.name)
+
+    def _auto_fuel(self) -> None:
+        s = self._last
+        entered = s.on_pit_road and not self._was_on_pit_road
+        self._was_on_pit_road = s.on_pit_road
+        if not (entered and self.auto_fuel and self.gaps.race) or self.pit_command is None:
+            return
+        status = self.fuel.status(s)
+        if status and status.get("to_add"):
+            litres = commands.fuel_litres(status, self._tank)
+            if self.pit_command("fuel", litres) and self.engineer is not None:
+                self.engineer.command_reply("cmd_fuel", litres=litres)
+
+    def command(self, action: str) -> str:
+        """Boxenauftrag oder Abfrage, per Knopf oder Stimme; liefert die Antwort."""
+        with self._lock:
+            e, s = self.engineer, self._last
+            if e is None:
+                return ""
+            if action == "quiet":
+                e.quiet = not e.quiet
+                return e.command_reply("cmd_quiet" if e.quiet else "cmd_loud")
+            if action in commands.PIT or action == commands.FUEL_ACTION:
+                if self.pit_command is None or s is None:
+                    return e.command_reply("cmd_not_in_car")
+                if action == commands.FUEL_ACTION:
+                    litres = commands.fuel_litres(self.fuel.status(s), self._tank)
+                    sent = self.pit_command("fuel", litres)
+                    return e.command_reply(("cmd_fuel" if litres else "cmd_fuel_keep") if sent else "cmd_not_in_car",
+                                           litres=litres)
+                sent = all([self.pit_command(name, value) for name, value in commands.PIT[action]])
+                return e.command_reply(f"cmd_{action}" if sent else "cmd_not_in_car")
+            if action == "fuel_status":
+                return e.answer_fuel(self.fuel.status(s))
+            if action == "position":
+                p = self.gaps.class_position or self.gaps.position
+                return e.command_reply("cmd_position" if p else "cmd_unknown", p=p)
+            if action == "last_lap":
+                return e.answer_lap(self.last_lap.lap_time if self.last_lap else None,
+                                    self.best.lap_time if self.best else None)
+            if action == "time_left":
+                return e.answer_time(s.session_time_remain if s else None, s.session_laps_remain if s else None)
+            if action == "friend":
+                return e.answer_friend(self.friend.view)
+            if action == "ffb":
+                return e.answer_ffb(ffb.read())
+            return ""
 
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""
@@ -406,6 +477,7 @@ class LiveSession:
                 "reference": reference if ref is not None else None,
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
+                "friend": self.friend.view,
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),

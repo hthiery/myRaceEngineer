@@ -28,7 +28,10 @@ RESCAN_S = 5.0  # so oft wird ein fehlendes Gerät neu gesucht
 LEARN_S = 10.0
 
 # Ansage -> Einstellung unter "engineer"
-ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button"}
+ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button",
+           **{a: f"{a}_button" for a in (
+               "pit_tyres", "pit_no_tyres", "pit_fuel", "pit_no_fuel", "pit_repair", "pit_windscreen", "pit_clear",
+               "fuel_status", "position", "last_lap", "time_left", "friend", "quiet", "talk_on", "ffb")}}
 
 KEYS = {
     **{0x70 + i: f"F{i + 1}" for i in range(24)},
