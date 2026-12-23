@@ -21,6 +21,7 @@ API:
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
+  GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
@@ -50,6 +51,7 @@ from urllib.parse import parse_qs, urlparse
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailable
+from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
@@ -135,6 +137,7 @@ class DashboardServer:
         live_fast: Callable[[], dict] | None = None,
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
+        discord: DiscordLink | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -153,6 +156,7 @@ class DashboardServer:
         self.ask_corner = ask_corner
         self.buttons = buttons
         self.dev_url = dev_url
+        self.discord = discord
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
         handler = self._make_handler()
@@ -236,6 +240,8 @@ class DashboardServer:
                     return {"drivers": access[0].rivals.rows() if access else []}
                 if parts == ["settings"]:
                     return self._settings_view()
+                if parts == ["discord"]:
+                    return self.discord.status() if self.discord is not None else {"state": "off"}
                 if parts == ["voices"]:
                     return self._voices()
                 if parts == ["imports"]:
@@ -271,6 +277,11 @@ class DashboardServer:
                     self.voice_test(text, upset=True)
                 else:
                     self.voice_test(text)
+                return {"ok": True}
+            if method == "POST" and parts == ["discord"]:
+                if self.discord is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+                self.discord.reconnect()
                 return {"ok": True}
             if method == "POST" and parts == ["briefing"]:
                 if self.briefing is None:

@@ -21,6 +21,7 @@ from bisect import bisect_left
 from collections import deque
 
 from myraceengineer import penalties
+from myraceengineer.discord import sayable_name
 from myraceengineer.contact import ContactJudge, Verdict
 from myraceengineer.analysis import (
     Corner,
@@ -39,8 +40,9 @@ from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress"})
+                          "spotter", "flags", "damage", "progress", "discord"})
 
+PRIO_DISCORD = 0
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
 PRIO_LAP = 3
@@ -238,6 +240,12 @@ _TEXT = {
         "prog_minutes_1": "Noch eine Minute.",
         "prog_laps": "Noch {n} Runden.",
         "prog_laps_1": "Letzte Runde.",
+        "dc_joined": "{names} ist im Sprachkanal.",
+        "dc_joined_n": "{names} sind im Sprachkanal.",
+        "dc_left": "{names} hat den Sprachkanal verlassen.",
+        "dc_left_n": "{names} haben den Sprachkanal verlassen.",
+        "dc_and": " und ",
+        "dc_someone": "Jemand",
         "prog_half": "Halbzeit.",
         "prog_gained": "Platz gewonnen, jetzt P{p}.",
         "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
@@ -440,6 +448,12 @@ _TEXT = {
         "prog_minutes_1": "One minute to go.",
         "prog_laps": "{n} laps to go.",
         "prog_laps_1": "Last lap.",
+        "dc_joined": "{names} joined the voice channel.",
+        "dc_joined_n": "{names} joined the voice channel.",
+        "dc_left": "{names} left the voice channel.",
+        "dc_left_n": "{names} left the voice channel.",
+        "dc_and": " and ",
+        "dc_someone": "Someone",
         "prog_half": "Halfway.",
         "prog_gained": "Position gained, now P{p}.",
         "prog_gained_n": "{n} positions gained, now P{p}.",
@@ -1421,6 +1435,17 @@ class RaceEngineer:
             else:
                 text = t[f"prog_{kind}" + ("_n" if e["n"] > 1 else "")].format(n=e["n"], p=e["position"])
             self._say(text, PRIO_LAP if kind == "summary" else PRIO_PROGRESS, "progress")
+
+    def on_discord(self, events: list[dict]) -> None:
+        """Wer den Sprachkanal betreten oder verlassen hat, siehe discord.DiscordLink."""
+        if "discord" not in self.callouts:
+            return
+        t = self._t
+        for kind in ("joined", "left"):
+            names = [sayable_name(e["name"]) or t["dc_someone"] for e in events if e["kind"] == kind]
+            if names:
+                text = ", ".join(names[:-1]) + t["dc_and"] + names[-1] if len(names) > 1 else names[0]
+                self._say(t[f"dc_{kind}" + ("_n" if len(names) > 1 else "")].format(names=text), PRIO_DISCORD, "discord", ttl=15)
 
     def _left(self, unit: str, n: int) -> str:
         return self._t[f"prog_{unit}" + ("_1" if n == 1 else "")].format(n=n)

@@ -18,7 +18,7 @@ from myraceengineer.penalties import KINDS as PENALTY_KINDS
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress")
+                 "spotter", "flags", "damage", "progress", "discord")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -44,7 +44,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -67,11 +67,11 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress"],
-        "callouts_version": 5,  # Stand der Ansagearten, siehe _migrate()
+        "callouts_version": 6,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -134,7 +134,14 @@ DEFAULTS["progress"] = {  # nur im Rennen, siehe progress.py
     "summary": True,  # im Ziel: Platz, beste Runde, Incidents
 }
 
-SECRET_FIELDS = {("garage61", "token")}
+DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
+    "enabled": False,
+    "client_id": "",  # eigene Anwendung aus dem Discord-Entwicklerportal
+    "client_secret": "",
+    "display": True,  # Zeile in der Live-Ansicht
+}
+
+SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 
 def callouts_for(mode: str, settings: dict) -> list[str]:
@@ -258,6 +265,15 @@ def validate(data: dict, base: dict | None = None) -> dict:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
 
+    dc = result["discord"]
+    for key in ("enabled", "display"):
+        if not isinstance(dc[key], bool):
+            raise SettingsError(f"discord.{key}: true/false erwartet")
+    if not isinstance(dc["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", dc["client_id"]):
+        raise SettingsError("Discord Client-ID: 15 bis 25 Ziffern")
+    if not isinstance(dc["client_secret"], str) or not re.fullmatch(r"[\x21-\x7e]{0,200}", dc["client_secret"]):
+        raise SettingsError("Discord Client-Secret: ungültig")
+
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
     e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
@@ -356,7 +372,12 @@ def _migrate(raw) -> None:
             if isinstance(kinds, list):
                 new = ["spotter", "flags", "damage"] + ["progress"] * (key == "race_callouts")
                 kinds += [k for k in new if k not in kinds]
-        raw.setdefault("mode", {})["callouts_version"] = 5
+    if version in (0, 1, 2, 3, 4, 5):  # im Rennen ab Werk aus
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list) and "discord" not in kinds:
+                kinds.append("discord")
+        raw.setdefault("mode", {})["callouts_version"] = 6
 
 
 class SettingsStore:

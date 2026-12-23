@@ -82,6 +82,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_minutes": _progress("minutes", n=10), "prog_laps": _progress("laps", n=3), "prog_half": _progress("half", minutes=15, laps=None),
     "prog_gained": _progress("gained", n=1, position=5), "prog_lost": _progress("lost", n=2, position=7),
     "prog_summary": _progress("summary", position=5, gained=3),
+    "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
+    "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
@@ -99,6 +101,7 @@ KINDS = {
     "flags": ("flag_green", "flag_yellow_at", "flag_hazard", "flag_yellow", "flag_clear", "flag_blue", "flag_debris", "flag_black", "flag_white", "flag_checkered"),
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
+    "discord": ("dc_joined", "dc_left"),
 }
 
 
