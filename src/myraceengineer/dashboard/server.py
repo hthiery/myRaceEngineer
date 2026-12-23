@@ -60,7 +60,7 @@ from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
 
-STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
+STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/overlay.html": "overlay.html", "/overlay.js": "overlay.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
                 **{f"/{name}": name for name in (
                     "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",

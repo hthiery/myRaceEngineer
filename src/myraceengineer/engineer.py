@@ -246,6 +246,31 @@ _TEXT = {
         "dc_left_n": "{names} haben den Sprachkanal verlassen.",
         "dc_and": " und ",
         "dc_someone": "Jemand",
+        "cmd_ffb": "Force Feedback auf {strength} Prozent, Lenkradbasis {wheel_force} Newtonmeter.",
+        "cmd_pit_tyres": "Vier Reifen beim nächsten Stopp.",
+        "cmd_pit_no_tyres": "Keine Reifen.",
+        "cmd_pit_no_fuel": "Kein Nachtanken.",
+        "cmd_pit_repair": "Schnellreparatur angemeldet.",
+        "cmd_pit_windscreen": "Scheibe wird geputzt.",
+        "cmd_pit_clear": "Boxenauftrag gelöscht.",
+        "cmd_fuel": "{litres} Liter nachtanken.",
+        "cmd_fuel_keep": "Nachtanken angemeldet.",
+        "cmd_not_in_car": "Das geht nur, wenn du im Auto sitzt.",
+        "cmd_not_understood": "Nicht verstanden.",
+        "cmd_unknown": "Dazu habe ich noch nichts.",
+        "cmd_quiet": "Funkstille.",
+        "cmd_loud": "Ich bin wieder da.",
+        "cmd_position": "Du bist auf Platz {p}.",
+        "cmd_level": "{l} Liter im Tank.",
+        "cmd_range": "Reicht für {n} Runden.",
+        "cmd_missing": "Bis ins Ziel fehlen {l} Liter.",
+        "cmd_last": "Letzte Runde {time}.",
+        "cmd_best": "Beste {time}.",
+        "cmd_laps_left": "Noch {n} Runden.",
+        "cmd_time_left": "Noch {n} Minuten.",
+        "cmd_no_friend": "Dein Freund ist nicht in der Session.",
+        "cmd_pit_ahead": "{name} vor dir geht an die Box.",
+        "cmd_pit_behind": "{name} hinter dir geht an die Box.",
         "fr_g61": "{name}: Bestzeit mit diesem Auto in Garage 61 ist {time}.",
         "fr_seen": "{name}: hier habe ich von ihm {times}.",
         "fr_seen_one": "{time} mit dem {car}",
@@ -473,6 +498,31 @@ _TEXT = {
         "dc_left_n": "{names} left the voice channel.",
         "dc_and": " and ",
         "dc_someone": "Someone",
+        "cmd_ffb": "Force feedback at {strength} percent, wheel base {wheel_force} newton metres.",
+        "cmd_pit_tyres": "Four tyres next stop.",
+        "cmd_pit_no_tyres": "No tyres.",
+        "cmd_pit_no_fuel": "No fuel.",
+        "cmd_pit_repair": "Fast repair requested.",
+        "cmd_pit_windscreen": "We'll clean the screen.",
+        "cmd_pit_clear": "Pit request cleared.",
+        "cmd_fuel": "Adding {litres} litres.",
+        "cmd_fuel_keep": "Refuelling requested.",
+        "cmd_not_in_car": "That only works while you are in the car.",
+        "cmd_not_understood": "Say again?",
+        "cmd_unknown": "Nothing on that yet.",
+        "cmd_quiet": "Radio silence.",
+        "cmd_loud": "I'm back.",
+        "cmd_position": "You are in position {p}.",
+        "cmd_level": "{l} litres in the tank.",
+        "cmd_range": "Good for {n} laps.",
+        "cmd_missing": "You need {l} more litres to finish.",
+        "cmd_last": "Last lap {time}.",
+        "cmd_best": "Best {time}.",
+        "cmd_laps_left": "{n} laps to go.",
+        "cmd_time_left": "{n} minutes to go.",
+        "cmd_no_friend": "Your friend is not in the session.",
+        "cmd_pit_ahead": "{name} ahead is pitting.",
+        "cmd_pit_behind": "{name} behind is pitting.",
         "fr_g61": "{name}: best lap with this car on Garage 61 is {time}.",
         "fr_seen": "{name}: here I have seen {times}.",
         "fr_seen_one": "{time} in the {car}",
@@ -755,6 +805,7 @@ class RaceEngineer:
         if unknown:
             raise ValueError(f"Unbekannte Ansagen: {', '.join(sorted(unknown))}")
         self.speaker = speaker
+        self.quiet = False  # Funkstille: nur Sicherheit und Antworten
         self.lang = lang
         self.sectors = sector_cuts(sectors)
         self.callouts = frozenset(callouts)
@@ -1731,6 +1782,67 @@ class RaceEngineer:
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
+    # --- Befehle und Abfragen (commands.py) ---------------------------------------
+
+    def command_reply(self, key: str, **values) -> str:
+        text = self._t[key].format(**values)
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_fuel(self, fuel: dict | None) -> str:
+        if not fuel:
+            return self.command_reply("cmd_unknown")
+        text = self._t["cmd_level"].format(l=_num(fuel["level"], 1, self.lang))
+        if fuel.get("laps_left"):
+            text += " " + self._t["cmd_range"].format(n=_num(fuel["laps_left"], 1, self.lang))
+        if fuel.get("to_add"):
+            text += " " + self._t["cmd_missing"].format(l=round(fuel["to_add"] + 0.5))
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_lap(self, last: float | None, best: float | None) -> str:
+        if not last:
+            return self.command_reply("cmd_unknown")
+        text = self._t["cmd_last"].format(time=speak_lap_time(last, self.lang))
+        if best:
+            text += " " + self._t["cmd_best"].format(time=speak_lap_time(best, self.lang))
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_time(self, seconds: float | None, laps: int | None) -> str:
+        if laps is not None:
+            return self.command_reply("cmd_laps_left", n=laps)
+        if seconds is not None:
+            return self.command_reply("cmd_time_left", n=round(seconds / 60))
+        return self.command_reply("cmd_unknown")
+
+    def answer_friend(self, view: dict | None) -> str:
+        if not view:
+            return self.command_reply("cmd_no_friend")
+        parts = [self._t["fr_here"].format(name=view["name"])]
+        if view["position"]:
+            parts.append(self._t["fr_position"].format(p=view["position"]))
+        if view["gap"] is not None:
+            side = "ahead" if view["gap"] > 0 else "behind"
+            parts.append(self._t[f"fr_lapped_{side}"] if view["laps"] else
+                         self._t[f"fr_{side}"].format(gap=speak_amount(view["gap"], self.lang)))
+        if view["last"]:
+            parts.append(self._t["cmd_last"].format(time=speak_lap_time(view["last"], self.lang)))
+        text = " ".join(parts)
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_ffb(self, values: dict | None) -> str:
+        if not values:
+            return self.command_reply("cmd_unknown")
+        return self.command_reply("cmd_ffb", **values)
+
+    def on_neighbour_pit(self, role: str, name: str) -> None:
+        if "pit" in self.callouts:
+            self._say(self._t[f"cmd_pit_{role}"].format(name=spoken_name(name)), PRIO_GAP, "pit")
+
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
+        if self.quiet and kind not in ("command", "spotter", "flags", "damage", "pit"):
+            return
         self.history.append({"time": time.time(), "kind": kind, "text": text})
         self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))

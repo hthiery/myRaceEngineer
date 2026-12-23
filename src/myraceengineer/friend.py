@@ -69,9 +69,11 @@ class FriendWatcher:
         self.history: FriendHistory | None = None  # setzt der LiveController
         self.track = ""
         self._name = ""
+        self.view: dict | None = None  # letzter Stand fürs Overlay
         self._reset()
 
     def _reset(self) -> None:
+        self.view = None
         self._idx: int | None = None
         self._last_time: float | None = None
         self._best: float | None = None
@@ -100,6 +102,7 @@ class FriendWatcher:
         car = next((c for c in cars if c.idx == row["idx"]), None)
         me = next((c for c in cars if c.idx == player_idx), None)
         where = self._where(row, car, me, rows, lap_time, race)
+        self.view = {"name": name.split()[0], **where, "last": row.get("last"), "best": row.get("best")}
         events: list[dict] = [{"kind": "here", **where}] if first else []
 
         best = row.get("best")

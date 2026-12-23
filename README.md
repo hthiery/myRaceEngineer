@@ -25,6 +25,13 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Beim Start seine Bestzeiten auf der Strecke (Garage61 und aus gemeinsamen Sessions)
 - Seine Rundenzeiten, Platz und Abstand zu dir, Box, Ausritte, Positionswechsel
 
+**Befehle und Overlay**
+- Per Lenkradknopf, Taste oder Stimme: Reifen, Nachtanken, Schnellreparatur, Scheibe; Fragen nach Sprit, Platz, Rundenzeit, Restzeit, Freund; Funkstille
+- FFB-Stärke aus MAIRA: beim Start und auf Nachfrage
+- Auf Wunsch automatisches Nachtanken im Rennen; Ansage, wenn Vorder- oder Hintermann an die Box geht
+- Sprachbefehle offline mit Vosk (`pip install -e ".[listen]"`, Modell nach `data/vosk/`)
+- Overlay mit durchsichtigem Hintergrund unter `/overlay.html`, z. B. für OpenKneeboard in VR
+
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse
@@ -163,6 +170,9 @@ src/myraceengineer/
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
     gaps.py                 Abstände und Verkehr
+    commands.py             Boxenbefehle und Abfragen
+    ffb.py                  FFB-Stärke aus MAIRA
+    voicecmd.py             Sprachbefehle (Vosk)
     friend.py               Freund: Bestzeiten, Platz, Runden, Ereignisse
     penalties.py            Incident-Grenzen
     weather.py              Regen, Streckennässe und Reifenwahl

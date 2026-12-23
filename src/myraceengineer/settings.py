@@ -57,6 +57,8 @@ DEFAULTS: dict = {
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
+        # Boxenbefehle, Abfragen, Funkstille und "Sprechen" (siehe commands.py)
+        **{f"{a}_button": "" for a in ACTIONS if a not in ("corner", "ahead", "behind")},
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
         "contact_texts": [],  # eigene Texte, wenn dich jemand getroffen hat; {nummer} und {name} = der andere
@@ -139,6 +141,12 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "client_id": "",  # eigene Anwendung aus dem Discord-Entwicklerportal
     "client_secret": "",
     "display": True,  # Zeile in der Live-Ansicht
+}
+
+DEFAULTS["commands"] = {  # siehe commands.py und voicecmd.py
+    "auto_fuel": False,  # im Rennen beim Einfahren in die Box die nötige Spritmenge einstellen
+    "microphone": "",  # Teil des Gerätenamens; leer = Windows-Standard
+    "ffb_at_start": True,  # FFB-Stärke aus MAIRA beim Start ansagen (still, wenn MAIRA fehlt)
 }
 
 DEFAULTS["friend"] = {  # siehe friend.py
@@ -268,6 +276,13 @@ def validate(data: dict, base: dict | None = None) -> dict:
         if not isinstance(values, list) or len(values) > 12:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
+    cm = result["commands"]
+    for key in ("auto_fuel", "ffb_at_start"):
+        if not isinstance(cm[key], bool):
+            raise SettingsError(f"commands.{key}: true/false erwartet")
+    if not isinstance(cm["microphone"], str) or len(cm["microphone"]) > 100:
+        raise SettingsError("commands.microphone: höchstens 100 Zeichen")
 
     fr = result["friend"]
     if not isinstance(fr["name"], str) or len(fr["name"]) > 60 or any(not c.isalnum() and c not in " -'’." for c in fr["name"]):

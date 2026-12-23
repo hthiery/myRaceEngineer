@@ -1443,6 +1443,9 @@ function fillSettings() {
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("friend.name").value = st.friend?.name ?? "";
+  field("commands.auto_fuel").checked = !!st.commands?.auto_fuel;
+  field("commands.microphone").value = st.commands?.microphone ?? "";
+  field("commands.ffb_at_start").checked = st.commands?.ffb_at_start !== false;
   field("friend.name").disabled = !st.friend;  // ein älterer Server kennt es noch nicht
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
@@ -1529,6 +1532,8 @@ function collectSettings() {
     },
   };
   const token = field("garage61.token").value.trim();
+  if (settingsUI.data.settings.commands) payload.commands = { auto_fuel: field("commands.auto_fuel").checked, microphone: field("commands.microphone").value,
+    ffb_at_start: field("commands.ffb_at_start").checked };
   if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim() };
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
@@ -1672,7 +1677,9 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button" };
+const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button",
+  ...Object.fromEntries(["pit_tyres", "pit_no_tyres", "pit_fuel", "pit_no_fuel", "pit_repair", "pit_windscreen", "pit_clear",
+    "fuel_status", "position", "last_lap", "time_left", "friend", "quiet", "talk_on", "ffb"].map((a) => [a, `${a}_button`])) };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {

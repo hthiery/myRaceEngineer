@@ -232,6 +232,11 @@ class SimulatedSource:
         self._bump: list | None = None  # [Zeitpunkt, Richtung (+1 = von hinten), Punkte schon gezählt]
         self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
 
+    def pit_command(self, name: str, value: int = 0) -> bool:
+        """Boxenaufträge nur mitschreiben."""
+        self.pit_commands = [*getattr(self, "pit_commands", []), (name, value)]
+        return True
+
     def inject(self, event: str, value: object) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
         "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt) oder
