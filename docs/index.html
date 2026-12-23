@@ -623,7 +623,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Kurven &amp; Bremsen:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt.</li>
           <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
           <li><b>Referenz &amp; Garage 61:</b> Zugangstoken, Referenz fürs Live-Delta, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
-          <li><b>Entwickler:</b> schaltet eine eigene Webseite ein, auf dem nächsten Port nach dem Dashboard (meist <code>8766</code>). Sie zeigt den Zustand der Anwendung, den letzten Messpunkt, Ansagen und Protokoll und löst zum Testen Meldungen im Warnband, Ansagen und Ereignisse in der Demo aus. Sie ist nur auf dem Rechner selbst erreichbar; in echte Sessions greift sie nicht ein.</li>
+          <li><b>Entwickler:</b> schaltet eine eigene Webseite ein, auf dem nächsten Port nach dem Dashboard (meist <code>8766</code>). Sie zeigt den Zustand der Anwendung, den letzten Messpunkt, Ansagen und Protokoll und löst zum Testen Meldungen im Warnband, Ansagen und Ereignisse in der Demo aus. Unter „Gespeicherte Daten“ löschst du einzeln Aufzeichnungen, importierte Runden, den Garage61-Zwischenspeicher, das Protokoll oder die Einstellungen. Sie ist nur auf dem Rechner selbst erreichbar; in echte Sessions greift sie nicht ein.</li>
         </ul>
         <p>Gespeichert wird in <code>data/settings.json</code> (änderbar mit <code>--config</code>). Optionen auf der Kommandozeile
           (z. B. <code>--voice</code>, <code>--sectors 5</code>) gelten nur für diesen Lauf und überschreiben die Datei nicht.</p>
@@ -642,7 +642,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Corners &amp; braking:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point.</li>
           <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
           <li><b>Reference &amp; Garage 61:</b> access token, reference for the live delta, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
-          <li><b>Developer:</b> turns on a separate website on the next port after the dashboard (usually <code>8766</code>). It shows the state of the app, the latest sample, callouts and log, and triggers warning band messages, callouts and demo events for testing. It is only reachable on the computer itself and never interferes with real sessions.</li>
+          <li><b>Developer:</b> turns on a separate website on the next port after the dashboard (usually <code>8766</code>). It shows the state of the app, the latest sample, callouts and log, and triggers warning band messages, callouts and demo events for testing. Under “Gespeicherte Daten” you can delete recordings, imported laps, the Garage 61 cache, the log or the settings, each separately. It is only reachable on the computer itself and never interferes with real sessions.</li>
         </ul>
         <p>Settings are stored in <code>data/settings.json</code> (change with <code>--config</code>). Command-line options
           (e.g. <code>--voice</code>, <code>--sectors 5</code>) apply to that run only and do not overwrite the file.</p>

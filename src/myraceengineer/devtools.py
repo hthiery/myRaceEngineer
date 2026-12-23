@@ -18,7 +18,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
 
-from myraceengineer import devlog
+from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
 from myraceengineer.demo import FULL_RACE, SCENARIOS
@@ -99,7 +99,7 @@ class DevTools:
             "source": ("demo" if demo["running"] else "iracing") if session is not None else None,
             "demo": demo, "session": None, "sample": None, "raw": None, "samples": None,
             "callouts": [], "log": list(devlog.LINES)[-200:],
-            "live": live, "settings": settings_rows(rt.store.get()),
+            "live": live, "settings": settings_rows(rt.store.get()), "storage": storage.overview(rt),
         }
         if session is not None:
             speaker = controller.speaker
@@ -181,6 +181,21 @@ class DevTools:
             self.runtime.demo.stop()
         return {"ok": True}
 
+    def delete(self, kind: object, confirmed: bool) -> dict:
+        """Gespeicherte Daten einer Art löschen, nur mit ausdrücklicher Bestätigung."""
+        if kind not in storage.KINDS:
+            raise DevError(f"Unbekannte Daten: {kind}")
+        if not confirmed:
+            raise DevError("Bestätigung fehlt")
+        if self.runtime.info is not None:
+            raise DevError("In einer echten Session gesperrt")
+        try:
+            storage.delete(self.runtime, kind)
+        except OSError as exc:
+            raise DevError(f"Nicht alles gelöscht: {exc}") from exc
+        print(f"Gespeicherte Daten gelöscht: {kind}")
+        return {"ok": True}
+
     def fault(self, kind: str) -> dict:
         """Fehler herbeiführen, um den Wächter zu testen."""
         if kind not in ("crash", "hang"):
@@ -199,6 +214,8 @@ class DevTools:
     def post(self, path: str, body: dict) -> dict:
         if path == "/api/fault":
             return self.fault(body.get("kind"))
+        if path == "/api/delete":
+            return self.delete(body.get("kind"), body.get("confirm") is True)
         if path == "/api/alert":
             seconds = body.get("seconds", 10)
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 600:

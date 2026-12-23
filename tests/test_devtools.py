@@ -185,3 +185,50 @@ def test_every_used_icon_exists(runtime):
     assert "MIT" in static.joinpath("phosphor-LICENSE.txt").read_text(encoding="utf-8")
     server = runtime.open_dashboard("127.0.0.1", 0)
     assert call(server.url + "icons.svg")[0] == 200
+
+
+def test_stored_data_can_be_deleted_kind_by_kind(tmp_path):
+    from myraceengineer.imports import PREFIX, ImportStore
+    from myraceengineer.storage import KINDS
+
+    store = SettingsStore(tmp_path / "settings.json")
+    store.update({"voice": {"driver": "Ada", "enabled": False}, "app": {"developer": True},
+                  "garage61": {"token": "geheim-1234", "lap_id": PREFIX + "0" * 16, "lap_time": 90.0}})
+    imports = ImportStore(tmp_path / "imports")
+    rt = Runtime(store, lambda v: CallbackSpeaker(lambda text, prio: None),
+                 Garage61Service(lambda: "", tmp_path / "garage61", imports=imports), tmp_path / "sessions", tmp_path / "voices")
+    files = ["sessions/a/session.json", "sessions/a/lap_001.csv", "sessions/fremd/notiz.txt", f"imports/{PREFIX}1.json",
+             f"imports/{PREFIX}1.csv", "imports/fremd.txt", "garage61/x.csv", "app.log", "app.log.1", "voices/a.onnx"]
+    for name in files:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x" * 10)
+    outside = tmp_path / "woanders"
+    outside.mkdir()
+    (outside / "session.json").write_text("{}")
+    (tmp_path / "sessions/link").symlink_to(outside)
+    left = lambda: {n for n in files if (tmp_path / n).exists()}  # noqa: E731
+    try:
+        rt.open_dashboard("127.0.0.1", 0)
+        url = rt.dev_server.url
+        shown = {x["kind"]: (x["count"], x["bytes"]) for x in json.loads(call(url + "api/overview")[1])["storage"]}
+        assert set(shown) == set(KINDS) and shown["sessions"] == (1, 20) and shown["imports"] == (1, 20) and shown["log"][0] == 2
+        assert call(url + "api/delete", {"kind": "sessions"})[0] == 409  # ohne Bestätigung
+        assert call(url + "api/delete", {"kind": "voices", "confirm": True})[0] == 409
+        rt.info = object()  # echte Session
+        assert call(url + "api/delete", {"kind": "sessions", "confirm": True})[0] == 409
+        rt.info = None
+        assert left() == set(files)
+
+        assert call(url + "api/delete", {"kind": "sessions", "confirm": True})[0] == 200
+        assert left() == set(files) - set(files[:2]) and (outside / "session.json").exists()
+        for kind in ("imports", "garage61", "log"):
+            assert call(url + "api/delete", {"kind": kind, "confirm": True})[0] == 200
+        assert left() == {"sessions/fremd/notiz.txt", "imports/fremd.txt", "app.log", "voices/a.onnx"}
+        assert (tmp_path / "app.log").read_text() == "" and store.get()["garage61"]["lap_id"] == ""
+        assert store.get()["voice"]["driver"] == "Ada"
+
+        assert call(url + "api/delete", {"kind": "settings", "confirm": True})[0] == 200
+        assert store.get()["voice"]["driver"] == "" and store.get()["garage61"]["token"] == ""
+        assert store.get()["app"]["developer"] and rt.dev_server is not None
+    finally:
+        rt.close()
