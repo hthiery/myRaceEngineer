@@ -35,7 +35,7 @@ DEFAULTS: dict = {
         "name": "",  # leer = erste Stimme passend zur Sprache
         "rate": 1,
         "volume": 100,
-        "radio": False,  # Funkeffekt, nur bei Piper-Stimmen
+        "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
         "callouts": ["sectors", "laps", "incidents", "gaps"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },

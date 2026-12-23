@@ -238,6 +238,7 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .settings legend { padding: 0; float: left; width: 100%; }
 .settings legend h2 { margin: 0; }
 .settings p { margin: 0; }
+.settings-tabs { flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 20px; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
 .form-grid label output { color: var(--text-primary); }
@@ -249,6 +250,10 @@ input[type="text"], input[type="number"], input[type="password"] {
 input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .check input { accent-color: var(--series-1); width: 16px; height: 16px; }
+.callout-table th:not(:first-child), .callout-table td { text-align: center; }
+.callout-table td { padding: 0; }
+.callout-table td label { display: block; padding: 8px 10px; cursor: pointer; }
+.callout-table tbody th { font-size: inherit; font-weight: 400; color: var(--text-primary); }
 .field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .field-label { color: var(--text-secondary); font-size: 12px; width: 100%; }
 .form-actions { display: flex; align-items: center; gap: 16px; }
@@ -307,6 +312,7 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .settings fieldset:nth-of-type(2) { --hue: var(--hue-violet); }
 .settings fieldset:nth-of-type(3) { --hue: var(--hue-teal); }
 .settings fieldset:nth-of-type(4) { --hue: var(--hue-amber); }
+.settings fieldset:nth-of-type(5) { --hue: var(--hue-pink); }
 .callout-kind { color: var(--hue-pink); font-weight: 600; }
 tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); }
 .btn { border-radius: 8px; transition: background 0.15s; }
