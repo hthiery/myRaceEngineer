@@ -1,6 +1,7 @@
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.friend import FriendHistory, FriendWatcher, matches
 from myraceengineer.gaps import CarState
+from myraceengineer.garage61 import driver_name, full_name
 from myraceengineer.settings import SettingsStore, validate
 from myraceengineer.voice.speaker import CallbackSpeaker
 
@@ -63,3 +64,8 @@ def test_setting_and_migration(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text('{"mode": {"race_callouts": ["laps"], "callouts_version": 6}}', encoding="utf-8")
     assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps", "friend"]
+
+
+def test_garage61_nickname_is_found_by_full_name():
+    item = {"driver": {"nickName": "mm", "firstName": "Max", "lastName": "Muster"}}
+    assert not matches("Max Muster", driver_name(item)) and matches("Max Muster", full_name(item))

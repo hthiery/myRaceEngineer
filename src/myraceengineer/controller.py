@@ -257,7 +257,7 @@ class LiveController:
                 try:
                     found = self.garage61.reference_laps({**self._combo(), "track_length_m": self.info.track_length_m},
                                                          limit=200)
-                    garage = next((e for e in found["laps"] if matches(name, e["driver"])), None)
+                    garage = next((e for e in found["laps"] if matches(name, e["driver"]) or matches(name, e.get("full_name", ""))), None)
                 except Exception as exc:  # ohne Garage61 bleiben die selbst gesehenen Zeiten
                     print(f"\nGarage61-Zeiten des Freundes nicht geladen: {exc}")
             self.engineer.on_friend_history(name, garage, history.times(name, self.session.friend.track))
