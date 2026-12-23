@@ -47,7 +47,7 @@ def test_start_shows_race_with_briefing_and_stop_ends_it(setup):
     assert wait_for(lambda: demo.snapshot().get("briefing_text"))
     snap = demo.snapshot()
     assert snap["connected"] and snap["mode"] == "race" and snap["session_id"] is None
-    assert snap["briefing"]["field_size"] == RACE["opponents"] + 1
+    assert snap["briefing"]["field_size"] == RACE["opponents"] + 3
     assert snap["briefing"]["to_add"] > 0 and snap["briefing"]["race_laps"]
     assert wait_for(lambda: any("Startplatz" in t for t in said))  # gesagt wird es kurz nach dem Anzeigen
     demo.stop()
@@ -152,7 +152,7 @@ def test_replay_drives_the_recorded_laps(recordings):
     assert len(done) >= 5
     assert all(min(times) * 0.99 < t < max(times) * 1.02 for t in done) and len({round(t, 2) for t in done}) > 2
     cars, me = source.cars()
-    assert me == 0 and len(cars) == 10 and all(0 <= c.pct < 1 for c in cars)
+    assert me == 0 and len(cars) == 12 and all(0 <= c.pct < 1 for c in cars)
     [best] = [lap for lap in _drive(source.practice()) if lap["valid"]]
     assert best["lap_time"] == pytest.approx(min(times), abs=0.02)
 

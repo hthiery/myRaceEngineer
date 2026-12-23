@@ -24,6 +24,9 @@ SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Str
 # Erfunden; ohne Ziffern, weil der Renningenieur nur den Nachnamen sagt
 OPPONENTS = ("Tim Keller", "Jonas Brandt", "Lena Vogel", "Marco Rossi", "Paul Winter", "Nina Berger", "Erik Lund",
              "Luca Moretti", "Anna Falk", "Ben Harris")
+# Verkehr fürs Rennen: (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase, Klasse, Name)
+FAST_CLASS_LAP = 76.0
+TRAFFIC = ((-0.3, FAST_CLASS_LAP, 0.0, 1, "Kai Sommer"), (-0.07, 104.0, 1.0, 0, "Otto Lang"))
 
 
 def _target_kmh(pct: float) -> float:
@@ -80,6 +83,7 @@ class SimulatedSource:
         session_type: str = "Practice",
         opponents: int = 0,
         rain: bool = False,
+        traffic: bool = False,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
@@ -87,6 +91,7 @@ class SimulatedSource:
         ändert die Rundenzeiten nicht).
         opponents: Anzahl Gegner; sie starten in einer Reihe um dich herum und fahren
         gleichmäßige Rundenzeiten um 1:28 (eigener Zufall, ändert deine Runden nicht).
+        traffic: dazu ein Auto einer schnelleren Klasse und ein Nachzügler, den du überrundest.
         rain: ein Schauer nach RAIN; gefahren wird durchgehend auf Trockenreifen.
         """
         self._laps = laps
@@ -103,9 +108,10 @@ class SimulatedSource:
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
-            ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0), orng.uniform(86.5, 90.5), orng.uniform(0, 6.28))
+            ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0), orng.uniform(86.5, 90.5), orng.uniform(0, 6.28), 0,
+             OPPONENTS[i % len(OPPONENTS)])
             for i in range(opponents)
-        ]
+        ] + (list(TRAFFIC) if traffic else [])
         self._opponent_scale = 1.0  # Rundenzeiten der Gegner auf anderen Strecken
         self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
         self._fuel_now = fuel
@@ -195,21 +201,24 @@ class SimulatedSource:
     def cars(self) -> tuple[list[CarState], int]:
         """Alle Autos zum Zeitpunkt des letzten Samples; Spieler hat Index 0."""
         t, lap, pct = self._state
-        progress = [(0, lap + pct)]
-        for i, (start, lap_time, phase) in enumerate(self._opponents, start=1):
+        progress = [(0, lap + pct, 0, "Du")]
+        for i, (start, lap_time, phase, class_id, name) in enumerate(self._opponents, start=1):
             lap_time *= self._opponent_scale
             # Zeitanteil -> Position nach dem Speedprofil; etwas Schwankung, damit Abstände atmen
             laps_done = start + t / lap_time + 0.002 * math.sin(t / lap_time * 6.28 + phase)
             whole = math.floor(laps_done)
             p = 1 + whole + self._opponent_pct(laps_done - whole) + self._start_pct
-            progress.append((i, p))
+            progress.append((i, p, class_id, name))
         race = "race" in self._session_type.lower()
-        order = {idx: pos for pos, (idx, _) in enumerate(sorted(progress, key=lambda x: -x[1]), start=1)}
+        order = sorted(progress, key=lambda x: -x[1])
         cars = []
-        for idx, p in progress:
-            pos = order[idx] if race else 0
-            cars.append(CarState(idx=idx, number=str(idx if idx else 7), name="Du" if idx == 0 else OPPONENTS[(idx - 1) % len(OPPONENTS)],
-                                 lap=int(p), pct=p % 1.0, position=pos, class_position=pos))
+        for car in progress:
+            idx, p, class_id, name = car
+            pos = order.index(car) + 1 if race else 0
+            class_pos = [c for c in order if c[2] == class_id].index(car) + 1 if race else 0
+            cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
+                                 lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
+                                 class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale))
         return cars, 0
 
     def _opponent_pct(self, time_frac: float) -> float:
@@ -221,15 +230,15 @@ class SimulatedSource:
         """Wie IRacingSource.briefing_info; im Rennen steht man die ersten Sekunden in der Startaufstellung."""
         t = self._state[0]
         race = "race" in self._session_type.lower()
-        grid = None
+        grid = class_grid = None
         if race and self._opponents:
             cars, _ = self.cars() if t > 0 else self._grid_cars()
-            grid = next(c.position for c in cars if c.idx == 0)
+            grid, class_grid = next((c.position, c.class_position) for c in cars if c.idx == 0)
         return {
             "session_num": 0, "session_type": self._session_type,
             "state": 2 if t < self.GRID_SECONDS else 4,
-            "grid_position": grid, "grid_class_position": grid,
-            "field_size": len(self._opponents) + 1, "class_size": len(self._opponents) + 1,
+            "grid_position": grid, "grid_class_position": class_grid,
+            "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
             "fuel_level": round(self._fuel_now, 2),
             "laps_total": self._laps if race and self._race_seconds is None else None,
             "time_total": self._race_seconds,

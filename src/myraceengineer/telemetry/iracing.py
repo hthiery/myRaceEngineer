@@ -147,6 +147,7 @@ class IRacingSource:
                 class_position=int(class_positions[idx]) if race and idx < len(class_positions) else 0,
                 class_id=int(classes[idx]) if idx < len(classes) else 0,
                 on_pit_road=bool(pit[idx]) if idx < len(pit) else False,
+                class_lap_time=_opt_float(drv.get("CarClassEstLapTime")) or 0.0,
             ))
         return cars, int(player)
 

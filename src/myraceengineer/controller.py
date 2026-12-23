@@ -219,6 +219,7 @@ class LiveController:
 
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
+        self.session.gaps.traffic_gap = e["traffic_gap"]
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=e["sectors"],
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
