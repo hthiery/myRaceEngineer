@@ -46,7 +46,7 @@ async function getJSON(url, options = {}) {
   }
   setAppDown(false);
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(body.error || res.statusText), { status: res.status });
   return body;
 }
 // Die Seite läuft ohne Hauptanwendung weiter, sagt das deutlich und verbindet sich von selbst wieder.
@@ -1246,7 +1246,7 @@ function fillSettings() {
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
   document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
-  document.getElementById("set-ask-hint").textContent = t("ask.buttonHint");
+  document.getElementById("set-ask-hint").textContent = buttonHint();
   const token = field("garage61.token");
   token.value = "";
   token.placeholder = st.garage61.token_set ? `${t("set.g61TokenSet")} ${st.garage61.token_hint}` : t("set.g61TokenNew");
@@ -1430,7 +1430,10 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
 const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button" };
+const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
+
 function renderButtons() {
+  useKeys(settingsUI.data);
   const labels = settingsUI.data.button_labels || { corner: settingsUI.data.ask_button_label };
   for (const row of BUTTON_ROWS) {
     const action = row.dataset.button;
@@ -1439,22 +1442,95 @@ function renderButtons() {
     row.querySelector("[data-clear]").hidden = !labels[action];
   }
 }
-for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListener("click", async (e) => {
-  const button = e.currentTarget;
-  const hint = document.getElementById("set-ask-hint");
-  button.disabled = true;
-  hint.textContent = t("ask.press");
+
+// Tasten: Unter Windows liest sie die Anwendung, sonst diese Seite, solange sie im Vordergrund ist.
+// F5 und F11 bleiben dem Browser. Die Zahlen sind die Tastencodes aus buttons.py.
+const KEY_CODES = {
+  ...Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`F${i + 1}`, 0x70 + i]).filter(([k]) => k !== "F5" && k !== "F11")),
+  ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Numpad${i}`, 0x60 + i])),
+  NumpadMultiply: 0x6A, NumpadAdd: 0x6B, NumpadSubtract: 0x6D, NumpadDecimal: 0x6E, NumpadDivide: 0x6F,
+  PageUp: 0x21, PageDown: 0x22, End: 0x23, Home: 0x24, Insert: 0x2D, Pause: 0x13, ScrollLock: 0x91,
+};
+const keyUI = { actions: {}, learning: false }; // actions: "key:120" -> Abfrage
+
+function useKeys(data) {
+  keyUI.actions = data?.button_keys === false
+    ? Object.fromEntries(Object.entries(BUTTON_SETTINGS).map(([action, key]) => [data.settings.engineer[key], action])
+      .filter(([binding]) => binding.startsWith("key:"))) : {};
+}
+
+const keyBinding = (e) => (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !(e.code in KEY_CODES) ? null : `key:${KEY_CODES[e.code]}`);
+
+document.addEventListener("keydown", (e) => {
+  const action = keyUI.actions[keyBinding(e)];
+  const typing = e.target.matches?.("input:not([type=checkbox]), select, textarea") && !/^F\d/.test(e.code);
+  if (!action || keyUI.learning || typing) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  sendJSON("/api/button", "POST", { action }).catch((err) => {
+    document.getElementById("set-ask-hint").textContent = `${err.message || err}.`;
+  });
+});
+
+/** Wartet auf eine erlaubte Taste; null nach Ablauf der Zeit oder stop(). */
+function waitForKey(ms) {
+  let stop;
+  const promise = new Promise((resolve) => {
+    const onKey = (e) => {
+      const binding = keyBinding(e);
+      if (!binding || e.repeat) return;
+      e.preventDefault();
+      stop(binding);
+    };
+    const timer = setTimeout(() => stop(null), ms);
+    stop = (result = null) => {
+      clearTimeout(timer);
+      document.removeEventListener("keydown", onKey, true);
+      resolve(result);
+    };
+    document.addEventListener("keydown", onKey, true);
+  });
+  return { promise, stop: () => stop() };
+}
+
+/** Knopf am Lenkrad oder Taste auf dieser Seite, was zuerst kommt; liefert die neuen Einstellungen. */
+async function learnButton(action) {
+  const wheel = sendJSON("/api/button/learn", "POST", { action });
+  if (settingsUI.data.button_keys !== false) return wheel;
+  const key = waitForKey(10000);
   try {
-    const data = await sendJSON("/api/button/learn", "POST", { action: row.dataset.button });
+    const noWheel = new Promise(() => {}); // kein Lenkrad: weiter auf die Taste warten
+    const first = await Promise.race([key.promise, wheel.catch((err) => (err.status === 422 ? noWheel : Promise.reject(err)))]);
+    if (first === null) throw new Error(t("ask.nothing"));
+    if (typeof first !== "string") return first;
+    await sendJSON("/api/button/learn", "POST", { cancel: true });
+    await wheel.catch(() => {});
+    const { engineer } = settingsUI.data.settings;
+    const freed = Object.values(BUTTON_SETTINGS).filter((k) => engineer[k] === first).map((k) => [k, ""]);
+    return await sendJSON("/api/settings", "PUT", { engineer: { ...Object.fromEntries(freed), [BUTTON_SETTINGS[action]]: first } });
+  } finally {
+    key.stop();
+  }
+}
+
+for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListener("click", async () => {
+  const hint = document.getElementById("set-ask-hint");
+  const buttons = BUTTON_ROWS.map((r) => r.querySelector("[data-learn]"));
+  buttons.forEach((b) => { b.disabled = true; });
+  keyUI.learning = true;
+  hint.textContent = t(settingsUI.data.button_keys === false ? "ask.pressAny" : "ask.press");
+  try {
+    const data = await learnButton(row.dataset.button);
     for (const key of Object.values(BUTTON_SETTINGS)) settingsUI.data.settings.engineer[key] = data.settings.engineer[key];
     settingsUI.data.button_labels = data.button_labels;
     settingsUI.data.ask_button_label = data.ask_button_label;
     renderButtons();
     hint.textContent = t("ask.saved");
   } catch (err) {
-    hint.textContent = `${err.message || err}. ${t("ask.failed")}`;
+    hint.textContent = `${err.message || err}.${err.status === 409 ? ` ${t("ask.failed")}` : ""}`; // 409: nichts erkannt
   }
-  button.disabled = false;
+  keyUI.learning = false;
+  buttons.forEach((b) => { b.disabled = false; });
 });
 for (const row of BUTTON_ROWS) {
   row.querySelector("[data-clear]").addEventListener("click", () => saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } }));
@@ -1505,6 +1581,7 @@ function renderMode() {
 
 async function loadMode() {
   const data = await getJSON("/api/settings").catch(() => null);
+  useKeys(data);
   if (!data) return;
   modeUI.setting = data.settings.mode.active;
   renderMode();
