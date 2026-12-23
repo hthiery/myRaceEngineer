@@ -1,0 +1,55 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks callouts (German/English) and serves a browser dashboard. The only required runtime dependency is `pyirsdk`; the web server is Python's stdlib and the front end is plain JS without a build step.
+
+## Commands
+
+```bash
+python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; extra "voice" adds Piper voices (GPL)
+.venv/bin/python -m pytest                                   # all tests
+.venv/bin/python -m pytest tests/test_pit.py                 # one file
+.venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
+
+.venv/bin/mre app --no-browser          # full application (dashboard :8765, developer page :8766 if app.developer is on)
+.venv/bin/mre live --sim --fast --laps 5   # simulator without real time
+.venv/bin/mre live --sim --dashboard
+python -m build                         # wheel; the version comes from the last git tag (setuptools-scm)
+```
+
+No linter is configured. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
+
+## Conventions
+
+- Code comments, docstrings, log output, error messages, README and commit messages are in German; identifiers are English.
+- Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `_TEXT` (plus alternative wordings) in `engineer.py`, both languages in `docs/index.html`. The developer page is German only.
+- User-facing features are documented in `docs/index.html` (DE and EN) and the feature and module lists in `README.md`.
+
+## Architecture
+
+**Data flow.** `feed.py` is the loop shared by real sessions and the demo. It pulls 60 Hz `TelemetrySample`s from a source and passes them to `LiveSession.process()`; slower data (`cars()`, `pit_info()`, `track_info()`, `briefing_info()`, `setup_info()`) is polled at its own rate. These source methods are optional and looked up with `getattr`.
+
+**Sources** (`telemetry/`): `iracing.py` is live, `simulated.py` drives an invented track, `replay.py` subclasses the simulator and drives recorded laps. New telemetry must be added to both `iracing.py` and `simulated.py` with the same shape, otherwise it cannot be demoed or tested. `Scenario`/`SCENARIOS` and `inject()` in `simulated.py` script events for demos, tests and the developer page.
+
+**Session state and watchers.** `LiveSession` (`live.py`) holds the state under one lock and owns small, independent watchers (`gaps.py`, `pit.py`, `spotter.py`, `flags.py`, `hazard.py`, `damage.py`, `progress.py`, `fuel.py`, `contact.py`, ...). A watcher takes session time and raw values and returns events; it neither speaks nor reads the settings store. `LiveSession` hands the events to `RaceEngineer.on_*()` (`engineer.py`), which checks whether that callout kind is enabled, words it and queues it with a priority. `voice/speaker.py` speaks from a background thread and drops stale messages, so telemetry is never blocked.
+
+**Control.** `LiveController` (`controller.py`) connects the `SettingsStore` to the running session: it applies changes immediately, picks the mode (training, coaching, race; by hand or from the session type) and builds the warning band through `alerts.choose()`. `Runtime` (`runtime.py`) holds what outlives a session and is shared by the tray app (`app.py`) and `mre live`. `watchdog.py` runs the app as a child process and restarts it after a crash or hang, so expect two processes. `demo.py` runs the same pipeline with a simulated source, without recording.
+
+**Settings** (`settings.py`): `DEFAULTS` defines every key and `validate()` rejects unknown ones. Callout kinds are chosen per mode (`voice.callouts` for training, `mode.coaching_callouts`, `mode.race_callouts`). A new kind needs a `_migrate()` step and a higher `mode.callouts_version`, otherwise existing users have it switched off. All settings, including display options, live in `data/settings.json`, never in the browser. The Garage61 token is masked by `public_view()`.
+
+**Dashboard** (`dashboard/`): `server.py` serves the JSON API and `/api/live/stream` (server-sent events: full `state` plus small `fast` updates from `fast_snapshot()`). Static files are read per request, so front-end edits only need a page reload, while Python changes need a restart. A newer page may therefore talk to an older server: keep `app.js` tolerant of missing fields.
+
+**Developer page** (`devtools.py`, `dev.html`, `dev.js`): separate localhost-only server to inspect state and trigger callouts, band messages and simulator events.
+
+## Adding a callout or warning
+
+Tests check that these places stay in step:
+
+- Callout kind: `CALLOUT_KINDS` and defaults in `settings.py`, `ALL_CALLOUTS` in `engineer.py`, `KINDS` in `samples.py`, a table row in `index.html`.
+- Sample callout: `CALLOUTS` in `samples.py` and a button in `CALLOUTS` in `dev.js`.
+- Warning band message: `SITUATIONS` in `alerts.py`, `ALERTS` in `devtools.py`, and `ALERT_ICONS`, which exists in both `app.js` and `dev.js`.
+- Icons: `icons.svg` must contain exactly the icons in use, no more and no fewer (Phosphor, MIT).
+- Demo scenario: `SCENARIOS`, the `demo.sc_<id>` strings in both languages, an `<option>` in `dev.html`, and `EXPECTED` in `tests/test_demo.py`.
+
+The live view and every settings tab are meant to fit on one screen without scrolling, down to 1366×768.
