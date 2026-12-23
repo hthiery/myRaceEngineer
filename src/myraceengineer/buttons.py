@@ -5,16 +5,22 @@ während iRacing im Vordergrund ist, und nimmt iRacing nichts weg. Windows liefe
 höchstens 32 Knöpfe pro Gerät. Bei der Tastatur sind nur Funktions-, Ziffernblock- und
 Navigationstasten möglich: Normale Eingaben werden bewusst nie gelesen.
 
+Unter Linux kommen die Knöpfe aus /dev/input/js*. Tasten liest dort nur das Dashboard im Browser,
+solange es im Vordergrund ist; sonst müsste man die ganze Tastatur mitlesen dürfen. Kennung und Knopfnummer sind gleich aufgebaut wie unter Windows.
+
 Bindungen: "joy:<Hersteller>:<Produkt>:<Knopf ab 1>" (hex) oder "key:<virtueller Tastencode>".
 """
 
 from __future__ import annotations
 
+import os
 import re
+import struct
 import sys
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 POLL_S = 0.02
 REPEAT_S = 0.5  # Prellen und Doppeldrücken ignorieren
@@ -102,8 +108,99 @@ class WindowsInput:
         return found
 
 
+class LinuxInput:
+    """Gedrückte Knöpfe der Gamecontroller über die Joystick-Schnittstelle des Kernels."""
+
+    EVENT = struct.Struct("=IhBB")  # js_event: Zeit, Wert, Art, Nummer
+    BUTTON, INIT = 0x01, 0x80  # INIT: Anfangszustand direkt nach dem Öffnen
+
+    def __init__(self, dev: Path = Path("/dev/input"), sys_dir: Path = Path("/sys/class/input")) -> None:
+        self._dev, self._sys = dev, sys_dir
+        self._open: dict[str, tuple[int, str, set[int]]] = {}  # js0 -> (Datei, Gerätekennung, gedrückte Knöpfe)
+        self._denied = False
+        self._scanned = 0.0
+        self.scan()
+
+    def scan(self) -> None:
+        self._scanned = time.monotonic()
+        self._denied = False
+        self._read()  # abgesteckte Geräte schließen
+        for path in sorted(self._dev.glob("js*")):
+            device = _linux_id(self._sys / path.name)
+            if path.name in self._open or device is None:
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError as exc:
+                self._denied |= isinstance(exc, PermissionError)
+                continue
+            self._open[path.name] = (fd, device, set())
+
+    def problem(self) -> str | None:
+        if self._open:
+            return None
+        if self._denied:
+            return "Keine Leserechte für das Lenkrad (/dev/input/js*)"
+        return "Kein Lenkrad oder Gamecontroller gefunden"
+
+    def _read(self) -> None:
+        """Neue Ereignisse aller Geräte übernehmen."""
+        for name, (fd, _, down) in list(self._open.items()):
+            try:
+                while data := os.read(fd, self.EVENT.size * 64):
+                    for _, value, kind, number in self.EVENT.iter_unpack(data[:len(data) // self.EVENT.size * self.EVENT.size]):
+                        if kind & ~self.INIT == self.BUTTON:
+                            (down.add if value else down.discard)(number + 1)
+            except BlockingIOError:
+                continue  # nichts Neues
+            except OSError:  # abgesteckt
+                os.close(fd)
+                del self._open[name]
+
+    def pressed(self) -> set[str]:
+        self._read()
+        return {f"joy:{device}:{n}" for _, device, down in self._open.values() for n in down if n <= 32}
+
+    def is_pressed(self, binding: str) -> bool:
+        kind, _, rest = binding.partition(":")
+        if kind != "joy":
+            return False
+        if binding in self.pressed():
+            return True
+        device = rest.rpartition(":")[0]
+        if all(d != device for _, d, _ in self._open.values()) and time.monotonic() - self._scanned > RESCAN_S:
+            self.scan()  # Lenkrad ab- und wieder angesteckt
+        return False
+
+    def close(self) -> None:
+        for fd, _, _ in self._open.values():
+            os.close(fd)
+        self._open = {}
+
+
+def _linux_id(entry: Path) -> str | None:
+    """Kennung wie unter Windows: Hersteller und Produkt, z. B. "2433:F402"."""
+    try:
+        vendor, product = ((entry / "device" / "id" / n).read_text().strip().upper() for n in ("vendor", "product"))
+    except OSError:
+        return None
+    return f"{vendor}:{product}" if re.fullmatch(r"[0-9A-F]{4}:[0-9A-F]{4}", f"{vendor}:{product}") else None
+
+
+def _linux_name(device: str, sys_dir: Path = Path("/sys/class/input")) -> str:
+    for entry in sorted(sys_dir.glob("js*")):
+        if _linux_id(entry) == device:
+            try:
+                return (entry / "device" / "name").read_text(errors="replace").strip() or device
+            except OSError:
+                break
+    return device
+
+
 def device_name(device: str) -> str:
-    """Name des Geräts aus der Windows-Registrierung, z. B. "Forte Formula Pro wheel"."""
+    """Name des Geräts aus der Windows-Registrierung bzw. vom Linux-Kernel, z. B. "Forte Formula Pro wheel"."""
+    if sys.platform.startswith("linux"):
+        return _linux_name(device)
     if sys.platform != "win32":
         return device
     import winreg
@@ -136,10 +233,11 @@ class ButtonWatcher:
     def __init__(self, bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object], source=None) -> None:
         self._bindings = bindings
         self._on_press = on_press
-        self._source = source if source is not None else WindowsInput()
+        self._source = source if source is not None else make_input()
         self._io = threading.Lock()  # Beobachten und Festlegen nicht gleichzeitig
         self._learning = threading.Lock()
         self._stop = threading.Event()
+        self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -150,6 +248,8 @@ class ButtonWatcher:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(2)
+        with self._io:
+            getattr(self._source, "close", lambda: None)()
 
     def _run(self) -> None:
         held: dict[tuple[str, str], bool] = {}  # (Ansage, Bindung) -> zuletzt gedrückt
@@ -172,17 +272,28 @@ class ButtonWatcher:
                 except Exception as exc:  # ein Knopfdruck darf die Beobachtung nie beenden
                     print(f"\nKnopf: {exc}")
 
+    def press(self, action: str) -> object:
+        """Auslösen wie mit dem Knopf, z. B. für eine Taste im Dashboard."""
+        return self._on_press(action)
+
+    def cancel_learn(self) -> None:
+        """Laufendes Festlegen abbrechen: Im Dashboard wurde eine Taste gewählt."""
+        self._cancel.set()
+
     def learn(self, timeout: float = LEARN_S) -> str | None:
         """Wartet auf den nächsten neu gedrückten Knopf. Dauerhaft aktive (Drehschalter) zählen nicht."""
         if not self._learning.acquire(blocking=False):
             raise ValueError("Es wird schon auf einen Knopf gewartet")
         try:
+            self._cancel.clear()
             with self._io:
                 if hasattr(self._source, "scan"):
                     self._source.scan()
+                if problem := getattr(self._source, "problem", lambda: None)():
+                    raise ValueError(problem)
                 held = self._source.pressed()
             end = time.monotonic() + timeout
-            while time.monotonic() < end and not self._stop.is_set():
+            while time.monotonic() < end and not self._stop.is_set() and not self._cancel.is_set():
                 time.sleep(POLL_S)
                 with self._io:
                     now = self._source.pressed()
@@ -195,9 +306,13 @@ class ButtonWatcher:
             self._learning.release()
 
 
+def make_input() -> WindowsInput | LinuxInput:
+    return WindowsInput() if sys.platform == "win32" else LinuxInput()
+
+
 def make_watcher(bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object]) -> ButtonWatcher | None:
-    """None, wenn Knöpfe hier nicht lesbar sind (kein Windows)."""
-    if sys.platform != "win32":
+    """None, wenn Knöpfe hier nicht lesbar sind (weder Windows noch Linux)."""
+    if sys.platform != "win32" and not sys.platform.startswith("linux"):
         return None
     try:
         return ButtonWatcher(bindings, on_press)

@@ -103,6 +103,12 @@ def test_button_api(tmp_path):
         status, view = post("button/learn", b'{"action": "ahead"}')
         assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": ""}
         assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
+        assert post("button", b'{"action": "ahead"}')[0] == 409  # keine Session
+        watcher._on_press = lambda action: f"Ansage {action}"
+        assert post("button", b'{"action": "ahead"}') == (200, {"ok": True, "text": "Ansage ahead"})
+        threading.Timer(0.2, lambda: post("button/learn", b'{"cancel": true}')).start()
+        begin = time.monotonic()
+        assert post("button/learn")[0] == 409 and time.monotonic() - begin < 3  # abgebrochen statt 10 s
         server.buttons = None
         assert post("button/learn")[0] == 404
     finally:

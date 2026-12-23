@@ -575,7 +575,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Stimme:</b> Sprachansagen ein/aus, dein Name, Sprache, Stimme, Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
           <li><b>Ansagen:</b> Tabelle, welche Ansagen in Training, Coaching und Rennen kommen; Anzahl Sektoren (die Sektorzeiten bisheriger Runden werden neu berechnet).</li>
           <li><b>Kurven &amp; Bremsen:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt.</li>
-          <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (nur unter Windows).</li>
+          <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
           <li><b>Referenz &amp; Garage 61:</b> Zugangstoken, Referenz fürs Live-Delta, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
         </ul>
         <p>Gespeichert wird in <code>data/settings.json</code> (änderbar mit <code>--config</code>). Optionen auf der Kommandozeile
@@ -591,7 +591,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Voice:</b> voice callouts on/off, your name, language, voice, rate, volume. <b>Test callout</b> speaks a short sentence.</li>
           <li><b>Callouts:</b> table of which callouts you get in practice, coaching and races; number of sectors (sector times of earlier laps are recomputed).</li>
           <li><b>Corners &amp; braking:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point.</li>
-          <li><b>Wheel buttons:</b> assign buttons for the queries (Windows only).</li>
+          <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
           <li><b>Reference &amp; Garage 61:</b> access token, reference for the live delta, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
         </ul>
         <p>Settings are stored in <code>data/settings.json</code> (change with <code>--config</code>). Command-line options
@@ -627,7 +627,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Bremsdruck nicht zum Tempo, hörst du nur die Abweichung am Scheitel. Das Urteil entfällt, wenn die nächste Bremszone gleich kommt.</p>
         <p><b>Tipp auf Knopfdruck:</b> Im Coaching kannst du jederzeit den Tipp für die nächste Kurve abfragen, auch wenn sie nicht zu den
           angesagten gehört. Den Knopf legst du unter Einstellungen → Lenkradknöpfe mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
-          Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Windows liefert höchstens 32 Knöpfe pro Gerät. In der
+          Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Es gehen die ersten 32 Knöpfe pro Gerät. In der
           Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
         <p><b>Vordermann und Hintermann auf Knopfdruck:</b> Zwei weitere Knöpfe sagen in jedem Modus sofort an, wer in der Wertung vor
           bzw. hinter dir ist, mit Abstand; auch wenn die Ansage „Abstände“ abgewählt ist. Im Rennen zählt der Abstand auf der Strecke,
@@ -657,7 +657,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           explain the speed, you only hear the difference at the apex. The verdict is skipped when the next braking zone is close.</p>
         <p><b>Tip on demand:</b> In coaching you can ask for the tip for the next corner at any time, even if it is not one of the announced
           ones. Assign the button under Settings → Wheel buttons with “Assign button”: on the wheel, or a function, numpad or navigation key.
-          iRacing still receives the button. Windows reports at most 32 buttons per device. The live view also has a “Say the tip” button.</p>
+          iRacing still receives the button. The first 32 buttons per device work. The live view also has a “Say the tip” button.</p>
         <p><b>Car ahead and behind on demand:</b> Two more buttons say right away, in every mode, who is ahead of or behind you in the
           standings and by how much, even if the “Gaps” callout is off. In a race this is the gap on track, otherwise the gap between
           best laps. A button always belongs to one callout only.</p>

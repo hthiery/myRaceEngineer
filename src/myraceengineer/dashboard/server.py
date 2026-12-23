@@ -22,7 +22,8 @@ API:
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
-  POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
+  POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
@@ -36,6 +37,7 @@ import html
 import json
 import mimetypes
 import socket
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -281,12 +283,20 @@ class DashboardServer:
                 if text is None:
                     raise _ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
                 return {"ok": True, "text": text}
-            if method == "POST" and parts == ["button", "learn"]:
+            if method == "POST" and parts in (["button"], ["button", "learn"]):
                 if self.buttons is None or self.settings is None:
                     raise _ApiError(HTTPStatus.NOT_FOUND, "Knöpfe sind hier nicht lesbar")
+                if parts == ["button", "learn"] and isinstance(body, dict) and body.get("cancel") is True:
+                    self.buttons.cancel_learn()
+                    return {"ok": True}
                 action = body.get("action", "corner") if isinstance(body, dict) else "corner"
                 if action not in ACTIONS:
                     raise _ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(ACTIONS)} sein")
+                if parts == ["button"]:
+                    text = self.buttons.press(action)
+                    if text is None:
+                        raise _ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+                    return {"ok": True, "text": text}
                 binding = self.buttons.learn()
                 if binding is None:
                     raise _ApiError(HTTPStatus.CONFLICT, "Kein Knopf erkannt")
@@ -306,7 +316,7 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
         except ValueError as exc:
             raise _ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
-        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"], ["next-corner"], ["button", "learn"]):
+        if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"], ["next-corner"], ["button"], ["button", "learn"]):
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
 
@@ -413,6 +423,7 @@ class DashboardServer:
             "live": self.live_snapshot is not None,
             "voice_test": self.voice_test is not None,
             "buttons": self.buttons is not None,
+            "button_keys": sys.platform == "win32",  # Tasten der Tastatur gehen nur dort
             "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
             "path": str(self.settings.path) if self.settings.path else None,
         }

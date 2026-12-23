@@ -13,7 +13,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rundenzeiten und Sektor-Deltas
 - Kurven-Tipps vor der Kurve: Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz
-- Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen (Windows)
+- Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
 - Je Modus wählbar, was angesagt wird
 
@@ -41,7 +41,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen
-- Linux: Dashboard, Demo, Analyse und Sprachausgabe, aber keine Verbindung zu iRacing
+- Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
 ## Stand
 

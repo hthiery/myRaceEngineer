@@ -84,9 +84,9 @@ class Runtime:
         engineer = self.store.get()["engineer"]
         return {action: engineer[key] for action, key in ACTIONS.items()}
 
-    def _on_button(self, action: str) -> None:
-        if (controller := self.controller) is not None:
-            controller.on_button(action)
+    def _on_button(self, action: str) -> str | None:
+        controller = self.controller
+        return controller.on_button(action) if controller is not None else None
 
     def _ask_corner(self) -> str | None:
         controller = self.controller
