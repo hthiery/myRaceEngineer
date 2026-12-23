@@ -689,6 +689,9 @@ class RaceEngineer:
     def greet(self) -> None:
         self._say(address(self._t["ready"], self.driver), PRIO_LAP, "info")
 
+    def announce(self, text: str) -> None:
+        self._say(text, PRIO_LAP, "info")
+
     def announce_mode(self, mode: str) -> None:
         self._say(self._t[f"mode_{mode}"], PRIO_LAP, "info")
 

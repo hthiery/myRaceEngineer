@@ -64,7 +64,7 @@ STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.
                     "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
 STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
 STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat
-STREAM_IDLE_S = 10.0  # Lebenszeichen, damit getrennte Browser auffallen
+STREAM_IDLE_S = 2.0  # Lebenszeichen, damit getrennte Browser auffallen
 MAX_BODY = 16 * 1024
 MAX_IMPORT = 24 * 1024 * 1024  # Telemetrie einer Runde als Text
 
@@ -358,7 +358,7 @@ class DashboardServer:
                     last_fast = fast
                     out += event("fast", fast)
             if not out and now - last_sent >= STREAM_IDLE_S:
-                out = ": \n\n"
+                out = event("ping", "0")  # daran erkennt die Seite, dass die Anwendung nicht hängt
             if out:
                 last_sent = now
                 yield out

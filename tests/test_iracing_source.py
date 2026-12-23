@@ -47,7 +47,7 @@ def make_source(monkeypatch):
     def sleep(seconds):
         clock.now += seconds
 
-    monkeypatch.setattr(iracing, "time", types.SimpleNamespace(sleep=sleep))
+    monkeypatch.setattr(iracing, "time", types.SimpleNamespace(sleep=sleep, monotonic=lambda: clock.now))
 
     def make(ticks, **kw):
         sdk = FakeSDK(clock, ticks, **kw)

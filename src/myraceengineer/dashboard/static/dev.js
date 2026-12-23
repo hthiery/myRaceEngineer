@@ -47,6 +47,10 @@ function button(parent, text, onClick) {
 for (const [kind, text] of Object.entries(ALERTS)) {
   button("dev-alerts", text, () => post("/api/alert", { kind, seconds: Number($("dev-seconds").value) }, `Im Warnband: ${text}`));
 }
+for (const [kind, text, done] of [["crash", "Absturz auslösen", "Absturz ausgelöst, Neustart in wenigen Sekunden"],
+  ["hang", "Hänger auslösen", "Hänger ausgelöst, der Wächter greift nach etwa 20 Sekunden ein"]]) {
+  button("dev-faults", text, () => post("/api/fault", { kind }, done));
+}
 $("dev-alert-off").addEventListener("click", () => post("/api/alert", { kind: null }, "Testmeldung ausgeblendet"));
 for (const [kind, text] of Object.entries(CALLOUTS)) button("dev-callouts", text, () => post("/api/callout", { kind }));
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
