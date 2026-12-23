@@ -231,7 +231,7 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .tile-sub { font-size: 12px; margin-top: 4px; }
 
 /* Einstellungen */
-.settings { display: flex; flex-direction: column; gap: 16px; max-width: 860px; }
+.settings { display: flex; flex-direction: column; gap: 16px; max-width: 1180px; }
 .settings fieldset { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
 .settings fieldset > .btn { align-self: flex-start; }
 .settings legend { padding: 0; float: left; width: 100%; }
@@ -255,7 +255,8 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .callout-table tbody th { font-size: inherit; font-weight: 400; color: var(--text-primary); }
 .field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .field-label { color: var(--text-secondary); font-size: 12px; width: 100%; }
-.form-actions { display: flex; align-items: center; gap: 16px; }
+.form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+#set-path { margin-left: auto; overflow-wrap: anywhere; }
 
 @media (max-width: 720px) {
   .tile-wide { grid-column: auto; }
@@ -358,6 +359,20 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .settings .alert-table th, .settings .alert-table td { text-align: left; }
 .settings .alert-when { display: flex; align-items: center; gap: 10px; }
 .settings .alert-when input { width: 80px; }
+/* Jeder Reiter soll ohne Scrollen auf den Bildschirm passen */
+.set-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 14px 32px; align-items: start; }
+.set-col { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.set-col .form-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.set-col .form-grid:not(:first-child) { margin-top: 8px; }
+@media (max-height: 800px) {
+  .settings { gap: 10px; }
+  .settings .card { padding-block: 12px; }
+  .settings fieldset { gap: 10px; }
+  .callout-table td label { padding-block: 5px; }
+  .callout-table :is(th, td) { padding-block: 5px; }
+  .callout-table td:has(> label) { padding-block: 0; }
+  .alert-sample { width: 30px; height: 30px; }
+}
 .alert-table td > .muted { padding: 0 10px; }
 .alert-item.is-red { background: #b3261e; color: #fff; }
 .alert-item.is-blue { background: #1d5fc4; color: #fff; }
