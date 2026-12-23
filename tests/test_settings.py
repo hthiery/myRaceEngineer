@@ -299,3 +299,37 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     n = len(spoken)
     ctl.set_session_type("Practice")  # manueller Modus bleibt, keine neue Ansage
     assert ctl.mode == "training" and len(spoken) == n
+
+
+def test_sectors_of_the_track_win_over_the_setting(tmp_path):
+    from dataclasses import replace
+
+    from myraceengineer.analysis import SessionStore
+    from myraceengineer.recorder import SessionRecorder
+
+    source = SimulatedSource(laps=3, realtime=False, seed=1)
+    info = replace(source.session_info(), sector_starts=(0.2, 0.75))
+    said = []
+    engineer = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), sectors=3)
+    recorder = SessionRecorder(tmp_path / "data", info)
+    live = LiveSession(recorder, info=info, sectors=3, engineer=engineer)
+    store = SettingsStore(tmp_path / "s.json")
+    ctl = LiveController(store, live, engineer, info, lambda v: CallbackSpeaker(lambda text, prio: said.append(text)))
+    ctl.start()
+    store.update({"engineer": {"sectors": 5}})  # Ersatzwert: darf die echten Grenzen nicht verdrängen
+    where = []
+    for sample in source.samples():
+        before = len(said)
+        live.process(sample)
+        where += [round(sample.lap_dist_pct, 2) for text in said[before:] if text.startswith("Sektor")]
+    snap = live.snapshot()
+    assert engineer.sectors == (0.2, 0.75) and snap["sector_cuts"] == [0.2, 0.75] and snap["sector_count"] == 3
+    assert where and set(where) <= {0.2, 0.21, 0.75, 0.76}
+    lap = next(l for l in snap["laps"] if l["valid"])
+    assert sum(lap["sectors"]) == pytest.approx(lap["lap_time"])
+
+    sessions = SessionStore(tmp_path / "data")
+    detail = sessions.session_detail(recorder.path.name)
+    assert detail["sector_cuts"] == [0.2, 0.75] and detail["best_sectors"] == pytest.approx(snap["best_sectors"], abs=0.01)
+    assert sessions.session_detail(recorder.path.name, sectors=5)["sector_count"] == 5
+    ctl.close()

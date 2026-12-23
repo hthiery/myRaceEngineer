@@ -94,7 +94,8 @@ class ReplaySource(SimulatedSource):
             raise KeyError(track_id)
         meta = track["meta"]
         info = SessionInfo(track=meta["track"], car=meta.get("car") or "", track_length_m=meta["track_length_m"],
-                           car_id=meta.get("car_id"), track_id=meta.get("track_id"), track_config=meta.get("track_config"))
+                           car_id=meta.get("car_id"), track_id=meta.get("track_id"), track_config=meta.get("track_config"),
+                           sector_starts=meta.get("sector_starts"))
         laps = [lap for _, session, number in track["laps"] if (lap := store.load_lap(session, number)).samples]
         if not laps:
             raise ValueError("Zu dieser Strecke gibt es keine lesbare Runde")

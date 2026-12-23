@@ -246,7 +246,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--port N</code></td><td lang="de">Port des Dashboards</td><td lang="en">Dashboard port</td><td><code>8765</code></td></tr>
           <tr><td><code>--host IP</code></td><td lang="de"><code>0.0.0.0</code> = im ganzen Netzwerk erreichbar (z. B. Tablet neben dem Rig), sonst nur dieser Rechner</td><td lang="en"><code>0.0.0.0</code> = reachable from the whole network (e.g. a tablet next to the rig), otherwise this computer only</td><td><code>127.0.0.1</code></td></tr>
           <tr><td><code>--no-browser</code></td><td lang="de">Browser nicht automatisch öffnen</td><td lang="en">Do not open the browser automatically</td><td>–</td></tr>
-          <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td lang="de">Einstellung (3)</td><td lang="en">setting (3)</td></tr>
+          <tr><td><code>--sectors N</code></td><td lang="de">Anzahl gleich langer Sektoren, falls iRacing keine meldet</td><td lang="en">Number of equal-length sectors if iRacing reports none</td><td lang="de">Einstellung (3)</td><td lang="en">setting (3)</td></tr>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
           <tr><td><code>--voice</code>, <code>--no-voice</code></td><td lang="de">Sprachansagen ein- oder ausschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn voice callouts on or off (see <a href="#voice">Voice callouts</a>)</td><td lang="de">Einstellung (an)</td><td lang="en">setting (on)</td></tr>
@@ -341,7 +341,7 @@ pip install -e ".[dev]"</code></pre>
       <h3 lang="en">Analysis</h3>
       <div lang="de">
         <ol>
-          <li><b>Session</b> und Anzahl <b>Sektoren</b> (3, 5 oder 10 gleich lange Abschnitte) wählen.</li>
+          <li><b>Session</b> und Anzahl <b>Sektoren</b> wählen: wie iRacing (falls aufgezeichnet) oder 3, 5 oder 10 gleich lange Abschnitte.</li>
           <li>Kacheln: Bestzeit, <b>theoretische Bestzeit</b> (Summe der besten Sektoren), Rundenanzahl, Strecke und Auto.</li>
           <li>In der Rundentabelle über die Spalten <b>A</b> (Referenz, blau) und <b>B</b> (Vergleich, orange) zwei gültige Runden wählen.
             Vorauswahl: A = Bestzeit, B = letzte andere gültige Runde.</li>
@@ -358,7 +358,7 @@ pip install -e ".[dev]"</code></pre>
       </div>
       <div lang="en">
         <ol>
-          <li>Choose the <b>session</b> and the number of <b>sectors</b> (3, 5 or 10 equal-length parts).</li>
+          <li>Choose the <b>session</b> and the <b>sectors</b>: as in iRacing (if recorded) or 3, 5 or 10 equal-length parts.</li>
           <li>Tiles: best lap, <b>theoretical best</b> (sum of the best sectors), lap count, track and car.</li>
           <li>In the lap table pick two valid laps via columns <b>A</b> (reference, blue) and <b>B</b> (comparison, orange).
             Preselection: A = best lap, B = most recent other valid lap.</li>
@@ -577,7 +577,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Läuft <code>mre live --dashboard</code>, wirkt <b>Speichern</b> sofort in der laufenden Session; sonst beim nächsten Start. <b>Speichern</b> gilt für alle Reiter zugleich.</p>
         <ul>
           <li><b>Stimme:</b> Sprachansagen ein/aus, dein Name, Sprache, Stimme, Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
-          <li><b>Ansagen:</b> Tabelle, welche Ansagen in Training, Coaching und Rennen kommen; Anzahl Sektoren (die Sektorzeiten bisheriger Runden werden neu berechnet).</li>
+          <li><b>Ansagen:</b> Tabelle, welche Ansagen in Training, Coaching und Rennen kommen.</li>
           <li><b>Kurven &amp; Bremsen:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt.</li>
           <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
           <li><b>Referenz &amp; Garage 61:</b> Zugangstoken, Referenz fürs Live-Delta, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
@@ -594,7 +594,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           While <code>mre live --dashboard</code> runs, <b>Save</b> applies immediately to the running session; otherwise at the next start. <b>Save</b> covers all tabs at once.</p>
         <ul>
           <li><b>Voice:</b> voice callouts on/off, your name, language, voice, rate, volume. <b>Test callout</b> speaks a short sentence.</li>
-          <li><b>Callouts:</b> table of which callouts you get in practice, coaching and races; number of sectors (sector times of earlier laps are recomputed).</li>
+          <li><b>Callouts:</b> table of which callouts you get in practice, coaching and races.</li>
           <li><b>Corners &amp; braking:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point.</li>
           <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
           <li><b>Reference &amp; Garage 61:</b> access token, reference for the live delta, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
@@ -791,7 +791,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>Die beste gültige Runde dient als Referenz. Für jede Position wird ihre Rundenzeit an derselben Stelle
           interpoliert; das Delta ist <i>eigene Zeit − Referenzzeit</i> an dieser Position.</p>
         <h3>Sektoren</h3>
-        <p>Die Runde wird in N gleich lange Abschnitte geteilt. Sektorzeit = Differenz der interpolierten Zeiten an den
+        <p>Es gelten die Sektorgrenzen, die iRacing für die Strecke meldet. Fehlen sie (Demo, ältere Aufzeichnungen), wird die Runde in gleich lange Abschnitte geteilt. Sektorzeit = Differenz der interpolierten Zeiten an den
           Grenzen. Die Summe der Sektoren ergibt exakt die Rundenzeit. Die theoretische Bestzeit ist die Summe der
           besten Sektoren aller gültigen Runden.</p>
       </div>
@@ -821,7 +821,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>The best valid lap is the reference. For each position its lap time at the same spot is interpolated; the
           delta is <i>own time − reference time</i> at that position.</p>
         <h3>Sectors</h3>
-        <p>The lap is split into N equal-length parts. Sector time = difference of the interpolated times at the boundaries.
+        <p>The sector boundaries iRacing reports for the track apply. Without them (demo, older recordings) the lap is split into equal-length parts. Sector time = difference of the interpolated times at the boundaries.
           The sectors add up exactly to the lap time. The theoretical best is the sum of the best sectors of all valid laps.</p>
       </div>
     </section>

@@ -61,6 +61,7 @@ class IRacingSource:
             car_id=_to_int(car_id),
             track_id=_to_int(weekend.get("TrackID")),
             track_config=weekend.get("TrackConfigName") or None,
+            sector_starts=_sector_starts(self._ir["SplitTimeInfo"]),
         )
 
     def current_session_type(self) -> str | None:
@@ -370,6 +371,15 @@ def _session_seconds(value) -> float | None:
     except (TypeError, ValueError, IndexError):
         return None
     return secs if 0 < secs < 1e6 else None
+
+
+def _sector_starts(split_info) -> tuple[float, ...] | None:
+    """Innere Sektorgrenzen aus SplitTimeInfo; None, wenn iRacing keine brauchbaren liefert."""
+    try:
+        starts = {float(sector["SectorStartPct"]) for sector in split_info["Sectors"]}
+    except (TypeError, KeyError, ValueError):
+        return None
+    return tuple(sorted(p for p in starts if 0 < p < 1)) or None
 
 
 def _parse_km(value: str | None) -> float | None:

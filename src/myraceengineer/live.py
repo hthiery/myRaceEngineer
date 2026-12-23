@@ -8,7 +8,7 @@ from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
-from myraceengineer.laps import Lap, LapDetector, ReferenceLap
+from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
@@ -35,8 +35,11 @@ class LiveSession:
         self.detector = LapDetector()
         self.recorder = recorder
         self.info = info
-        self.sectors = sectors
+        # Grenzen der Strecke; kennt die Quelle keine, zählt die Anzahl gleich langer Abschnitte
+        self.sectors = sector_cuts((info.sector_starts if info else None) or sectors)
         self.engineer = engineer
+        if engineer is not None:
+            engineer.configure(sectors=self.sectors)
         self.best: ReferenceLap | None = None
         self.external: ReferenceLap | None = None
         self.external_info: dict | None = None
@@ -103,8 +106,8 @@ class LiveSession:
         before = self._split_from
         if before is not None and elapsed < before[1]:  # neue Runde
             self._splits, before = [], (0.0, 0.0)
-        while len(self._splits) < self.sectors - 1 and pct >= (len(self._splits) + 1) / self.sectors:
-            line = (len(self._splits) + 1) / self.sectors
+        while len(self._splits) < len(self.sectors) and pct >= self.sectors[len(self._splits)]:
+            line = self.sectors[len(self._splits)]
             if before is None or pct <= before[0] or line < before[0]:
                 self._splits.append(None)  # erst hinter der Grenze dazugekommen
             else:
@@ -224,14 +227,16 @@ class LiveSession:
     # --- Einstellungen während der Fahrt ------------------------------------------
 
     def set_sectors(self, sectors: int) -> None:
-        """Sektoranzahl ändern; Sektorzeiten bisheriger Runden werden neu berechnet."""
+        """Anzahl gleich langer Sektoren ändern (ohne Wirkung, wenn die Grenzen der Strecke bekannt sind)."""
+        if self.info is not None and self.info.sector_starts:
+            return
         with self._lock:
-            self.sectors = sectors
+            self.sectors = sector_cuts(sectors)
             self._splits = []
             for idx, trace in self._valid_traces.items():
-                self.laps[idx]["sectors"] = trace.sector_times(sectors)
+                self.laps[idx]["sectors"] = trace.sector_times(self.sectors)
             if self.engineer is not None:
-                self.engineer.configure(sectors=sectors)
+                self.engineer.configure(sectors=self.sectors)
 
     def set_external_reference(self, lap: Lap | None, info: dict | None = None) -> None:
         """Externe Referenzrunde setzen (None = wieder eigene Bestzeit)."""

@@ -206,7 +206,7 @@ class DashboardServer:
                 if parts == ["sessions"]:
                     return store.list_sessions()
                 if len(parts) == 2 and parts[0] == "sessions":
-                    sectors = _int_param(query, "sectors", DEFAULT_SECTORS, 1, 20)
+                    sectors = _int_param(query, "sectors", DEFAULT_SECTORS, 1, 20) if "sectors" in query else None
                     return store.session_detail(parts[1], sectors)
                 if len(parts) == 4 and parts[0] == "sessions" and parts[2] == "laps":
                     points = _int_param(query, "points", 500, 10, 5000)

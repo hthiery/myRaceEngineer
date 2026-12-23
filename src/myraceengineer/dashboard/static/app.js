@@ -381,7 +381,7 @@ function renderStrip(s) {
   const zero = y(0);
   const line = trace.map((p) => `${(p[0] * 1000).toFixed(1)} ${y(p[1])}`).join(" L");
   const area = trace.length ? `M${(trace[0][0] * 1000).toFixed(1)} ${zero} L${line} L${(trace.at(-1)[0] * 1000).toFixed(1)} ${zero} Z` : "";
-  const cuts = Array.from({ length: s.sector_count - 1 }, (_, i) => `M${(i + 1) * 1000 / s.sector_count} 0V100`).join("");
+  const cuts = s.sector_cuts.map((c) => `M${(c * 1000).toFixed(1)} 0V100`).join("");
   // nur Zahlen, kein fremder Text
   box.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
     <clipPath id="strip-up"><rect width="1000" height="${zero}"/></clipPath>
@@ -399,11 +399,11 @@ function deltaAt(trace, pct) {
 }
 
 function renderSectors(s) {
-  const n = s.sector_count, trace = s.delta_trace || [], splits = s.splits || [];
-  const now = s.pct == null || s.elapsed == null ? -1 : Math.min(n - 1, Math.floor(s.pct * n));
+  const n = s.sector_count, cuts = [...s.sector_cuts, 1], trace = s.delta_trace || [], splits = s.splits || [];
+  const now = s.pct == null || s.elapsed == null ? -1 : s.sector_cuts.filter((c) => s.pct >= c).length;
   document.getElementById("live-sectors").replaceChildren(...Array.from({ length: n }, (_, i) => {
-    const from = i === 0 ? 0 : deltaAt(trace, i / n);
-    const to = i < now ? deltaAt(trace, (i + 1) / n) : i === now ? s.delta : null;
+    const from = i === 0 ? 0 : deltaAt(trace, cuts[i - 1]);
+    const to = i < now ? deltaAt(trace, cuts[i]) : i === now ? s.delta : null;
     const diff = from == null || to == null ? null : to - from;
     return el("div", {}, [
       el("span", { class: "muted", text: `${t("live.sector")} ${i + 1}` }),
@@ -564,8 +564,11 @@ async function loadSessions(preferId) {
 
 async function loadSession(id) {
   analysis.sessionId = id;
-  const sectors = document.getElementById("sector-select").value;
-  const detail = await getJSON(`/api/sessions/${encodeURIComponent(id)}?sectors=${sectors}`);
+  const select = document.getElementById("sector-select");
+  const wanted = analysis.sectors || "";  // leer: Sektoren der Strecke
+  const detail = await getJSON(`/api/sessions/${encodeURIComponent(id)}${wanted && `?sectors=${wanted}`}`);
+  select.options[0].disabled = !detail.sector_starts;
+  select.value = wanted || (detail.sector_starts ? "" : String(detail.sector_count));
   analysis.detail = detail;
   const valid = detail.laps.filter((l) => l.valid);
   const keep = (n) => valid.some((l) => l.number === n);
@@ -828,8 +831,7 @@ function renderCompare(chartsEl) {
   if (!data) return;
   const { la, lb, cmp } = data;
   const { a, b } = analysis;
-  const n = analysis.detail.sector_count;
-  const markers = Array.from({ length: n - 1 }, (_, i) => (i + 1) / n);
+  const markers = analysis.detail.sector_cuts;
   const g61 = analysis.g61;
   const nameA = g61 ? `A · Garage61 · ${g61.driver || "?"}` : `A · ${t("table.lap")} ${a}`;
   const nameB = `B · ${t("table.lap")} ${b}`;
@@ -986,7 +988,7 @@ function renderLive() {
       ])));
   }
 
-  const key = `${getLang()}|${s.laps.length}|${s.sector_count}`;
+  const key = `${getLang()}|${s.laps.length}|${s.sector_cuts}`;
   if (key !== live.lapsKey) {
     live.lapsKey = key;
     renderLapTable(document.getElementById("live-laps"), s);
@@ -1265,7 +1267,6 @@ function fillSettings() {
   form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
-  field("engineer.sectors").value = st.engineer.sectors;
   for (const [key, value] of Object.entries(st.alerts ?? {})) {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
@@ -1343,7 +1344,6 @@ function collectSettings() {
       race_callouts: [...form.querySelectorAll('input[name="mode.race_callouts"]:checked')].map((cb) => cb.value),
     },
     engineer: {
-      sectors: Number(field("engineer.sectors").value),
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
@@ -1888,7 +1888,8 @@ document.getElementById("imp-file").addEventListener("change", async (e) => {
   if (files.length) await importFiles(files);
 });
 document.getElementById("g61-load").addEventListener("click", () => loadG61Laps());
-document.getElementById("sector-select").addEventListener("change", () => {
+document.getElementById("sector-select").addEventListener("change", (e) => {
+  analysis.sectors = e.target.value;
   if (analysis.sessionId) loadSession(analysis.sessionId).catch(showError);
 });
 
