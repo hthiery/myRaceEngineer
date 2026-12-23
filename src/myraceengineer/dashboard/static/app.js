@@ -483,6 +483,9 @@ function renderWeather(w) {
   if (w?.wetness) parts.push(t("weather.track").replace("{state}", t(`weather.wet${w.wetness}`)));
   if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp)).replace("{a}", fmtNumber(w.air_temp)));
   setText("live-weather", parts.join(", "));
+  const row = document.getElementById("live-weather-row");
+  row.hidden = !parts.length;
+  row.querySelector("use").setAttribute("href", w?.rain ? "/icons.svg#i-rain" : w?.wetness >= 3 ? "/icons.svg#i-wet" : "/icons.svg#i-sun");
 }
 
 /** Warnband: höchstens eine Meldung. Im Rennen bleibt sein Platz frei, sonst spränge die Seite bei jeder. */
@@ -504,13 +507,13 @@ function renderAlert(item, a, optional) {
   item.dataset.key = key;
   item.className = `alert-item ${a ? `is-${a.level}` : "is-empty"}`;
   const [head, rest] = a ? alertText(a) : ["\u00a0", ""];
-  icon.firstElementChild.setAttribute("href", a ? `#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
+  icon.firstElementChild.setAttribute("href", a ? `/icons.svg#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
   title.textContent = head;
   text.textContent = rest;
 }
 
 // sonst heißt das Symbol wie die Meldung
-const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres", box: "fuel" };
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
 
 function alertText(a) {
   const reached = () => t("alert.reached").replace("{n}", a.count);

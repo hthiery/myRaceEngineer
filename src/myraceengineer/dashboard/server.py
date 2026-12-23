@@ -58,7 +58,7 @@ from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
-                "/i18n.js": "i18n.js", "/sw.js": "sw.js",
+                "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
                 **{f"/{name}": name for name in (
                     "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
                     "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
@@ -504,6 +504,8 @@ class DashboardServer:
                     return
                 if name.endswith(".js"):
                     ctype = "text/javascript"
+                elif name.endswith(".svg"):  # wie bei .js: Windows kennt den Typ nicht immer
+                    ctype = "image/svg+xml"
                 self._send(HTTPStatus.OK, body, ctype + "; charset=utf-8")
 
             def _stream(self) -> None:

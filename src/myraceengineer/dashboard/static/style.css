@@ -329,6 +329,10 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 #view-live .demo-banner { margin: 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--grid); border-radius: 0; background: none; }
 /* Live-Ansicht: ruhige Felder mit feiner Linie, das Wichtigste am größten */
 #live-content { --gap: 14px; --pad: 14px 18px; gap: var(--gap); }
+.icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
+.icon-btn .icon { width: 20px; height: 20px; }
+/* Auf der Seite für Entwickler und in den Einstellungen auch vor Zeilen und Knöpfen */
+.tab .icon, .callout-table th .icon, .dev .icon, .live-info .icon, .live-caption h2 .icon { margin-right: 6px; }
 #live-content section, .live-hero, .live-times {
   padding: var(--pad); background: var(--surface-1); border: 1px solid var(--grid); border-radius: 8px;
 }
@@ -354,11 +358,11 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .alert-item strong, .alert-item b { flex: none; font-size: 21px; }
 .alert-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .alert-item > :is(span, b):empty { display: none; }
-.alert-item svg { flex: none; align-self: center; width: 32px; height: 32px; }
+.alert-item svg { flex: none; align-self: center; width: 38px; height: 38px; }
 .alert-item.is-empty svg { visibility: hidden; }
 .alert-item[hidden] { display: none; }
 .alert-sample { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-right: 8px; border-radius: 6px; vertical-align: middle; background: var(--me); color: var(--on-me); }
-.alert-sample svg { width: 22px; height: 22px; }
+.alert-sample svg { width: 24px; height: 24px; }
 .alert-sample.is-red { background: #b3261e; color: #fff; }
 .alert-sample.is-blue { background: #1d5fc4; color: #fff; }
 .settings .alert-table th, .settings .alert-table td { text-align: left; }
@@ -563,7 +567,7 @@ main:has(#view-live:not([hidden])) { max-width: none; }
   #view-live { gap: 5px !important; }
   #live-warning { --row: 32px; }
   .alert-item { padding-block: 1px; }
-  .alert-item svg { width: 28px; height: 28px; }
+  .alert-item svg { width: 34px; height: 34px; }
   #view-live .demo-banner { padding: 0; border: 0; }
   #live-delta { font-size: clamp(76px, 18vh, 150px); }
   #live-strip { height: 6vh; }

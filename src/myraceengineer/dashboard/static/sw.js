@@ -1,7 +1,7 @@
 // Hält die Seite im Browser vor, damit sie sich auch öffnen lässt, wenn die Hauptanwendung nicht läuft.
 // Läuft sie, kommt immer die aktuelle Fassung vom Server. Daten (/api/) werden nie gespeichert.
 const CACHE = "mre-shell";
-const SHELL = ["/", "/app.js", "/i18n.js", "/style.css",
+const SHELL = ["/", "/app.js", "/i18n.js", "/style.css", "/icons.svg",
   "/barlow-400.woff2", "/barlow-600.woff2", "/barlow-700.woff2", "/barlow-condensed-600.woff2", "/barlow-condensed-700.woff2"];
 
 self.addEventListener("install", (e) => {

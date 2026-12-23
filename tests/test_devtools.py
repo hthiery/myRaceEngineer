@@ -51,7 +51,7 @@ def test_page_only_runs_when_switched_on_and_only_locally(runtime):
     assert dev.url != server.url and dev.httpd.server_address[0] == "127.0.0.1"
     assert json.loads(call(server.url + "api/settings")[1])["dev_url"] == dev.url
     assert b"Entwickler" in call(dev.url)[1]
-    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == 200
+    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == call(dev.url + "icons.svg")[0] == 200
     assert call(dev.url + "../settings.py")[0] == 404
     assert call(dev.url + "api/overview", Host="evil.example:80")[0] == 403
     assert call(dev.url + "api/alert", {"kind": None}, Origin="http://evil.example")[0] == 403
@@ -165,3 +165,23 @@ def test_page_offers_every_trigger_and_tabs_match_their_panels():
     alerts = script[script.index("const ALERTS"):script.index("const CALLOUTS")]
     assert sorted(re.findall(r'(\w+): "', alerts)) == sorted(devtools.ALERTS)
     assert all(f'id="{i}"' in page for i in re.findall(r'\$\("([\w-]+)"\)', script))
+
+
+def test_every_used_icon_exists(runtime):
+    import re
+    from importlib import resources
+
+    static = resources.files("myraceengineer.dashboard").joinpath("static")
+    icons, page, script, dev, dev_script = (static.joinpath(n).read_text(encoding="utf-8")
+                                            for n in ("icons.svg", "index.html", "app.js", "dev.html", "dev.js"))
+    symbols = re.findall(r'<symbol id="i-([^"]+)"', icons)
+    used = set(re.findall(r'/icons\.svg#i-([\w-]+)"', page + script + dev))
+    for text in (script, dev_script):
+        renamed = dict(re.findall(r'(\w+): "(\w+)"', text[text.index("const ALERT_ICONS = {"):].split("};", 1)[0]))
+        used |= {renamed.get(kind, kind) for kind in devtools.ALERTS}
+    for name in ("GROUP_ICONS", "SIM_ICONS"):
+        used |= set(re.findall(r': "([\w-]+)"', dev_script[dev_script.index(f"const {name} = {{"):].split("};", 1)[0]))
+    assert len(symbols) == len(set(symbols)) and used == set(symbols)
+    assert "MIT" in static.joinpath("phosphor-LICENSE.txt").read_text(encoding="utf-8")
+    server = runtime.open_dashboard("127.0.0.1", 0)
+    assert call(server.url + "icons.svg")[0] == 200

@@ -17,6 +17,12 @@ const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
 
+// Icons aus icons.svg; sonst heißt das Icon wie die Meldung
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
+const GROUP_ICONS = { "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Incidents und Strafen": "line-incidents",
+  "Kontakte": "contact", "Start und Wetter": "line-weather" };
+const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact" };
+
 let demoRunning = false;
 let last = null; // {time, samples} für die Messrate
 
@@ -37,18 +43,27 @@ async function post(path, body, done) {
   refresh();
 }
 
-function button(parent, text, onClick) {
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS(svg.namespaceURI, "use");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  use.setAttribute("href", `/icons.svg#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+function button(parent, text, onClick, iconName) {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn";
-  b.textContent = text;
+  b.append(...(iconName ? [icon(iconName)] : []), text);
   b.addEventListener("click", onClick);
   (typeof parent === "string" ? $(parent) : parent).append(b);
   return b;
 }
 
 for (const [kind, text] of Object.entries(ALERTS)) {
-  button("dev-alerts", text, () => post("/api/alert", { kind, seconds: Number($("dev-seconds").value) }, `Im Warnband: ${text}`));
+  button("dev-alerts", text, () => post("/api/alert", { kind, seconds: Number($("dev-seconds").value) }, `Im Warnband: ${text}`), ALERT_ICONS[kind] ?? kind);
 }
 for (const [kind, text, done] of [["crash", "Absturz auslösen", "Absturz ausgelöst, Neustart in wenigen Sekunden"],
   ["hang", "Hänger auslösen", "Hänger ausgelöst, der Wächter greift nach etwa 20 Sekunden ein"]]) {
@@ -57,7 +72,7 @@ for (const [kind, text, done] of [["crash", "Absturz auslösen", "Absturz ausgel
 $("dev-alert-off").addEventListener("click", () => post("/api/alert", { kind: null }, "Testmeldung ausgeblendet"));
 for (const [group, items] of Object.entries(CALLOUTS)) {
   const box = document.createElement("div"), head = document.createElement("h3"), row = document.createElement("div");
-  head.textContent = group;
+  head.append(icon(GROUP_ICONS[group]), group);
   row.className = "row";
   box.append(head, row);
   $("dev-callouts").append(box);
@@ -65,7 +80,8 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
 }
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
-const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`)));
+const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`),
+  event === "weather" ? (value === "wet" ? "rain" : "sun") : event === "car" ? (value === "leader" ? "lapped" : value) : SIM_ICONS[event]));
 $("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning, scenario: $("dev-scenario").value }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
 
 /** Eine Zeile je Einstellung; neu gebaut wird nur, wenn sich etwas geändert hat. */

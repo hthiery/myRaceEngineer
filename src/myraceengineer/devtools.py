@@ -33,7 +33,8 @@ from myraceengineer.voice.speaker import CallbackSpeaker
 
 HOST = "127.0.0.1"
 STARTED = time.time()
-STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/style.css": ("style.css", "text/css")}
+STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+          "/icons.svg": ("icons.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
 ALERTS = {
