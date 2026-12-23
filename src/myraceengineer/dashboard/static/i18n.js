@@ -674,8 +674,9 @@ export const STRINGS = {
   },
 };
 
-const STORAGE_KEY = "mre.lang";
-let lang = localStorage.getItem(STORAGE_KEY)
+// Anzeige-Einstellungen; der Server schreibt sie aus der Einstellungsdatei in die Seite
+export const display = JSON.parse(document.documentElement.dataset.display || "{}");
+let lang = display.lang
   || ((navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en");
 const listeners = [];
 
@@ -689,7 +690,6 @@ export function getLang() {
 
 export function setLang(next) {
   lang = next in STRINGS ? next : "de";
-  localStorage.setItem(STORAGE_KEY, lang);
   applyStatic();
   listeners.forEach((fn) => fn(lang));
 }

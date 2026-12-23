@@ -1,5 +1,5 @@
 // myRaceEngineer Dashboard – Live-Ansicht und Rundenanalyse (ohne externe Bibliotheken)
-import { applyStatic, getLang, onLangChange, setLang, t } from "/i18n.js";
+import { applyStatic, display, getLang, onLangChange, setLang, t } from "/i18n.js";
 
 // ---------- Formatierung ---------------------------------------------------------
 
@@ -1376,10 +1376,8 @@ async function loadDemoTracks() {
   renderDemoTracks();
 }
 function renderDemoTracks() {
-  let saved = null;
-  try { saved = localStorage.getItem("demoTrack"); } catch { /* nicht verfügbar */ }
   const ids = [...demoTracks.map((d) => d.id), ""];
-  const keep = demoTrack.options.length ? demoTrack.value : saved;
+  const keep = demoTrack.options.length ? demoTrack.value : display.demo_track;
   demoTrack.replaceChildren(...demoTracks.map((d) => {
     const name = [d.track, d.config].filter(Boolean).join(", ");
     return el("option", { value: d.id, text: `${name} · ${d.car} · ${fmtTime(d.best)}` });
@@ -1387,7 +1385,7 @@ function renderDemoTracks() {
   demoTrack.value = ids.includes(keep) ? keep : ids[0]; // sonst die zuletzt gefahrene Strecke
 }
 demoTrack.addEventListener("change", () => {
-  try { localStorage.setItem("demoTrack", demoTrack.value); } catch { /* nicht verfügbar */ }
+  saveDisplay({ demo_track: demoTrack.value });
 });
 async function setDemo(action, button) {
   const error = document.getElementById("demo-error");
@@ -1731,7 +1729,10 @@ document.getElementById("sector-select").addEventListener("change", () => {
 });
 
 const langBtn = document.getElementById("lang-toggle");
-langBtn.addEventListener("click", () => setLang(getLang() === "de" ? "en" : "de"));
+langBtn.addEventListener("click", () => {
+  setLang(getLang() === "de" ? "en" : "de");
+  saveDisplay({ lang: getLang() });
+});
 onLangChange(() => {
   langBtn.textContent = getLang().toUpperCase();
   renderAnalysis();
@@ -1745,7 +1746,26 @@ onLangChange(() => {
   renderLive();
 });
 
-const THEME_KEY = "mre.theme";
+/** Anzeige in der Einstellungsdatei merken. Läuft die Anwendung nicht, gilt die Wahl nur bis zum Neuladen. */
+function saveDisplay(changes) {
+  Object.assign(display, changes);
+  return sendJSON("/api/settings", "PUT", { display: changes }).then(() => true, () => false);
+}
+
+/** Frühere Fassungen haben im Browser gespeichert: einmal übernehmen, was noch nicht eingestellt ist, dann löschen. */
+async function adoptBrowserSettings() {
+  const keys = { lang: "mre.lang", theme: "mre.theme", flipped: "mre.flip", demo_track: "demoTrack" };
+  const old = Object.entries(keys).map(([name, key]) => [name, localStorage.getItem(key)]).filter(([, v]) => v !== null);
+  if (!old.length || !("lang" in display)) return;
+  const changes = Object.fromEntries(old.map(([name, v]) => [name, name === "flipped" ? v === "1" : v])
+    .filter(([name]) => (name === "demo_track" ? display[name] === null : !display[name])));
+  if (Object.keys(changes).length && !await saveDisplay(changes)) return;
+  Object.values(keys).forEach((key) => localStorage.removeItem(key));
+  if (changes.lang) setLang(changes.lang);
+  if (changes.theme) applyTheme(changes.theme);
+  if (changes.flipped) applyFlip(true);
+}
+
 function applyTheme(theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
@@ -1757,12 +1777,11 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
     ? document.documentElement.dataset.theme === "dark"
     : matchMedia("(prefers-color-scheme: dark)").matches;
   const next = dark ? "light" : "dark";
-  localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
+  saveDisplay({ theme: next });
 });
 
-// Live-Ansicht umdrehen; gilt nur für diesen Browser, z. B. den Bildschirm über dem Lenkrad
-const FLIP_KEY = "mre.flip";
+// Live-Ansicht umdrehen, z. B. für einen Bildschirm über dem Lenkrad
 const flipBtn = document.getElementById("flip-toggle");
 function applyFlip(on) {
   document.body.classList.toggle("is-flipped", on);
@@ -1770,17 +1789,16 @@ function applyFlip(on) {
 }
 flipBtn.addEventListener("click", () => {
   const on = !document.body.classList.contains("is-flipped");
-  localStorage.setItem(FLIP_KEY, on ? "1" : "");
   applyFlip(on);
+  saveDisplay({ flipped: on });
 });
-applyFlip(localStorage.getItem(FLIP_KEY) === "1");
+applyFlip(!!display.flipped);
 
 // Start
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyStatic();
 langBtn.textContent = getLang().toUpperCase();
-document.documentElement.dataset.theme = localStorage.getItem(THEME_KEY) || "";
-if (!document.documentElement.dataset.theme) delete document.documentElement.dataset.theme;
+adoptBrowserSettings();
 
 (async () => {
   loadMode();

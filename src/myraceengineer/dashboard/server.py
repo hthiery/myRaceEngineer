@@ -32,6 +32,7 @@ API:
 
 from __future__ import annotations
 
+import html
 import json
 import mimetypes
 import socket
@@ -391,6 +392,16 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start' oder 'stop' sein")
         return self.demo.status()
 
+    def with_display(self, page: bytes) -> bytes:
+        """Anzeige-Einstellungen in die Seite schreiben, damit sie gleich beim ersten Bild stimmen."""
+        if self.settings is None:
+            return page
+        display = self.settings.get()["display"]
+        attrs = f' data-display="{html.escape(json.dumps(display))}"'
+        if display["theme"]:
+            attrs += f' data-theme="{display["theme"]}"'
+        return page.replace(b'<html lang="de"', b'<html lang="de"' + attrs.encode(), 1)
+
     def _settings_view(self) -> dict:
         if self.settings is None:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
@@ -459,6 +470,8 @@ class DashboardServer:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})
                     return
                 body = resources.files("myraceengineer.dashboard").joinpath("static", name).read_bytes()
+                if name == "index.html":
+                    body = server.with_display(body)
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
                 if name.endswith(".woff2"):
                     self._send(HTTPStatus.OK, body, "font/woff2", cache="max-age=604800")
