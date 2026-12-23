@@ -94,6 +94,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   position: sticky; top: 0; z-index: 5;
 }
 .brand { font-weight: 700; font-size: 16px; }
+.brand small { margin-left: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .tabs { display: flex; gap: 4px; }
 .tab {
   background: none; border: 0; color: var(--text-secondary); font: inherit; font-weight: 600;

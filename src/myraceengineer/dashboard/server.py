@@ -52,6 +52,7 @@ from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
+from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -137,6 +138,7 @@ class DashboardServer:
         self.live_access = live_access  # (LiveSession, LiveController) der echten Session
         self._stopping = threading.Event()
         self.settings = settings
+        self.version = version()
         self.garage61 = garage61
         self._voices_fn = voices
         self._voices_cache: list[dict] | None = None
@@ -393,7 +395,8 @@ class DashboardServer:
         return self.demo.status()
 
     def with_display(self, page: bytes) -> bytes:
-        """Anzeige-Einstellungen in die Seite schreiben, damit sie gleich beim ersten Bild stimmen."""
+        """Version und Anzeige-Einstellungen in die Seite schreiben, damit sie gleich beim ersten Bild stimmen."""
+        page = page.replace(b'id="app-version">', b'id="app-version">' + self.version.encode(), 1)
         if self.settings is None:
             return page
         display = self.settings.get()["display"]
