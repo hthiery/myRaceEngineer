@@ -262,3 +262,12 @@ def test_every_scenario_can_be_chosen():
     texts, dev = (static.joinpath(n).read_text(encoding="utf-8") for n in ("i18n.js", "dev.html"))
     for name in (FULL_RACE, *SCENARIOS):
         assert texts.count(f'"demo.sc_{name}"') == 2 and f'<option value="{name}">' in dev
+
+
+def test_demo_renames_the_nearest_opponent_to_the_friend():
+    source = SimulatedSource(opponents=9, realtime=False, session_type="Race", laps=2)
+    source.rename_nearby(["Max Muster"])
+    cars, me = source.cars()
+    own = next(c for c in cars if c.idx == me)
+    near = min((c for c in cars if c.idx != me), key=lambda c: abs((c.lap + c.pct) - (own.lap + own.pct)))
+    assert near.name == "Max Muster"
