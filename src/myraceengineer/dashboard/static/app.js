@@ -1442,6 +1442,8 @@ function fillSettings() {
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
+  field("friend.name").value = st.friend?.name ?? "";
+  field("friend.name").disabled = !st.friend;  // ein älterer Server kennt es noch nicht
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
   field("discord.client_id").value = dc?.client_id ?? "";
@@ -1527,6 +1529,7 @@ function collectSettings() {
     },
   };
   const token = field("garage61.token").value.trim();
+  if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim() };
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
     const secret = field("discord.client_secret").value.trim();

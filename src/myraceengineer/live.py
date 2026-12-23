@@ -8,6 +8,7 @@ from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.flags import FlagWatcher
+from myraceengineer.friend import FriendWatcher
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
@@ -59,9 +60,10 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.friend = FriendWatcher()
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "friend")}  # setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
@@ -196,6 +198,12 @@ class LiveSession:
                     self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                     self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
+            name = self.watch_cfg["friend"]["name"]
+            if name and self._last is not None:
+                race = self.gaps.race if self.race is None else self.race
+                seen = self.friend.update(self._last.session_time, name, cars, player_idx, self.rivals.rows(), lap_time, race)
+                if self.engineer is not None:
+                    self.engineer.on_friend(name, seen)
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""

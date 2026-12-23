@@ -21,6 +21,10 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören
 
+**Freund im Blick**
+- Beim Start seine Bestzeiten auf der Strecke (Garage61 und aus gemeinsamen Sessions)
+- Seine Rundenzeiten, Platz und Abstand zu dir, Box, Ausritte, Positionswechsel
+
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse
@@ -159,6 +163,7 @@ src/myraceengineer/
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
     gaps.py                 Abstände und Verkehr
+    friend.py               Freund: Bestzeiten, Platz, Runden, Ereignisse
     penalties.py            Incident-Grenzen
     weather.py              Regen, Streckennässe und Reifenwahl
     briefing.py             Start-Briefing
