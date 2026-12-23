@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from myraceengineer import alerts, briefing, ffb, penalties, voicecmd
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.friend import FriendHistory, matches
+from myraceengineer.friend import FriendHistory, matches, watched
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
 from myraceengineer.rivals import to_lap
@@ -72,7 +72,7 @@ class LiveController:
             self.session.update_alltime()
             self.session.friend.history = FriendHistory(self.history.base_dir.parent / "friend_times.json")
             self.session.friend.track = f"{self.info.track}|{self.info.track_config or ''}"
-            self._announce_friend(settings["friend"]["name"])
+            self._announce_friend(watched(settings["friend"]))
             if settings["commands"]["ffb_at_start"] and (values := ffb.read()):
                 self.engineer.answer_ffb(values)
         self.store.subscribe(self._on_change)
@@ -236,8 +236,8 @@ class LiveController:
         elif old["engineer"]["brake_cue"] != new["engineer"]["brake_cue"]:
             self._apply_cue(new)
         self._update_mode(new)
-        if old["friend"]["name"] != new["friend"]["name"]:
-            self._announce_friend(new["friend"]["name"])
+        if watched(old["friend"]) != watched(new["friend"]):
+            self._announce_friend(watched(new["friend"]))
         if old["engineer"]["sectors"] != new["engineer"]["sectors"]:
             self.session.set_sectors(new["engineer"]["sectors"])
         if any(old["garage61"][k] != new["garage61"][k] for k in new["garage61"] if k != "token") or (
@@ -245,22 +245,29 @@ class LiveController:
         ):
             self._apply_reference(new["garage61"])
 
-    def _announce_friend(self, name: str) -> None:
-        """Seine Bestzeiten auf dieser Strecke ansagen; Garage61 im Hintergrund fragen."""
+    def _announce_friend(self, names: list[str]) -> None:
+        """Bestzeiten auf dieser Strecke ansagen; Garage61 im Hintergrund fragen."""
         history = self.session.friend.history
-        if not name or history is None:
+        if not names or history is None:
             return
 
         def load() -> None:
-            garage = None
+            laps = []
             if self.garage61 is not None and self.store.get()["garage61"]["token"]:
                 try:
-                    found = self.garage61.reference_laps({**self._combo(), "track_length_m": self.info.track_length_m},
-                                                         limit=200)
-                    garage = next((e for e in found["laps"] if matches(name, e["driver"]) or matches(name, e.get("full_name", ""))), None)
+                    laps = self.garage61.reference_laps(
+                        {**self._combo(), "track_length_m": self.info.track_length_m}, limit=200)["laps"]
                 except Exception as exc:  # ohne Garage61 bleiben die selbst gesehenen Zeiten
-                    print(f"\nGarage61-Zeiten des Freundes nicht geladen: {exc}")
-            self.engineer.on_friend_history(name, garage, history.times(name, self.session.friend.track))
+                    print(f"\nGarage61-Zeiten nicht geladen: {exc}")
+            known = False
+            for name in names:
+                garage = next((e for e in laps if matches(name, e["driver"]) or matches(name, e.get("full_name", ""))), None)
+                seen = history.times(name, self.session.friend.track)
+                if len(names) == 1 or garage or seen:  # in der Gruppe nur, von wem es Zeiten gibt
+                    known = True
+                    self.engineer.on_friend_history(name, garage, seen)
+            if not known:
+                self.engineer.on_friend_history(names[0], None, [])
 
         threading.Thread(target=load, name="friend-times", daemon=True).start()
 

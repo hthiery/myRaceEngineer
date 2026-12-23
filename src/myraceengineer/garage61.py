@@ -95,6 +95,10 @@ class Garage61Client:
     def tracks(self) -> list[dict]:
         return self._json("/tracks").get("items", [])
 
+    def team(self, slug: str) -> dict:
+        _check_id(slug)
+        return self._json(f"/teams/{slug}")
+
     def find_laps(self, **params) -> dict:
         return self._json("/laps", params)
 
@@ -384,6 +388,16 @@ class Garage61Service:
             result = {"configured": True, "ok": False, "error": str(exc)}
         self._status = (time.time(), token, result)
         return result
+
+    def team_members(self, slug: str) -> dict:
+        """Namen der anderen Fahrer einer eigenen Gruppe, für die Auswahl "Freund im Blick"."""
+        client = self.client()
+        own = client.me().get("slug")
+        members = client.team(slug).get("members")
+        if members is None:  # nur für Team-Besitzer sichtbar, wenn die Gruppe das so einstellt
+            raise Garage61Error("Die Mitgliederliste dieser Gruppe ist für dich nicht sichtbar", code="no_members")
+        names = [full_name({"driver": m}) for m in members if isinstance(m, dict) and m.get("slug") != own]
+        return {"members": sorted((n for n in names if n), key=str.casefold)}
 
     def _cached_content(self, kind: str) -> list[dict]:
         hit = self._content.get(kind)
