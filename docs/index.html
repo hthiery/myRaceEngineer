@@ -249,7 +249,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--sectors N</code></td><td lang="de">Anzahl Sektoren in der Live-Rundentabelle</td><td lang="en">Number of sectors in the live lap table</td><td lang="de">Einstellung (3)</td><td lang="en">setting (3)</td></tr>
           <tr><td><code>--no-record</code></td><td lang="de">Nichts speichern, nur anzeigen</td><td lang="en">Do not save anything, display only</td><td>–</td></tr>
           <tr><td><code>--data-dir <span lang="de">PFAD</span><span lang="en">PATH</span></code></td><td lang="de">Zielordner der Aufzeichnungen</td><td lang="en">Folder for recordings</td><td><code>data/sessions</code></td></tr>
-          <tr><td><code>--voice</code></td><td lang="de">Sprachansagen einschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn on voice callouts (see <a href="#voice">Voice callouts</a>)</td><td>–</td></tr>
+          <tr><td><code>--voice</code>, <code>--no-voice</code></td><td lang="de">Sprachansagen ein- oder ausschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn voice callouts on or off (see <a href="#voice">Voice callouts</a>)</td><td lang="de">Einstellung (an)</td><td lang="en">setting (on)</td></tr>
           <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>gaps</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
           <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
           <tr><td><code>--mode auto|training|coaching|race</code></td><td lang="de">Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
@@ -310,7 +310,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
           <li><b>Delta über die laufende Runde</b>: wo du gegenüber der Bestzeit Zeit gewinnst oder verlierst.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
-          <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen (mit <code>--voice</code>).</li>
+          <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen.</li>
           <li><b>Fahrer in dieser Session</b>: Bestzeit, letzte Runde, Auto und dein Rückstand. Saubere Runden der anderen werden mitgeschrieben, aber nur im Arbeitsspeicher; nach dem Beenden sind sie weg. <b>Als Live-Referenz</b> gilt nur für die laufende Session. Dauerhaft bleibt nur, was du mit <b>Speichern</b> auswählst (dann unter „Vergleichsdaten“). iRacing liefert von anderen nur die Position: Zeiten sind genau, Tempo und Bremspunkt daraus berechnet, Tipps zum Gas gibt es nicht.</li>
           <li>Der Link <b>In der Analyse öffnen</b> springt zur laufenden Session in der Analyse.</li>
         </ul>
@@ -322,7 +322,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
           <li><b>Delta over the current lap</b>: where you gain or lose time against your best lap.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
-          <li><b>Race engineer callouts</b>: the latest voice callouts (with <code>--voice</code>).</li>
+          <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
           <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
           <li>The link <b>Open in analysis</b> jumps to the running session in the analysis view.</li>
         </ul>
@@ -397,10 +397,10 @@ pip install -e ".[dev]"</code></pre>
     <!-- ================================================================ -->
     <section id="voice">
       <h2><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></h2>
-<pre><code>mre live --voice
-mre live --voice --voice-lang en --callouts laps,corners</code></pre>
+<pre><code>mre live
+mre live --voice-lang en --callouts laps,fuel</code></pre>
       <div lang="de">
-        <p>Mit <code>--voice</code> spricht ein Renningenieur über die Windows-Sprachausgabe mit dir. Es werden die
+        <p>Ein Renningenieur spricht über die Windows-Sprachausgabe mit dir. Das ist ab Werk eingeschaltet; aus geht es in den Einstellungen oder für einen Lauf mit <code>--no-voice</code>. Es werden die
           Stimmen genutzt, die in Windows installiert sind (z. B. Hedda für Deutsch, Zira für Englisch); zusätzliche
           Software ist nicht nötig. Weitere Stimmen installierst du unter <i>Einstellungen → Zeit und Sprache → Sprache</i>.</p>
         <p>Unter Linux spricht eSpeak NG (<code>sudo apt install espeak-ng</code>) oder Piper (siehe unten); abgespielt wird mit <code>paplay</code>, <code>pw-play</code> oder <code>aplay</code>.</p>
@@ -469,7 +469,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           erscheinen dort in der Sprache der Ansagen.</p>
       </div>
       <div lang="en">
-        <p>With <code>--voice</code> a race engineer talks to you through Windows speech output. It uses the voices
+        <p>A race engineer talks to you through Windows speech output. This is on by default; turn it off in the settings, or for one run with <code>--no-voice</code>. It uses the voices
           installed in Windows (e.g. Hedda for German, Zira for English); no extra software is needed. You can install more
           voices under <i>Settings → Time &amp; language → Language</i>.</p>
         <p>On Linux, eSpeak NG speaks (<code>sudo apt install espeak-ng</code>) or Piper (see below); audio plays through <code>paplay</code>, <code>pw-play</code> or <code>aplay</code>.</p>
@@ -540,7 +540,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
     <section id="settings">
       <h2><span lang="de">Einstellungen</span><span lang="en">Settings</span></h2>
       <div lang="de">
-        <p>Der Reiter <b>Einstellungen</b> im Dashboard bündelt alles, was sich während der Fahrt ändern lässt.
+        <p>Die <b>Einstellungen</b> (Zahnrad oben rechts im Dashboard) bündeln alles, was sich während der Fahrt ändern lässt.
           Läuft <code>mre live --dashboard</code>, wirkt <b>Speichern</b> sofort in der laufenden Session; sonst beim nächsten Start.</p>
         <ul>
           <li><b>Sprachansagen:</b> ein/aus, Sprache, Stimme, Tempo, Lautstärke, welche Ansagen. <b>Testansage</b> spricht einen kurzen Satz.</li>
@@ -554,7 +554,7 @@ mre live --voice --voice-lang en --callouts laps,corners</code></pre>
           Klartext in der Einstellungsdatei und wird nie vollständig an den Browser geschickt.</p>
       </div>
       <div lang="en">
-        <p>The <b>Settings</b> tab in the dashboard collects everything you can change while driving.
+        <p>The <b>settings</b> (gear icon at the top right of the dashboard) collect everything you can change while driving.
           While <code>mre live --dashboard</code> runs, <b>Save</b> applies immediately to the running session; otherwise at the next start.</p>
         <ul>
           <li><b>Voice callouts:</b> on/off, language, voice, rate, volume, which callouts. <b>Test callout</b> speaks a short sentence.</li>

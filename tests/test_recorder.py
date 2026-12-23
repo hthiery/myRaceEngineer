@@ -30,11 +30,12 @@ def test_recorder_writes_laps_and_roundtrips(tmp_path):
 
 
 def test_cli_sim_run(tmp_path, capsys):
-    rc = main(["live", "--sim", "--fast", "--laps", "2", "--seed", "1", "--data-dir", str(tmp_path)])
+    rc = main(["live", "--sim", "--fast", "--laps", "2", "--seed", "1", "--no-voice", "--data-dir", str(tmp_path / "sessions"),
+               "--config", str(tmp_path / "settings.json")])
     assert rc == 0
     out = capsys.readouterr().out
     assert "Runde   1:" in out and "gültig" in out
-    sessions = list(d for d in tmp_path.iterdir() if d.name != "_alltime")
+    sessions = list(d for d in (tmp_path / "sessions").iterdir() if d.name != "_alltime")
     assert len(sessions) == 1
     assert (sessions[0] / "lap_001.csv").exists()
     assert (sessions[0] / "lap_002.csv").exists()
