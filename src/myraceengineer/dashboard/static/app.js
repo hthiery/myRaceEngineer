@@ -323,6 +323,20 @@ function renderGaps(g) {
   }
 }
 
+// Punktestand gegen die nächste Grenze (Strafe oder Disqualifikation); in Teams zählt das ganze Team
+function renderIncidents(s) {
+  const lim = s.incident_limit;
+  document.getElementById("live-inc-row").hidden = s.incidents == null;
+  if (s.incidents == null) return;
+  const count = lim?.count ?? s.incidents;
+  setText("live-inc", lim?.at ? `${count} / ${lim.at}` : `${count}x`);
+  setText("live-inc-sub", !lim ? "" : lim.at ? t("penalty.at").replace("{what}", t(`penalty.${lim.kind}`)).replace("{n}", lim.at)
+    : t("penalty.given").replace("{n}", lim.given));
+  const close = lim?.at != null && lim.left <= 5;
+  setClass("live-inc", close ? "error-text" : "");
+  setClass("live-inc-sub", close ? "error-text" : "");
+}
+
 function renderFuel(fuel) {
   document.getElementById("live-fuel-row").hidden = !fuel;
   if (!fuel) return;
@@ -913,7 +927,7 @@ function renderLive() {
   if (s.mode !== "coaching") document.getElementById("live-ask-text").hidden = true;
   document.getElementById("live-briefing").hidden = !s.briefing_text;
   setText("live-briefing-text", s.briefing_text || "");
-  setText("live-inc", s.incidents == null ? "" : `${t("live.incidents")}: ${s.incidents}x`);
+  renderIncidents(s);
   renderFuel(s.fuel);
 
   const callouts = s.callouts || [];
@@ -1208,6 +1222,9 @@ function fillSettings() {
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
   field("engineer.sectors").value = st.engineer.sectors;
+  field("engineer.penalty_at").value = st.engineer.penalty_at ?? 0;
+  field("engineer.penalty_every").value = st.engineer.penalty_every ?? 0;
+  field("engineer.penalty_kind").value = st.engineer.penalty_kind ?? "drive_through";
   field("engineer.min_corner_loss").value = st.engineer.min_corner_loss;
   field("engineer.corner_timing").value = st.engineer.corner_timing;
   field("engineer.corner_tips").value = st.engineer.corner_tips;
@@ -1274,6 +1291,11 @@ function collectSettings() {
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
+      ...("penalty_at" in settingsUI.data.settings.engineer ? {
+        penalty_at: Number(field("engineer.penalty_at").value),
+        penalty_every: Number(field("engineer.penalty_every").value),
+        penalty_kind: field("engineer.penalty_kind").value,
+      } : {}),
       ...("brake_cue" in settingsUI.data.settings.engineer ? {
         brake_cue: field("engineer.brake_cue").value,
         brake_lead: Number(field("engineer.brake_lead").value),
@@ -1738,6 +1760,20 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   localStorage.setItem(THEME_KEY, next);
   applyTheme(next);
 });
+
+// Live-Ansicht umdrehen; gilt nur für diesen Browser, z. B. den Bildschirm über dem Lenkrad
+const FLIP_KEY = "mre.flip";
+const flipBtn = document.getElementById("flip-toggle");
+function applyFlip(on) {
+  document.body.classList.toggle("is-flipped", on);
+  flipBtn.setAttribute("aria-pressed", on);
+}
+flipBtn.addEventListener("click", () => {
+  const on = !document.body.classList.contains("is-flipped");
+  localStorage.setItem(FLIP_KEY, on ? "1" : "");
+  applyFlip(on);
+});
+applyFlip(localStorage.getItem(FLIP_KEY) === "1");
 
 // Start
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});

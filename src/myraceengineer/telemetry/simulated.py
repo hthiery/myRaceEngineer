@@ -235,6 +235,8 @@ class SimulatedSource:
             "time_total": self._race_seconds,
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
             "time": t, "weather": self._weather(t),
+            # erfunden und niedrig, damit man die Grenze in der Demo auch erlebt
+            "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and self._incident_rate else None,
         }
 
     # (ab Sekunde, Regen, Streckennässe nach irsdk_TrackWetness)

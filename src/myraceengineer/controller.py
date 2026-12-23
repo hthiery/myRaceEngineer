@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import briefing
+from myraceengineer import briefing, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -84,6 +84,7 @@ class LiveController:
             "mode_setting": self.store.get()["mode"]["active"],
             "session_type": self.session_type,
             "weather": self.weather,
+            "incident_limit": self.engineer.incident_status(),
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
         }
@@ -96,6 +97,10 @@ class LiveController:
             return
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
+        limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
+        self.engineer.set_incident_rules(
+            penalties.rules(limits, self.store.get()["engineer"]) if briefing.is_race(self.session_type) else None,
+            (limits or {}).get("team"))
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
         self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):

@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Iterator
 
+from myraceengineer.penalties import parse_limit
 from myraceengineer.gaps import CarState
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -236,6 +237,18 @@ class IRacingSource:
             "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
             "time": _opt_float(ir["SessionTime"]),
             "weather": self._weather(driver_info),
+            "incidents": self._incident_limits(),
+        }
+
+    def _incident_limits(self) -> dict:
+        """Grenzen der Session. Bei Teamrennen zählen die Punkte des ganzen Teams."""
+        ir = self._ir
+        options = (ir["WeekendInfo"] or {}).get("WeekendOptions") or {}
+        return {
+            "team": _to_int(_safe(lambda: ir["PlayerCarTeamIncidentCount"])),
+            "first": parse_limit(options.get("IncidentWarningInitialLimit")),
+            "every": parse_limit(options.get("IncidentWarningSubsequentLimit")),
+            "dq": parse_limit(options.get("IncidentLimit")),
         }
 
     def _weather(self, driver_info: dict) -> dict:
