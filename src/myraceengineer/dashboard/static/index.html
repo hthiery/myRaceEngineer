@@ -71,6 +71,7 @@
         <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
+      <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
       <div id="live-content" hidden>
         <div class="live-info">
           <span id="live-session"></span>
@@ -312,6 +313,7 @@
           <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span data-i18n="set.tabReference"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-settings-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span data-i18n="set.tabDiscord"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
         </div>
 
@@ -460,6 +462,12 @@
                   <td><label><input type="checkbox" name="voice.callouts" value="contact" aria-labelledby="co-contact co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="contact" aria-labelledby="co-contact co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-discord" data-i18n="set.calloutDiscord"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="discord" aria-labelledby="co-discord co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="discord" aria-labelledby="co-discord co-race"></label></td>
                 </tr>
               </tbody>
             </table>
@@ -728,6 +736,31 @@
             <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
           </div>
           <div id="set-g61-status" class="notice" hidden></div>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-discord" aria-labelledby="set-tab-discord" data-settings-panel="discord">
+          <legend><h2 data-i18n="set.tabDiscord"></h2></legend>
+          <p class="muted" data-i18n="dc.intro"></p>
+          <div class="field-group">
+            <label class="check"><input type="checkbox" name="discord.enabled"> <span data-i18n="dc.enabled"></span></label>
+            <label class="check"><input type="checkbox" name="discord.display"> <span data-i18n="dc.display"></span></label>
+          </div>
+          <div class="form-grid">
+            <label><span data-i18n="dc.clientId"></span>
+              <input type="text" name="discord.client_id" inputmode="numeric" pattern="[0-9]{15,25}" autocomplete="off" spellcheck="false" class="num" aria-describedby="dc-help">
+            </label>
+            <label><span data-i18n="dc.clientSecret"></span>
+              <input type="password" name="discord.client_secret" autocomplete="off" spellcheck="false" aria-describedby="dc-help">
+            </label>
+          </div>
+          <p class="muted small" id="dc-help"><span data-i18n="dc.help"></span>
+            <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" class="link">discord.com/developers</a></p>
+          <div class="field-group">
+            <button type="button" id="dc-connect" class="btn" data-i18n="dc.connect"></button>
+            <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
+          </div>
+          <div id="dc-status" class="notice" role="status"></div>
+          <p class="muted small" data-i18n="dc.privacy"></p>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">

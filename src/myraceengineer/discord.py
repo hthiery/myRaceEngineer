@@ -1,0 +1,511 @@
+"""Sprachkanal aus dem lokal laufenden Discord-Client lesen: Kanal, Personen, wer spricht.
+
+Der Client bietet dafür eine Named Pipe (Windows) bzw. einen Unix-Socket an. Ins Internet geht nur der Tausch
+des Zugangscodes gegen ein Token (discord.com), danach läuft alles lokal. Gelesen werden nur Sprachkanäle,
+keine Nachrichten; Namen werden nicht gespeichert.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import select
+import socket
+import struct
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from collections import deque
+from collections.abc import Callable
+from pathlib import Path
+
+TOKEN_URL = "https://discord.com/api/oauth2/token"
+SCOPES = ("rpc", "rpc.voice.read")
+HANDSHAKE, FRAME, CLOSE, PING, PONG = range(5)
+MAX_FRAME = 16 * 1024 * 1024
+ANSWER_TIMEOUT = 10.0
+CONSENT_TIMEOUT = 120.0  # so lange darf die Zustimmung in Discord dauern
+_CHANNEL_EVENTS = ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP")
+
+
+class DiscordError(Exception):
+    """Für Menschen lesbare Meldung; code ist der Fehlercode von Discord, falls es einen gibt."""
+
+    def __init__(self, message: str, code: object = None) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class NotRunning(DiscordError):
+    """Kein Discord da (oder es wurde beendet): später wieder versuchen."""
+
+
+class Denied(NotRunning):
+    pass
+
+
+class LoginNeeded(DiscordError):
+    """Ohne Zustimmung in Discord geht es nicht weiter."""
+
+
+class Cancelled(DiscordError):
+    pass
+
+
+# --- Verbindung ----------------------------------------------------------------------
+
+
+class _UnixPipe:
+    def __init__(self, path: str) -> None:
+        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            self._sock.settimeout(ANSWER_TIMEOUT)
+            self._sock.connect(path)
+        except OSError:
+            self._sock.close()
+            raise
+
+    def read(self, timeout: float) -> bytes:
+        """Vorhandene Daten, b"" nach Ablauf der Zeit."""
+        if not select.select([self._sock], [], [], max(0.0, timeout))[0]:
+            return b""
+        data = self._sock.recv(65536)
+        if not data:
+            raise ConnectionError("Verbindung geschlossen")
+        return data
+
+    def write(self, data: bytes) -> None:
+        self._sock.sendall(data)
+
+    def close(self) -> None:
+        self._sock.close()
+
+
+class _WindowsPipe:
+    """Fragt erst nach, ob Daten da sind: ein wartendes Lesen würde auch das Schreiben blockieren."""
+
+    def __init__(self, path: str) -> None:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        self._file = open(path, "r+b", buffering=0)  # noqa: SIM115
+        self._handle = wintypes.HANDLE(msvcrt.get_osfhandle(self._file.fileno()))
+        self._available = wintypes.DWORD()
+        self._ref = ctypes.byref(self._available)
+        self._peek = ctypes.WinDLL("kernel32", use_last_error=True).PeekNamedPipe
+        self._peek.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID, wintypes.LPVOID,
+                               wintypes.LPVOID]
+        self._peek.restype = wintypes.BOOL
+
+    def read(self, timeout: float) -> bytes:
+        end = time.monotonic() + timeout
+        while True:
+            if not self._peek(self._handle, None, 0, None, self._ref, None):
+                raise ConnectionError("Verbindung geschlossen")
+            if self._available.value:
+                return self._file.read(min(self._available.value, 65536))
+            if time.monotonic() >= end:
+                return b""
+            time.sleep(0.03)
+
+    def write(self, data: bytes) -> None:
+        view = memoryview(data)
+        while view:
+            view = view[self._file.write(view):]
+
+    def close(self) -> None:
+        self._file.close()
+
+
+def pipe_paths() -> list[str]:
+    if os.name == "nt":
+        return [rf"\\.\pipe\discord-ipc-{i}" for i in range(10)]
+    bases = [os.environ.get(k) for k in ("XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP")] + ["/tmp"]
+    subs = ("", "app/com.discordapp.Discord", "snap.discord")  # auch Flatpak und Snap
+    return [str(Path(b, s, f"discord-ipc-{i}")) for b in dict.fromkeys(filter(None, bases)) for s in subs for i in range(10)]
+
+
+def open_pipe():
+    denied = False
+    for path in pipe_paths():
+        try:
+            return _WindowsPipe(path) if os.name == "nt" else _UnixPipe(path)
+        except PermissionError:
+            denied = True
+        except OSError:
+            continue
+    if denied:
+        raise Denied("Discord verweigert die Verbindung")
+    raise NotRunning("Kein laufendes Discord gefunden")
+
+
+# --- Anmeldung -----------------------------------------------------------------------
+
+
+def request_token(client_id: str, secret: str, **grant: str) -> dict:
+    """Code oder Refresh-Token gegen ein Zugangstoken tauschen; expires_at ist die Uhrzeit des Ablaufs."""
+    body = urllib.parse.urlencode({"client_id": client_id, "client_secret": secret, **grant}).encode()
+    # Ohne eigenen User-Agent weist Discord die Anfrage ab
+    req = urllib.request.Request(TOKEN_URL, body, {"User-Agent": "DiscordRpcClient/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as res:
+            data = json.loads(res.read())
+        return {"access_token": data["access_token"], "refresh_token": data.get("refresh_token", ""),
+                "expires_at": time.time() + float(data.get("expires_in", 0))}
+    except urllib.error.HTTPError as exc:
+        try:
+            info = json.loads(exc.read())
+            code, text = info.get("error"), info.get("error_description") or info.get("error")
+        except (ValueError, AttributeError):
+            code = text = None
+        raise DiscordError(f"Discord lehnt die Anmeldung ab: {text or f'HTTP {exc.code}'}", code or exc.code) from exc
+    except (OSError, ValueError, KeyError) as exc:
+        raise DiscordError(f"Anmeldung bei discord.com nicht möglich: {exc}") from exc
+
+
+class Client:
+    """Eine Verbindung zum Client. Nur aus einem Thread benutzen: poll() regelmäßig aufrufen."""
+
+    def __init__(self, client_id: str, cancelled: Callable[[], bool] = lambda: False) -> None:
+        self.client_id = client_id
+        self.channel: dict | None = None  # {"id", "name"}
+        self.members: dict[str, dict] = {}  # Benutzer-ID -> {"name", "speaking", "muted"}
+        self.user_id: str | None = None
+        self._cancelled = cancelled
+        self._pipe = open_pipe()
+        self._buffer = bytearray()
+        self._events: deque[dict] = deque()  # Ereignisse, die beim Warten auf eine Antwort kamen
+        try:
+            self._send(HANDSHAKE, {"v": 1, "client_id": client_id})
+            self._wait(lambda m: m.get("evt") == "READY", ANSWER_TIMEOUT)
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        self._pipe.close()
+
+    def authorize(self) -> str:
+        """Discord fragt den Benutzer um Erlaubnis; Ergebnis ist ein Code für request_token()."""
+        return self._command("AUTHORIZE", {"client_id": self.client_id, "scopes": list(SCOPES)}, CONSENT_TIMEOUT)["code"]
+
+    def login(self, access_token: str) -> None:
+        self.user_id = self._command("AUTHENTICATE", {"access_token": access_token})["user"]["id"]
+
+    def watch(self) -> None:
+        """Ab jetzt dem Sprachkanal folgen, in dem der Benutzer ist."""
+        self._command("SUBSCRIBE", {}, evt="VOICE_CHANNEL_SELECT")
+        self._enter()
+
+    def poll(self, timeout: float = 0.0) -> list[dict]:
+        """Was seit dem letzten Aufruf geschah: channel, joined, left, speaking, silent."""
+        if not self._events:
+            message = self._read(timeout)
+            if message is not None:
+                self._events.append(message)
+        result = []
+        while self._events:
+            result += self._handle(self._events.popleft())
+        return result
+
+    # --- Zustand ---
+
+    def _enter(self) -> None:
+        # Erst abonnieren, dann den Stand holen: so geht niemand verloren, der dazwischen kommt
+        for _ in range(3):
+            channel = self._command("GET_SELECTED_VOICE_CHANNEL")
+            new = channel["id"] if channel else None
+            if new == (self.channel or {}).get("id"):
+                break
+            if self.channel:
+                self._subscribe("UNSUBSCRIBE", self.channel["id"])
+            self.channel, self.members = None, {}
+            if new:
+                self._subscribe("SUBSCRIBE", new)
+                self.channel = {"id": new, "name": channel.get("name") or ""}
+        if channel and self.channel:
+            self.members = {s["user"]["id"]: _member(s) for s in channel.get("voice_states") or []}
+        # Was bis hierher über Personen kam, steckt schon im Stand
+        self._events = deque(e for e in self._events if e.get("evt") not in _CHANNEL_EVENTS)
+
+    def _subscribe(self, command: str, channel_id: str) -> None:
+        for event in _CHANNEL_EVENTS:
+            try:
+                self._command(command, {"channel_id": channel_id}, evt=event)
+            except DiscordError:
+                if command == "SUBSCRIBE":  # den alten Kanal gibt es vielleicht nicht mehr
+                    raise
+
+    def _handle(self, message: dict) -> list[dict]:
+        event, data = message.get("evt"), message.get("data") or {}
+        if event == "VOICE_CHANNEL_SELECT":
+            before = self.channel
+            self._enter()
+            return [{"kind": "channel"}] if self.channel != before else []
+        if event in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"):
+            user, known = data["user"]["id"], self.members.get(data["user"]["id"])
+            self.members[user] = {**_member(data), "speaking": bool(known and known["speaking"])}
+            return [] if known or user == self.user_id else [{"kind": "joined", "name": self.members[user]["name"]}]
+        if event == "VOICE_STATE_DELETE":
+            gone = self.members.pop(data["user"]["id"], None)
+            return [{"kind": "left", "name": gone["name"]}] if gone and data["user"]["id"] != self.user_id else []
+        if event in ("SPEAKING_START", "SPEAKING_STOP"):
+            member, speaking = self.members.get(data["user_id"]), event == "SPEAKING_START"
+            if member and member["speaking"] != speaking:
+                member["speaking"] = speaking
+                return [{"kind": "speaking" if speaking else "silent", "name": member["name"]}]
+        return []
+
+    # --- Protokoll ---
+
+    def _command(self, command: str, args: dict | None = None, timeout: float = ANSWER_TIMEOUT, evt: str | None = None):
+        nonce = str(uuid.uuid4())
+        self._send(FRAME, {"cmd": command, "args": args or {}, "nonce": nonce, **({"evt": evt} if evt else {})})
+        answer = self._wait(lambda m: m.get("nonce") == nonce, timeout)
+        data = answer.get("data")
+        if answer.get("evt") == "ERROR":
+            raise DiscordError(f"{command}: {(data or {}).get('message', 'Fehler')}", (data or {}).get("code"))
+        return data
+
+    def _wait(self, wanted: Callable[[dict], bool], timeout: float) -> dict:
+        end = time.monotonic() + timeout
+        while (left := end - time.monotonic()) > 0:
+            if self._cancelled():
+                raise Cancelled("Abgebrochen")
+            message = self._read(min(left, 0.25))
+            if message is None:
+                continue
+            if wanted(message):
+                return message
+            self._events.append(message)
+        raise DiscordError("Discord antwortet nicht")
+
+    def _send(self, op: int, payload: dict) -> None:
+        self._write(op, json.dumps(payload).encode("utf-8"))
+
+    def _write(self, op: int, body: bytes) -> None:
+        try:
+            self._pipe.write(struct.pack("<II", op, len(body)) + body)
+        except OSError as exc:
+            raise NotRunning("Verbindung zu Discord verloren") from exc
+
+    def _read(self, timeout: float) -> dict | None:
+        """Nächste Nachricht oder None nach Ablauf der Zeit."""
+        end = time.monotonic() + timeout
+        while True:
+            while len(self._buffer) >= 8:
+                op, size = struct.unpack_from("<II", self._buffer)
+                if size > MAX_FRAME:
+                    raise NotRunning("Unverständliche Antwort von Discord")
+                if len(self._buffer) < 8 + size:
+                    break
+                body = bytes(self._buffer[8:8 + size])
+                del self._buffer[:8 + size]
+                if op == PING:
+                    self._write(PONG, body)
+                elif op == CLOSE:
+                    info = json.loads(body or b"{}")
+                    code = info.get("code")
+                    if isinstance(code, int) and code >= 4000:  # z. B. unbekannte Client-ID
+                        raise DiscordError(str(info.get("message") or "Verbindung abgelehnt"), code)
+                    raise NotRunning("Discord hat die Verbindung beendet")
+                elif op == FRAME:
+                    return json.loads(body)
+            try:
+                data = self._pipe.read(max(0.0, end - time.monotonic()))
+            except OSError as exc:
+                raise NotRunning("Verbindung zu Discord verloren") from exc
+            if not data:
+                return None
+            self._buffer += data
+
+
+def _member(state: dict) -> dict:
+    user, voice = state["user"], state.get("voice_state") or {}
+    return {"name": state.get("nick") or user.get("global_name") or user.get("username") or "?", "speaking": False,
+            "muted": any(voice.get(k) for k in ("mute", "self_mute", "deaf", "self_deaf"))}
+
+
+# --- Zugang --------------------------------------------------------------------------
+
+
+def load_token(path: Path | None, client_id: str) -> dict:
+    """Gespeichertes Token, aber nur, wenn es zu dieser Anwendung gehört."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path else {}
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get("client_id") == client_id else {}
+
+
+def save_token(path: Path | None, client_id: str, token: dict) -> None:
+    """Nur für den eigenen Benutzer lesbar (unter Windows gelten die Rechte des Ordners)."""
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump({"client_id": client_id, **token}, f, indent=2)
+    os.replace(tmp, path)
+
+
+def connect(client_id: str, secret: str, path: Path | None, ask: Callable[[], bool] = lambda: True,
+            cancelled: Callable[[], bool] = lambda: False) -> Client:
+    """Verbinden und anmelden. ask() wird vor der Rückfrage in Discord gerufen und kann sie ablehnen."""
+    client = Client(client_id, cancelled)
+    try:
+        token = load_token(path, client_id)
+        if token.get("refresh_token") and token.get("expires_at", 0) < time.time() + 3600:
+            try:
+                token = request_token(client_id, secret, grant_type="refresh_token", refresh_token=token["refresh_token"])
+                save_token(path, client_id, token)
+            except DiscordError as exc:
+                if exc.code != "invalid_grant":  # sonst neu um Erlaubnis fragen
+                    raise
+                token = {}
+        if token.get("access_token"):
+            try:
+                client.login(token["access_token"])
+                return client
+            except DiscordError as exc:
+                if exc.code is None:  # keine Antwort oder Verbindung weg: das Token ist nicht schuld
+                    raise
+        if not ask():
+            raise LoginNeeded("Zustimmung in Discord nötig")
+        token = request_token(client_id, secret, grant_type="authorization_code", code=client.authorize())
+        save_token(path, client_id, token)
+        client.login(token["access_token"])
+        return client
+    except BaseException:
+        client.close()
+        raise
+
+
+# --- Dienst --------------------------------------------------------------------------
+
+
+class DiscordLink:
+    """Hält die Verbindung im Hintergrund, solange sie eingeschaltet ist.
+
+    state: off, setup (Zugangsdaten fehlen), connecting, consent (Zustimmung in Discord offen), ok,
+    waiting (kein Discord), denied (Discord läuft mit anderen Rechten), login (Zustimmung fehlt), error.
+    """
+
+    RETRY = 10.0  # s, bis wieder nach Discord gesucht wird
+    RETRY_ERROR = 60.0
+
+    def __init__(self, store, path: Path | None, announce: Callable[[list[dict]], None]) -> None:
+        self._store, self._path, self._announce = store, path, announce
+        self._changed, self._closed = threading.Event(), False
+        self._may_ask = False  # Discord drängt sich nur nach einem Klick in den Vordergrund, nicht beim Start
+        self._status: dict = {"state": "off"}
+        self._thread: threading.Thread | None = None
+        store.subscribe(self._on_settings)
+        if store.get()["discord"]["enabled"]:
+            self._start()
+
+    def status(self) -> dict:
+        return self._status
+
+    def reconnect(self) -> None:
+        """Von Hand neu verbinden; Discord darf dabei um Zustimmung fragen."""
+        if self._status["state"] not in ("connecting", "consent", "ok"):  # sonst fragte Discord zweimal
+            self._may_ask = True
+            self._start()
+
+    def close(self) -> None:
+        self._store.unsubscribe(self._on_settings)
+        self._closed = True
+        self._changed.set()
+        if self._thread is not None:
+            self._thread.join(3)
+
+    def _on_settings(self, old: dict, new: dict) -> None:
+        keys = ("enabled", "client_id", "client_secret")
+        before, after = old["discord"], new["discord"]
+        if any(before[k] != after[k] for k in keys):
+            if self._path and not (after["client_id"] and after["client_secret"]):
+                self._path.unlink(missing_ok=True)
+            self._set("connecting" if after["enabled"] else "off")
+            self._may_ask = True
+            self._start()
+
+    def _start(self) -> None:
+        self._changed.set()
+        if self._thread is None and not self._closed:
+            self._thread = threading.Thread(target=self._run, name="discord", daemon=True)
+            self._thread.start()
+
+    def _set(self, state: str, message: str = "", client: Client | None = None) -> None:
+        channel = client.channel if client else None
+        self._status = {
+            "state": state, "message": message, "channel": channel["name"] if channel else None, "in_channel": channel is not None,
+            "members": [dict(m, me=uid == client.user_id) for uid, m in client.members.items()] if client else []}
+
+    def _ask(self) -> bool:
+        allowed, self._may_ask = self._may_ask, False
+        if allowed:
+            self._set("consent")
+        return allowed
+
+    def _run(self) -> None:
+        while not self._closed:
+            self._changed.clear()
+            cfg, retry = self._store.get()["discord"], None
+            if self._closed:
+                return
+            if not cfg["enabled"]:
+                self._set("off")
+            elif not (cfg["client_id"] and cfg["client_secret"]):
+                self._set("setup")
+            else:
+                try:
+                    self._follow(cfg)
+                except Cancelled:
+                    continue
+                except Denied as exc:
+                    self._set("denied", str(exc))
+                    retry = self.RETRY
+                except NotRunning as exc:
+                    self._set("waiting", str(exc))
+                    retry = self.RETRY
+                except LoginNeeded:
+                    self._set("login")
+                except DiscordError as exc:
+                    self._set("error", str(exc))
+                    print(f"Discord: {exc}")
+                    retry = self.RETRY_ERROR if exc.code is None else None  # eine Ablehnung bleibt eine
+                except Exception as exc:  # die Anzeige darf den Rest nie stören
+                    self._set("error", "Unerwartete Antwort von Discord")
+                    print(f"Discord: {type(exc).__name__}: {exc}")
+                    retry = self.RETRY_ERROR
+            self._changed.wait(retry)
+
+    def _follow(self, cfg: dict) -> None:
+        if self._status["state"] not in ("waiting", "denied"):  # beim Suchen nicht hin und her springen
+            self._set("connecting")
+        client = connect(cfg["client_id"], cfg["client_secret"], self._path, self._ask, self._changed.is_set)
+        try:
+            client.watch()
+            while not self._changed.is_set():
+                self._set("ok", client=client)
+                events = [e for e in client.poll(0.25) if e["kind"] in ("joined", "left")]
+                if events:
+                    self._set("ok", client=client)
+                    self._announce(events)
+        finally:
+            client.close()
+        raise Cancelled("Abgebrochen")
+
+
+def sayable_name(name: str) -> str:
+    """Anzeigenamen sprechbar machen: ohne Team-Kürzel in Klammern, Zusätze hinter | und Sonderzeichen."""
+    plain = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", name).split("|")[0]
+    plain = " ".join("".join(c if c.isalnum() or c in "-'’." else " " for c in plain).split())
+    return plain[:30].strip(" -.'’")

@@ -1021,6 +1021,25 @@ function renderFast() {
   setText("live-gear", s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—"));
 }
 
+/** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
+function renderDiscord(d) {
+  const box = document.getElementById("live-discord");
+  box.hidden = d?.state !== "ok";
+  const key = box.hidden ? "" : `${getLang()}|${JSON.stringify(d)}`;
+  if (key === live.discordKey) return;
+  live.discordKey = key;
+  if (box.hidden) return;
+  document.getElementById("dc-channel").textContent = discordChannel(d);
+  document.getElementById("dc-members").replaceChildren(...d.members.map((m) => {
+    const state = m.speaking ? t("dc.speaking") : m.muted ? t("dc.muted") : "";
+    const li = el("li", { class: m.speaking ? "is-speaking" : m.muted ? "is-muted" : "", title: state, text: m.name });
+    if (m.muted) li.insertAdjacentHTML("beforeend", '<svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg>');
+    if (state) li.append(el("span", { class: "sr-only", text: ` ${state}` }));
+    return li;
+  }));
+}
+function discordChannel(d) { return !d.in_channel ? t("dc.none") : d.channel || t("dc.call"); }
+
 function renderLive() {
   const s = live.last;
   if (!s) return;
@@ -1036,6 +1055,7 @@ function renderLive() {
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
+  renderDiscord(s.available ? s.discord : null);
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (!s.available || !s.connected) return;
 
@@ -1420,6 +1440,15 @@ function fillSettings() {
   testBtn.title = canTest ? "" : t("set.voiceTestNA");
   document.getElementById("set-contact-play").disabled = !canTest;
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
+  const dc = st.discord;  // ein älterer Server kennt es noch nicht
+  for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
+  field("discord.enabled").checked = !!dc?.enabled;
+  field("discord.display").checked = dc?.display !== false;
+  field("discord.client_id").value = dc?.client_id ?? "";
+  field("discord.client_secret").value = "";
+  field("discord.client_secret").placeholder = dc?.client_secret_set ? `${t("dc.secretSet")} ${dc.client_secret_hint}` : "";
+  document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
+  loadDiscord();
   field("app.developer").checked = !!st.app.developer;
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -1499,6 +1528,11 @@ function collectSettings() {
   };
   const token = field("garage61.token").value.trim();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
+  if (settingsUI.data.settings.discord) {
+    const secret = field("discord.client_secret").value.trim();
+    payload.discord = { enabled: field("discord.enabled").checked, display: field("discord.display").checked,
+      client_id: field("discord.client_id").value.trim(), ...(secret ? { client_secret: secret } : {}) };
+  }
   return payload;
 }
 
@@ -1545,6 +1579,29 @@ async function checkG61() {
   if (!st.driving_data) lines.push(t("set.g61NoDriving"));
   box.replaceChildren(...lines.map((l) => el("div", { text: l })));
 }
+
+// Stand der Verbindung, solange der Reiter offen ist
+async function loadDiscord() {
+  const box = document.getElementById("dc-status");
+  if (!settingsUI.data?.settings.discord) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
+  const d = await getJSON("/api/discord").catch(() => null);
+  if (!d) return;
+  box.className = `notice ${d.state === "ok" ? "notice-ok" : ["error", "denied", "login"].includes(d.state) ? "notice-error" : ""}`;
+  const people = d.in_channel ? `: ${d.members.map((m) => m.name).join(", ")}` : "";
+  const text = [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
+  if (box.textContent !== text) box.textContent = text;
+}
+setInterval(() => {
+  if (!document.hidden && !form.hidden && document.getElementById("set-panel-discord").offsetParent) loadDiscord();
+}, 1000);
+document.getElementById("dc-connect").addEventListener("click", async () => {
+  field("discord.enabled").checked = true;
+  if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
+  await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
+  loadDiscord();
+});
+document.getElementById("dc-clear").addEventListener("click", () =>
+  saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } }));
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
 form.addEventListener("invalid", () => {

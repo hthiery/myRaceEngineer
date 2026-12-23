@@ -46,6 +46,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
+- Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
@@ -61,6 +62,9 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 - [ ] Incident-Grenzen für Strafe und Disqualifikation
 - [ ] Verkehr im Rennen, besonders mit mehreren Klassen
 - [ ] Neue Live-Ansicht
+
+**Nur mit einem nachgebauten Client geprüft:**
+- [ ] Discord
 
 **Geplant:**
 - [ ] Setup-Vorschläge
@@ -131,6 +135,7 @@ src/myraceengineer/
     devtools.py             Entwickler-Seite (eigener Webserver)
     pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
+    discord.py              Sprachkanal aus dem lokalen Discord-Client
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)

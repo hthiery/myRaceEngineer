@@ -12,6 +12,7 @@ from myraceengineer.buttons import ACTIONS, make_watcher
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
+from myraceengineer.discord import DiscordLink
 from myraceengineer.engineer import address
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
@@ -71,6 +72,7 @@ class Runtime:
         self._notice_lock = threading.Lock()
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
+        self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
         self.buttons = make_watcher(self._bindings, self.press_button)
         if self.buttons is not None:
             self.buttons.start()
@@ -114,7 +116,13 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
-        return self.dev.apply({**state, "demo": self.demo.status(), "restarted": self.restarted})
+        return self.dev.apply({**state, "demo": self.demo.status(), "restarted": self.restarted,
+                               "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
+
+    def _on_discord(self, events: list[dict]) -> None:
+        controller = self.controller
+        if controller is not None:  # ohne Session spricht niemand
+            controller.engineer.on_discord(events)
 
     def fast_snapshot(self) -> dict:
         live = self._live
@@ -146,7 +154,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -210,6 +218,7 @@ class Runtime:
         self.demo.block()
         self.close_dashboard()
         self._sync_dev(False)
+        self.discord.close()
         live, self._live = self._live, None
         if live is not None:
             live[1].close()
