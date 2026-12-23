@@ -15,7 +15,7 @@ from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "briefing", "weather")
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -66,8 +66,8 @@ DEFAULTS: dict = {
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
         "coaching_callouts": ["laps", "incidents", "gaps", "weather"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"],
-        "callouts_version": 3,  # Stand der Ansagearten, siehe _migrate()
+        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather"],
+        "callouts_version": 4,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -299,7 +299,12 @@ def _migrate(raw) -> None:
                     kinds.append("contact")
         elif engineer.get("contact_comments") == "off":
             engineer["contact_comments"] = "dry"
-        raw.setdefault("mode", {})["callouts_version"] = 3
+    if version in (0, 1, 2, 3):
+        mode = raw.setdefault("mode", {})
+        kinds = mode.get("race_callouts")
+        if isinstance(kinds, list) and "pit" not in kinds:
+            kinds.append("pit")
+        mode["callouts_version"] = 4
 
 
 class SettingsStore:

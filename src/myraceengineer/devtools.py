@@ -44,6 +44,7 @@ ALERTS = {
     "wrong_dry": {"kind": "wrong_dry", "level": "yellow", "wetness": 4},
     "wrong_wet": {"kind": "wrong_wet", "level": "yellow", "wetness": 1},
     "fuel": {"kind": "fuel", "level": "yellow", "laps_left": 1.8, "laps_to_go": 4.3},
+    "box": {"kind": "box", "level": "yellow", "litres": 42, "full": False, "position": 8},
     "limit": {"kind": "limit", "level": "yellow", "penalty": "drive_through", "left": 2},
 }
 
@@ -69,6 +70,10 @@ def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], None
     return lambda e: e.comment_contact(Verdict(kind, "", "9", "Kai Sommer", count), style)
 
 
+def _pit(kind: str, **values) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_pit([{"kind": kind, **values}])
+
+
 def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
     def car(name: str, gap: float, trend: float, position: int) -> dict:
         return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
@@ -89,6 +94,10 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "contact_own_dry": _contact("own", 0, "dry"),
     "contact_own_strong": _contact("own", 0, "strong"),
     "fuel": lambda e: e._fuel_callout({"laps_left": 1.8, "to_add": 4.2}),
+    "pit_window": _pit("window"), "pit_next": _pit("next"), "pit_box": _pit("box", litres=42, full=False, position=8),
+    "pit_box_again": _pit("box_again"), "pit_approach": _pit("approach", limit=72), "pit_speeding": _pit("speeding", limit=72),
+    "pit_repair": _pit("repair", seconds=40), "pit_go": _pit("go"), "pit_exit": _pit("exit", position=8, short=0),
+    "pit_limiter_off": _pit("limiter_off"),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,

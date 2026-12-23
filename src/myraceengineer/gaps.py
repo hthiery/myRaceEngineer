@@ -130,7 +130,7 @@ class GapTracker:
             self._first_lap = me.lap
 
         b = self.behind
-        if b is not None and b.laps == 0 and me.lap > self._first_lap:  # nicht im Startgetümmel
+        if b is not None and b.laps == 0 and me.lap > self._first_lap and not me.on_pit_road:  # nicht im Startgetümmel
             if SIDE_BY_SIDE <= b.gap < CLOSE_BEHIND and not self._close_warned:
                 self._close_warned = True
                 events["close_behind"] = b

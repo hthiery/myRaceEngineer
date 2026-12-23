@@ -280,7 +280,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert live.external is not None
 
     ctl.set_session_type("Race")
-    assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"}
+    assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
     assert ctl.status()["mode"] == "race"

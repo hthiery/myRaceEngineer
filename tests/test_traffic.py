@@ -97,7 +97,8 @@ def test_demo_race_shows_both():
         live.process(s)
         if i % 3 == 0:
             live.update_cars(*src.cars())
-    assert [t.split(",")[0] for t in said] == ["Schnellere Klasse von hinten", "Überrundeter voraus"]
+    kinds = [t.split(",")[0] for t in said]  # nach dem Boxenstopp begegnet man sich noch einmal
+    assert kinds[:2] == ["Schnellere Klasse von hinten", "Überrundeter voraus"] and len(set(kinds)) == 2
     assert set(live.snapshot()["traffic"]) == {"behind", "ahead"}
 
 
@@ -105,7 +106,7 @@ def test_settings(tmp_path):
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"mode": {"race_callouts": ["laps"], "callouts_version": 1}}))
     store = SettingsStore(path)
-    assert store.get()["mode"]["race_callouts"] == ["laps", "traffic"]
+    assert store.get()["mode"]["race_callouts"] == ["laps", "traffic", "pit"]
     store.update({"mode": {"race_callouts": ["laps"]}, "engineer": {"traffic_gap": 0}})
     assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps"]  # abgewählt bleibt abgewählt
     with pytest.raises(SettingsError):

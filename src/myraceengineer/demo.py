@@ -23,7 +23,7 @@ from myraceengineer.telemetry.simulated import SimulatedSource
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
 # der Schauer zeigt die Ansagen zu Wetter und Reifen.
 RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
-        "rain": True, "traffic": True}
+        "rain": True, "traffic": True, "pit_stops": True}
 
 
 class DemoUnavailable(RuntimeError):

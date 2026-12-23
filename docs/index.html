@@ -468,6 +468,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               Einmal pro Annäherung, nicht in der ersten Runde und nicht in der Box. „Blaue Flagge“ leitet die App aus Runden und Abstand ab. In der Live-Ansicht steht der Verkehr unter den Abständen.
               Den Abstand stellst du unter Einstellungen → Ansagen ein, 0 schaltet alles ab.</td>
               <td>„Blaue Flagge, der Führende kommt, 2,9 Sekunden.“ „Überrundeter voraus, 2,8 Sekunden.“</td></tr>
+            <tr><td><code>pit</code></td><td>Boxenstopp. <b>Im Rennen:</b> ab wann ein Stopp bis ins Ziel reicht, eine Runde vorher und in der letzten möglichen
+              Runde die Box mit Spritmenge und ungefährer Position danach, nach dem Stopp Platz und Reichweite. Die Position kommt erst, wenn im Rennen jemand
+              gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
+              Warnung bei zu hohem Tempo, vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
+              <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
             <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
               „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
               Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
@@ -549,6 +554,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               Once per approach, not on the first lap and not in the pits. The app derives “blue flag” from laps and gap. The live view shows traffic below the gaps.
               Set the gap under Settings → Callouts; 0 turns everything off.</td>
               <td>“Blue flag, the leader is coming, 2.9 seconds.” “Lapped car ahead, 2.8 seconds.”</td></tr>
+            <tr><td><code>pit</code></td><td>Pit stop. <b>In races:</b> when one stop is enough to finish, one lap ahead and on the last possible lap the call to
+              box with the fuel amount and the approximate position afterwards, after the stop your position and range. The position needs at least one observed stop in
+              the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
+              fast, a forgotten limiter, repair time and “Done, go go go!”.</td>
+              <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
             <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
               “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
               how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and

@@ -148,8 +148,8 @@ def test_replay_drives_the_recorded_laps(recordings):
         live.process(s)
         assert last is None or s.lap > last.lap or s.lap_dist_pct >= last.lap_dist_pct
         last = s
-    done = [lap["lap_time"] for lap in live.laps if lap["complete"]]
-    assert len(done) >= 5
+    done = [lap["lap_time"] for lap in live.laps if lap["complete"] and not lap["pit"]]
+    assert len(done) >= 4
     assert all(min(times) * 0.99 < t < max(times) * 1.02 for t in done) and len({round(t, 2) for t in done}) > 2
     cars, me = source.cars()
     assert me == 0 and len(cars) == 12 and all(0 <= c.pct < 1 for c in cars)
