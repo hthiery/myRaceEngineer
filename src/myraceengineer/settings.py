@@ -146,7 +146,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 DEFAULTS["commands"] = {  # siehe commands.py und voicecmd.py
     "auto_fuel": False,  # im Rennen beim Einfahren in die Box die nötige Spritmenge einstellen
     "microphone": "",  # Teil des Gerätenamens; leer = Windows-Standard
-    "ffb_at_start": True,  # FFB-Stärke aus MAIRA beim Start ansagen (still, wenn MAIRA fehlt)
+    "ffb_at_start": False,  # FFB-Stärke aus MAIRA beim Start ansagen
 }
 
 DEFAULTS["friend"] = {  # siehe friend.py
