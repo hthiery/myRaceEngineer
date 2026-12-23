@@ -264,6 +264,7 @@ def build_parser() -> argparse.ArgumentParser:
     app.add_argument("--no-browser", action="store_true", help="Browser nicht öffnen")
     app.add_argument("--data-dir", default=None, help="Ordner mit Aufzeichnungen")
     app.add_argument("--config", default=None, help=_CONFIG_HELP)
+    app.add_argument("--no-watchdog", action="store_true", help="ohne Wächter: nach einem Fehler nicht neu starten")
     app.set_defaults(func=run_app)
 
     live = sub.add_parser("live", help="Live-Anzeige und Aufzeichnung")

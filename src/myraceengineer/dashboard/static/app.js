@@ -41,7 +41,7 @@ async function getJSON(url, options = {}) {
   try {
     res = await fetch(url, options);
   } catch (err) {
-    if (err instanceof TypeError) setAppDown(true);  // keine Antwort: Hauptanwendung läuft nicht
+    if (err instanceof TypeError || err.name === "TimeoutError") setAppDown(true);  // keine Antwort
     throw err;
   }
   setAppDown(false);
@@ -50,19 +50,53 @@ async function getJSON(url, options = {}) {
   return body;
 }
 // Die Seite läuft ohne Hauptanwendung weiter, sagt das deutlich und verbindet sich von selbst wieder.
-let appDown = false;
+// Kurz weg (Neustart nach einem Fehler): alles bleibt stehen, auch Eingaben; nur ein Banner sagt Bescheid.
+let appDown = false, downSince = 0, downTimer = null;
+const DOWN_LONG = 90000;  // ms, danach läuft sie wohl wirklich nicht
+
+function showDown(title, hint) {
+  document.getElementById("app-down").hidden = !title;
+  setText("down-title", title || "");
+  setText("down-hint", hint || "");
+}
 function setAppDown(down) {
   if (down === appDown) return;
   appDown = down;
+  clearTimeout(downTimer);
   document.body.classList.toggle("is-down", down);
-  document.getElementById("app-down").hidden = !down;
-  if (!down) {
-    loadMode();
-    route();
+  document.body.classList.toggle("has-live", !!live.last?.connected);  // letzte Werte stehen lassen
+  document.getElementById("app-down").classList.toggle("is-back", !down);
+  if (down) {
+    downSince = Date.now();
+    const known = performance.now() > 10000 || !!live.last?.available;  // sonst war die App nie da
+    const off = () => showDown(t("down.title"), t("down.hint"));
+    if (!known) return off();
+    showDown(t("down.lostTitle"), t("down.lostHint"));
+    downTimer = setTimeout(off, DOWN_LONG);
+    return;
   }
+  const seconds = Math.max(1, Math.round((Date.now() - downSince) / 1000));
+  // iRacing braucht nach dem Neustart einen Moment; so lange nicht auf „Warte auf Telemetrie“ springen
+  if (live.last?.connected && !live.last.demo?.running) live.holdUntil = Date.now() + 20000;
+  showDown(t("down.backTitle"), t("down.backHint").replace("{n}", seconds));
+  getJSON("/api/live").then((s) => {
+    if (s.restarted && !appDown) setText("down-title", t("down.backError"));
+  }).catch(() => {});
+  downTimer = setTimeout(() => showDown(), 8000);
+  loadMode();
+  const view = location.hash.slice(1).split("/")[0];
+  const intact = view === "settings" ? settingsUI.loaded && !form.hidden
+    : view === "analysis" && analysis.detail && document.getElementById("no-sessions").hidden;
+  if (!intact) route();
 }
-setInterval(() => {
-  if (!document.hidden && !live.stream) getJSON("/api/live").catch(() => {});
+// Prüft die Verbindung; ein hängender Server nimmt sie noch an, antwortet aber nicht
+let checking = false;
+setInterval(async () => {
+  if (live.stream && Date.now() - live.heard > 6000) dropStream();
+  if (document.hidden || live.stream || checking) return;
+  checking = true;
+  await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => {});
+  checking = false;
 }, 2000);
 
 function sendJSON(url, method, payload) {
@@ -869,19 +903,21 @@ function renderCompare(chartsEl) {
 
 // ---------- Live ----------------------------------------------------------------------
 
-const live = { stream: null, timer: null, frame: 0, lapsKey: null, last: null };
+const live = { stream: null, timer: null, frame: 0, lapsKey: null, last: null, heard: 0, holdUntil: 0 };
 
 async function pollLive() {
   let s;
   try {
-    s = await getJSON("/api/live");
+    s = await getJSON("/api/live", { signal: AbortSignal.timeout(4000) });
   } catch {
+    if (live.last?.connected) return;  // letzte Werte stehen lassen
     s = { available: false };
   }
   showLive(s);
 }
 
 function showLive(s) {
+  if (s.available && !s.connected && live.last?.connected && Date.now() < live.holdUntil) return;
   const joined = s.connected && !live.last?.connected;
   live.last = s;
   if (joined) loadRivals();
@@ -1159,19 +1195,26 @@ function openStream() {
   if (live.stream || document.hidden) return;
   clearTimeout(live.timer);
   const stream = live.stream = new EventSource("/api/live/stream");
-  stream.addEventListener("state", (e) => showLive(JSON.parse(e.data)));
+  live.heard = Date.now();
+  stream.addEventListener("state", (e) => {
+    live.heard = Date.now();
+    setAppDown(false);
+    showLive(JSON.parse(e.data));
+  });
+  stream.addEventListener("ping", () => { live.heard = Date.now(); });
   stream.addEventListener("fast", (e) => {
+    live.heard = Date.now();
     if (!live.last?.connected) return;
     Object.assign(live.last, JSON.parse(e.data));
     live.frame ||= requestAnimationFrame(renderFast);
   });
-  stream.addEventListener("error", async () => {
-    if (live.stream !== stream) return;
-    closeStream();
-    await pollLive();  // zeigt auch, ob der Server überhaupt noch da ist
-    clearTimeout(live.timer);
-    if (live.active) live.timer = setTimeout(openStream, 250);
-  });
+  stream.addEventListener("error", () => { if (live.stream === stream) dropStream(); });
+}
+async function dropStream() {
+  closeStream();
+  await pollLive();  // zeigt auch, ob der Server überhaupt noch da ist
+  clearTimeout(live.timer);
+  if (live.active) live.timer = setTimeout(openStream, appDown ? 1000 : 250);
 }
 function closeStream() {
   live.stream?.close();

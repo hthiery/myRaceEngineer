@@ -29,6 +29,7 @@ from myraceengineer.voice.piper_worker import FILE_MARK, UPSET_MARK, spoken
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
 DEFAULT_MAX_AGE = 8.0
+STUCK_AFTER = 60.0  # s: so lange spricht keine Ansage
 
 
 class Speaker(Protocol):
@@ -136,6 +137,7 @@ class _QueueSpeaker:
         self._closed = False
         self.spoken = 0
         self.dropped = 0
+        self._speaking: float | None = None  # seit wann die laufende Ansage gesprochen wird
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
@@ -145,6 +147,13 @@ class _QueueSpeaker:
         self._counter += 1
         clean = (UPSET_MARK if upset else "") + " ".join(text.split())
         self._queue.put(_Item((-priority, self._counter), clean, time.monotonic()))
+
+    @property
+    def broken(self) -> bool:
+        """Sprechprozess beendet oder hängen geblieben."""
+        since = self._speaking
+        return not self._closed and (not self._thread.is_alive()
+                                     or (since is not None and time.monotonic() - since > STUCK_AFTER))
 
     def _speak(self, text: str) -> None:
         raise NotImplementedError
@@ -159,12 +168,14 @@ class _QueueSpeaker:
                 self.dropped += 1  # veraltet
                 self._queue.task_done()
                 continue
+            self._speaking = time.monotonic()
             try:
                 self._speak(item.text)
                 self.spoken += 1
             except (OSError, ValueError):
                 break
             finally:
+                self._speaking = None
                 self._queue.task_done()
 
     def wait_idle(self, timeout: float = 30.0) -> bool:

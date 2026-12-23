@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -46,6 +47,9 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
     return test
 
 
+_RESTARTED = {"de": "Ich wurde nach einem Fehler neu verbunden.", "en": "I was reconnected after an error."}
+
+
 class Runtime:
     """Hält alles, was über einzelne Sessions hinweg lebt. Eine Session läuft von begin() bis end()."""
 
@@ -61,10 +65,38 @@ class Runtime:
         self.info: SessionInfo | None = None
         self.recorder: SessionRecorder | None = None
         self._live: tuple[LiveSession, LiveController] | None = None
+        self.health = None  # watchdog.Health, wenn ein Wächter läuft
+        self.restarted: str | None = None  # Neustart nach "crash" oder "hang"
+        self.notice: str | None = None  # Hinweis darauf, noch nicht gesprochen
+        self._notice_lock = threading.Lock()
+        self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.buttons = make_watcher(self._bindings, self.press_button)
         if self.buttons is not None:
             self.buttons.start()
+
+    # --- Nach Fehlern ----------------------------------------------------------------
+
+    def restarted_after(self, reason: str) -> None:
+        voice = self.store.get()["voice"]
+        self.restarted = reason
+        self.notice = _RESTARTED[voice["lang"]] if voice["enabled"] else None
+
+    def take_notice(self) -> str | None:
+        """Den Hinweis genau einmal herausgeben."""
+        with self._notice_lock:
+            text, self.notice = self.notice, None
+            return text
+
+    def revive_voice(self) -> None:
+        """Eine ausgefallene Stimme neu starten; der Rest der Anwendung läuft weiter."""
+        controller = self.controller
+        if (controller is None or not getattr(controller.speaker, "broken", False)
+                or time.monotonic() - self._revived < 60):
+            return
+        self._revived = time.monotonic()
+        print("Die Sprachausgabe ist ausgefallen und startet neu")
+        threading.Thread(target=controller.restart_voice, name="voice-restart", daemon=True).start()
 
     # --- Zustand ---------------------------------------------------------------------
 
@@ -82,7 +114,7 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
-        return self.dev.apply({**state, "demo": self.demo.status()})
+        return self.dev.apply({**state, "demo": self.demo.status(), "restarted": self.restarted})
 
     def fast_snapshot(self) -> dict:
         live = self._live
@@ -158,7 +190,9 @@ class Runtime:
                                     history=SessionStore(self.data_dir))
         controller.start()
         self._live = (session, controller)
-        if settings["voice"]["enabled"]:
+        if (notice := self.take_notice()) is not None:
+            engineer.announce(notice)
+        elif settings["voice"]["enabled"]:
             engineer.greet()
         return self._live
 

@@ -132,6 +132,7 @@ class DevTools:
                 "Dashboard": rt.server.url if rt.server else None, "Offene Live-Ansichten": rt.server.streams if rt.server else 0,
                 "Aufzeichnungen": str(rt.data_dir), "Einstellungen": str(rt.store.path) if rt.store.path else None,
                 "Lenkradknöpfe": rt.buttons is not None,
+                "Wächter": {None: "an" if rt.health else "aus", "crash": "an, Neustart nach Absturz", "hang": "an, Neustart nach Hänger"}[rt.restarted],
                 "Threads": ", ".join(sorted(t.name for t in threading.enumerate())),
             },
             "source": ("demo" if demo["running"] else "iracing") if session is not None else None,
@@ -222,7 +223,24 @@ class DevTools:
             self.runtime.demo.stop()
         return {"ok": True}
 
+    def fault(self, kind: str) -> dict:
+        """Fehler herbeiführen, um den Wächter zu testen."""
+        if kind not in ("crash", "hang"):
+            raise DevError(f"Unbekannter Fehler: {kind}")
+        if self.runtime.health is None:
+            raise DevError("Kein Wächter aktiv, die Anwendung würde nicht neu starten")
+        if self.runtime.info is not None:
+            raise DevError("In einer echten Session gesperrt")
+        print(f"Testfehler von der Entwickler-Seite: {kind}")
+        if kind == "hang":
+            self.runtime.health.silent = True
+        else:
+            threading.Timer(0.3, os._exit, (1,)).start()  # erst noch antworten
+        return {"ok": True}
+
     def post(self, path: str, body: dict) -> dict:
+        if path == "/api/fault":
+            return self.fault(body.get("kind"))
         if path == "/api/alert":
             seconds = body.get("seconds", 10)
             if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not 1 <= seconds <= 600:

@@ -42,6 +42,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
+- Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen
 - Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
@@ -123,6 +124,7 @@ src/myraceengineer/
     version.py              Version aus dem letzten Git-Tag
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
+    watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)
   Telemetrie

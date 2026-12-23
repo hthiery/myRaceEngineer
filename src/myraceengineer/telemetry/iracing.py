@@ -29,6 +29,7 @@ class IRacingSource:
         self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
         self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
         self._rivals_due = 0.0
+        self.last_loop = 0.0  # Lebenszeichen für die Selbstprüfung, auch ohne Messpunkte in der Garage
 
     def connect(self) -> bool:
         if self._ir.is_initialized and self._ir.is_connected:
@@ -80,6 +81,7 @@ class IRacingSource:
         """
         ir = self._ir
         while self.connected and not self.stopping:
+            self.last_loop = time.monotonic()
             ir.freeze_var_buffer_latest()
             tick = ir["SessionTick"]
             fresh = tick != self._last_tick

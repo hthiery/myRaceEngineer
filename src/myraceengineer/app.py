@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import signal
 import sys
 import threading
+import time
+import traceback
 import urllib.request
 import webbrowser
 from pathlib import Path
 
-from myraceengineer import devlog
+from myraceengineer import devlog, watchdog
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import MODES
 from myraceengineer.tray import Item, make_tray
@@ -19,6 +22,9 @@ from myraceengineer.voice import list_voices
 
 LOG_MAX = 1_000_000  # Bytes, danach fängt das Protokoll neu an
 RETRY_S = 1.0
+FEED_LIMIT = 20.0  # s ohne Messpunkt oder Lebenszeichen der Quelle während einer Session
+IDLE_LIMIT = 60.0  # s beim Verbinden und Starten (Stimme laden)
+NOTICE_DELAY = 5.0  # s: beginnt bis dahin eine Session, spricht ihr Renningenieur den Hinweis
 
 _TEXT = {
     "de": {
@@ -64,6 +70,9 @@ class App:
         self._thread: threading.Thread | None = None
         self._voices: list[dict] = []
         self._server_lock = threading.Lock()
+        self._tick = time.monotonic()  # letzter Fortschritt im Thread sessions
+        self._feeding = False
+        self._unanswered = 0
 
     # --- Ablauf ----------------------------------------------------------------------
 
@@ -73,6 +82,46 @@ class App:
         self._thread = threading.Thread(target=self._sessions, name="sessions", daemon=True)
         self._thread.start()
         threading.Thread(target=self._load_voices, name="voices", daemon=True).start()
+        if self.runtime.notice is not None:
+            threading.Thread(target=self._announce_restart, name="notice", daemon=True).start()
+
+    def _announce_restart(self) -> None:
+        if not self._stop.wait(NOTICE_DELAY) and (text := self.runtime.take_notice()) is not None:
+            self.runtime.voice_test(text)
+
+    # --- Selbstprüfung -----------------------------------------------------------------
+
+    def health(self) -> str | None:
+        """Was nicht mehr arbeitet und nur ein Neustart behebt, sonst None."""
+        if self._stop.is_set():
+            return None
+        if self._thread is not None and not self._unavailable:
+            if not self._thread.is_alive():
+                return "Die Verarbeitung der Sessions ist beendet"
+            idle = time.monotonic() - max(self._tick, getattr(self._source, "last_loop", 0.0))
+            if idle > (FEED_LIMIT if self._feeding else IDLE_LIMIT):
+                return f"Die Verarbeitung der Telemetrie steht seit {idle:.0f} s"
+        self._unanswered = 0 if self._answers() else self._unanswered + 1
+        if self._unanswered >= 3:
+            return "Das Dashboard antwortet nicht mehr"
+        self.runtime.revive_voice()
+        return None
+
+    def forgive(self) -> None:
+        """Der Rechner hat geschlafen: Wartezeiten zählen neu."""
+        self._tick, self._unanswered = time.monotonic(), 0
+
+    def _answers(self) -> bool:
+        if self.runtime.server is None:  # startet gerade neu
+            return True
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request("GET", "/api/live")
+            return conn.getresponse().status == 200
+        except (OSError, http.client.HTTPException):
+            return False
+        finally:
+            conn.close()
 
     def quit(self) -> None:
         self._stop.set()
@@ -97,6 +146,7 @@ class App:
     def _sessions(self) -> None:
         """Eine Session nach der anderen; Fehler beenden die App nicht."""
         while not self._stop.is_set():
+            self._tick = time.monotonic()
             try:
                 source = self._source = self.make_source()
             except RuntimeError as exc:  # hilft erst nach einem Neustart; Dashboard und Demo laufen weiter
@@ -106,6 +156,7 @@ class App:
             try:
                 while not self._stop.is_set() and not source.connect():
                     self._stop.wait(RETRY_S)
+                    self._tick = time.monotonic()
                 if self._stop.is_set():
                     return
                 info = source.session_info()
@@ -116,13 +167,16 @@ class App:
                 try:
                     self.runtime.begin(source)
                     for _ in self.runtime.feed(source):
+                        self._tick, self._feeding = time.monotonic(), True
                         if self._stop.is_set():
                             break
                 finally:
+                    self._feeding = False
                     self.runtime.end()
                 print("Session beendet")
             except Exception as exc:
                 print(f"Session abgebrochen: {type(exc).__name__}: {exc}")
+                traceback.print_exc()
                 self._stop.wait(RETRY_S)
             finally:
                 source.close()
@@ -232,10 +286,35 @@ def _log_to_file(path: Path) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    data = home_dir() / "data"
+    args.config = args.config or str(data / "settings.json")
+    args.data_dir = args.data_dir or str(data / "sessions")
+    log = Path(args.config).parent / "app.log"
+    if watchdog.start_reason() is None:
+        if _already_running(args.port):  # zweiter Start: nur das Dashboard zeigen
+            print("myRaceEngineer läuft schon")
+            if not args.no_browser:
+                webbrowser.open(f"http://127.0.0.1:{args.port}/#live")
+            return 0
+        if not args.no_watchdog:
+            return _supervise(args, log)
     if sys.stdout is None:
-        _log_to_file(Path(args.config or home_dir() / "data" / "settings.json").parent / "app.log")
+        _log_to_file(log)
     with devlog.captured():
         return _run(args)
+
+
+def _supervise(args: argparse.Namespace, log: Path) -> int:
+    """Diese Instanz wird zum Wächter; die Anwendung läuft in einem eigenen Prozess."""
+    def command(restarted: bool) -> list[str]:
+        quiet = ["--no-browser"] if args.no_browser or restarted else []  # die Seite verbindet sich von selbst
+        return [sys.executable, "-m", "myraceengineer", "app", "--port", str(args.port), "--config", args.config,
+                "--data-dir", args.data_dir, *quiet]
+
+    supervisor = watchdog.Supervisor(command, log)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: supervisor.stop())
+    return supervisor.run()
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -243,27 +322,32 @@ def _run(args: argparse.Namespace) -> int:
     from myraceengineer.settings import SettingsStore
     from myraceengineer.telemetry.iracing import IRacingSource
 
-    data = home_dir() / "data"
-    args.config = args.config or str(data / "settings.json")
-    args.data_dir = args.data_dir or str(data / "sessions")
-    if _already_running(args.port):  # zweiter Start: nur das Dashboard zeigen
-        print("myRaceEngineer läuft schon")
-        if not args.no_browser:
-            webbrowser.open(f"http://127.0.0.1:{args.port}/#live")
-        return 0
     store = SettingsStore(Path(args.config))
-    app = App(make_runtime(args, store), IRacingSource, args.port)
+    runtime = make_runtime(args, store)
+    reason = watchdog.start_reason()
+    if reason in ("crash", "hang"):
+        runtime.restarted_after(reason)
+    app = App(runtime, IRacingSource, args.port)
+    health = watchdog.Health(app.health, app.forgive, app.quit) if reason is not None else None
+    wanted = False
     try:
         app.start()
+        if health is not None:
+            health.start()
+            runtime.health = health
         app.tray = make_tray(app.status, app.menu, app.browse)
-        signal.signal(signal.SIGINT, lambda *_: app.quit())
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: app.quit())
         if store.get()["app"]["open_browser"] and not args.no_browser:
             app.browse()
         if app.tray is not None:
             app.tray.run()
         else:
             app.wait()
+        wanted = app._stop.is_set() or app.tray is not None
     finally:
+        if health is not None:
+            health.stop(wanted)
         app.close()
         print("Beendet.")
     return 0

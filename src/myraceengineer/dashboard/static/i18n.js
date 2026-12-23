@@ -287,6 +287,11 @@ export const STRINGS = {
 
     "live.unavailable": "Keine Live-Daten. Starte die Aufzeichnung mit Dashboard:",
     "down.title": "Die Hauptanwendung läuft nicht.",
+    "down.lostTitle": "Verbindung zur App unterbrochen.",
+    "down.lostHint": "Die letzten Werte bleiben stehen, die Seite verbindet sich von selbst wieder.",
+    "down.backTitle": "Wieder verbunden.",
+    "down.backError": "Ich wurde nach einem Fehler neu verbunden.",
+    "down.backHint": "Ausfall: {n} s",
     "down.hint": "Starte myRaceEngineer, die Seite verbindet sich dann von selbst.",
     "live.waiting": "Warte auf Telemetrie …",
     "demo.start": "Demo starten",
@@ -654,6 +659,11 @@ export const STRINGS = {
 
     "live.unavailable": "No live data. Start recording with the dashboard:",
     "down.title": "The main application is not running.",
+    "down.lostTitle": "Connection to the app lost.",
+    "down.lostHint": "The last values stay on screen, the page reconnects by itself.",
+    "down.backTitle": "Reconnected.",
+    "down.backError": "I was reconnected after an error.",
+    "down.backHint": "Outage: {n} s",
     "down.hint": "Start myRaceEngineer and this page reconnects by itself.",
     "live.waiting": "Waiting for telemetry …",
     "demo.start": "Start demo",

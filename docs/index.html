@@ -230,6 +230,14 @@ pip install -e ".[dev]"</code></pre>
       <p lang="en">When the application has quit, the page stays usable and says “The main application is not running”; it reconnects by itself
         after the next start. On this computer it can also be opened again if it was loaded once before. On other devices on the network this
         only holds for a page that is already open. New data needs the application to be running.</p>
+      <p lang="de">Ein Wächter-Prozess startet die Anwendung nach einem Absturz oder Hänger neu und sagt es an. Eine offene Seite bleibt
+        stehen, zeigt die letzten Werte gedimmt mit einem kurzen Hinweis und verbindet sich von selbst wieder. Alle Meldungen, auch die
+        Fehlerursache, stehen in <code>data/app.log</code>. Nach fünf Neustarts in zehn Minuten gibt der Wächter auf.
+        <code>--no-watchdog</code> schaltet ihn ab. Gespeicherte Runden bleiben erhalten; die laufende Session beginnt als neue Aufzeichnung.</p>
+      <p lang="en">A watchdog process restarts the application after a crash or hang and announces it. An open page stays as it is, shows the
+        last values dimmed with a short note and reconnects by itself. All messages, including the cause of the error, are in
+        <code>data/app.log</code>. After five restarts within ten minutes the watchdog gives up. <code>--no-watchdog</code> turns it off.
+        Saved laps are kept; the current session continues as a new recording.</p>
       <p lang="de">Ohne Konsolenfenster startet sie mit <code>.venv\Scripts\pythonw.exe -m myraceengineer</code>; Meldungen stehen dann in
         <code>data/app.log</code>. Ein zweiter Start öffnet nur das Dashboard. Optionen: <code>--port</code>, <code>--no-browser</code>,
         <code>--data-dir</code>, <code>--config</code>. Unter Linux läuft die Anwendung ohne Symbol bis <kbd>Strg</kbd>+<kbd>C</kbd>.</p>

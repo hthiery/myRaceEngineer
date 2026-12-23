@@ -208,6 +208,9 @@ class LiveController:
         ):
             self._apply_reference(new["garage61"])
 
+    def restart_voice(self) -> None:
+        self._apply_voice(self.store.get()["voice"])
+
     def _apply_voice(self, voice: dict) -> None:
         with self._lock:
             old = self.speaker
