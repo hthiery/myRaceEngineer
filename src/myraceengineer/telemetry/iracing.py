@@ -258,6 +258,7 @@ class IRacingSource:
             "approaching": _to_int(ir["PlayerTrackSurface"]) == 2,  # irsdk_TrkLoc: Ein- und Ausfahrt
             "in_stall": bool(_safe(lambda: ir["PlayerCarInPitStall"])),
             "service": bool(_safe(lambda: ir["PitstopActive"])),
+            "stall_pct": _opt_float(driver_info.get("DriverPitTrkPct")),
             "tank": tank * (share or 1.0) if tank else None,
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
             "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),

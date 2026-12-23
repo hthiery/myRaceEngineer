@@ -326,6 +326,26 @@ function hideTooltip() { tooltip.hidden = true; }
 
 // ---------- Rundentabelle ------------------------------------------------------------
 
+// In der Boxengasse ersetzt der Weg zum Standplatz das Delta; beide liegen übereinander, damit nichts springt.
+// Abstände und Verkehr bleiben daneben sichtbar
+function renderPit(pit) {
+  setClass("live-delta-box", pit ? "is-off" : "");
+  setClass("live-pit", pit ? "" : "is-off");
+  if (!pit) return;
+  const big = (id, value, label) => document.getElementById(id).replaceChildren(value, el("small", { text: label }));
+  if (pit.distance != null) big("pit-main", `${fmtNumber(pit.distance)} m`, t(pit.phase === "exit" ? "pit.toExit" : "pit.toStall"));
+  else if (pit.phase === "stall" && pit.repair) big("pit-main", `${fmtNumber(pit.repair)} s`, t("pit.repair"));
+  else big("pit-main", t(`pit.${pit.phase}`), "");
+  setText("pit-limit", pit.limit ? `${fmtNumber(pit.limit)} ${t("pit.limit")}` : "");
+  setClass("pit-limit", pit.speeding ? "error-text" : "");
+  setText("pit-stall", t("pit.box"));
+  setText("pit-me", t("live.you"));
+  document.getElementById("pit-me").style.setProperty("--way", pit.way);
+  document.getElementById("pit-stall").style.setProperty("--way", pit.box);
+  setText("pit-state", pit.phase !== "stall" ? "" : t(pit.service ? "pit.service" : pit.serviced ? "pit.done" : "pit.waiting"));
+  setText("pit-limiter", pit.limiter == null ? "" : t(pit.limiter ? "pit.limiterOn" : "pit.limiterOff"));
+}
+
 function renderGaps(g) {
   const cars = [g?.behind, g?.ahead];
   document.getElementById("live-gaps").hidden = !g || !(g.position || cars.some(Boolean));
@@ -969,7 +989,8 @@ function renderLive() {
   const offered = demo.available && !demo.running && s.available && !s.connected;
   if (offered && offer.hidden) loadDemoTracks();
   offer.hidden = !offered;
-  document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running");
+  document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running")
+    + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
@@ -1005,6 +1026,7 @@ function renderLive() {
 
   renderGaps(s.gaps);
   renderTraffic(s.traffic);
+  renderPit(s.pit);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
   document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
@@ -1479,9 +1501,12 @@ field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
 document.getElementById("set-g61-lap-clear").addEventListener("click", () => saveSettings({ garage61: { lap_id: "" } }));
 const demoTrack = document.getElementById("demo-track");
-let demoTracks = [];
+const demoScenario = document.getElementById("demo-scenario");
+let demoTracks = [], demoScenarios = [];
 async function loadDemoTracks() {
-  demoTracks = (await getJSON("/api/demo").catch(() => ({ tracks: [] }))).tracks;
+  const offer = await getJSON("/api/demo").catch(() => ({ tracks: [], scenarios: ["race"] }));
+  demoTracks = offer.tracks;
+  demoScenarios = offer.scenarios || ["race"];
   renderDemoTracks();
 }
 function renderDemoTracks() {
@@ -1492,16 +1517,21 @@ function renderDemoTracks() {
     return el("option", { value: d.id, text: `${name} · ${d.car} · ${fmtTime(d.best)}` });
   }), el("option", { value: "", text: t("demo.invented") }));
   demoTrack.value = ids.includes(keep) ? keep : ids[0]; // sonst die zuletzt gefahrene Strecke
+  const chosen = demoScenario.value || display.demo_scenario;
+  demoScenario.replaceChildren(...demoScenarios.map((id) => el("option", { value: id, text: t(`demo.sc_${id}`) })));
+  demoScenario.value = demoScenarios.includes(chosen) ? chosen : demoScenarios[0];
 }
 demoTrack.addEventListener("change", () => {
   saveDisplay({ demo_track: demoTrack.value });
 });
+demoScenario.addEventListener("change", () => saveDisplay({ demo_scenario: demoScenario.value }));
 async function setDemo(action, button) {
   const error = document.getElementById("demo-error");
   error.hidden = true;
   button.disabled = true;
   try {
-    await sendJSON("/api/demo", "POST", action === "start" && demoTrack.value ? { action, track: demoTrack.value } : { action });
+    await sendJSON("/api/demo", "POST", action === "start"
+      ? { action, scenario: demoScenario.value || "race", ...(demoTrack.value ? { track: demoTrack.value } : {}) } : { action });
     await pollLive();
   } catch (err) {
     error.textContent = String(err.message || err);

@@ -107,17 +107,18 @@ def test_sector_starts_of_the_track(info, starts):
 
 def test_pit_info(make_source):
     source, sdk, _ = make_source(100)
-    values = {"DriverInfo": {"DriverCarFuelMaxLtr": 120.0, "DriverCarMaxFuelPct": 0.5},
+    values = {"DriverInfo": {"DriverCarFuelMaxLtr": 120.0, "DriverCarMaxFuelPct": 0.5, "DriverPitTrkPct": 0.98},
               "WeekendInfo": {"TrackPitSpeedLimit": "72.42 kph"}, "EngineWarnings": 0x11, "PlayerTrackSurface": 2,
               "PlayerCarInPitStall": True, "PitstopActive": True, "PitRepairLeft": 12.5, "PitOptRepairLeft": 0.0}
     type(sdk).__getitem__, original = lambda self, key: values.get(key), type(sdk).__getitem__
     try:
         info = source.pit_info()
         assert info["limit"] == pytest.approx(20.117, abs=0.01) and info["tank"] == 60 and info["repair"] == 12.5
+        assert info["stall_pct"] == 0.98
         assert info["limiter"] and info["approaching"] and info["in_stall"] and info["service"]
         values.clear()  # Auto ohne diese Werte
         assert source.pit_info() == {"limit": None, "limiter": None, "approaching": False, "in_stall": False,
-                                     "service": False, "tank": None, "repair": None, "repair_opt": None}
+                                     "service": False, "tank": None, "stall_pct": None, "repair": None, "repair_opt": None}
     finally:
         type(sdk).__getitem__ = original
 

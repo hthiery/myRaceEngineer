@@ -18,12 +18,15 @@ from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
-from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
 
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
 # der Schauer zeigt die Ansagen zu Wetter und Reifen.
 RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
         "rain": True, "traffic": True, "pit_stops": True}
+
+
+FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS
 
 
 class DemoUnavailable(RuntimeError):
@@ -42,6 +45,11 @@ class _PracticeHistory:
             lap = self._session.process(s)
             if lap is not None and lap.valid and (self._best is None or lap.lap_time < self._best.lap_time):
                 self._best = lap
+
+    def seed(self, live: LiveSession) -> None:
+        """Fliegender Start mitten im Rennen: Verbrauch und Rundenzeit sind schon gemessen."""
+        live.fuel.usage.extend(self._session.fuel.usage)
+        live.fuel.lap_times.extend(self._session.fuel.lap_times)
 
     def fuel_per_lap(self, meta: dict, exclude: str | None = None) -> float | None:
         return self._session.fuel.per_lap
@@ -62,7 +70,8 @@ class _NoGarage61:
 
 
 class _Run:
-    def __init__(self, track: str | None = None) -> None:
+    def __init__(self, track: str | None = None, scenario: str = FULL_RACE) -> None:
+        self.scenario = scenario
         self.track = track  # Aufzeichnung, None = erfundene Strecke
         self.stop = threading.Event()
         self.live: tuple[LiveSession, LiveController] | None = None
@@ -105,7 +114,8 @@ class DemoRunner:
     def status(self) -> dict:
         run = self._run
         return {"available": not self._blocked, "running": run is not None,
-                "recorded": run is not None and run.track is not None}
+                "recorded": run is not None and run.track is not None,
+                "scenario": run.scenario if run is not None else None}
 
     def tracks(self) -> list[dict]:
         """Echte Strecken aus den eigenen Aufzeichnungen, zuletzt gefahrene zuerst."""
@@ -125,16 +135,18 @@ class DemoRunner:
         run = self._run
         return run.live[0].fast_snapshot() if run is not None and run.live is not None else {}
 
-    def start(self, track: str | None = None) -> None:
-        """Demo starten, track = ID aus tracks() oder None; läuft sie schon, passiert nichts."""
+    def start(self, track: str | None = None, scenario: str = FULL_RACE) -> None:
+        """Demo starten, track = ID aus tracks() oder None, scenario = FULL_RACE oder aus SCENARIOS; läuft sie schon, passiert nichts."""
         if track is not None and track not in {t["id"] for t in self.tracks()}:
             raise KeyError(track)
+        if scenario != FULL_RACE and scenario not in SCENARIOS:
+            raise KeyError(scenario)
         with self._lock:
             if self._blocked:
                 raise DemoUnavailable("Demo nicht möglich, solange eine Live-Session läuft")
             if self._run is not None:
                 return
-            run = self._run = _Run(track)
+            run = self._run = _Run(track, scenario)
             run.thread = threading.Thread(target=self._drive, args=(run,), name="demo", daemon=True)
             run.thread.start()
 
@@ -159,15 +171,23 @@ class DemoRunner:
     def _drive(self, run: _Run) -> None:
         source = controller = None
         try:
-            source = (ReplaySource.from_store(self._sessions, run.track) if run.track is not None
-                      else self._source_factory())
+            scenario = SCENARIOS.get(run.scenario)
+            if run.track is not None:
+                source = ReplaySource.from_store(self._sessions, run.track, scenario=scenario)
+            elif scenario is not None:
+                source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP))
+            else:
+                source = self._source_factory()
             run.source = source
             info = source.session_info()
             settings = self.store.get()
             engineer = make_engineer(settings, info)
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+            history = _PracticeHistory(source)
+            if scenario is not None and scenario.start_pct:
+                history.seed(session)
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
-                                        _NoGarage61(), history=_PracticeHistory(source))
+                                        _NoGarage61(), history=history)
             controller.start()
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")

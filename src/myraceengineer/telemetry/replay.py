@@ -17,7 +17,7 @@ from dataclasses import replace
 from myraceengineer.analysis import SessionStore
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.telemetry.simulated import SIM_LAP_TIME, SimulatedSource
+from myraceengineer.telemetry.simulated import SIM_LAP_TIME, Scenario, SimulatedSource
 
 MAX_LAPS = 8  # so viele der schnellsten Runden wechseln sich ab
 MAX_SLOWER = 1.05  # langsamere Runden (Verkehr, Fehler) fahren nicht mit
@@ -70,7 +70,8 @@ class _Trace:
 
 class ReplaySource(SimulatedSource):
     def __init__(self, laps: list[Lap], info: SessionInfo, fuel_per_lap: float | None = None,
-                 realtime: bool = True, seed: int | None = None, race: bool = True, max_laps: int | None = None) -> None:
+                 realtime: bool = True, seed: int | None = None, race: bool = True, max_laps: int | None = None,
+                 scenario: Scenario | None = None) -> None:
         """laps: gültige Runden, die schnellste zuerst. race=False: ohne Gegner und unverändert nachgefahren."""
         self._recorded = laps
         self._traces = [_Trace(lap) for lap in laps]
@@ -78,12 +79,15 @@ class ReplaySource(SimulatedSource):
         self._per_lap = fuel_per_lap or FUEL_PER_LAP
         typical = sorted(t.lap_time for t in self._traces)[len(self._traces) // 2]
         race_laps = RACE_SECONDS / typical
-        super().__init__(
-            laps=max_laps or int(race_laps) + 1, realtime=realtime, seed=seed,
+        args = dict(
+            laps=max_laps or int(race_laps) + 1,
             fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
             race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
             session_type=self._info.session_type, opponents=9 if race else 0,
             rain=race, traffic=race, pit_stops=race)
+        if scenario is not None:
+            args = scenario.source_args(typical, self._per_lap)
+        super().__init__(realtime=realtime, seed=seed, **args)
         self._opponent_scale = typical / SIM_LAP_TIME
         self.fuel_per_lap = self._per_lap
 
@@ -126,6 +130,9 @@ class ReplaySource(SimulatedSource):
         t = elapsed = 0.0
         lap, incidents, fuel = 1, 0, self._fuel
         trace, stretch = self._next_trace(None)
+        if self._start_pct:
+            i = next(i for i, s in enumerate(trace.samples) if s.lap_dist_pct >= self._start_pct)
+            elapsed = trace.times[i] * stretch
         incident_at = self._next_incident()
         pending: list | None = None  # [Ticks bis zu den Punkten, (Punkte, Meldung, neben der Strecke)]
         next_wall = time.perf_counter()

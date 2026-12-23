@@ -7,7 +7,7 @@ import random
 import time
 from collections import deque
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -34,12 +34,47 @@ TRAFFIC = ((-0.3, FAST_CLASS_LAP, 0.0, 1, "Kai Sommer"), (-0.07, 112.0, 1.0, 0, 
 
 
 # Boxengasse der erfundenen Rennen (Rundenanteile): Anfahrt, Einfahrt, Standplatz, Ausfahrt
-PIT_NEAR, PIT_IN, PIT_STALL, PIT_OUT = 0.92, 0.955, 0.985, 0.04
+PIT_NEAR, PIT_IN, PIT_STALL, PIT_OUT = 0.92, 0.95, 0.995, 0.04
 PIT_LIMIT = 80 / 3.6  # m/s
 PIT_BRAKE = 25.0  # m/s², so bremst du vor der Einfahrt
 PIT_FLOW, PIT_BASE_S, PIT_TANK = 2.7, 3.0, 100.0  # l/s, s ohne Tanken, l
 PIT_STAY_S = 38.0  # so lange sind die Gegner in der Boxengasse
 RIVAL_STOPS = {1: 2, 4: 3, 6: 4}  # Gegner -> Runde, an deren Ende er stoppt
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """Kurzer Ablauf für die Demo; Längen in Runden, damit er auf jeder Strecke passt."""
+
+    laps: int  # nach so vielen Runden endet die Demo
+    race_laps: int  # so lang ist das Rennen, wichtig für Sprit und Restzeit
+    fuel_laps: float
+    start_pct: float = 0.0  # > 0: fliegend mitten im Rennen, Verbrauch und Rundenzeit sind schon bekannt
+    events: tuple[tuple[float, str, object], ...] = ()  # (s nach dem Start, Ereignis, Wert), siehe inject()
+    repair: float = 0.0  # s Reparatur beim Boxenstopp
+    pit_stops: bool = False
+    traffic: bool = False
+
+    def source_args(self, lap_time: float, per_lap: float) -> dict:
+        return {"laps": self.laps, "race_seconds": (self.race_laps - self.start_pct - 0.4) * lap_time,
+                "fuel": self.fuel_laps * per_lap, "start_pct": self.start_pct, "events": self.events,
+                "repair": self.repair, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
+                "opponents": 9, "session_type": "Race"}
+
+
+SCENARIOS = {
+    # kurz vor Ende der Runde, der Tank ist fast leer: sofort an die Box
+    "pit": Scenario(laps=2, race_laps=16, fuel_laps=1.3, start_pct=0.7, pit_stops=True),
+    # Auffahrunfall kurz nach dem Start, am Ende der Runde zur Reparatur
+    "crash": Scenario(laps=2, race_laps=10, fuel_laps=11.5, repair=25.0,
+                      events=((2.0, "contact", "behind"), (20.0, "pit", None))),
+    "rain": Scenario(laps=3, race_laps=10, fuel_laps=11.5, events=((12.0, "weather", "wet"), (110.0, "weather", "dry"))),
+    # der Führende und eine schnellere Klasse kommen von hinten
+    "traffic": Scenario(laps=3, race_laps=10, fuel_laps=11.5, start_pct=0.8, traffic=True,
+                        events=((25.0, "car", "leader"), (75.0, "car", "faster_class"))),
+    "penalty": Scenario(laps=2, race_laps=10, fuel_laps=11.5,
+                        events=((10.0, "incidents", 1), (30.0, "incidents", 4), (55.0, "incidents", 2), (95.0, "incidents", 4))),
+}
 
 
 def _target_kmh(pct: float) -> float:
@@ -99,6 +134,9 @@ class SimulatedSource:
         rain: bool = False,
         traffic: bool = False,
         pit_stops: bool = False,
+        events: tuple[tuple[float, str, object], ...] = (),
+        repair: float = 0.0,
+        grid: bool = True,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
@@ -108,6 +146,8 @@ class SimulatedSource:
         gleichmäßige Rundenzeiten um 1:28 (eigener Zufall, ändert deine Runden nicht).
         traffic: dazu ein Auto einer schnelleren Klasse und ein Nachzügler, den du überrundest.
         pit_stops: du und einige Gegner fahrt an die Box, du erst, wenn der Sprit ausgeht.
+        events: (s, Ereignis, Wert) wie bei inject(), zur angegebenen Zeit ausgelöst.
+        repair: s Reparatur beim ersten Boxenstopp. grid: im Rennen erst einige Sekunden in der Startaufstellung.
         rain: ein Schauer nach RAIN; gefahren wird durchgehend auf Trockenreifen.
         """
         self._laps = laps
@@ -122,15 +162,21 @@ class SimulatedSource:
         self._session_type = session_type
         self._rain = rain
         self._pit_stops = pit_stops
+        self._events = deque(events)
+        self._repair = repair
+        self._grid = grid
         self._pit_wanted = False  # von der Entwickler-Seite
         self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
         self._pit_speed = 0.0
         self._pit_until = 0.0
         self._pit_fuel = 0.0
+        self._repair_until = 0.0
+        self._report = (-1.0, 0)  # (bis wann, Grund nach irsdk_IncidentFlags) eines ausgelösten Incidents
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
-            ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0), orng.uniform(86.5, 90.5), orng.uniform(0, 6.28), 0,
+            ((opponents // 2 - i) * 0.012 + (0.0003 if i % 2 else 0.0) + (0.0 if grid else 0.006),  # sonst steht einer neben dir
+             orng.uniform(86.5, 90.5), orng.uniform(0, 6.28), 0,
              OPPONENTS[i % len(OPPONENTS)])
             for i in range(opponents)
         ] + (list(TRAFFIC) if traffic else [])
@@ -170,7 +216,8 @@ class SimulatedSource:
         if self._pit == "in" and pct >= PIT_STALL:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
-            self._pit_until, self._pit_fuel = t + PIT_BASE_S + add / PIT_FLOW, add / PIT_FLOW
+            self._pit_until, self._pit_fuel = t + max(PIT_BASE_S + add / PIT_FLOW, self._repair), add / PIT_FLOW
+            self._repair_until, self._repair = t + self._repair, 0.0
         if self._pit == "stall":
             if t < self._pit_until + 1.0:  # Reaktionszeit nach dem Ende der Arbeiten
                 pumped = min(dt, self._pit_fuel)
@@ -196,10 +243,14 @@ class SimulatedSource:
 
     def pit_info(self) -> dict:
         return {"limit": PIT_LIMIT, "limiter": None, "approaching": self._pit == "near", "in_stall": self._pit == "stall",
-                "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK, "repair": 0.0, "repair_opt": 0.0}
+                "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
+                "stall_pct": PIT_STALL, "exit_pct": PIT_OUT,
+                "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 
     def _bumped(self, s: TelemetrySample) -> TelemetrySample:
-        """Ruck und Meldung eines ausgelösten Kontakts; ohne einen bleibt der Messpunkt, wie er ist."""
+        """Meldung und Ruck ausgelöster Ereignisse; ohne eines bleibt der Messpunkt, wie er ist."""
+        if s.session_time <= self._report[0]:
+            s = replace(s, incident_report=self._report[1])
         bump = self._bump
         since = s.session_time - bump[0] if bump is not None else -1.0
         if not 0 <= since < 2:
@@ -218,6 +269,8 @@ class SimulatedSource:
         return [CarState(idx=60, number="99", name="Test Rempler", lap=int(p), pct=p % 1.0)]
 
     def _apply_injected(self, incidents: int, fuel: float) -> tuple[int, float]:
+        while self._events and self._state[0] >= self._events[0][0]:
+            self.inject(*self._events.popleft()[1:])
         bump = self._bump
         if bump is not None and not bump[2] and self._state[0] >= bump[0] + 0.1:
             bump[2] = True
@@ -226,6 +279,7 @@ class SimulatedSource:
             event, value = self._injected.popleft()
             if event == "incidents":
                 incidents += int(value)
+                self._report = (self._state[0] + 0.2, {1: 0x02, 2: 0x01, 4: 0x08}[value])
             else:
                 fuel = value * self.fuel_per_lap
         return incidents, fuel
@@ -358,7 +412,7 @@ class SimulatedSource:
 
     def _rival_time(self, i: int, start: float, t: float, lap_time: float) -> tuple[float, bool]:
         """Fahrzeit abzüglich des Boxenstopps und ob der Gegner gerade in der Boxengasse ist."""
-        if not self._pit_stops or i not in RIVAL_STOPS:
+        if not self._pit_stops or self._start_pct or i not in RIVAL_STOPS:
             return t, False
         begin, normal = (RIVAL_STOPS[i] - 0.04 - start) * lap_time, 0.08 * lap_time
         if t <= begin:
@@ -382,7 +436,7 @@ class SimulatedSource:
             grid, class_grid = next((c.position, c.class_position) for c in cars if c.idx == 0)
         return {
             "session_num": 0, "session_type": self._session_type,
-            "state": 2 if t < self.GRID_SECONDS else 4,
+            "state": 2 if self._grid and t < self.GRID_SECONDS else 4,
             "grid_position": grid, "grid_class_position": class_grid,
             "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
             "fuel_level": round(self._fuel_now, 2),
@@ -391,7 +445,7 @@ class SimulatedSource:
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
             "time": t, "weather": self._weather(t),
             # erfunden und niedrig, damit man die Grenze in der Demo auch erlebt
-            "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and self._incident_rate else None,
+            "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and (self._incident_rate or not self._grid) else None,
         }
 
     # (ab Sekunde, Regen, Streckennässe nach irsdk_TrackWetness)

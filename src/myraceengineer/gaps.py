@@ -146,7 +146,7 @@ class GapTracker:
             return []
         traffic: dict[str, Traffic | None] = {"behind": None, "ahead": None}
         near: dict[tuple[int, str], tuple[str, Traffic]] = {}
-        if not me.on_pit_road and me.lap > self._first_lap:  # nicht im Startgetümmel
+        if me.lap > self._first_lap:  # nicht im Startgetümmel
             for c in others:
                 side, dist, kind = _traffic_kind(me, c)
                 if kind and not c.on_pit_road and dist * lap_time <= self.traffic_gap + TRAFFIC_RESET:
@@ -159,7 +159,8 @@ class GapTracker:
                     if s == side and (t.gap <= self.traffic_gap or key in self._traffic_said)  # am Rand nicht flackern
                     and self._traffic_seen[key] >= TRAFFIC_STEADY]
             nearest = traffic[side] = min(cars, key=lambda t: t.gap, default=None)
-            if nearest is not None and (nearest.idx, nearest.kind) not in self._traffic_said:
+            # in der Boxengasse nur anzeigen; wer bei der Ausfahrt noch nah ist, wird dann angesagt
+            if nearest is not None and not me.on_pit_road and (nearest.idx, nearest.kind) not in self._traffic_said:
                 self._traffic_said.add((nearest.idx, nearest.kind))
                 new.append((side, nearest))
         self._traffic = traffic

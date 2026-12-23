@@ -93,6 +93,7 @@ DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
     "lang": "",  # Sprache der Oberfläche: "de", "en" oder leer = wie im Browser
     "theme": "",  # "light", "dark" oder leer = wie im System
     "flipped": False,  # Live-Ansicht: Wichtiges unten
+    "demo_scenario": "race",  # Ablauf der Demo, siehe demo.py
     "demo_track": None,  # Strecke der Demo; "" = erfundene, None = zuletzt gefahrene
 }
 
@@ -201,6 +202,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("display.theme: light, dark oder leer")
     if not isinstance(d["flipped"], bool):
         raise SettingsError("display.flipped: true/false erwartet")
+    if not isinstance(d["demo_scenario"], str) or len(d["demo_scenario"]) > 40:
+        raise SettingsError("display.demo_scenario: ungültig")
     if d["demo_track"] is not None and (not isinstance(d["demo_track"], str) or len(d["demo_track"]) > 200):
         raise SettingsError("display.demo_track: ungültig")
 

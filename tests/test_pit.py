@@ -188,6 +188,59 @@ def test_no_pressure_from_behind_while_in_the_pits():
         assert bool(events["close_behind"]) is expected
 
 
+def drive(p, points, info, t=100.0):
+    """points: (Rundenanteil, Tempo, in_stall, service); liefert je Punkt Ansagen und Anzeige."""
+    out = []
+    for i, (pct, speed, here, service) in enumerate(points):
+        s = sample(t + i, pct=pct, speed=speed, on_pit_road=True)
+        out.append((p.update(s, {**info, "in_stall": here, "service": service}, None, False), p.view))
+    return out
+
+
+def test_metres_to_the_stall():
+    p, info = PitWatcher(), {**LANE, "stall_pct": 0.01, "length": 5000.0}  # Standplatz hinter der Ziellinie
+    p.update(sample(99, pct=0.96), info, None, False)
+    assert p.view is None
+    out = drive(p, [(0.97, 20.0, False, False), (0.98, 20.0, False, False), (0.9875, 20.0, False, False),
+                    (0.998, 20.0, False, False), (0.001, 10.0, False, False), (0.008, 5.0, False, False),
+                    (0.0101, 0.0, True, False), (0.0101, 0.0, True, True), (0.0101, 0.0, True, False),
+                    (0.0102, 5.0, False, False), (0.03, 20.0, False, False)], info)
+    said = [(e["kind"], e.get("metres")) for events, _ in out for e in events]
+    assert said == [("stall", 200), ("stall_mark", 100), ("stall_mark", 50), ("go", None)]
+    views = [v for _, v in out]
+    assert [v["distance"] for v in views] == [200, 150, 112, 60, 45, 10] + [None] * 5  # Ausfahrt noch unbekannt
+    assert [v["phase"] for v in views] == ["entry"] * 6 + ["stall"] * 3 + ["exit"] * 2
+    ways = [v["way"] for v in views]
+    assert ways == sorted(ways) and ways[6] == ways[8] == views[6]["box"] and ways[-2] >= ways[8] and ways[-1] <= 1
+    assert [(v["service"], v["serviced"]) for v in views[6:9]] == [(False, False), (True, True), (False, True)]
+    p.update(sample(120, pct=0.05), info, None, False)
+    assert p.view is None
+
+
+def test_stall_close_to_the_entry_skips_marks_and_overshooting_is_quiet():
+    p, info = PitWatcher(), {**LANE, "stall_pct": 0.98, "length": 5000.0}
+    p.update(sample(99, pct=0.95), info, None, False)
+    out = drive(p, [(0.964, 20.0, False, False), (0.9745, 20.0, False, False), (0.99, 20.0, False, False)], info)
+    assert [e["metres"] for events, _ in out for e in events] == [50]
+    assert out[-1][1]["phase"] == "exit" and out[-1][1]["distance"] is None
+
+
+def test_without_stall_position_the_view_has_no_metres():
+    p = PitWatcher()
+    [(events, view)] = drive(p, [(0.97, 25.0, False, False)], LANE)
+    assert view["phase"] == "entry" and view["distance"] is None and view["limit"] == 72 and view["speeding"]
+    assert not any(e["kind"].startswith("stall") for e in events)
+
+
+@pytest.mark.parametrize("lang, texts", [("de", ["Noch 200 Meter bis zu deinem Platz.", "50 Meter."]),
+                                         ("en", ["200 metres to your stall.", "50 metres."])])
+def test_metre_texts(lang, texts):
+    said = []
+    e = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang, callouts={"pit"})
+    e.on_pit([{"kind": "stall", "metres": 200}, {"kind": "stall_mark", "metres": 50}])
+    assert said == texts
+
+
 def test_demo_race_makes_a_stop():
     source = SimulatedSource(**RACE, realtime=False, seed=1)
     info, store, said = source.session_info(), SettingsStore(None), []
@@ -201,9 +254,9 @@ def test_demo_race_makes_a_stop():
             band |= {a["kind"] for a in ctl.status()["alerts"]}
     ctl.close()
     order = [next(i for i, t in enumerate(said) if t.startswith(x)) for x in
-             ("Nächste Runde Box", "Box diese Runde", "Jetzt rein", "Boxengasse", "Fertig", "Du bist auf P")]
+             ("Nächste Runde Box", "Box diese Runde", "Jetzt rein", "Boxengasse", "Noch 1", "100 Meter", "50 Meter", "Fertig", "Du bist auf P")]
     assert order == sorted(order) and "box" in band
-    assert "Danach etwa P" in said[order[1]] and said[order[5]].endswith("Reicht bis ins Ziel.")
+    assert "Danach etwa P" in said[order[1]] and said[order[-1]].endswith("Reicht bis ins Ziel.")
     assert not any(t.startswith("Zu schnell") for t in said) and s.fuel_level > 0
     assert [lap["pit"] for lap in live.laps].count(True) == 2  # Runde mit Einfahrt und mit Ausfahrt
 
@@ -215,3 +268,51 @@ def test_pit_on_request_in_the_demo():
         source.inject("pit", 3)
     on_road = [s for s in source.samples() if s.on_pit_road]
     assert on_road and max(s.speed for s in on_road) < 23 and min(s.speed for s in on_road) == 0
+
+
+def test_traffic_in_the_pit_lane_is_shown_but_announced_only_after_the_exit():
+    g = GapTracker()
+
+    def step(progress, pit):
+        return g.update([car(0, progress, 2, pit=pit), car(1, progress + 0.985, 1)], 0, 100.0)["traffic"]
+
+    step(1.5, False)
+    assert [step(3.5 + i / 1000, True) for i in range(5)] == [[]] * 5
+    assert g.traffic()["behind"]["kind"] == "leader"
+    [(side, leader)] = step(3.51, False)
+    assert side == "behind" and leader.kind == "leader"
+
+
+def test_no_warning_band_inputs_in_the_pit_lane():
+    live = LiveSession()
+    live.process(sample(1.0, on_pit_road=True))
+    assert live.alert_inputs() == (None, None)
+
+
+def test_position_in_the_lane_continues_to_the_exit():
+    p, info = PitWatcher(), {**LANE, "stall_pct": 0.99, "length": 5000.0}
+    p.on_cars(0, [car(1, 5.972, 1)], 0, 100.0)  # ein anderer zeigt, wo die Gasse beginnt und endet
+    p.on_cars(1, [car(1, 5.974, 1, pit=True)], 0, 100.0)
+    p.on_cars(30, [car(1, 6.009, 1, pit=True)], 0, 100.0)
+    p.on_cars(31, [car(1, 6.01, 1)], 0, 100.0)
+    p.update(sample(99, pct=0.9695), info, None, False)
+    views = [v for _, v in drive(p, [(0.97, 20.0, False, False), (0.99, 0.0, True, True), (0.0, 20.0, False, False)], info)]
+    assert [v["way"] for v in views] == pytest.approx([0, 0.5, 0.75]) and views[0]["box"] == pytest.approx(0.5)
+    assert views[2]["phase"] == "exit" and views[2]["distance"] == 50
+    p.update(sample(104, lap=6, pct=0.0101), {**info, "approaching": True}, None, False)  # Ausfahrtsspur
+    assert p.view["phase"] == "exit" and p.view["way"] == 1 and p.view["limit"] is None
+    p.update(sample(105, lap=6, pct=0.02), info, None, False)
+    assert p.view is None
+
+
+def test_towed_cars_do_not_move_the_pit_entry():
+    p = PitWatcher()
+    p.on_cars(0, [car(1, 5.4, 1), car(2, 5.0, 2)], 0, 100.0)
+    p.on_cars(1, [car(1, 5.98, 1, pit=True), CarState(2, "2", "F 2", -1, -1.0, on_pit_road=True)], 0, 100.0)
+    assert p._lane_ends == {}
+
+
+def test_own_stall_is_remembered_if_iracing_does_not_report_it():
+    p, info = PitWatcher(), {**LANE, "length": 5000.0}
+    out = drive(p, [(0.98, 0.0, True, True), (0.99, 20.0, False, False)], info)
+    assert out[1][1]["phase"] == "exit" and out[1][1]["way"] > out[1][1]["box"]

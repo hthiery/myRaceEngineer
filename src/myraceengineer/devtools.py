@@ -23,6 +23,7 @@ from myraceengineer import devlog
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
 from myraceengineer.contact import Verdict
+from myraceengineer.demo import FULL_RACE, SCENARIOS
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.gaps import Gap, Traffic
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
@@ -96,6 +97,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "fuel": lambda e: e._fuel_callout({"laps_left": 1.8, "to_add": 4.2}),
     "pit_window": _pit("window"), "pit_next": _pit("next"), "pit_box": _pit("box", litres=42, full=False, position=8),
     "pit_box_again": _pit("box_again"), "pit_approach": _pit("approach", limit=72), "pit_speeding": _pit("speeding", limit=72),
+    "pit_stall": _pit("stall", metres=180), "pit_stall_mark": _pit("stall_mark", metres=50),
     "pit_repair": _pit("repair", seconds=40), "pit_go": _pit("go"), "pit_exit": _pit("exit", position=8, short=0),
     "pit_limiter_off": _pit("limiter_off"),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
@@ -225,9 +227,11 @@ class DevTools:
             raise DevError("Nur während einer Session oder Demo möglich")
         return {"ok": True, "text": text}
 
-    def demo(self, running: bool) -> dict:
+    def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
-            self.runtime.demo.start()
+            if scenario != FULL_RACE and scenario not in list(SCENARIOS):
+                raise DevError("Unbekannter Ablauf")
+            self.runtime.demo.start(scenario=scenario)
         else:
             self.runtime.demo.stop()
         return {"ok": True}
@@ -262,7 +266,7 @@ class DevTools:
         if path == "/api/button":
             return self.button(body.get("action"))
         if path == "/api/demo":
-            return self.demo(body.get("running") is True)
+            return self.demo(body.get("running") is True, body.get("scenario", FULL_RACE))
         raise KeyError(path)
 
 
