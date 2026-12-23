@@ -30,7 +30,16 @@ OPPONENTS = ("Tim Keller", "Jonas Brandt", "Lena Vogel", "Marco Rossi", "Paul Wi
              "Luca Moretti", "Anna Falk", "Ben Harris")
 # Verkehr fürs Rennen: (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase, Klasse, Name)
 FAST_CLASS_LAP = 76.0
-TRAFFIC = ((-0.3, FAST_CLASS_LAP, 0.0, 1, "Kai Sommer"), (-0.07, 104.0, 1.0, 0, "Otto Lang"))
+TRAFFIC = ((-0.3, FAST_CLASS_LAP, 0.0, 1, "Kai Sommer"), (-0.07, 112.0, 1.0, 0, "Otto Lang"))
+
+
+# Boxengasse der erfundenen Rennen (Rundenanteile): Anfahrt, Einfahrt, Standplatz, Ausfahrt
+PIT_NEAR, PIT_IN, PIT_STALL, PIT_OUT = 0.92, 0.955, 0.985, 0.04
+PIT_LIMIT = 80 / 3.6  # m/s
+PIT_BRAKE = 25.0  # m/s², so bremst du vor der Einfahrt
+PIT_FLOW, PIT_BASE_S, PIT_TANK = 2.7, 3.0, 100.0  # l/s, s ohne Tanken, l
+PIT_STAY_S = 38.0  # so lange sind die Gegner in der Boxengasse
+RIVAL_STOPS = {1: 2, 4: 3, 6: 4}  # Gegner -> Runde, an deren Ende er stoppt
 
 
 def _target_kmh(pct: float) -> float:
@@ -89,6 +98,7 @@ class SimulatedSource:
         opponents: int = 0,
         rain: bool = False,
         traffic: bool = False,
+        pit_stops: bool = False,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
@@ -97,6 +107,7 @@ class SimulatedSource:
         opponents: Anzahl Gegner; sie starten in einer Reihe um dich herum und fahren
         gleichmäßige Rundenzeiten um 1:28 (eigener Zufall, ändert deine Runden nicht).
         traffic: dazu ein Auto einer schnelleren Klasse und ein Nachzügler, den du überrundest.
+        pit_stops: du und einige Gegner fahrt an die Box, du erst, wenn der Sprit ausgeht.
         rain: ein Schauer nach RAIN; gefahren wird durchgehend auf Trockenreifen.
         """
         self._laps = laps
@@ -110,6 +121,12 @@ class SimulatedSource:
         self._incident_rng = random.Random(None if seed is None else seed + 1000)
         self._session_type = session_type
         self._rain = rain
+        self._pit_stops = pit_stops
+        self._pit_wanted = False  # von der Entwickler-Seite
+        self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
+        self._pit_speed = 0.0
+        self._pit_until = 0.0
+        self._pit_fuel = 0.0
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
@@ -127,10 +144,12 @@ class SimulatedSource:
     def inject(self, event: str, value: object) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
         "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt) oder
-        "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
+        "pit" (am Ende der Runde an die Box), "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if event == "incidents" and number and value in (1, 2, 4) or event == "fuel" and number and 0 < value <= 100:
             self._injected.append((event, value))
+        elif event == "pit" and value is None:
+            self._pit_wanted = True
         elif event == "weather" and value in ("wet", "dry", None):
             self._forced_weather = {"wet": (0.5, 5), "dry": (0.0, 1), None: None}[value]
         elif event == "car" and value in ("leader", "faster_class"):
@@ -139,6 +158,45 @@ class SimulatedSource:
             self._bump = [self._state[0] + BUMP_DELAY_S, 1 if value == "behind" else -1, False]
         else:
             raise ValueError(f"Unbekanntes Ereignis: {event} {value}")
+
+    def _pit_step(self, t: float, pct: float, speed: float, fuel: float, dt: float) -> tuple[float, float]:
+        """Fahrt durch die Boxengasse: liefert das erlaubte Tempo und den Sprit; sonst beides unverändert."""
+        if self._pit is None:
+            if not PIT_NEAR <= pct < PIT_IN or not (self._pit_wanted or self._out_of_fuel(t, pct, fuel)):
+                return speed, fuel
+            self._pit, self._pit_wanted, self._pit_speed = "near", False, speed
+        if self._pit == "near" and pct >= PIT_IN:
+            self._pit = "in"
+        if self._pit == "in" and pct >= PIT_STALL:
+            self._pit = "stall"
+            add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
+            self._pit_until, self._pit_fuel = t + PIT_BASE_S + add / PIT_FLOW, add / PIT_FLOW
+        if self._pit == "stall":
+            if t < self._pit_until + 1.0:  # Reaktionszeit nach dem Ende der Arbeiten
+                pumped = min(dt, self._pit_fuel)
+                self._pit_fuel -= pumped
+                return 0.0, fuel + pumped * PIT_FLOW
+            self._pit = "out"
+        if self._pit == "out" and PIT_OUT <= pct < 0.5:
+            self._pit = None
+            return speed, fuel
+        self._pit_speed = max(PIT_LIMIT * 0.98, self._pit_speed - PIT_BRAKE * dt)
+        return min(speed, self._pit_speed), fuel
+
+    def _fuel_to_finish(self, t: float, pct: float) -> float:
+        if self._race_seconds is None:
+            return 0.0
+        lap_time = SIM_LAP_TIME * self._opponent_scale
+        return (1 - pct + math.ceil(max(0.0, self._race_seconds - t - (1 - pct) * lap_time) / lap_time)) * self.fuel_per_lap
+
+    def _out_of_fuel(self, t: float, pct: float, fuel: float) -> bool:
+        """Dieselbe Regel wie pit.stage: für eine weitere Runde reicht es nicht mehr."""
+        return (self._pit_stops and fuel < self._fuel_to_finish(t, pct)
+                and fuel - (1 - pct) * self.fuel_per_lap < 1.2 * self.fuel_per_lap)
+
+    def pit_info(self) -> dict:
+        return {"limit": PIT_LIMIT, "limiter": None, "approaching": self._pit == "near", "in_stall": self._pit == "stall",
+                "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK, "repair": 0.0, "repair_opt": 0.0}
 
     def _bumped(self, s: TelemetrySample) -> TelemetrySample:
         """Ruck und Meldung eines ausgelösten Kontakts; ohne einen bleibt der Messpunkt, wie er ist."""
@@ -218,7 +276,7 @@ class SimulatedSource:
             diff = target - speed
             # Begrenzte Beschleunigung / Verzögerung
             accel = max(-14.0, min(7.0, diff * 3.0))
-            speed = max(5.0, speed + accel * dt)
+            speed = max(5.0, speed + accel * dt) if self._pit != "stall" else 0.0
             throttle = max(0.0, min(1.0, 0.35 + accel / 7.0)) if accel >= 0 else 0.0
             brake = max(0.0, min(1.0, -accel / 14.0)) if accel < 0 else 0.0
             gear = max(1, min(6, int(speed * 3.6 // 45) + 1))
@@ -239,6 +297,7 @@ class SimulatedSource:
                 rpm=rpm,
                 lat_accel=speed * speed * curvature / 160.0,  # bleibt unter der Schwelle für schnelle Kurven
                 long_accel=accel,
+                on_pit_road=self._pit in ("in", "stall", "out"),
                 fuel_level=round(fuel, 4),
                 incidents=incidents,
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
@@ -249,6 +308,7 @@ class SimulatedSource:
                 break
 
             t += dt
+            speed, fuel = self._pit_step(t, pct, speed, fuel, dt)
             fuel = max(0.0, fuel - 0.058 * (0.1 + throttle) * dt)  # l/s, abhängig vom Gas
             prev_pct = pct
             pct += speed * dt / self.TRACK_LENGTH_M
@@ -272,14 +332,17 @@ class SimulatedSource:
     def cars(self) -> tuple[list[CarState], int]:
         """Alle Autos zum Zeitpunkt des letzten Samples; Spieler hat Index 0."""
         t, lap, pct = self._state
-        progress = [(0, lap + pct, 0, "Du")]
+        progress, pits = [(0, lap + pct, 0, "Du")], {0} if self._pit in ("in", "stall", "out") else set()
         for i, (start, lap_time, phase, class_id, name) in enumerate(self._opponents, start=1):
             lap_time *= self._opponent_scale
             # Zeitanteil -> Position nach dem Speedprofil; etwas Schwankung, damit Abstände atmen
-            laps_done = start + t / lap_time + 0.002 * math.sin(t / lap_time * 6.28 + phase)
+            driven, in_pit = self._rival_time(i, start, t, lap_time)
+            laps_done = start + driven / lap_time + 0.002 * math.sin(driven / lap_time * 6.28 + phase)
             whole = math.floor(laps_done)
             p = 1 + whole + self._opponent_pct(laps_done - whole) + self._start_pct
             progress.append((i, p, class_id, name))
+            if in_pit:
+                pits.add(i)
         race = "race" in self._session_type.lower()
         order = sorted(progress, key=lambda x: -x[1])
         cars = []
@@ -289,8 +352,20 @@ class SimulatedSource:
             class_pos = [c for c in order if c[2] == class_id].index(car) + 1 if race else 0
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
+                                 on_pit_road=idx in pits,
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale))
         return cars + self._bump_car(t, lap, pct), 0
+
+    def _rival_time(self, i: int, start: float, t: float, lap_time: float) -> tuple[float, bool]:
+        """Fahrzeit abzüglich des Boxenstopps und ob der Gegner gerade in der Boxengasse ist."""
+        if not self._pit_stops or i not in RIVAL_STOPS:
+            return t, False
+        begin, normal = (RIVAL_STOPS[i] - 0.04 - start) * lap_time, 0.08 * lap_time
+        if t <= begin:
+            return t, False
+        if t < begin + PIT_STAY_S:
+            return begin + (t - begin) * normal / PIT_STAY_S, True
+        return t - PIT_STAY_S + normal, False
 
     def _opponent_pct(self, time_frac: float) -> float:
         return _pct_at(time_frac)
@@ -328,7 +403,7 @@ class SimulatedSource:
         if self._forced_weather is not None:
             rain, wetness = self._forced_weather
         return {"wetness": wetness, "rain": rain, "declared_wet": wetness >= 3, "tyre": "dry", "wets": True,
-                "on_pit_road": False}
+                "on_pit_road": self._pit is not None}
 
     def setup_info(self) -> dict:
         """Festes Beispiel-Setup, aufgebaut wie bei iRacing."""

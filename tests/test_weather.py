@@ -132,7 +132,7 @@ def test_stored_settings_get_the_new_callout_once(tmp_path):
     path.write_text(json.dumps({"voice": {"callouts": ["laps"]}, "mode": {"race_callouts": ["fuel"]}}))
     store = SettingsStore(path)
     assert store.get()["voice"]["callouts"] == ["laps", "weather"]
-    assert store.get()["mode"]["race_callouts"] == ["fuel", "traffic", "weather"]
+    assert store.get()["mode"]["race_callouts"] == ["fuel", "traffic", "pit", "weather"]
     store.update({"mode": {"race_callouts": ["fuel"]}})  # abgewählt bleibt abgewählt
     assert SettingsStore(path).get()["mode"]["race_callouts"] == ["fuel"]
 

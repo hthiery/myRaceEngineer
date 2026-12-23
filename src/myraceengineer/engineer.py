@@ -33,11 +33,12 @@ from myraceengineer.analysis import (
     detect_corners,
 )
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
+from myraceengineer.pit import stage as pit_stage
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "briefing", "weather"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -47,6 +48,7 @@ PRIO_INCIDENT = 3
 PRIO_GAP = 2
 PRIO_CLOSE = 3
 PRIO_WEATHER = 3
+PRIO_PIT = 4  # vor allem anderen: Tempolimit und Einfahrt dulden keinen Aufschub
 RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
@@ -189,6 +191,20 @@ _TEXT = {
         "weather_rain_stop": "Der Regen hat aufgehört.",
         "weather_damp_up": "Die Strecke wird feucht, Regenreifen könnten bald nötig sein.",
         "weather_damp_down": "Die Strecke trocknet ab, Trockenreifen könnten bald schneller sein.",
+        "pit_approach": "Boxengasse, Limit {v}.",
+        "pit_speeding": "Zu schnell! Limit {v}!",
+        "pit_limiter_off": "Limiter aus!",
+        "pit_window": "Boxenfenster offen. Ab jetzt reicht ein Stopp bis ins Ziel.",
+        "pit_next": "Nächste Runde Box.",
+        "pit_box": "Box diese Runde.",
+        "pit_box_again": "Jetzt rein in die Box!",
+        "pit_litres": "{l} Liter tanken.",
+        "pit_full": "Volltanken.",
+        "pit_rejoin": "Danach etwa P{p}.",
+        "pit_repair": "Reparatur, {n} Sekunden.",
+        "pit_repair_opt": "Freiwillige Reparatur, {n} Sekunden.",
+        "pit_go": "Fertig, los!",
+        "pit_position": "Du bist auf P{p}.",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -322,6 +338,20 @@ _TEXT = {
         "weather_rain_stop": "The rain has stopped.",
         "weather_damp_up": "The track is getting damp, wet tyres may be needed soon.",
         "weather_damp_down": "The track is drying, dry tyres may soon be faster.",
+        "pit_approach": "Pit lane, limit {v}.",
+        "pit_speeding": "Too fast! Limit {v}!",
+        "pit_limiter_off": "Limiter off!",
+        "pit_window": "Pit window open. One stop gets you to the finish from here.",
+        "pit_next": "Box next lap.",
+        "pit_box": "Box this lap.",
+        "pit_box_again": "Box now, box now!",
+        "pit_litres": "Take {l} litres.",
+        "pit_full": "Fill it up.",
+        "pit_rejoin": "You should come out around P{p}.",
+        "pit_repair": "Repairs, {n} seconds.",
+        "pit_repair_opt": "Optional repairs, {n} seconds.",
+        "pit_go": "Done, go go go!",
+        "pit_position": "You are P{p}.",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -1235,6 +1265,26 @@ class RaceEngineer:
             self._say(self._t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang)),
                       PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
 
+    def on_pit(self, events: list[dict]) -> None:
+        """Boxenstrategie und Boxengasse, siehe pit.PitWatcher."""
+        if "pit" not in self.callouts:
+            return
+        t = self._t
+        for e in events:
+            kind = e["kind"]
+            if kind == "exit":
+                parts = [t["pit_position"].format(p=e["position"])] if e["position"] else []
+                if e["short"] is not None:
+                    parts.append(t["fuel_short"].format(l=e["short"]) if e["short"] else t["fuel_ok"])
+            else:
+                parts = [t[f"pit_{kind}"].format(v=e.get("limit"), n=e.get("seconds"))]
+            if kind == "box":
+                parts.append(t["pit_full"] if e["full"] else t["pit_litres"].format(l=e["litres"]))
+                if e["position"]:
+                    parts.append(t["pit_rejoin"].format(p=e["position"]))
+            if parts:
+                self._say(" ".join(parts), PRIO_PIT, "pit")
+
     def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:
         t = self._t
         if g["laps"]:
@@ -1310,6 +1360,8 @@ class RaceEngineer:
         t = self._t
         if fuel.get("laps_left") is None:
             return  # noch keine gemessene Runde
+        if "pit" in self.callouts and pit_stage(fuel, 1.0) is not None:
+            return  # gleich kommt die Ansage zur Box, mit der Spritmenge
         laps = _num(fuel["laps_left"], 1, self.lang)
         low = fuel["laps_left"] < FUEL_LOW_LAPS
         text = t["fuel_low" if low else "fuel_laps"].format(laps=laps)

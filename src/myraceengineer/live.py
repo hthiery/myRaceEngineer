@@ -9,6 +9,7 @@ from myraceengineer.engineer import RaceEngineer
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
+from myraceengineer.pit import PitWatcher
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
@@ -51,6 +52,7 @@ class LiveSession:
         self.laps: list[dict] = []
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
+        self.pit = PitWatcher()
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
         self.setups = SetupLog()
         self.rivals = RivalTracker()
@@ -169,12 +171,24 @@ class LiveSession:
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
-            events = self.gaps.update(cars, player_idx, self._gap_lap_time())
+            lap_time = self._gap_lap_time()
+            events = self.gaps.update(cars, player_idx, lap_time)
+            if self._last is not None:
+                self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(cars, player_idx)
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                 self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
+
+    def update_pit(self, info: dict | None) -> None:
+        """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""
+        with self._lock:
+            if info is None or self._last is None:
+                return
+            events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
+            if self.engineer is not None:
+                self.engineer.on_pit(events)
 
     def _announce_ranking(self, line: bool) -> None:
         """Außerhalb des Rennens kurz nach jeder Runde: Platz und Nachbarn nach Bestzeit."""
@@ -253,7 +267,8 @@ class LiveSession:
     def alert_inputs(self) -> tuple[dict | None, dict | None]:
         """Verkehr und Sprit fürs Warnband."""
         with self._lock:
-            return self.gaps.traffic(), self.fuel.status(self._last)
+            fuel = self.fuel.status(self._last)
+            return self.gaps.traffic(), {**fuel, "box": self.pit.due} if fuel else None
 
     def fast_snapshot(self) -> dict:
         """Nur die Werte, die sich ständig ändern; klein und schnell genug für viele Abrufe pro Sekunde."""

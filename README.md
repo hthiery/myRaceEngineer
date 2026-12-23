@@ -6,7 +6,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Live-Ansicht im Browser**
 - Alles auf einer Seite: Delta zur Referenz, Rundenzeiten, Sektoren, Abstände, Sprit, Incidents, Wetter
-- Warnband für das Wichtigste: Strafe, Überrundung, falsche Reifen, knapper Sprit
+- Warnband für das Wichtigste: Strafe, Überrundung, falsche Reifen, knapper Sprit, Boxenstopp
 - Oben und unten tauschbar, z. B. für einen Bildschirm über dem Lenkrad
 - Deutsch/Englisch, Hell/Dunkel
 
@@ -24,6 +24,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
+- Boxenstopp: wann, wie viel tanken, ungefähre Position danach; Tempolimit, Limiter und Reparaturzeit in der Boxengasse
 - Incidents: Grund, Punktestand und Abstand zur Strafe oder Disqualifikation, auch mit eigener Ligaregel
 - Wetter und Reifenwahl: Urteil am Start, Warnung bei falschen Reifen, Hinweise bei Regen und Abtrocknen
 
@@ -124,6 +125,7 @@ src/myraceengineer/
     version.py              Version aus dem letzten Git-Tag
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
+    pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)

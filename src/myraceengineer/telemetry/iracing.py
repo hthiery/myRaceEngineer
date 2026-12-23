@@ -244,6 +244,25 @@ class IRacingSource:
             "incidents": self._incident_limits(),
         }
 
+    def pit_info(self) -> dict | None:
+        """Boxengasse: Limit (m/s), Limiter, Standplatz, Arbeiten am Auto, Tankgröße (l), Reparaturzeit (s)."""
+        ir = self._ir
+        if not self.connected:
+            return None
+        driver_info = ir["DriverInfo"] or {}
+        tank, share = _positive(driver_info.get("DriverCarFuelMaxLtr")), _positive(driver_info.get("DriverCarMaxFuelPct"))
+        warnings = _to_int(_safe(lambda: ir["EngineWarnings"]))
+        return {
+            "limit": _parse_speed((ir["WeekendInfo"] or {}).get("TrackPitSpeedLimit")),
+            "limiter": None if warnings is None else bool(warnings & 0x10),
+            "approaching": _to_int(ir["PlayerTrackSurface"]) == 2,  # irsdk_TrkLoc: Ein- und Ausfahrt
+            "in_stall": bool(_safe(lambda: ir["PlayerCarInPitStall"])),
+            "service": bool(_safe(lambda: ir["PitstopActive"])),
+            "tank": tank * (share or 1.0) if tank else None,
+            "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
+            "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),
+        }
+
     def _incident_limits(self) -> dict:
         """Grenzen der Session. Bei Teamrennen zählen die Punkte des ganzen Teams."""
         ir = self._ir
@@ -382,6 +401,16 @@ def _sector_starts(split_info) -> tuple[float, ...] | None:
     except (TypeError, KeyError, ValueError):
         return None
     return tuple(sorted(p for p in starts if 0 < p < 1)) or None
+
+
+def _parse_speed(value) -> float | None:
+    """'72.42 kph' oder '45.00 mph' -> m/s"""
+    try:
+        number, unit = str(value).split()[:2]
+        speed = float(number) / (2.236936 if unit.lower().startswith("mph") else 3.6)
+    except ValueError:
+        return None
+    return speed if speed > 0 else None
 
 
 def _parse_km(value: str | None) -> float | None:

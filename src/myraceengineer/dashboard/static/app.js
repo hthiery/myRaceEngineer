@@ -490,7 +490,7 @@ function renderAlert(item, a, optional) {
 }
 
 // sonst heißt das Symbol wie die Meldung
-const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres", box: "fuel" };
 
 function alertText(a) {
   const reached = () => t("alert.reached").replace("{n}", a.count);
@@ -498,6 +498,8 @@ function alertText(a) {
     case "dq": return [t("penalty.dq"), reached()];
     case "penalty": return [t(`penalty.${a.penalty}`), reached()];
     case "limit": return [t(a.left === 1 ? "alert.left1" : "alert.leftN").replace("{n}", a.left), t("alert.until").replace("{what}", t(`penalty.${a.penalty}`))];
+    case "box": return [t("alert.box"), [a.full ? t("alert.boxFull") : t("alert.boxFuel").replace("{n}", a.litres),
+      a.position ? t("alert.boxPos").replace("{p}", a.position) : null].filter(Boolean).join(", ")];
     case "fuel": return [t("alert.fuel"), t("alert.fuelLaps").replace("{n}", fmtNumber(a.laps_left, 1)).replace("{m}", fmtNumber(a.laps_to_go, 1))];
     case "wrong_dry": case "wrong_wet":
       return [t("weather.wrongTitle"), t(`weather.${a.kind}`).replace("{state}", t(`weather.wet${a.wetness}`))];

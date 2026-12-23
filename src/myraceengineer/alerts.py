@@ -1,7 +1,7 @@
 """Warnband der Live-Ansicht: höchstens zwei Meldungen, die wichtigsten gewinnen.
 
 Vorrang: Strafe oder Disqualifikation, wer dich überrundet (auch schnellere Klassen), falsche
-Reifen, knapper Sprit, kurz vor der Strafgrenze. Strafen und Grenze stehen nur kurz da, der Rest,
+Reifen, knapper Sprit oder fälliger Boxenstopp, kurz vor der Strafgrenze. Strafen und Grenze stehen nur kurz da, der Rest,
 solange er gilt. Die Texte macht das Dashboard aus "kind".
 """
 
@@ -66,6 +66,8 @@ def choose(cfg: dict, race: bool, incident: dict | None, traffic: dict | None, w
         if traffic and traffic["behind"]:
             found[_SITUATION[traffic["behind"]["kind"]]] = {**traffic["behind"], "level": "blue"}
         left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
-        if left is not None and goal is not None and left < cfg["fuel_laps"] and left < goal:
+        if (fuel or {}).get("box"):
+            found["fuel"] = {"kind": "box", "level": "yellow", **fuel["box"]}
+        elif left is not None and goal is not None and left < cfg["fuel_laps"] and left < goal:
             found["fuel"] = {"kind": "fuel", "level": "yellow", "laps_left": left, "laps_to_go": goal}
     return [found[k] for k in SITUATIONS if cfg[k] and k in found][:MAX_SHOWN]

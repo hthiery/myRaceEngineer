@@ -83,7 +83,7 @@ class ReplaySource(SimulatedSource):
             fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
             race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
             session_type=self._info.session_type, opponents=9 if race else 0,
-            rain=race, traffic=race)
+            rain=race, traffic=race, pit_stops=race)
         self._opponent_scale = typical / SIM_LAP_TIME
         self.fuel_per_lap = self._per_lap
 
@@ -143,8 +143,11 @@ class ReplaySource(SimulatedSource):
                 if pending[0] < 0:
                     incidents += pending[1][0]
                     pending = None
+            free = max(1.0, v["speed"] / stretch)
+            speed, fuel = self._pit_step(t, pct, free, fuel, dt)
             yield self._bumped(TelemetrySample(
-                session_time=t, lap=lap, lap_dist_pct=pct, speed=v["speed"] / stretch,
+                session_time=t, lap=lap, lap_dist_pct=pct, speed=speed if speed < free else v["speed"] / stretch,
+                on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
                 session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
@@ -153,7 +156,7 @@ class ReplaySource(SimulatedSource):
             if final:
                 break
             t += dt
-            elapsed += dt
+            elapsed += dt * speed / free  # in der Boxengasse langsamer als aufgezeichnet
             lap_time = trace.lap_time * stretch
             fuel = max(0.0, fuel - self._per_lap * dt / lap_time)
             incidents, fuel = self._apply_injected(incidents, fuel)

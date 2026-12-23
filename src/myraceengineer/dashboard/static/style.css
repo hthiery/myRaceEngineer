@@ -389,8 +389,8 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   .settings { gap: 10px; }
   .settings .card { padding-block: 12px; }
   .settings fieldset { gap: 10px; }
-  .callout-table td label { padding-block: 4px; }
-  .callout-table :is(th, td) { padding-block: 4px; }
+  .callout-table td label { padding-block: 3px; }
+  .callout-table :is(th, td) { padding-block: 3px; }
   .callout-table td:has(> label) { padding-block: 0; }
   .alert-sample { width: 30px; height: 30px; }
 }
