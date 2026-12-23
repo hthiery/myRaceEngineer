@@ -342,10 +342,10 @@
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
         </fieldset>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
-          <legend><h2 data-i18n="set.tabCallouts"></h2></legend>
+        <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
           <div class="set-cols">
-          <div class="set-col">
+          <section class="card set-col">
+          <h2 data-i18n="set.groupTable"></h2>
           <div class="table-wrap">
             <table class="callout-table">
               <thead><tr>
@@ -356,7 +356,7 @@
               </tr></thead>
               <tbody>
                 <tr>
-                  <th scope="row" id="co-sectors" data-i18n="set.calloutSectors"></th>
+                  <th scope="row"><span class="row-field"><span id="co-sectors" data-i18n="set.calloutSectors"></span><label><input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num" data-i18n-title="set.sectors"><span data-i18n="set.sectorsUnit"></span></label></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="sectors" aria-labelledby="co-sectors co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="sectors" aria-labelledby="co-sectors co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="sectors" aria-labelledby="co-sectors co-race"></label></td>
@@ -398,7 +398,7 @@
                   <td><label><input type="checkbox" name="mode.race_callouts" value="gaps" aria-labelledby="co-gaps co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-traffic" data-i18n="set.calloutTraffic"></th>
+                  <th scope="row"><span class="row-field"><span id="co-traffic" data-i18n="set.calloutTraffic"></span><label><span data-i18n="set.trafficBelow"></span><input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" data-i18n-title="set.trafficGap" aria-describedby="set-traffic-hint"><span>s</span></label></span></th>
                   <td class="muted">–</td>
                   <td class="muted">–</td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="traffic" aria-labelledby="co-traffic co-race"></label></td>
@@ -418,18 +418,12 @@
               </tbody>
             </table>
           </div>
-          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.raceHint"></span></p>
-          </div>
+          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.raceHint"></span>
+            <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></p>
+          </section>
           <div class="set-col">
-          <div class="form-grid">
-            <label><span data-i18n="set.sectors"></span>
-              <input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num">
-            </label>
-            <label><span data-i18n="set.trafficGap"></span>
-              <input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" aria-describedby="set-traffic-hint">
-            </label>
-          </div>
-          <p class="muted small" id="set-traffic-hint" data-i18n="set.trafficHint"></p>
+          <section class="card set-col hue-violet">
+          <h2 data-i18n="set.groupContact"></h2>
           <div class="form-grid contact-grid">
             <label><span data-i18n="set.contact"></span>
               <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
@@ -444,6 +438,9 @@
             </div>
           </div>
           <p class="muted small" id="set-contact-hint" data-i18n="set.contactHint"></p>
+          </section>
+          <section class="card set-col hue-amber">
+          <h2 data-i18n="set.groupPenalty"></h2>
           <div class="form-grid">
             <label><span data-i18n="set.penaltyAt"></span>
               <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
@@ -459,6 +456,7 @@
             </label>
           </div>
           <p class="muted small" id="set-penalty-hint" data-i18n="set.penaltyHint"></p>
+          </section>
           </div>
           </div>
         </fieldset>
