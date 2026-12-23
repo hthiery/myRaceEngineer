@@ -395,9 +395,24 @@ main:has(#view-live:not([hidden])) { max-width: none; }
 #live-ahead small { margin: 0 8px 0 0; }
 #live-gaps .gap-names span { flex: 1 1 0; }
 .gap-names span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-traffic { display: flex; justify-content: space-between; gap: 4px; height: 28px; margin-top: 8px; font: 600 15px/28px Barlow, system-ui, sans-serif; }
+.live-traffic[hidden] { display: none; }
+.live-traffic span { padding: 0 5px; border-radius: 4px; background: var(--soft); white-space: nowrap; }
+#live-inc { white-space: nowrap; }
+.live-traffic span:empty { visibility: hidden; }
+#traffic-behind { background: #1d5fc4; color: #fff; }  /* blaue Flagge */
 .gap-line { position: relative; height: 38px; margin: 6px 0; }
 .gap-line::before { content: ""; position: absolute; inset: 18px 0 auto; height: 2px; background: var(--grid); }
-.gap-line i { position: absolute; top: 4px; width: 4px; height: 30px; margin-left: -2px; background: var(--text-primary); transition: left 0.3s linear; }
+/* Mitte des Zeichens: direkt neben dir (--way 0) bis ganz außen (1) */
+.gap-line i {
+  --off: calc(46px + var(--way, 0) * (50% - 64px));
+  position: absolute; top: 4px; width: 4px; height: 30px; transform: translateX(-50%);
+  background: var(--text-primary); color: var(--surface-1); transition: left 0.3s linear;
+  font: 600 18px/30px "Barlow Condensed", Barlow, system-ui, sans-serif; text-align: center;
+}
+.gap-line i:not(:empty) { width: 36px; }
+#live-ahead-mark { left: calc(50% + var(--off)); }
+#live-behind-mark { left: calc(50% - var(--off)); }
 .gap-line i.is-close { background: var(--bad); }
 .gap-line b {
   position: absolute; left: 50%; top: 0; min-width: 48px; height: 38px; padding: 0 8px; transform: translateX(-50%);
@@ -490,10 +505,11 @@ main:has(#view-live:not([hidden])) { max-width: none; }
   .gap-values { line-height: 1; }
   .gap-line { height: 30px; margin: 2px 0; }
   .gap-line::before { top: 14px; }
-  .gap-line i { height: 22px; }
+  .gap-line i { height: 22px; font-size: 16px; line-height: 22px; }
   .gap-line b { height: 30px; line-height: 30px; font-size: 21px; }
   .gap-names { font-size: 15px; line-height: 1.3; }
   .gap-names small { font-size: 13px; }
+  .live-traffic { height: 22px; margin-top: 4px; font-size: 14px; line-height: 22px; }
   .fuel-bar { height: 14px; margin: 8px 0; }
   .fuel-bar b { top: -5px; bottom: -5px; }
   .callouts li { padding: 6px 0; }

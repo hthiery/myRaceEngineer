@@ -167,6 +167,7 @@ class LiveSession:
             events = self.gaps.update(cars, player_idx, self._gap_lap_time())
             if self.engineer is not None:
                 self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
+                self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
 
     def _announce_ranking(self, line: bool) -> None:
@@ -282,6 +283,7 @@ class LiveSession:
                 "reference": reference if ref is not None else None,
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
+                "traffic": self.gaps.traffic(),
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

@@ -310,7 +310,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Delta zur Referenz</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen. Ist die Referenz nicht deine eigene Runde, steht darunter der Abstand <b>zu deiner schnellsten Runde</b> dieser Session.</li>
           <li><b>Aktuelle / letzte Runde, Bestzeit</b>, <b>Geschwindigkeit</b>, <b>Gang</b>.</li>
           <li><b>Delta über die laufende Runde</b>: ein Band über die ganze Strecke zeigt, wo du gegenüber der Referenz Zeit gewinnst (oben) oder verlierst (unten); darunter die Sektoren der laufenden Runde.</li>
-          <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden.</li>
+          <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden. Im Rennen steht an jedem Auto seine Position (in der Klasse).</li>
           <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel.</li>
           <li>Ein <b>gelbes Band</b> ganz oben erscheint nur, wenn die falschen Reifen montiert sind.</li>
           <li>Der Knopf mit den <b>zwei Pfeilen</b> oben rechts tauscht oben und unten: Delta, Zeiten und Warnung stehen dann am unteren Rand, z. B. für einen Bildschirm über dem Lenkrad. Die Wahl gilt für alle Geräte. Den Knopf gibt es ab etwa 1100 × 560 Pixeln.</li>
@@ -326,7 +326,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Delta to the reference</b>: negative (green) = faster, positive (red) = slower, always with a sign. If the reference is not your own lap, the gap <b>to your fastest lap</b> of this session is shown below.</li>
           <li><b>Current / last lap, best lap</b>, <b>speed</b>, <b>gear</b>.</li>
           <li><b>Delta over the current lap</b>: a band across the whole track shows where you gain (up) or lose (down) time against the reference; the sectors of the current lap are below it.</li>
-          <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds.</li>
+          <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds. In a race each car is labelled with its position (in class).</li>
           <li><b>Fuel</b>: range in laps, the mark shows the finish.</li>
           <li>A <b>yellow band</b> at the top only appears when the wrong tyres are fitted.</li>
           <li>The button with <b>two arrows</b> at the top right swaps top and bottom: delta, times and the warning then sit at the bottom edge, e.g. for a screen above the wheel. The choice applies to all devices. The button is available from about 1100 × 560 pixels.</li>
@@ -453,6 +453,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               den Nachbarn, wenn sich etwas geändert hat; dazu die Warnung vor Autos direkt hinter dir.<br>
               <b>Im Coaching</b> kürzer, nur bei neuem Platz oder neuer Bestzeit, nie kurz vor einem Kurven-Tipp und außerhalb des Rennens ohne die Warnung.</td>
               <td>Rennen: „P5. Vorne Müller 1,0, 1,2 Sekunden aufgeholt. Hinten Schmidt 2,6, 1,3 Sekunden rausgefahren.“<br>Training: „P5 von 12. Vor dir Müller, 3 Zehntel schneller. Hinter dir Schmidt, 2 Zehntel langsamer.“<br>Coaching: „P5. Vorne Müller, 3 Zehntel. Hinten Schmidt, 2 Zehntel.“</td></tr>
+            <tr><td><code>traffic</code></td><td><b>Nur im Rennen:</b> Autos außerhalb deines Positionskampfs, die auf der Strecke nah sind (Standard: unter 3 s).
+              Von hinten: der Führende oder andere, die dich überrunden, und schnellere Klassen. Voraus: Überrundete und langsamere Klassen.
+              Einmal pro Annäherung, nicht in der ersten Runde und nicht in der Box. „Blaue Flagge“ leitet die App aus Runden und Abstand ab. In der Live-Ansicht steht der Verkehr unter den Abständen.
+              Den Abstand stellst du unter Einstellungen → Ansagen ein, 0 schaltet alles ab.</td>
+              <td>„Blaue Flagge, der Führende kommt, 2,9 Sekunden.“ „Überrundeter voraus, 2,8 Sekunden.“</td></tr>
             <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
               „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
               Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
@@ -527,6 +532,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               of your neighbours, if anything changed; plus the warning about cars right behind.<br>
               <b>In coaching</b> shorter, only on a new position or best lap, never right before a corner tip, and without the warning outside races.</td>
               <td>Race: “P5. Ahead Miller 1.0, gained 1.2 seconds. Behind Smith 2.6, pulled 1.3 seconds.”<br>Practice: “P5 of 12. Ahead of you Miller, 3 tenths faster. Behind you Smith, 2 tenths slower.”<br>Coaching: “P5. Ahead Miller, 3 tenths. Behind Smith, 2 tenths.”</td></tr>
+            <tr><td><code>traffic</code></td><td><b>Races only:</b> cars you are not fighting for position that are close on track (default: within 3 s).
+              From behind: the leader or others lapping you, and faster classes. Ahead: lapped cars and slower classes.
+              Once per approach, not on the first lap and not in the pits. The app derives “blue flag” from laps and gap. The live view shows traffic below the gaps.
+              Set the gap under Settings → Callouts; 0 turns everything off.</td>
+              <td>“Blue flag, the leader is coming, 2.9 seconds.” “Lapped car ahead, 2.8 seconds.”</td></tr>
             <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
               “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
               how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and

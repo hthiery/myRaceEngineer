@@ -7,6 +7,10 @@ auf der Strecke direkt vor bzw. hinter dir fahren.
 Der Abstand in Sekunden ist der Abstand in Runden (Runde + Anteil) mal einer Rundenzeit
 (eigene Bestzeit, sonst die letzte Runde). Das ist auf Geraden und in Kurven gleich genau
 genug für Ansagen; iRacing rechnet für die Zeitenliste ähnlich.
+
+Dazu im Rennen der Verkehr: Autos außerhalb des Positionskampfs, die auf der Strecke nah sind –
+hinten, wer dich überrundet oder in einer schnelleren Klasse fährt, vorne Überrundete und
+langsamere Klassen.
 """
 
 from __future__ import annotations
@@ -15,6 +19,10 @@ from dataclasses import dataclass
 
 CLOSE_BEHIND = 0.8  # s: darunter "Auto direkt hinter dir"
 CLOSE_RESET = 1.5  # s: erst wenn der Abstand wieder größer ist, wird erneut gewarnt
+TRAFFIC_GAP = 3.0  # s: so nah zählt ein Auto als Verkehr (Einstellung engineer.traffic_gap)
+TRAFFIC_RESET = 1.5  # s: erst so viel weiter weg wird dasselbe Auto erneut angesagt
+TRAFFIC_STEADY = 3  # Meldungen in Folge: Runde und Position springen an der Linie nicht immer gleichzeitig
+CLASS_DIFF = 0.01  # so viel müssen sich die typischen Rundenzeiten zweier Klassen unterscheiden
 SIDE_BY_SIDE = 0.1  # s: darunter fahrt ihr nebeneinander – keine Ansage nötig
 
 
@@ -29,6 +37,7 @@ class CarState:
     class_position: int = 0  # Position in der Klasse, 0 = unbekannt
     class_id: int = 0
     on_pit_road: bool = False
+    class_lap_time: float = 0.0  # s, typische Rundenzeit der Klasse, 0 = unbekannt
 
     @property
     def progress(self) -> float:
@@ -50,8 +59,24 @@ class Gap:
                 "trend": self.trend, "position": self.position}
 
 
+@dataclass(frozen=True, slots=True)
+class Traffic:
+    idx: int
+    number: str
+    name: str
+    gap: float  # s
+    kind: str  # hinten: "leader", "lapping", "faster_class"; vorne: "lapped", "slower_class"
+
+    def as_dict(self) -> dict:
+        return {"number": self.number, "name": self.name, "gap": self.gap, "kind": self.kind}
+
+
 class GapTracker:
     def __init__(self) -> None:
+        self.traffic_gap = TRAFFIC_GAP  # s, 0 = aus
+        self._traffic: dict[str, Traffic | None] | None = None
+        self._traffic_seen: dict[tuple[int, str], int] = {}
+        self._traffic_said: set[tuple[int, str]] = set()
         self.ahead: Gap | None = None
         self.behind: Gap | None = None
         self.position: int = 0
@@ -66,10 +91,10 @@ class GapTracker:
 
     def update(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> dict:
         """Neue Positionen aller Autos; liefert Ereignisse für den Renningenieur."""
-        events = {"close_behind": None, "line": False}
+        events = {"close_behind": None, "line": False, "traffic": []}
         me = next((c for c in cars if c.idx == player_idx), None)
         if me is None or not lap_time or me.pct < 0:
-            self.ahead = self.behind = None
+            self.ahead = self.behind = self._traffic = None
             return events
         others = [c for c in cars if c.idx != player_idx and c.pct >= 0]
         self.position, self.class_position = me.position, me.class_position
@@ -111,7 +136,38 @@ class GapTracker:
                 events["close_behind"] = b
             elif b.gap > CLOSE_RESET:
                 self._close_warned = False
+        events["traffic"] = self._update_traffic(me, others, lap_time)
         return events
+
+    def _update_traffic(self, me: CarState, others: list[CarState], lap_time: float) -> list[tuple[str, Traffic]]:
+        """Nächstes Auto je Seite, das nicht um deine Position fährt; liefert, was neu anzusagen ist."""
+        if not self.race or not self.traffic_gap:
+            self._traffic = None
+            return []
+        self._traffic = {"behind": None, "ahead": None}
+        near: dict[tuple[int, str], tuple[str, Traffic]] = {}
+        if not me.on_pit_road and me.lap > self._first_lap:  # nicht im Startgetümmel
+            for c in others:
+                side, dist, kind = _traffic_kind(me, c)
+                if kind and not c.on_pit_road and dist * lap_time <= self.traffic_gap + TRAFFIC_RESET:
+                    near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, dist * lap_time, kind)
+        self._traffic_seen = {key: self._traffic_seen.get(key, 0) + 1 for key in near}
+        self._traffic_said &= near.keys()
+        new = []
+        for side in self._traffic:
+            cars = [t for key, (s, t) in near.items()
+                    if s == side and t.gap <= self.traffic_gap and self._traffic_seen[key] >= TRAFFIC_STEADY]
+            nearest = self._traffic[side] = min(cars, key=lambda t: t.gap, default=None)
+            if nearest is not None and (nearest.idx, nearest.kind) not in self._traffic_said:
+                self._traffic_said.add((nearest.idx, nearest.kind))
+                new.append((side, nearest))
+        return new
+
+    def traffic(self) -> dict | None:
+        """Verkehr hinten und vorne; None außerhalb des Rennens oder wenn abgeschaltet."""
+        if self._traffic is None:
+            return None
+        return {side: t.as_dict() if t else None for side, t in self._traffic.items()}
 
     def _gap(self, car: CarState | None, me: CarState, lap_time: float, ahead: bool) -> Gap | None:
         if car is None:
@@ -137,6 +193,28 @@ class GapTracker:
             "ahead": self.ahead.as_dict() if self.ahead else None,
             "behind": self.behind.as_dict() if self.behind else None,
         }
+
+
+def _traffic_kind(me: CarState, car: CarState) -> tuple[str, float, str | None]:
+    """Seite, Abstand auf der Strecke in Runden und warum das Auto Verkehr ist (None = ist es nicht)."""
+    rel = (car.pct - me.pct) % 1.0
+    ahead = rel <= 0.5
+    dist = rel if ahead else 1.0 - rel
+    laps_up = round(car.progress - me.progress - (dist if ahead else -dist))  # ganze Runden vor (+) oder hinter dir
+    pace = 0.0  # > 0: Klasse des anderen ist schneller
+    if car.class_id != me.class_id and car.class_lap_time > 0 and me.class_lap_time > 0:
+        pace = me.class_lap_time / car.class_lap_time - 1
+    kind = None
+    if ahead:
+        if pace < -CLASS_DIFF:
+            kind = "slower_class"
+        elif laps_up < 0:
+            kind = "lapped"
+    elif pace > CLASS_DIFF:
+        kind = "faster_class"
+    elif laps_up > 0:
+        kind = "leader" if car.class_id == me.class_id and car.class_position == 1 else "lapping"
+    return "ahead" if ahead else "behind", dist, kind
 
 
 def _track_neighbours(me: CarState, others: list[CarState]) -> tuple[CarState | None, CarState | None]:

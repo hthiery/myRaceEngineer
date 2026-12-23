@@ -12,7 +12,7 @@ from pathlib import Path
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing", "weather")
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "traffic", "briefing", "weather")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -51,6 +51,7 @@ DEFAULTS: dict = {
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
+        "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
         "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
         "penalty_kind": "drive_through",  # oder "stop_go"
@@ -60,8 +61,8 @@ DEFAULTS: dict = {
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
         "coaching_callouts": ["laps", "incidents", "gaps", "weather"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps", "briefing", "weather"],
-        "callouts_version": 1,  # Stand der Ansagearten, siehe _migrate()
+        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"],
+        "callouts_version": 2,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -201,6 +202,7 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if e["brake_cue"] not in ("voice", "tone", "off"):
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
+    e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
     for key in ("penalty_at", "penalty_every"):
         e[key] = _int(e[key], f"engineer.{key}", 0, 999)
     if e["penalty_kind"] not in PENALTY_KINDS:
@@ -249,12 +251,17 @@ def _migrate(raw) -> None:
     """Ansagen, die es beim Speichern noch nicht gab, sind sonst abgewählt statt neu."""
     if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):
         return  # lehnt validate() ab
-    if raw.get("mode", {}).get("callouts_version", 0) == 0:
+    version = raw.get("mode", {}).get("callouts_version", 0)
+    if version == 0:
         for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
             kinds = raw.get(section, {}).get(key)
             if isinstance(kinds, list) and "weather" not in kinds:
                 kinds.append("weather")
-        raw.setdefault("mode", {})["callouts_version"] = 1
+    if version in (0, 1):
+        kinds = raw.setdefault("mode", {}).get("race_callouts")
+        if isinstance(kinds, list) and "traffic" not in kinds:
+            kinds.append("traffic")
+        raw["mode"]["callouts_version"] = 2
 
 
 class SettingsStore:

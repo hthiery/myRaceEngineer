@@ -305,7 +305,8 @@ function renderGaps(g) {
     const way = !car ? 0 : car.laps ? 1 : Math.min(1, Math.max(0, car.gap) / scale);
     const mark = document.getElementById(`live-${key}-mark`);
     mark.hidden = !car;
-    mark.style.left = `${50 + (key === "ahead" ? 1 : -1) * (7 + 42 * way)}%`;
+    mark.style.setProperty("--way", way);
+    mark.textContent = g.race && car?.position ? `P${car.position}` : "";
     document.getElementById(`live-${key}`).replaceChildren(...(!car ? [] : [car.laps
       ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps)) : fmtNumber(car.gap, 1),
       el("small", { text: t(`live.${key}`) })]));
@@ -320,6 +321,16 @@ function renderGaps(g) {
         text: t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1)) });
     }
     document.getElementById(`live-${key}-sub`).replaceChildren(name, ...(trend ? [trend] : []));
+  }
+}
+
+// Im Rennen: nahe Autos außerhalb des Positionskampfs. Die Zeile behält ihren Platz, damit nichts springt
+function renderTraffic(traffic) {
+  document.getElementById("live-traffic").hidden = !traffic;
+  for (const key of ["behind", "ahead"]) {
+    const car = traffic?.[key];
+    setText(`traffic-${key}`, car ? `${t(`traffic.${car.kind}`)} ${fmtNumber(car.gap, 1)} s` : "");
+    document.getElementById(`traffic-${key}`).title = car ? `#${car.number} ${car.name}`.trim() : "";
   }
 }
 
@@ -921,6 +932,7 @@ function renderLive() {
   }
 
   renderGaps(s.gaps);
+  renderTraffic(s.traffic);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
   document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
@@ -1222,6 +1234,7 @@ function fillSettings() {
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
   field("engineer.sectors").value = st.engineer.sectors;
+  field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
   field("engineer.penalty_at").value = st.engineer.penalty_at ?? 0;
   field("engineer.penalty_every").value = st.engineer.penalty_every ?? 0;
   field("engineer.penalty_kind").value = st.engineer.penalty_kind ?? "drive_through";
@@ -1291,6 +1304,7 @@ function collectSettings() {
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
+      ...("traffic_gap" in settingsUI.data.settings.engineer ? { traffic_gap: Number(field("engineer.traffic_gap").value) } : {}),
       ...("penalty_at" in settingsUI.data.settings.engineer ? {
         penalty_at: Number(field("engineer.penalty_at").value),
         penalty_every: Number(field("engineer.penalty_every").value),

@@ -36,7 +36,7 @@ from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
-ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing", "weather"})
+ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"})
 
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -145,6 +145,11 @@ _TEXT = {
         "gap_ahead_away": "{amount} verloren",
         "gap_behind_away": "{amount} rausgefahren",
         "gap_behind_closer": "kommt {amount} näher",
+        "traffic_leader": "Blaue Flagge, der Führende kommt, {gap}.",
+        "traffic_lapping": "Blaue Flagge, du wirst überrundet, {gap}.",
+        "traffic_faster_class": "Schnellere Klasse von hinten, {gap}.",
+        "traffic_lapped": "Überrundeter voraus, {gap}.",
+        "traffic_slower_class": "Langsamere Klasse voraus, {gap}.",
         "close_behind_race": "Achtung, hinten dran, {gap}.",
         "close_behind": "Auto direkt hinter dir.",
         "brief_grid": "Startplatz {p} von {n}.",
@@ -267,6 +272,11 @@ _TEXT = {
         "gap_ahead_away": "lost {amount}",
         "gap_behind_away": "pulled {amount}",
         "gap_behind_closer": "closing by {amount}",
+        "traffic_leader": "Blue flag, the leader is coming, {gap}.",
+        "traffic_lapping": "Blue flag, you are being lapped, {gap}.",
+        "traffic_faster_class": "Faster class from behind, {gap}.",
+        "traffic_lapped": "Lapped car ahead, {gap}.",
+        "traffic_slower_class": "Slower class ahead, {gap}.",
         "close_behind_race": "Heads up, car right behind, {gap}.",
         "close_behind": "Car right behind you.",
         "brief_grid": "Starting P{p} of {n}.",
@@ -1130,6 +1140,14 @@ class RaceEngineer:
                   for key in ("ahead", "behind") if status.get(key)]
         if len(parts) > 1 or (parts and not status.get("position")):
             self._say(" ".join(parts), PRIO_GAP, "gap")
+
+    def on_traffic(self, events: list) -> None:
+        """Autos außerhalb des Positionskampfs, siehe gaps.Traffic; von hinten ist es dringender."""
+        if "traffic" not in self.callouts:
+            return
+        for side, car in events:
+            self._say(self._t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang)),
+                      PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
 
     def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:
         t = self._t
