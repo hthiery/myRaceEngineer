@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "myraceengineer"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Live-Telemetrie-Analyse für iRacing"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,9 @@ mre = "myraceengineer.cli:main"
 
 [project.gui-scripts]
 myraceengineer = "myraceengineer.app:main"  # Tray-Anwendung ohne Konsolenfenster
+
+[tool.setuptools_scm]  # Version aus dem letzten Git-Tag, siehe src/myraceengineer/version.py
+fallback_version = "0.0.0"
 
 [tool.setuptools.packages.find]
 where = ["src"]

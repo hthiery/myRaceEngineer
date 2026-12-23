@@ -30,5 +30,6 @@ def test_saved_in_file_and_written_into_the_page(tmp_path):
         server.stop()
     assert json.loads(path.read_text(encoding="utf-8"))["display"] == display
     assert SettingsStore(path).get()["display"] == display
+    assert f'id="app-version">{server.version}</small>' in page
     head = page.split("<head>")[0]
     assert 'data-theme="dark"' in head and "&quot;flipped&quot;: true" in head and "<b>" not in head

@@ -45,7 +45,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 ## Stand
 
-Version 0.1.0, in Entwicklung. Alle Funktionen oben sind eingebaut.
+In Entwicklung. Alle Funktionen oben sind eingebaut.
 
 **Bisher nur mit Simulator und Tests geprüft, noch nicht mit echtem iRacing:**
 - [ ] Wetter und Reifenwahl
@@ -99,6 +99,7 @@ pytest
 
 ```powershell
 pip install build
+git tag -a 0.2.0 -m "myRaceEngineer 0.2.0"   # die Version kommt aus dem letzten Git-Tag
 python -m build          # erzeugt dist/myraceengineer-<version>-py3-none-any.whl
 ```
 
@@ -116,6 +117,7 @@ src/myraceengineer/
     runtime.py              Gemeinsamer Kern von Tray-Anwendung und `mre live`
     feed.py                 Verarbeitungsschleife Telemetrie -> Session
     controller.py           Verbindet Einstellungen mit der laufenden Session
+    version.py              Version aus dem letzten Git-Tag
     settings.py             Einstellungen prüfen und speichern
     demo.py                 Simulationsdemo (Knopf im Dashboard)
   Telemetrie
