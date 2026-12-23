@@ -122,6 +122,8 @@ def test_pronunciation():
     assert spoken("Neue Bestzeit, 3 Zehntel über Bestzeit. Sprit reicht.", "de") == (
         "Neue Best-Zeit, 3 Zehntel über Best-Zeit. Spritt reicht.")
     assert spoken("Bremsbalance 54,5, ABS 2.", "de") == "Brems-Balangs 54,5, A-B-S 2."
+    assert spoken("Viel Erfolg, Ingo! Ingolstadt.", "de") == "Viel Erfolg, Inggo! Ingolstadt."
+    assert spoken("Good luck, Ingo!", "en") == "Good luck, Ingo!"
     assert length_scale(0) == 1 and length_scale(10) == pytest.approx(1 / 3)
 
 

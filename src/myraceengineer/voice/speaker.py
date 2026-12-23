@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Protocol
 
 from myraceengineer.voice.cue import linux_player
-from myraceengineer.voice.piper_worker import FILE_MARK
+from myraceengineer.voice.piper_worker import FILE_MARK, spoken
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
 DEFAULT_MAX_AGE = 8.0
@@ -293,6 +293,7 @@ class EspeakSpeaker(_QueueSpeaker):
         words = round(175 * 3 ** (max(-10, min(10, int(rate))) / 10))  # pro Minute; Tempo wie bei Windows
         self._command = [exe, "-v", {"en": "en-us"}.get(lang, lang), "-s", str(words),
                          "-a", str(max(0, min(100, int(volume)))), "--stdin"]
+        self._lang = lang
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self.voice_name = "eSpeak NG"
@@ -304,7 +305,7 @@ class EspeakSpeaker(_QueueSpeaker):
                 return
             self._proc = subprocess.Popen(self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL)
-        self._proc.communicate(text.encode("utf-8"))
+        self._proc.communicate(spoken(text, self._lang).encode("utf-8"))
 
     def close(self) -> None:
         """Die laufende Ansage darf noch ausreden."""
