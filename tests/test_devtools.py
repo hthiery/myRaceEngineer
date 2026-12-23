@@ -100,6 +100,16 @@ def test_every_callout_says_something(runtime, lang):
 def test_token_is_never_shown(runtime):
     runtime.store.update({"garage61": {"token": "geheim-123"}})
     assert "geheim-123" not in json.dumps(runtime.dev.overview(), default=str)
+    assert next(r for r in runtime.dev.overview()["settings"] if r["key"] == "token")["value"] == "gesetzt …-123"
+
+
+def test_all_saved_values_are_listed(runtime):
+    runtime.store.update({"engineer": {"contact_texts": ["Aua."]}})
+    rows = {(r["section"], r["key"]): r for r in runtime.dev.overview()["settings"]}
+    saved = {(section, key) for section, values in runtime.store.get().items() for key in values}
+    assert rows.keys() == saved
+    assert rows["engineer", "contact_texts"] == {"section": "engineer", "key": "contact_texts", "value": ["Aua."], "default": []}
+    assert rows["engineer", "sectors"]["value"] == rows["engineer", "sectors"]["default"] == 3
 
 
 def test_demo_can_be_influenced(runtime):

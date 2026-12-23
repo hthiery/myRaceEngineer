@@ -1270,7 +1270,8 @@ function fillSettings() {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
   }
-  field("engineer.contact_comments").value = st.engineer.contact_comments ?? "off";
+  field("engineer.contact_comments").value = st.engineer.contact_comments ?? "dry";
+  field("engineer.contact_texts").value = (st.engineer.contact_texts ?? []).join("\n");
   field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
   field("engineer.penalty_at").value = st.engineer.penalty_at ?? 0;
   field("engineer.penalty_every").value = st.engineer.penalty_every ?? 0;
@@ -1298,6 +1299,7 @@ function fillSettings() {
   const testBtn = document.getElementById("set-voice-test");
   testBtn.disabled = !canTest;
   testBtn.title = canTest ? "" : t("set.voiceTestNA");
+  document.getElementById("set-contact-play").disabled = !canTest;
   field("app.developer").checked = !!st.app.developer;
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -1346,6 +1348,7 @@ function collectSettings() {
       corner_timing: field("engineer.corner_timing").value,
       corner_tips: Number(field("engineer.corner_tips").value),
       ...("contact_comments" in settingsUI.data.settings.engineer ? { contact_comments: field("engineer.contact_comments").value } : {}),
+      ...("contact_texts" in settingsUI.data.settings.engineer ? { contact_texts: field("engineer.contact_texts").value.split("\n") } : {}),
       ...("traffic_gap" in settingsUI.data.settings.engineer ? { traffic_gap: Number(field("engineer.traffic_gap").value) } : {}),
       ...("penalty_at" in settingsUI.data.settings.engineer ? {
         penalty_at: Number(field("engineer.penalty_at").value),
@@ -1595,6 +1598,29 @@ document.getElementById("set-voice-test").addEventListener("click", async () => 
   const text = name ? t("set.voiceTestText").replace(".", `, ${name}.`) : t("set.voiceTestText");
   try {
     await sendJSON("/api/voice-test", "POST", { text });
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+});
+/** Den eigenen Text abspielen, in dessen Zeile der Cursor steht (sonst den nächsten), auch ungespeichert. */
+document.getElementById("set-contact-play").addEventListener("click", async () => {
+  const area = field("engineer.contact_texts");
+  const lines = area.value.split("\n");
+  const at = area.value.slice(0, area.selectionStart).split("\n").length - 1;
+  let i = lines.findIndex((line, n) => n >= at && line.trim());
+  if (i < 0) i = lines.findIndex((line) => line.trim());
+  if (i < 0) {
+    setMessage(t("set.contactPlayEmpty"), true);
+    area.focus();
+    return;
+  }
+  const start = lines.slice(0, i).join("\n").length + (i ? 1 : 0);
+  area.focus();
+  area.setSelectionRange(start, start + lines[i].length);  // zeigen, welcher Text gerade läuft
+  const text = lines[i].trim().replaceAll("{nummer}", "9").replaceAll("{number}", "9").replaceAll("{name}", "Sommer");
+  try {
+    await sendJSON("/api/voice-test", "POST", { text });
+    setMessage(t("set.contactPlaying").replace("{text}", () => text));
   } catch (err) {
     setMessage(String(err.message || err), true);
   }

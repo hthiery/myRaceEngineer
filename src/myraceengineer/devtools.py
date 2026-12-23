@@ -25,7 +25,7 @@ from myraceengineer.buttons import ACTIONS
 from myraceengineer.contact import Verdict
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.gaps import Gap, Traffic
-from myraceengineer.settings import public_view
+from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.version import version
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -96,6 +96,18 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
 }
 
 
+def settings_rows(settings: dict) -> list[dict]:
+    """Alle gespeicherten Einstellungen mit ihrem Standardwert; Geheimes nur als "gesetzt" mit seinem Ende."""
+    rows = []
+    for section, values in public_view(settings).items():
+        for key in settings[section]:
+            value = values[key]
+            if (section, key) in SECRET_FIELDS and values[f"{key}_set"]:
+                value = f"gesetzt {values[f'{key}_hint']}".strip()
+            rows.append({"section": section, "key": key, "value": value, "default": DEFAULTS.get(section, {}).get(key)})
+    return rows
+
+
 class DevError(ValueError):
     pass
 
@@ -125,7 +137,7 @@ class DevTools:
             "source": ("demo" if demo["running"] else "iracing") if session is not None else None,
             "demo": demo, "session": None, "sample": None, "raw": None, "samples": None,
             "callouts": [], "log": list(devlog.LINES)[-200:],
-            "live": live, "settings": public_view(rt.store.get()),
+            "live": live, "settings": settings_rows(rt.store.get()),
         }
         if session is not None:
             speaker = controller.speaker
@@ -176,7 +188,8 @@ class DevTools:
                 raise DevError(f"Unbekannte Ansage: {kind}")
             v, said = self.runtime.store.get()["voice"], []
             engineer = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=v["lang"], callouts=ALL_CALLOUTS)
-            engineer.configure(varied=v["varied"], driver=v["driver"])
+            engineer.configure(varied=v["varied"], driver=v["driver"],
+                               contact_texts=self.runtime.store.get()["engineer"]["contact_texts"])
             CALLOUTS[kind](engineer)
             text = " ".join(said)
         if not isinstance(text, str) or not text.strip() or len(text) > 500:

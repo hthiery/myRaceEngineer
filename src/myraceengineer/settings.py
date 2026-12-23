@@ -13,7 +13,9 @@ from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
-CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "traffic", "briefing", "weather")
+MAX_CONTACT_TEXTS = 20
+MAX_CONTACT_TEXT = 200  # Zeichen
+CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "briefing", "weather")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -53,7 +55,8 @@ DEFAULTS: dict = {
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
-        "contact_comments": "off",  # Kommentar nach klaren Kontakten: "off", "dry" (trocken) oder "strong" (deftig)
+        "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
+        "contact_texts": [],  # eigene Texte, wenn dich jemand getroffen hat; {nummer} und {name} = der andere
         "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
         "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
         "penalty_kind": "drive_through",  # oder "stop_go"
@@ -64,7 +67,7 @@ DEFAULTS: dict = {
         "coaching_callouts": ["laps", "incidents", "gaps", "weather"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "briefing", "weather"],
-        "callouts_version": 2,  # Stand der Ansagearten, siehe _migrate()
+        "callouts_version": 3,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -221,8 +224,14 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
     e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
-    if e["contact_comments"] not in ("off", "dry", "strong"):
-        raise SettingsError("engineer.contact_comments: off, dry oder strong")
+    if e["contact_comments"] not in ("dry", "strong"):
+        raise SettingsError("engineer.contact_comments: dry oder strong")
+    texts = e["contact_texts"]
+    if not isinstance(texts, list) or not all(isinstance(x, str) for x in texts):
+        raise SettingsError("engineer.contact_texts: Liste von Texten erwartet")
+    e["contact_texts"] = texts = list(dict.fromkeys(t for x in texts if (t := " ".join(x.split()))))
+    if len(texts) > MAX_CONTACT_TEXTS or any(len(x) > MAX_CONTACT_TEXT for x in texts):
+        raise SettingsError(f"Eigene Texte nach Kontakten: höchstens {MAX_CONTACT_TEXTS} Zeilen mit je {MAX_CONTACT_TEXT} Zeichen")
     for key in ("penalty_at", "penalty_every"):
         e[key] = _int(e[key], f"engineer.{key}", 0, 999)
     if e["penalty_kind"] not in PENALTY_KINDS:
@@ -281,7 +290,16 @@ def _migrate(raw) -> None:
         kinds = raw.setdefault("mode", {}).get("race_callouts")
         if isinstance(kinds, list) and "traffic" not in kinds:
             kinds.append("traffic")
-        raw["mode"]["callouts_version"] = 2
+    if version in (0, 1, 2):  # früher ein gemeinsamer Schalter für alle Modi
+        engineer = raw.get("engineer", {})
+        if engineer.get("contact_comments") in ("dry", "strong"):
+            for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+                kinds = raw.setdefault(section, {}).setdefault(key, list(DEFAULTS[section][key]))
+                if isinstance(kinds, list) and "contact" not in kinds:
+                    kinds.append("contact")
+        elif engineer.get("contact_comments") == "off":
+            engineer["contact_comments"] = "dry"
+        raw.setdefault("mode", {})["callouts_version"] = 3
 
 
 class SettingsStore:
