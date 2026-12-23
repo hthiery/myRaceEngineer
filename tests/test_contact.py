@@ -112,7 +112,7 @@ def test_simulated_contact_is_commented():
     assert eng.last_contact.kind == "hit" and eng.last_contact.number == "99"
     contact = next(i for i, x in enumerate(said) if x.startswith("Kontakt"))
     assert said.index("Der ist dir hinten reingefahren. Weiter, Kopf runter.") > contact
-    assert "Schon wieder die 99! Hat der keine Bremse?" in drive("strong", "behind", times=2)[1]
+    assert "Schon wieder die 99! Jetzt reicht's aber! Hat der keine Bremse?" in drive("strong", "behind", times=2)[1]
     assert "Das war deiner. Mehr Abstand." in drive("dry", "ahead")[1]
     assert "That one was yours. Leave more room." in drive("dry", "ahead", lang="en")[1]
 
@@ -166,3 +166,16 @@ def test_own_texts_are_checked():
     for bad in ("Aua", [1], ["x" * 201], [str(i) for i in range(21)]):
         with pytest.raises(SettingsError):
             validate({"engineer": {"contact_texts": bad}})
+
+
+def test_only_the_blunt_tone_sounds_upset():
+    heard = []
+
+    class Fake:
+        def say(self, text, priority=1, upset=False):
+            heard.append(upset)
+
+    e = engineer_module.RaceEngineer(Fake())
+    for style in ("dry", "strong"):
+        e.comment_contact(Verdict("hit", "", "9", "Kai Sommer", 1), style)
+    assert heard == [False, True]
