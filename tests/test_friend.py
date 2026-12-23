@@ -1,7 +1,9 @@
+from types import SimpleNamespace
+
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.friend import FriendHistory, FriendWatcher, matches
+from myraceengineer.friend import FriendGroup, FriendHistory, FriendWatcher, matches, watched
 from myraceengineer.gaps import CarState
-from myraceengineer.garage61 import driver_name, full_name
+from myraceengineer.garage61 import Garage61Service, driver_name, full_name
 from myraceengineer.settings import SettingsStore, validate
 from myraceengineer.voice.speaker import CallbackSpeaker
 
@@ -69,3 +71,19 @@ def test_setting_and_migration(tmp_path):
 def test_garage61_nickname_is_found_by_full_name():
     item = {"driver": {"nickName": "mm", "firstName": "Max", "lastName": "Muster"}}
     assert not matches("Max Muster", driver_name(item)) and matches("Max Muster", full_name(item))
+
+
+def test_whole_group_and_member_list():
+    cfg = validate({"friend": {"members": ["Max Muster", " Eva  Test "]}})["friend"]
+    assert watched(cfg) == ["Max Muster", "Eva Test"] and watched({"name": "Max", "members": []}) == ["Max"]
+    group = FriendGroup()
+    rows = [{"idx": 1, "name": "Max Muster"}, {"idx": 2, "name": "Eva Test"}]
+    cars = [CarState(idx=0, number="1", name="Ich", lap=3, pct=0.5),
+            CarState(idx=1, number="2", name="Max Muster", lap=3, pct=0.8),
+            CarState(idx=2, number="3", name="Eva Test", lap=3, pct=0.52)]
+    seen = group.update(1.0, watched(cfg), cars, 0, rows, 90.0, True)
+    assert [n for n, _ in seen] == ["Max Muster", "Eva Test"] and group.view["name"] == "Eva"
+    service = Garage61Service(lambda: "x")
+    service.client = lambda: SimpleNamespace(me=lambda: {"slug": "ich"}, team=lambda slug: {"members": [
+        {"slug": "ich", "firstName": "Ich", "lastName": "Selbst"}, {"slug": "m", "firstName": "Max", "lastName": "Muster"}]})
+    assert service.team_members("gruppe") == {"members": ["Max Muster"]}
