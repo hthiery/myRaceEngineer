@@ -12,9 +12,9 @@
   <header class="topbar">
     <div class="brand"><span data-i18n="app.title">myRaceEngineer</span> <small id="app-version"></small></div>
     <nav class="tabs" role="tablist">
-      <button class="tab" role="tab" data-view="live" data-i18n="nav.live">Live</button>
-      <button class="tab" role="tab" data-view="analysis" data-i18n="nav.analysis">Analyse</button>
-      <button class="tab" role="tab" data-view="setup" data-i18n="nav.setup">Setup</button>
+      <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
+      <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span></button>
+      <button class="tab" role="tab" data-view="setup"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span data-i18n="nav.setup">Setup</span></button>
     </nav>
     <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
       <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
@@ -25,19 +25,13 @@
     <div class="tools">
       <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>
-        </svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flip"></use></svg>
       </button>
       <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>
-        </svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-theme"></use></svg>
       </button>
       <button id="settings-open" class="icon-btn" type="button" data-view="settings" data-i18n-title="nav.settings">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
-          <path d="M10.3 4.8L10.5 1.5L13.5 1.5L13.7 4.8L15.9 5.7L18.4 3.5L20.5 5.6L18.3 8.1L19.2 10.3L22.5 10.5L22.5 13.5L19.2 13.7L18.3 15.9L20.5 18.4L18.4 20.5L15.9 18.3L13.7 19.2L13.5 22.5L10.5 22.5L10.3 19.2L8.1 18.3L5.6 20.5L3.5 18.4L5.7 15.9L4.8 13.7L1.5 13.5L1.5 10.5L4.8 10.3L5.7 8.1L3.5 5.6L5.6 3.5L8.1 5.7Z"/><circle cx="12" cy="12" r="3"/>
-        </svg>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-settings"></use></svg>
       </button>
     </div>
   </header>
@@ -47,15 +41,6 @@
     <span id="down-hint"></span>
   </div>
 
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-penalty" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/><path d="M12 7v6M12 17v.1"/></symbol>
-    <symbol id="i-dq" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 8l8 8M16 8l-8 8"/></symbol>
-    <symbol id="i-lapped" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 22V3"/><path d="M5 4h15l-4 4.5 4 4.5H5z" fill="currentColor"/></symbol>
-    <symbol id="i-faster_class" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l8-8 8 8M4 20l8-8 8 8"/></symbol>
-    <symbol id="i-tyres" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4.5"/><path d="M12 2v5.5M12 16.500V22M2 12h5.500M16.500 12H22"/></symbol>
-    <symbol id="i-fuel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v18M2 22h14M4 10h10M14 13h2a2 2 0 0 1 2 2v2.500a2 2 0 0 0 4 0V8l-4-4"/></symbol>
-    <symbol id="i-limit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.1"/></symbol>
-  </svg>
   <div id="live-warning" hidden>
     <div class="alert-item" role="alert"><svg aria-hidden="true"><use></use></svg><strong></strong> <span></span> <b class="num" aria-hidden="true"></b></div>
     <div class="alert-item" role="alert"><svg aria-hidden="true"><use></use></svg><strong></strong> <span></span> <b class="num" aria-hidden="true"></b></div>
@@ -88,7 +73,7 @@
         <div class="live-info">
           <span id="live-session"></span>
           <span id="live-remain"></span>
-          <span id="live-weather"></span>
+          <span id="live-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span id="live-weather"></span></span>
           <span class="num"><span id="live-speed">—</span> km/h, <span data-i18n="live.gear"></span> <span id="live-gear">—</span></span>
           <a id="live-open-analysis" href="#" class="link" data-i18n="live.openAnalysis" hidden></a>
         </div>
@@ -119,7 +104,7 @@
               </div>
             </div>
             <div id="live-pit" class="is-off">
-              <div class="live-caption"><h2 data-i18n="pit.title"></h2><span id="pit-limiter"></span></div>
+              <div class="live-caption"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-box"></use></svg><span data-i18n="pit.title"></span></h2><span id="pit-limiter"></span></div>
               <div id="pit-main"></div>
               <div class="gap-line" aria-hidden="true"><i id="pit-stall"></i><b id="pit-me"></b></div>
               <div class="gap-names"><span id="pit-state"></span><span id="pit-limit"></span></div>
@@ -317,13 +302,13 @@
         <p id="set-offline" class="notice" hidden data-i18n="set.offline"></p>
 
         <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
-          <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice" data-i18n="set.tabVoice"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts" data-i18n="set.tabCallouts"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts" data-i18n="set.tabAlerts"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners" data-i18n="set.tabCorners"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons" data-i18n="set.tabButtons"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference" data-i18n="set.tabReference"></button>
-          <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer" data-i18n="set.tabDeveloper"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span data-i18n="set.tabReference"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
         </div>
 
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
@@ -367,67 +352,67 @@
               </tr></thead>
               <tbody>
                 <tr>
-                  <th scope="row" id="co-sectors" data-i18n="set.calloutSectors"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sectors"></use></svg><span id="co-sectors" data-i18n="set.calloutSectors"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="sectors" aria-labelledby="co-sectors co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="sectors" aria-labelledby="co-sectors co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="sectors" aria-labelledby="co-sectors co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-laps" data-i18n="set.calloutLaps"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-laps" data-i18n="set.calloutLaps"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="laps" aria-labelledby="co-laps co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="laps" aria-labelledby="co-laps co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="laps" aria-labelledby="co-laps co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-corners" data-i18n="set.calloutCorners"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span id="co-corners" data-i18n="set.calloutCorners"></span></th>
                   <td class="muted">–</td>
                   <td><label><input type="checkbox" checked disabled aria-labelledby="co-corners co-coaching" aria-describedby="co-hint"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="corners" aria-labelledby="co-corners co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-fuel" data-i18n="set.calloutFuel"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-fuel"></use></svg><span id="co-fuel" data-i18n="set.calloutFuel"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="fuel" aria-labelledby="co-fuel co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="fuel" aria-labelledby="co-fuel co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="fuel" aria-labelledby="co-fuel co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-incidents" data-i18n="set.calloutIncidents"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span id="co-incidents" data-i18n="set.calloutIncidents"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="incidents" aria-labelledby="co-incidents co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="incidents" aria-labelledby="co-incidents co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="incidents" aria-labelledby="co-incidents co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-contact" data-i18n="set.calloutContact"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-contact"></use></svg><span id="co-contact" data-i18n="set.calloutContact"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="contact" aria-labelledby="co-contact co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="contact" aria-labelledby="co-contact co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-gaps" data-i18n="set.calloutGaps"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-gaps"></use></svg><span id="co-gaps" data-i18n="set.calloutGaps"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="gaps" aria-labelledby="co-gaps co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="gaps" aria-labelledby="co-gaps co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="gaps" aria-labelledby="co-gaps co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row"><span class="row-field"><span id="co-traffic" data-i18n="set.calloutTraffic"></span><label><span data-i18n="set.trafficBelow"></span><input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" data-i18n-title="set.trafficGap" aria-describedby="set-traffic-hint"><span>s</span></label></span></th>
+                  <th scope="row"><span class="row-field"><span><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-traffic"></use></svg><span id="co-traffic" data-i18n="set.calloutTraffic"></span></span><label><span data-i18n="set.trafficBelow"></span><input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" data-i18n-title="set.trafficGap" aria-describedby="set-traffic-hint"><span>s</span></label></span></th>
                   <td class="muted">–</td>
                   <td class="muted">–</td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="traffic" aria-labelledby="co-traffic co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-pit" data-i18n="set.calloutPit"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-pit"></use></svg><span id="co-pit" data-i18n="set.calloutPit"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="pit" aria-labelledby="co-pit co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="pit" aria-labelledby="co-pit co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="pit" aria-labelledby="co-pit co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-briefing" data-i18n="set.calloutBriefing"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-briefing"></use></svg><span id="co-briefing" data-i18n="set.calloutBriefing"></span></th>
                   <td class="muted">–</td>
                   <td class="muted">–</td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="briefing" aria-labelledby="co-briefing co-race"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row" id="co-weather" data-i18n="set.calloutWeather"></th>
+                  <th scope="row"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-weather"></use></svg><span id="co-weather" data-i18n="set.calloutWeather"></span></th>
                   <td><label><input type="checkbox" name="voice.callouts" value="weather" aria-labelledby="co-weather co-training"></label></td>
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="weather" aria-labelledby="co-weather co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="weather" aria-labelledby="co-weather co-race"></label></td>
@@ -491,32 +476,32 @@
               <tbody>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.penalty" aria-labelledby="al-penalty"></label></td>
-                  <th scope="row"><span class="alert-sample is-red"><svg aria-hidden="true"><use href="#i-penalty"></use></svg></span> <span id="al-penalty" data-i18n="alertset.penalty"></span></th>
+                  <th scope="row"><span class="alert-sample is-red"><svg aria-hidden="true"><use href="/icons.svg#i-penalty"></use></svg></span> <span id="al-penalty" data-i18n="alertset.penalty"></span></th>
                   <td><label class="alert-when"><span data-i18n="alertset.seconds"></span> <input type="number" name="alerts.penalty_s" min="3" max="120" step="1" class="num"></label></td>
                 </tr>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.lapped" aria-labelledby="al-lapped"></label></td>
-                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="#i-lapped"></use></svg></span> <span id="al-lapped" data-i18n="alertset.lapped"></span></th>
+                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="/icons.svg#i-lapped"></use></svg></span> <span id="al-lapped" data-i18n="alertset.lapped"></span></th>
                   <td><span class="muted" data-i18n="alertset.gap"></span></td>
                 </tr>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.faster_class" aria-labelledby="al-faster_class"></label></td>
-                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="#i-faster_class"></use></svg></span> <span id="al-faster_class" data-i18n="alertset.faster_class"></span></th>
+                  <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="/icons.svg#i-faster_class"></use></svg></span> <span id="al-faster_class" data-i18n="alertset.faster_class"></span></th>
                   <td><span class="muted" data-i18n="alertset.gap"></span></td>
                 </tr>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.tyres" aria-labelledby="al-tyres"></label></td>
-                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-tyres"></use></svg></span> <span id="al-tyres" data-i18n="alertset.tyres"></span></th>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-tyres"></use></svg></span> <span id="al-tyres" data-i18n="alertset.tyres"></span></th>
                   <td><span class="muted" data-i18n="alertset.tyresWhen"></span></td>
                 </tr>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.fuel" aria-labelledby="al-fuel"></label></td>
-                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-fuel"></use></svg></span> <span id="al-fuel" data-i18n="alertset.fuel"></span></th>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-fuel"></use></svg></span> <span id="al-fuel" data-i18n="alertset.fuel"></span></th>
                   <td><label class="alert-when"><span data-i18n="alertset.laps"></span> <input type="number" name="alerts.fuel_laps" min="0.5" max="10" step="0.1" class="num"></label></td>
                 </tr>
                 <tr>
                   <td><label><input type="checkbox" name="alerts.limit" aria-labelledby="al-limit"></label></td>
-                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="#i-limit"></use></svg></span> <span id="al-limit" data-i18n="alertset.limit"></span></th>
+                  <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-limit"></use></svg></span> <span id="al-limit" data-i18n="alertset.limit"></span></th>
                   <td><label class="alert-when"><span data-i18n="alertset.points"></span> <input type="number" name="alerts.limit_left" min="1" max="50" step="1" class="num"></label></td>
                 </tr>
               </tbody>
