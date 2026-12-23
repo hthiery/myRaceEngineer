@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from myraceengineer.telemetry.models import TelemetrySample
@@ -127,3 +128,10 @@ class ReferenceLap:
     def delta(self, pct: float, elapsed: float) -> float:
         """Positiv = langsamer als Referenz."""
         return elapsed - self.time_at(pct)
+
+
+def sector_cuts(sectors: int | Sequence[float]) -> tuple[float, ...]:
+    """Innere Sektorgrenzen als Anteil der Runde; eine Zahl teilt in gleich lange Abschnitte."""
+    if isinstance(sectors, int):
+        return tuple(i / sectors for i in range(1, sectors))
+    return tuple(sectors)

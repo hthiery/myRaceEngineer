@@ -281,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
     live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
     live.add_argument("--sectors", type=int, default=None,
-                      help="Anzahl Sektoren (Standard: Einstellungen, sonst 3)")
+                      help="Anzahl gleich langer Sektoren, falls iRacing keine meldet (Standard: Einstellungen, sonst 3)")
     live.add_argument("--dashboard", action="store_true", help="Web-Dashboard mit Live-Ansicht starten")
     live.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
     live.add_argument("--host", default="127.0.0.1", help=_HOST_HELP)

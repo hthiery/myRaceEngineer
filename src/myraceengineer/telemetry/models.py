@@ -50,3 +50,4 @@ class SessionInfo:
     car_id: int | None = None  # iRacing CarID
     track_id: int | None = None  # iRacing TrackID
     track_config: str | None = None  # Streckenvariante, z. B. "Road Course"
+    sector_starts: tuple[float, ...] | None = None  # innere Sektorgrenzen der Strecke, Anteil der Runde

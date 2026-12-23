@@ -6,10 +6,11 @@ import json
 import re
 import shutil
 from bisect import bisect_left
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from myraceengineer.laps import Lap
+from myraceengineer.laps import Lap, sector_cuts
 from myraceengineer.recorder import load_lap, write_json
 from myraceengineer.tracks import official_numbers
 
@@ -92,9 +93,8 @@ class LapTrace:
         last = len(self.pct) - 1
         return [self.lat_accel[min(bisect_left(self.pct, p), last)] for p in pcts] if self.lat_accel else []
 
-    def sector_times(self, sectors: int = DEFAULT_SECTORS) -> list[float]:
-        bounds = [i / sectors for i in range(sectors + 1)]
-        marks = [0.0] + [self.time_at(b) for b in bounds[1:-1]] + [self.lap_time]
+    def sector_times(self, sectors: int | Sequence[float] = DEFAULT_SECTORS) -> list[float]:
+        marks = [0.0] + [self.time_at(b) for b in sector_cuts(sectors)] + [self.lap_time]
         return [b - a for a, b in zip(marks, marks[1:])]
 
     def resample(self, points: int = 500) -> dict[str, list[float]]:
@@ -470,17 +470,19 @@ class SessionStore:
     def trace(self, session_id: str, number: int) -> LapTrace:
         return LapTrace.from_lap(self.load_lap(session_id, number))
 
-    def session_detail(self, session_id: str, sectors: int = DEFAULT_SECTORS) -> dict:
+    def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
+        """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet."""
         d = self.session_dir(session_id)
         meta = json.loads((d / "session.json").read_text(encoding="utf-8"))
+        cuts = sector_cuts(sectors or meta.get("sector_starts") or DEFAULT_SECTORS)
         laps = []
         for entry in meta.get("laps", []):
             row = dict(entry)
             row["sectors"] = None
             if entry.get("valid"):
-                row["sectors"] = self.trace(session_id, entry["number"]).sector_times(sectors)
+                row["sectors"] = self.trace(session_id, entry["number"]).sector_times(cuts)
             laps.append(row)
-        return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, sectors)}
+        return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, cuts)}
 
 
 def _same_combo(a: dict, b: dict) -> bool:
@@ -517,13 +519,14 @@ def lap_stats(laps: list[dict], theoretical_best: float | None = None) -> dict:
     return result
 
 
-def sector_summary(laps: list[dict], sectors: int = DEFAULT_SECTORS) -> dict:
+def sector_summary(laps: list[dict], sectors: int | Sequence[float] = DEFAULT_SECTORS) -> dict:
     """Beste Sektoren und theoretische Bestzeit aus einer Liste von Runden mit 'sectors'."""
-    best: list[float | None] = [None] * sectors
+    cuts = sector_cuts(sectors)
+    best: list[float | None] = [None] * (len(cuts) + 1)
     for lap in laps:
         for i, t in enumerate(lap.get("sectors") or []):
             if best[i] is None or t < best[i]:
                 best[i] = t
     theoretical = sum(best) if laps and all(b is not None for b in best) else None
-    return {"sector_count": sectors, "laps": laps, "best_sectors": best, "theoretical_best": theoretical,
+    return {"sector_count": len(best), "sector_cuts": list(cuts), "laps": laps, "best_sectors": best, "theoretical_best": theoretical,
             "stats": lap_stats(laps, theoretical)}

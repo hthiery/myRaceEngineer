@@ -32,7 +32,7 @@ from myraceengineer.analysis import (
     corner_exit,
     detect_corners,
 )
-from myraceengineer.laps import Lap, ReferenceLap
+from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
@@ -542,7 +542,7 @@ class RaceEngineer:
         self,
         speaker: Speaker,
         lang: str = "de",
-        sectors: int = 3,
+        sectors: int | Sequence[float] = 3,
         callouts: frozenset[str] | set[str] = ALL_CALLOUTS,
         track_length_m: float | None = None,
         track: str | None = None,
@@ -558,7 +558,7 @@ class RaceEngineer:
             raise ValueError(f"Unbekannte Ansagen: {', '.join(sorted(unknown))}")
         self.speaker = speaker
         self.lang = lang
-        self.sectors = sectors
+        self.sectors = sector_cuts(sectors)
         self.callouts = frozenset(callouts)
         self.track_length_m = track_length_m
         self.track = track
@@ -623,7 +623,7 @@ class RaceEngineer:
     def configure(
         self,
         lang: str | None = None,
-        sectors: int | None = None,
+        sectors: int | Sequence[float] | None = None,
         callouts=None,
         min_corner_loss: float | None = None,
         speaker: Speaker | None = None,
@@ -656,8 +656,8 @@ class RaceEngineer:
         if lang is not None or varied is not None:
             self._varied = self._varied if varied is None else varied
             self._t = _Phrases(self.lang, self._varied)
-        if sectors is not None and sectors != self.sectors:
-            self.sectors = sectors
+        if sectors is not None and sector_cuts(sectors) != self.sectors:
+            self.sectors = sector_cuts(sectors)
             self._sector_delta = None  # alte Grenzen passen nicht mehr
         if callouts is not None:
             unknown = set(callouts) - ALL_CALLOUTS
@@ -740,8 +740,7 @@ class RaceEngineer:
                     self._speak_tip(tip, pct)
         if quiet or "sectors" not in self.callouts or delta is None:
             return
-        for k in range(1, self.sectors):
-            boundary = k / self.sectors
+        for k, boundary in enumerate(self.sectors, 1):
             if prev_pct < boundary <= pct:
                 self._sector_callout(k, delta)
 

@@ -88,3 +88,18 @@ def test_no_connection_attempt_outside_windows():
         IRacingSource()
     with pytest.raises(SystemExit, match="mre live --sim"):
         main(["live"])
+
+
+@pytest.mark.parametrize("info, starts", [
+    ({"Sectors": [{"SectorNum": 0, "SectorStartPct": 0.0}, {"SectorNum": 1, "SectorStartPct": 0.31},
+                  {"SectorNum": 2, "SectorStartPct": 0.72}]}, (0.31, 0.72)),
+    ({"Sectors": [{"SectorNum": 0, "SectorStartPct": 0.0}]}, None),
+    ({"Sectors": [{"SectorNum": 0}]}, None),
+    ({"Sectors": None}, None),
+    (None, None),
+    (0.0, None),
+])
+def test_sector_starts_of_the_track(info, starts):
+    from myraceengineer.telemetry.iracing import _sector_starts
+
+    assert _sector_starts(info) == starts
