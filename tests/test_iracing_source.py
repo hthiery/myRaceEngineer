@@ -52,6 +52,7 @@ def make_source(monkeypatch):
     def make(ticks, **kw):
         sdk = FakeSDK(clock, ticks, **kw)
         monkeypatch.setitem(sys.modules, "irsdk", types.SimpleNamespace(IRSDK=lambda: sdk))
+        monkeypatch.setattr(sys, "platform", "win32")
         return iracing.IRacingSource(), sdk, clock
 
     return make
@@ -76,3 +77,14 @@ def test_no_duplicates_and_no_busy_loop_when_signal_stays_set(make_source):
 def test_only_on_track(make_source):
     source, _, _ = make_source(100, on_track=lambda tick: tick > 50)
     assert [round(s.session_time * HZ) for s in source.samples()] == list(range(51, 101))
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux")
+def test_no_connection_attempt_outside_windows():
+    from myraceengineer.cli import main
+    from myraceengineer.telemetry.iracing import IRacingSource
+
+    with pytest.raises(RuntimeError, match="nur unter Windows"):
+        IRacingSource()
+    with pytest.raises(SystemExit, match="mre live --sim"):
+        main(["live"])

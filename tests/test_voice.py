@@ -1,5 +1,7 @@
 import json
 import re
+import sys
+import time
 import wave
 from io import BytesIO
 
@@ -52,6 +54,64 @@ def test_choice_and_fallback(voices_dir, monkeypatch):
 
     monkeypatch.setattr(speaker, "PiperSpeaker", broken)
     assert make() == "windows"
+
+
+@pytest.fixture
+def espeak(tmp_path, monkeypatch):
+    """Ersetzt espeak-ng durch ein Skript, das Optionen und Text mitschreibt."""
+    log, exe = tmp_path / "log", tmp_path / "espeak-ng"
+    exe.write_text(f'#!/bin/sh\necho "$* $(cat)" >> "{log}"\n[ ! -f "{tmp_path}/slow" ] || exec sleep 30\n')
+    exe.chmod(0o755)
+    monkeypatch.setattr(speaker.shutil, "which", lambda name: str(exe) if name == "espeak-ng" else None)
+    return tmp_path
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux")
+def test_espeak_on_linux(espeak):
+    assert [v["culture"] for v in speaker.list_voices(espeak)] == ["de-DE", "en-US"]
+    s = speaker.make_speaker("auto", lang="en", rate=0, volume=60)
+    s.say("Box, box")
+    s.say("-v ist Text")
+    assert s.wait_idle(5) and s.spoken == 2
+    s.close()
+    assert (espeak / "log").read_text().splitlines() == [
+        "-v en-us -s 175 -a 60 --stdin Box, box", "-v en-us -s 175 -a 60 --stdin -v ist Text"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux")
+def test_espeak_abort_stops_at_once(espeak):
+    (espeak / "slow").touch()
+    s = speaker.make_speaker("auto")
+    s.say("lange Ansage")
+    end = time.monotonic() + 5
+    while not (espeak / "log").exists() and time.monotonic() < end:
+        time.sleep(0.01)
+    s.abort()
+    s._thread.join(5)
+    assert not s._thread.is_alive()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux")
+def test_piper_on_linux_needs_a_player(voices_dir, monkeypatch):
+    monkeypatch.setattr(speaker.sys, "platform", "linux")
+    monkeypatch.setattr(speaker, "linux_player", lambda: None)
+    assert speaker.piper_voices(voices_dir) == []
+    monkeypatch.setattr(speaker, "linux_player", lambda: "/usr/bin/paplay")
+    assert [v["name"] for v in speaker.piper_voices(voices_dir)] == ["de_DE-ana-medium"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux")
+def test_abort_also_stops_the_player(tmp_path):
+    pid = tmp_path / "pid"
+    s = speaker._ProcessSpeaker(["sh", "-c", f'echo READY x; read a; sleep 30 & echo $! > "{pid}.part"; '
+                                             f'mv "{pid}.part" "{pid}"; wait'])
+    s.say("lange Ansage")
+    end = time.monotonic() + 5
+    while not pid.exists() and time.monotonic() < end:
+        time.sleep(0.01)
+    s.abort()
+    s._thread.join(5)  # endet erst, wenn auch das Kind stdout geschlossen hat
+    assert not s._thread.is_alive()
 
 
 def test_pronunciation():

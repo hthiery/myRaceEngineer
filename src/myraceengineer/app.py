@@ -22,6 +22,7 @@ RETRY_S = 1.0
 _TEXT = {
     "de": {
         "waiting": "Wartet auf iRacing", "live": "Verbunden: {track}", "demo": "Demo läuft",
+        "unavailable": "iRacing-Anbindung nicht verfügbar",
         "dashboard": "Dashboard öffnen", "settings": "Alle Einstellungen …",
         "mode": "Modus", "m_auto": "Auto", "m_training": "Training", "m_coaching": "Coaching", "m_race": "Rennen",
         "voice": "Sprachansagen", "voice_menu": "Stimme", "voice_auto": "Automatisch", "radio": "Funkeffekt",
@@ -31,6 +32,7 @@ _TEXT = {
     },
     "en": {
         "waiting": "Waiting for iRacing", "live": "Connected: {track}", "demo": "Demo running",
+        "unavailable": "iRacing connection unavailable",
         "dashboard": "Open dashboard", "settings": "All settings …",
         "mode": "Mode", "m_auto": "Auto", "m_training": "Practice", "m_coaching": "Coaching", "m_race": "Race",
         "voice": "Voice callouts", "voice_menu": "Voice", "voice_auto": "Automatic", "radio": "Radio effect",
@@ -57,6 +59,7 @@ class App:
         self.tray = None
         self._stop = threading.Event()
         self._source = None
+        self._unavailable = False  # Telemetriequelle lässt sich nicht anlegen, z. B. ohne pyirsdk
         self._thread: threading.Thread | None = None
         self._voices: list[dict] = []
         self._server_lock = threading.Lock()
@@ -93,7 +96,12 @@ class App:
     def _sessions(self) -> None:
         """Eine Session nach der anderen; Fehler beenden die App nicht."""
         while not self._stop.is_set():
-            source = self._source = self.make_source()
+            try:
+                source = self._source = self.make_source()
+            except RuntimeError as exc:  # hilft erst nach einem Neustart; Dashboard und Demo laufen weiter
+                self._unavailable = True
+                print(f"iRacing-Anbindung nicht verfügbar: {exc}")
+                return
             try:
                 while not self._stop.is_set() and not source.connect():
                     self._stop.wait(RETRY_S)
@@ -153,8 +161,9 @@ class App:
         info = self.runtime.info
         if info is not None:
             return "live", "myRaceEngineer – " + t["live"].format(track=info.track)
-        state = "demo" if self.runtime.demo.running else "waiting"
-        return state, "myRaceEngineer – " + t[state]
+        if self.runtime.demo.running:
+            return "demo", "myRaceEngineer – " + t["demo"]
+        return "waiting", "myRaceEngineer – " + t["unavailable" if self._unavailable else "waiting"]
 
     def _set(self, section: str, key: str, value):
         return lambda: self.store.update({section: {key: value}})

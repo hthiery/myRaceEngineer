@@ -95,6 +95,19 @@ def test_failing_session_does_not_end_the_app(make_app):
     assert app._thread.is_alive()
 
 
+def test_missing_source_is_reported_and_the_app_keeps_running(make_app, capsys):
+    def missing():
+        raise RuntimeError("pyirsdk ist nicht installiert: pip install pyirsdk")
+
+    app = make_app(missing)
+    app._thread.join(5)
+    assert not app._thread.is_alive()
+    assert "iRacing-Anbindung nicht verfügbar: pyirsdk ist nicht installiert" in capsys.readouterr().out
+    assert app.status() == ("waiting", "myRaceEngineer – iRacing-Anbindung nicht verfügbar")
+    find(app.menu(), "Demo starten", "Erfundene Strecke").action()  # Demo geht trotzdem
+    assert app.status()[0] == "demo"
+
+
 def test_menu_changes_settings(make_app):
     app = make_app()
     assert wait_for(lambda: app._voices)
