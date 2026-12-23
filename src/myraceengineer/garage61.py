@@ -307,6 +307,12 @@ def driver_name(item: dict) -> str:
     return d.get("nickName") or name or d.get("slug") or ""
 
 
+def full_name(item: dict) -> str:
+    """Vor- und Nachname; der Anzeigename kann ein Spitzname sein."""
+    d = item.get("driver")
+    return " ".join(p for p in (d.get("firstName"), d.get("lastName")) if p) if isinstance(d, dict) else ""
+
+
 def _same(a: str | None, b: str | None) -> bool:
     return bool(a) and bool(b) and re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
 
@@ -417,6 +423,7 @@ class Garage61Service:
                 "id": i.get("id"),
                 "lap_time": i.get("lapTime"),
                 "driver": driver_name(i),
+                "full_name": full_name(i),
                 "date": i.get("startTime"),
                 "telemetry": bool(i.get("canViewTelemetry")),
                 "clean": bool(i.get("clean")),
