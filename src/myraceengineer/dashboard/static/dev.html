@@ -25,6 +25,9 @@
     .dev-values { width: 100%; font-size: 14px; }
     .dev-values :is(th, td) { text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
     .dev-values tbody th { font-weight: 400; }
+    .dev .dev-storage { width: auto; }
+    .dev-storage :is(th, td) { padding: 4px 24px 4px 0; vertical-align: middle; }
+    .btn.is-danger { background: #b3261e; border-color: #b3261e; color: #fff; }
     .dev-values .is-changed :is(th, td:first-of-type) { font-weight: 700; color: var(--text-primary); }
     #dev-callouts, #dev-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 0 32px; }
     #dev-message { min-height: 1.5em; margin: 8px 24px 0; }
@@ -44,7 +47,7 @@
       <button type="button" class="tab" role="tab" id="dev-tab-demo" aria-controls="dev-panel-demo" data-tab="demo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg>Demo &amp; Fehler</button>
       <button type="button" class="tab" role="tab" id="dev-tab-state" aria-controls="dev-panel-state" data-tab="state"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-state"></use></svg>Zustand</button>
       <button type="button" class="tab" role="tab" id="dev-tab-log" aria-controls="dev-panel-log" data-tab="log"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-log"></use></svg>Protokoll</button>
-      <button type="button" class="tab" role="tab" id="dev-tab-settings" aria-controls="dev-panel-settings" data-tab="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stored"></use></svg>Gespeicherte Werte</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-settings" aria-controls="dev-panel-settings" data-tab="settings"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stored"></use></svg>Gespeicherte Daten</button>
       <button type="button" class="tab" role="tab" id="dev-tab-raw" aria-controls="dev-panel-raw" data-tab="raw"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-raw"></use></svg>Rohdaten</button>
     </div>
     <p id="dev-message" role="status" class="muted">Auslöser wirken sofort auf Dashboard und Stimme.</p>
@@ -105,7 +108,12 @@
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-settings" aria-labelledby="dev-tab-settings" hidden>
     <section class="wide">
-      <h2>Gespeicherte Werte</h2>
+      <h2>Daten löschen</h2>
+      <p class="muted small">Endgültig, ohne Papierkorb. Zum Löschen zweimal klicken. In echten Sessions gesperrt. Installierte Stimmen bleiben erhalten.</p>
+      <table class="dev-values dev-storage"><tbody id="dev-storage"></tbody></table>
+    </section>
+    <section class="wide">
+      <h2>Einstellungen</h2>
       <div class="row"><span class="muted small" id="dev-settings-path"></span>
         <label class="check"><input type="checkbox" id="dev-changed"> Nur geänderte</label></div>
       <div class="table-wrap"><table class="dev-values">

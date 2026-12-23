@@ -36,7 +36,7 @@ const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", w
 const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Incidents und Strafen": "line-incidents",
   "Kontakte": "contact", "Start und Wetter": "line-weather",
   "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress" };
-const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage" };
+const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage", storage: "delete" };
 
 let demoRunning = false;
 let last = null; // {time, samples} für die Messrate
@@ -98,6 +98,53 @@ $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`),
   event === "weather" ? (value === "wet" ? "rain" : "sun") : event === "car" ? (value === "leader" ? "lapped" : value) : SIM_ICONS[event]));
 $("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning, scenario: $("dev-scenario").value }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
+
+const STORAGE = {
+  sessions: ["Aufzeichnungen", "alle Sessions mit Runden, Bestzeiten und Setups"],
+  imports: ["Importierte Runden", "eingelesene Dateien und gespeicherte Runden anderer Fahrer"],
+  garage61: ["Garage61-Zwischenspeicher", "wird bei Bedarf neu geladen"],
+  log: ["Protokoll", "app.log und die Meldungen hier"],
+  settings: ["Einstellungen", "alles auf Standard, auch Garage61-Token und Knopfbelegung"],
+};
+const DELETE = "Löschen", REALLY = "Wirklich löschen?";
+const storageRows = Object.fromEntries(Object.entries(STORAGE).map(([kind, [name, hint]]) => {
+  const tr = document.createElement("tr"), th = document.createElement("th"), amount = document.createElement("td"), cell = document.createElement("td");
+  const note = document.createElement("div");
+  note.className = "muted small";
+  note.textContent = hint;
+  th.scope = "row";
+  th.append(name, note);
+  let timer;
+  const label = (text, danger) => {
+    b.lastChild.textContent = text;
+    b.setAttribute("aria-label", `${name}: ${text}`);
+    b.classList.toggle("is-danger", danger);
+  };
+  const reset = () => { clearTimeout(timer); label(DELETE, false); };
+  const b = button(cell, DELETE, () => {
+    if (!b.classList.contains("is-danger")) {  // erster Klick: nur nachfragen, nach 5 s ist es wieder gesichert
+      label(REALLY, true);
+      timer = setTimeout(reset, 5000);
+      return;
+    }
+    reset();
+    post("/api/delete", { kind, confirm: true }, `Gelöscht: ${name}`);
+  }, SIM_ICONS.storage);
+  label(DELETE, false);
+  tr.append(th, amount, cell);
+  $("dev-storage").append(tr);
+  return [kind, { amount, b }];
+}));
+
+function fillStorage(items, locked) {
+  for (const { kind, count, bytes } of items) {
+    const { amount, b } = storageRows[kind];
+    const size = bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1).replace(".", ",")} MB`;
+    const text = !count ? "nichts gespeichert" : kind === "settings" ? size : `${count}, ${size}`;
+    if (amount.textContent !== text) amount.textContent = text;
+    b.disabled = !count || locked;
+  }
+}
 
 /** Eine Zeile je Einstellung; neu gebaut wird nur, wenn sich etwas geändert hat. */
 function fillSettings(rows, path) {
@@ -171,6 +218,7 @@ async function refresh() {
   fillList("dev-sample", d.sample);
   setText("dev-history", lines(d.callouts));
   fillSettings(d.settings, d.app.Einstellungen);
+  fillStorage(d.storage ?? [], d.source === "iracing");
   const log = $("dev-log");
   const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
   setText("dev-log", lines(d.log));
