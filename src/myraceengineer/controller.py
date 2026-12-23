@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import briefing, penalties
+from myraceengineer import alerts, briefing, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -49,6 +49,8 @@ class LiveController:
         self._ref_generation = 0
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
+        self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
+        self._incident_alert = alerts.IncidentAlert()
         self._weather_watch = WeatherWatcher()
         self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
@@ -76,8 +78,15 @@ class LiveController:
             cue.close()
         (getattr(speaker, "abort", speaker.close) if abort else speaker.close)()
 
+    def _alerts(self, cfg: dict, race: bool) -> list[dict]:
+        traffic, fuel = self.session.alert_inputs()
+        return alerts.choose(cfg, race, self._incident_alert.current(), traffic, self.weather, fuel)
+
     def status(self) -> dict:
+        alert_cfg, race = self.store.get()["alerts"], briefing.is_race(self.session_type)
         return {
+            "alerts": self._alerts(alert_cfg, race),
+            "alert_slot": race and alerts.needs_slot(alert_cfg),  # Platz freihalten, damit nichts springt
             "voice_name": getattr(self.speaker, "voice_name", None),
             "reference_status": self.reference_status,
             "mode": self.mode,
@@ -95,12 +104,15 @@ class LiveController:
         """Von der Telemetrie-Schleife aufgerufen; sagt in der Startaufstellung einmal das Briefing an."""
         if not raw:
             return
+        self.raw = raw
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
         self.engineer.set_incident_rules(
             penalties.rules(limits, self.store.get()["engineer"]) if briefing.is_race(self.session_type) else None,
             (limits or {}).get("team"))
+        self._incident_alert.update(raw.get("time"), self.engineer.incident_status(), self.engineer.incident_rules,
+                                    self.store.get()["alerts"])
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
         self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):

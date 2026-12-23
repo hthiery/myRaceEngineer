@@ -85,6 +85,7 @@ class ReplaySource(SimulatedSource):
             session_type=self._info.session_type, opponents=9 if race else 0,
             rain=race, traffic=race)
         self._opponent_scale = typical / SIM_LAP_TIME
+        self.fuel_per_lap = self._per_lap
 
     @classmethod
     def from_store(cls, store: SessionStore, track_id: str, **kwargs) -> ReplaySource:
@@ -154,6 +155,7 @@ class ReplaySource(SimulatedSource):
             elapsed += dt
             lap_time = trace.lap_time * stretch
             fuel = max(0.0, fuel - self._per_lap * dt / lap_time)
+            incidents, fuel = self._apply_injected(incidents, fuel)
             if elapsed >= lap_time:
                 elapsed -= lap_time
                 lap += 1

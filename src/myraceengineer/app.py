@@ -11,6 +11,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
+from myraceengineer import devlog
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import MODES
 from myraceengineer.tray import Item, make_tray
@@ -231,6 +232,13 @@ def _log_to_file(path: Path) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if sys.stdout is None:
+        _log_to_file(Path(args.config or home_dir() / "data" / "settings.json").parent / "app.log")
+    with devlog.captured():
+        return _run(args)
+
+
+def _run(args: argparse.Namespace) -> int:
     from myraceengineer.cli import make_runtime
     from myraceengineer.settings import SettingsStore
     from myraceengineer.telemetry.iracing import IRacingSource
@@ -238,8 +246,6 @@ def run(args: argparse.Namespace) -> int:
     data = home_dir() / "data"
     args.config = args.config or str(data / "settings.json")
     args.data_dir = args.data_dir or str(data / "sessions")
-    if sys.stdout is None:
-        _log_to_file(Path(args.config).parent / "app.log")
     if _already_running(args.port):  # zweiter Start: nur das Dashboard zeigen
         print("myRaceEngineer läuft schon")
         if not args.no_browser:

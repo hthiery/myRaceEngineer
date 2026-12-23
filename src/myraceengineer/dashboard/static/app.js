@@ -429,15 +429,46 @@ function renderWeather(w) {
   if (w?.wetness) parts.push(t("weather.track").replace("{state}", t(`weather.wet${w.wetness}`)));
   if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp)).replace("{a}", fmtNumber(w.air_temp)));
   setText("live-weather", parts.join(", "));
+}
+
+/** Warnband: höchstens eine Meldung. Im Rennen bleibt sein Platz frei, sonst spränge die Seite bei jeder. */
+/** Bis zu zwei Meldungen, die wichtigere zuerst; slot = Platz auch ohne Meldung freihalten. */
+function renderAlerts(alerts, slot) {
   const box = document.getElementById("live-warning");
-  const wrong = w?.verdict?.startsWith("wrong") ? w.verdict : null;
-  const key = wrong && `${getLang()}|${wrong}|${w.wetness}`;
-  if (key === live.warningKey) return;  // sonst liest ein Screenreader die Warnung ständig neu vor
-  live.warningKey = key;
-  box.hidden = !wrong;
-  if (!wrong) return;
-  box.children[0].textContent = t("weather.wrongTitle");
-  box.children[1].textContent = t(`weather.${wrong}`).replace("{state}", t(`weather.wet${w.wetness}`));
+  box.hidden = !alerts.length && !slot;
+  box.classList.toggle("has-slot", !!slot);
+  [...box.children].forEach((item, i) => renderAlert(item, alerts[i], i > 0));
+}
+
+function renderAlert(item, a, optional) {
+  const [icon, title, text, gap] = item.children;
+  item.hidden = !a && optional;
+  const now = a?.gap != null ? `${fmtNumber(a.gap, 1)} s` : "";
+  if (gap.textContent !== now) gap.textContent = now;
+  const key = JSON.stringify([getLang(), a && { ...a, gap: null, laps_left: a.laps_left?.toFixed(1), laps_to_go: a.laps_to_go?.toFixed(1) }]);
+  if (key === item.dataset.key) return;  // sonst liest ein Screenreader die Warnung ständig neu vor
+  item.dataset.key = key;
+  item.className = `alert-item ${a ? `is-${a.level}` : "is-empty"}`;
+  const [head, rest] = a ? alertText(a) : ["\u00a0", ""];
+  icon.firstElementChild.setAttribute("href", a ? `#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
+  title.textContent = head;
+  text.textContent = rest;
+}
+
+// sonst heißt das Symbol wie die Meldung
+const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres" };
+
+function alertText(a) {
+  const reached = () => t("alert.reached").replace("{n}", a.count);
+  switch (a.kind) {
+    case "dq": return [t("penalty.dq"), reached()];
+    case "penalty": return [t(`penalty.${a.penalty}`), reached()];
+    case "limit": return [t(a.left === 1 ? "alert.left1" : "alert.leftN").replace("{n}", a.left), t("alert.until").replace("{what}", t(`penalty.${a.penalty}`))];
+    case "fuel": return [t("alert.fuel"), t("alert.fuelLaps").replace("{n}", fmtNumber(a.laps_left, 1)).replace("{m}", fmtNumber(a.laps_to_go, 1))];
+    case "wrong_dry": case "wrong_wet":
+      return [t("weather.wrongTitle"), t(`weather.${a.kind}`).replace("{state}", t(`weather.wet${a.wetness}`))];
+    default: return [t(`alert.${a.kind}`), `#${a.number} ${a.name}`.trim()];
+  }
 }
 
 function statusText(lap) {
@@ -901,6 +932,7 @@ function renderLive() {
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
+  renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (!s.available || !s.connected) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
@@ -1234,6 +1266,10 @@ function fillSettings() {
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
   field("engineer.sectors").value = st.engineer.sectors;
+  for (const [key, value] of Object.entries(st.alerts ?? {})) {
+    const input = field(`alerts.${key}`);
+    if (input.type === "checkbox") input.checked = value; else input.value = value;
+  }
   field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
   field("engineer.penalty_at").value = st.engineer.penalty_at ?? 0;
   field("engineer.penalty_every").value = st.engineer.penalty_every ?? 0;
@@ -1261,6 +1297,10 @@ function fillSettings() {
   const testBtn = document.getElementById("set-voice-test");
   testBtn.disabled = !canTest;
   testBtn.title = canTest ? "" : t("set.voiceTestNA");
+  field("app.developer").checked = !!st.app.developer;
+  const devLink = document.getElementById("set-dev-link");
+  devLink.parentElement.hidden = !settingsUI.data.dev_url;
+  devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   updateOutputs();
 }
@@ -1316,6 +1356,11 @@ function collectSettings() {
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
     },
+    ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.keys(settingsUI.data.settings.alerts).map((key) => {
+      const input = field(`alerts.${key}`);
+      return [key, input.type === "checkbox" ? input.checked : Number(input.value)];
+    })) } : {}),
+    ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,

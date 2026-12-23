@@ -9,6 +9,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
@@ -81,6 +82,7 @@ DEFAULTS: dict = {
 DEFAULTS["app"] = {  # nur Tray-Anwendung
     "lan": False,  # Dashboard für andere Geräte im Netzwerk, ohne Passwort
     "open_browser": True,  # beim Start das Dashboard öffnen
+    "developer": False,  # Entwickler-Seite auf eigenem Port, nur auf diesem Rechner (devtools.py)
 }
 
 DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
@@ -88,6 +90,13 @@ DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
     "theme": "",  # "light", "dark" oder leer = wie im System
     "flipped": False,  # Live-Ansicht: Wichtiges unten
     "demo_track": None,  # Strecke der Demo; "" = erfundene, None = zuletzt gefahrene
+}
+
+DEFAULTS["alerts"] = {  # Warnband der Live-Ansicht, siehe alerts.py
+    **dict.fromkeys(SITUATIONS, True),
+    "penalty_s": 15,  # s, so lange steht eine Strafe da
+    "fuel_laps": 2.5,  # Sprit für weniger Runden
+    "limit_left": 5,  # so viele Incidents vor der Strafgrenze
 }
 
 SECRET_FIELDS = {("garage61", "token")}
@@ -190,6 +199,14 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("display.flipped: true/false erwartet")
     if d["demo_track"] is not None and (not isinstance(d["demo_track"], str) or len(d["demo_track"]) > 200):
         raise SettingsError("display.demo_track: ungültig")
+
+    a = result["alerts"]
+    for key in SITUATIONS:
+        if not isinstance(a[key], bool):
+            raise SettingsError(f"alerts.{key}: true/false erwartet")
+    a["penalty_s"] = _int(a["penalty_s"], "alerts.penalty_s", 3, 120)
+    a["fuel_laps"] = round(_float(a["fuel_laps"], "alerts.fuel_laps", 0.5, 10.0), 1)
+    a["limit_left"] = _int(a["limit_left"], "alerts.limit_left", 1, 50)
 
     e = result["engineer"]
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)

@@ -66,6 +66,7 @@ class _Run:
         self.track = track  # Aufzeichnung, None = erfundene Strecke
         self.stop = threading.Event()
         self.live: tuple[LiveSession, LiveController] | None = None
+        self.source: SimulatedSource | None = None
         self.thread: threading.Thread | None = None
 
 
@@ -89,6 +90,17 @@ class DemoRunner:
     def controller(self) -> LiveController | None:
         run = self._run
         return run.live[1] if run is not None and run.live is not None else None
+
+    @property
+    def live(self) -> tuple[LiveSession, LiveController] | None:
+        run = self._run
+        return run.live if run is not None else None
+
+    @property
+    def source(self) -> SimulatedSource | None:
+        """Laufende Quelle, für Eingriffe von der Entwickler-Seite."""
+        run = self._run
+        return run.source if run is not None and run.live is not None else None
 
     def status(self) -> dict:
         run = self._run
@@ -149,6 +161,7 @@ class DemoRunner:
         try:
             source = (ReplaySource.from_store(self._sessions, run.track) if run.track is not None
                       else self._source_factory())
+            run.source = source
             info = source.session_info()
             settings = self.store.get()
             engineer = make_engineer(settings, info)

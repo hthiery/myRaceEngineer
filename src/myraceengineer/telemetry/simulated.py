@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 import time
+from collections import deque
 from collections.abc import Iterator
 
 from myraceengineer.gaps import CarState
@@ -20,6 +21,7 @@ _PROFILE: list[tuple[float, float]] = [
 ]
 
 
+FUEL_PER_LAP = 2.6  # l, ungefährer Verbrauch auf der erfundenen Strecke
 SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Strecke
 # Erfunden; ohne Ziffern, weil der Renningenieur nur den Nachnamen sagt
 OPPONENTS = ("Tim Keller", "Jonas Brandt", "Lena Vogel", "Marco Rossi", "Paul Winter", "Nina Berger", "Erik Lund",
@@ -69,6 +71,7 @@ class SimulatedSource:
     """Fährt Runden auf einer fiktiven 4-km-Strecke mit leichter Streuung pro Runde."""
 
     TRACK_LENGTH_M = 4000.0
+    fuel_per_lap = FUEL_PER_LAP
 
     def __init__(
         self,
@@ -115,6 +118,44 @@ class SimulatedSource:
         self._opponent_scale = 1.0  # Rundenzeiten der Gegner auf anderen Strecken
         self._state: tuple[float, int, float] = (0.0, 1, start_pct)  # Zeit, Runde, Position des Spielers
         self._fuel_now = fuel
+        self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
+
+    def inject(self, event: str, value: object) -> None:
+        """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
+        oder "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt)."""
+        number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if event == "incidents" and number and value in (1, 2, 4) or event == "fuel" and number and 0 < value <= 100:
+            self._injected.append((event, value))
+        elif event == "weather" and value in ("wet", "dry", None):
+            self._forced_weather = {"wet": (0.5, 5), "dry": (0.0, 1), None: None}[value]
+        elif event == "car" and value in ("leader", "faster_class"):
+            self._add_chaser(leader=value == "leader")
+        else:
+            raise ValueError(f"Unbekanntes Ereignis: {event} {value}")
+
+    def _apply_injected(self, incidents: int, fuel: float) -> tuple[int, float]:
+        while self._injected:
+            event, value = self._injected.popleft()
+            if event == "incidents":
+                incidents += int(value)
+            else:
+                fuel = value * self.fuel_per_lap
+        return incidents, fuel
+
+    def _add_chaser(self, leader: bool) -> None:
+        """Neues Auto 3,5 s hinter dir; als Führender eine Runde voraus."""
+        if len(self._opponents) >= 25:
+            raise ValueError("Schon genug Autos auf der Strecke")
+        t, lap, pct = self._state
+        lap_time = FAST_CLASS_LAP * self._opponent_scale
+        target = lap + pct + (1 if leader else 0) - 3.5 / (SIM_LAP_TIME * self._opponent_scale) - 1 - self._start_pct
+        whole, lo, hi = math.floor(target), 0.0, 1.0
+        for _ in range(20):  # Zeitanteil zur gesuchten Position
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if self._opponent_pct(mid) < target - whole else (lo, mid)
+        car = (whole + lo - t / lap_time, FAST_CLASS_LAP, 0.0, 0 if leader else 1, "Test Auto")
+        self._opponents = [*self._opponents, car]  # cars() liest in einem anderen Thread
 
     def connect(self) -> bool:
         return True
@@ -185,6 +226,7 @@ class SimulatedSource:
             if incident_at is not None and prev_pct < incident_at <= pct:
                 incidents += self._incident_rng.choice((1, 2, 4))
                 incident_at = None
+            incidents, fuel = self._apply_injected(incidents, fuel)
             if pct >= 1.0:
                 pct -= 1.0
                 lap += 1
@@ -254,6 +296,8 @@ class SimulatedSource:
 
     def _weather(self, t: float) -> dict:
         _, rain, wetness = next(x for x in reversed(self.RAIN) if t >= x[0]) if self._rain else self.RAIN[0]
+        if self._forced_weather is not None:
+            rain, wetness = self._forced_weather
         return {"wetness": wetness, "rain": rain, "declared_wet": wetness >= 3, "tyre": "dry", "wets": True,
                 "on_pit_road": False}
 

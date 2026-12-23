@@ -6,6 +6,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Live-Ansicht im Browser**
 - Alles auf einer Seite: Delta zur Referenz, Rundenzeiten, Sektoren, Abstände, Sprit, Incidents, Wetter
+- Warnband für das Wichtigste: Strafe, Überrundung, falsche Reifen, knapper Sprit
 - Oben und unten tauschbar, z. B. für einen Bildschirm über dem Lenkrad
 - Deutsch/Englisch, Hell/Dunkel
 
@@ -40,6 +41,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
+- Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen
 - Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
@@ -119,6 +121,8 @@ src/myraceengineer/
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
     settings.py             Einstellungen prüfen und speichern
+    devtools.py             Entwickler-Seite (eigener Webserver)
+    devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)
   Telemetrie
     telemetry/models.py     TelemetrySample, SessionInfo
@@ -129,6 +133,7 @@ src/myraceengineer/
   Session
     live.py                 LiveSession (Live-Zustand fürs Dashboard)
     laps.py                 LapDetector, ReferenceLap (Delta)
+    alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
     gaps.py                 Abstände und Verkehr
     penalties.py            Incident-Grenzen
