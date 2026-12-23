@@ -3,19 +3,20 @@ import { applyStatic, getLang, onLangChange, setLang, t } from "/i18n.js";
 
 // ---------- Formatierung ---------------------------------------------------------
 
+const decimal = (text) => (getLang() === "de" ? text.replace(".", ",") : text);
 function fmtTime(s) {
   if (s == null || !isFinite(s)) return "—";
   const m = Math.floor(s / 60);
   const sec = s - m * 60;
-  return `${m}:${sec.toFixed(3).padStart(6, "0")}`;
+  return decimal(`${m}:${sec.toFixed(3).padStart(6, "0")}`);
 }
 function fmtSector(s) {
   if (s == null) return "—";
-  return s >= 60 ? fmtTime(s) : s.toFixed(3);
+  return s >= 60 ? fmtTime(s) : decimal(s.toFixed(3));
 }
-function fmtDelta(d) {
+function fmtDelta(d, digits = 3) {
   if (d == null || !isFinite(d)) return "—";
-  return (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(d).toFixed(3);
+  return (d > 0 ? "+" : d < 0 ? "−" : "±") + decimal(Math.abs(d).toFixed(digits));
 }
 function fmtNumber(v, digits = 0) {
   if (v == null || !isFinite(v)) return "—";
@@ -168,7 +169,7 @@ class LineChart {
 
     const { lo, hi, ticks, digits } = this.yRange();
     const y = (v) => L.top + (1 - (v - lo) / (hi - lo)) * (L.h - L.top - L.bottom);
-    const font = `11px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const font = `12px Barlow, system-ui, -apple-system, "Segoe UI", sans-serif`;
     const ink2 = cssVar("--text-secondary");
 
     // Gitter + y-Achse
@@ -292,27 +293,126 @@ function hideTooltip() { tooltip.hidden = true; }
 // ---------- Rundentabelle ------------------------------------------------------------
 
 function renderGaps(g) {
-  document.getElementById("live-pos-tile").hidden = !(g && g.position);
-  if (g && g.position) document.getElementById("live-pos").textContent = `P${g.position}`;
+  const cars = [g?.behind, g?.ahead];
+  document.getElementById("live-gaps").hidden = !g || !(g.position || cars.some(Boolean));
+  if (!g) return;
+  setText("live-pos", g.position ? `${t("live.position")} ${g.position}` : t("live.gapTitle"));
+  setText("live-me-mark", g.position ? `P${g.position}` : t("live.you"));
+  // Du stehst in der Mitte; der Weg zum Nachbarn entspricht den Sekunden (Überrundete ganz außen)
+  const scale = Math.max(3, ...cars.filter((c) => c && !c.laps).map((c) => c.gap));
   for (const key of ["ahead", "behind"]) {
-    const car = g ? g[key] : null;
-    document.getElementById(`live-${key}-tile`).hidden = !car;
-    if (!car) continue;
-    const value = car.laps ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps))
-                           : `${key === "ahead" ? "+" : "−"}${fmtNumber(car.gap, 1)} s`;
-    document.getElementById(`live-${key}`).textContent = value;
-    const parts = [`#${car.number} ${car.name}`.trim()];
-    let cls = "muted";
-    if (car.trend != null && Math.abs(car.trend) >= 0.05 && !car.laps) {
+    const car = g[key];
+    const way = !car ? 0 : car.laps ? 1 : Math.min(1, Math.max(0, car.gap) / scale);
+    const mark = document.getElementById(`live-${key}-mark`);
+    mark.hidden = !car;
+    mark.style.left = `${50 + (key === "ahead" ? 1 : -1) * (7 + 42 * way)}%`;
+    document.getElementById(`live-${key}`).replaceChildren(...(!car ? [] : [car.laps
+      ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps)) : fmtNumber(car.gap, 1),
+      el("small", { text: t(`live.${key}`) })]));
+    const close = key === "behind" && car && !car.laps && car.gap <= 1;
+    setClass(`live-${key}`, close ? "error-text" : "");
+    setClass(`live-${key}-mark`, close ? "is-close" : "");
+    const name = car ? `#${car.number} ${car.name}`.trim() : "";
+    let trend = null;
+    if (car && car.trend != null && Math.abs(car.trend) >= 0.05 && !car.laps) {
       const closer = car.trend < 0;
-      parts.push(t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1)));
-      const good = key === "ahead" ? closer : !closer;
-      cls = good ? "good-text" : "error-text";
+      trend = el("small", { class: (key === "ahead") === closer ? "good-text" : "error-text",
+        text: t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1)) });
     }
-    const sub = document.getElementById(`live-${key}-sub`);
-    sub.textContent = parts.join(" · ");
-    sub.className = "tile-sub " + cls;
+    document.getElementById(`live-${key}-sub`).replaceChildren(name, ...(trend ? [trend] : []));
   }
+}
+
+function renderFuel(fuel) {
+  document.getElementById("live-fuel-row").hidden = !fuel;
+  if (!fuel) return;
+  const { laps_left: left, laps_to_go: goal, to_add: add } = fuel;
+  const known = left != null, target = known && goal != null;
+  setText("live-fuel", `${t("live.fuel")} ${fmtNumber(fuel.level, 1)} l`);
+  document.getElementById("live-fuel-bar").hidden = !target;
+  const short = add > 0 || (known && left < 2.5 && !(target && add === 0));
+  setText("live-fuel-left", known ? t("live.fuelLaps").replace("{n}", fmtNumber(left, 1)) : "");
+  setClass("live-fuel-left", !target && short ? "error-text" : "");
+  if (target) {
+    const max = Math.max(left, goal, 0.1);
+    const bar = document.getElementById("live-fuel-bar");
+    bar.children[0].style.width = `${(left / max) * 100}%`;
+    bar.children[1].style.left = `${(goal / max) * 100}%`;
+    bar.classList.toggle("is-short", short);
+  }
+  setText("live-fuel-use", known ? t("live.fuelPerLap").replace("{n}", fmtNumber(fuel.per_lap, 2)) : t("live.fuelMeasuring"));
+  setText("live-fuel-sub", [target ? t("live.fuelGoal").replace("{n}", fmtNumber(goal, 1)) : "",
+    add == null ? "" : add > 0 ? t("live.fuelAdd").replace("{n}", fmtNumber(add, 1)) : t("live.fuelOk")].filter(Boolean).join(", "));
+  setClass("live-fuel-sub", short ? "error-text" : "good-text");
+}
+
+// Rundenband: Delta über die Strecke, oben schneller. Der Strich zeigt, wo du gerade bist.
+function renderStrip(s) {
+  const box = document.getElementById("live-strip");
+  const trace = s.delta_trace || [];
+  const values = trace.map((p) => p[1]);
+  const up = Math.max(0.2, ...values.map((v) => -v)), down = Math.max(0.1, ...values);
+  const y = (v) => ((v + up) / (up + down) * 92 + 4).toFixed(2);
+  const zero = y(0);
+  const line = trace.map((p) => `${(p[0] * 1000).toFixed(1)} ${y(p[1])}`).join(" L");
+  const area = trace.length ? `M${(trace[0][0] * 1000).toFixed(1)} ${zero} L${line} L${(trace.at(-1)[0] * 1000).toFixed(1)} ${zero} Z` : "";
+  const cuts = Array.from({ length: s.sector_count - 1 }, (_, i) => `M${(i + 1) * 1000 / s.sector_count} 0V100`).join("");
+  // nur Zahlen, kein fremder Text
+  box.innerHTML = `<svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+    <clipPath id="strip-up"><rect width="1000" height="${zero}"/></clipPath>
+    <clipPath id="strip-down"><rect y="${zero}" width="1000" height="100"/></clipPath>
+    <path class="strip-zero" d="M0 ${zero}H1000"/><path class="strip-cut" d="${cuts}"/>
+    ${["up", "down"].map((k) => `<g class="strip-${k}" clip-path="url(#strip-${k})"><path class="strip-area" d="${area}"/>${line ? `<path class="strip-line" d="M${line}"/>` : ""}</g>`).join("")}
+    </svg><i id="live-here"></i>${trace.length ? `<span class="strip-top num">${fmtDelta(-up, 1)}</span><span class="strip-bottom num">${fmtDelta(down, 1)}</span>` : ""}`;
+  box.classList.toggle("is-late", s.pct > 0.85);  // Skala weicht dem Strich aus
+  box.setAttribute("aria-label", `${t("live.deltaTrace")}: ${fmtDelta(s.delta, 2)}`);
+}
+
+function deltaAt(trace, pct) {
+  if (!trace.length || pct > trace.at(-1)[0] + 0.02 || pct < trace[0][0] - 0.02) return null;
+  return trace[nearestIndex(trace.map((p) => p[0]), pct)][1];
+}
+
+function renderSectors(s) {
+  const n = s.sector_count, trace = s.delta_trace || [], splits = s.splits || [];
+  const now = s.pct == null || s.elapsed == null ? -1 : Math.min(n - 1, Math.floor(s.pct * n));
+  document.getElementById("live-sectors").replaceChildren(...Array.from({ length: n }, (_, i) => {
+    const from = i === 0 ? 0 : deltaAt(trace, i / n);
+    const to = i < now ? deltaAt(trace, (i + 1) / n) : i === now ? s.delta : null;
+    const diff = from == null || to == null ? null : to - from;
+    return el("div", {}, [
+      el("span", { class: "muted", text: `${t("live.sector")} ${i + 1}` }),
+      el("b", { text: i < now ? fmtSector(splits[i]) : i === now ? t("live.running") : "" }),
+      diff == null ? null : el("b", { class: deltaClass(diff), text: fmtDelta(diff, 2) }),
+    ]);
+  }));
+}
+
+function fmtRemain(s) {
+  if (s.session_laps_remain != null) {
+    return s.session_laps_remain === 1 ? t("live.remainLap") : t("live.remainLaps").replace("{n}", s.session_laps_remain);
+  }
+  if (s.session_time_remain == null) return "";
+  const sec = Math.floor(s.session_time_remain), two = (v) => String(v).padStart(2, "0");
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+  return t("live.remainTime").replace("{n}", h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`);
+}
+
+function renderWeather(w) {
+  const parts = [];
+  if (w?.rain) parts.push(t("weather.rain"));
+  if (w?.wetness) parts.push(t("weather.track").replace("{state}", t(`weather.wet${w.wetness}`)));
+  if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp)).replace("{a}", fmtNumber(w.air_temp)));
+  setText("live-weather", parts.join(", "));
+  const box = document.getElementById("live-warning");
+  const wrong = w?.verdict?.startsWith("wrong") ? w.verdict : null;
+  const key = wrong && `${getLang()}|${wrong}|${w.wetness}`;
+  if (key === live.warningKey) return;  // sonst liest ein Screenreader die Warnung ständig neu vor
+  live.warningKey = key;
+  box.hidden = !wrong;
+  if (!wrong) return;
+  box.children[0].textContent = t("weather.wrongTitle");
+  box.children[1].textContent = t(`weather.${wrong}`).replace("{state}", t(`weather.wet${w.wetness}`));
 }
 
 function statusText(lap) {
@@ -711,15 +811,7 @@ function renderCompare(chartsEl) {
 
 // ---------- Live ----------------------------------------------------------------------
 
-const live = { stream: null, timer: null, frame: 0, group: new ChartGroup(), chart: null, lapsKey: null, last: null };
-
-function ensureLiveChart() {
-  if (live.chart) return;
-  live.chart = new LineChart(document.getElementById("live-delta-chart"), {
-    title: t("chart.liveDelta"), height: 160, zeroLine: true, format: fmtDelta,
-  });
-  live.group.add(live.chart);
-}
+const live = { stream: null, timer: null, frame: 0, lapsKey: null, last: null };
 
 async function pollLive() {
   let s;
@@ -732,7 +824,9 @@ async function pollLive() {
 }
 
 function showLive(s) {
+  const joined = s.connected && !live.last?.connected;
   live.last = s;
+  if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
@@ -756,10 +850,12 @@ function renderFast() {
   live.frame = 0;
   const s = live.last;
   if (!s?.connected) return;
-  setText("live-delta", fmtDelta(s.delta));
-  setClass("live-delta", "tile-value num " + deltaClass(s.delta));
+  setText("live-delta", fmtDelta(s.delta, 2));
+  setClass("live-delta", s.delta == null ? "is-empty" : deltaClass(s.delta));
   setText("live-delta-best", fmtDelta(s.delta_best));
   setClass("live-delta-best", "num " + deltaClass(s.delta_best));
+  const here = document.getElementById("live-here");
+  if (here) { here.hidden = s.pct == null; here.style.left = `${(s.pct ?? 0) * 100}%`; }
   setText("live-lap", s.lap ?? "");
   setText("live-elapsed", fmtTime(s.elapsed));
   setText("live-speed", fmtNumber(s.speed_kmh, 0));
@@ -779,13 +875,17 @@ function renderLive() {
   offer.hidden = !offered;
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running");
   document.getElementById("demo-banner").hidden = !demo.running;
+  renderWeather(s.connected ? s.weather : null);
   if (!s.available || !s.connected) return;
 
-  document.getElementById("live-session").textContent = `${s.track ?? ""} · ${s.car ?? ""}`;
+  document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
+  setText("live-remain", fmtRemain(s));
   const link = document.getElementById("live-open-analysis");
   link.hidden = !s.session_id;
   if (s.session_id) link.href = `#analysis/${s.session_id}`;
 
+  renderStrip(s);
+  renderSectors(s);
   renderFast();
   const ref = s.reference;
   // Ist die eigene Bestzeit schon die Referenz, wäre es zweimal dieselbe Zahl
@@ -799,7 +899,7 @@ function renderLive() {
   document.getElementById("live-last").textContent = fmtTime(s.last_lap);
   document.getElementById("live-best").textContent = fmtTime(s.best_lap);
   const alltime = s.alltime_best;
-  document.getElementById("live-alltime-tile").hidden = !alltime;
+  document.getElementById("live-alltime-row").hidden = !alltime;
   if (alltime) {
     document.getElementById("live-alltime").textContent = fmtTime(alltime.lap_time);
     document.getElementById("live-alltime-sub").textContent = alltime.new ? `★ ${t("live.alltimeNew")}`
@@ -808,32 +908,13 @@ function renderLive() {
 
   renderGaps(s.gaps);
   renderLiveRefs(s);
-  document.getElementById("live-ask").hidden = s.mode !== "coaching";
+  document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
+  document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
+  if (s.mode !== "coaching") document.getElementById("live-ask-text").hidden = true;
   document.getElementById("live-briefing").hidden = !s.briefing_text;
-  document.getElementById("live-briefing-text").textContent = s.briefing_text || "";
-  document.getElementById("live-inc-tile").hidden = s.incidents == null;
-  document.getElementById("live-inc").textContent = s.incidents == null ? "—" : `${s.incidents}x`;
-  const fuel = s.fuel;
-  document.getElementById("live-fuel-tile").hidden = !fuel;
-  if (fuel) {
-    document.getElementById("live-fuel").textContent = fmtNumber(fuel.level, 1);
-    const parts = [];
-    if (fuel.laps_left == null) parts.push(t("live.fuelMeasuring"));
-    else {
-      parts.push(t("live.fuelLaps").replace("{n}", fmtNumber(fuel.laps_left, 1)));
-      parts.push(t("live.fuelPerLap").replace("{n}", fmtNumber(fuel.per_lap, 2)));
-      if (fuel.to_add != null) parts.push(fuel.to_add > 0 ? t("live.fuelAdd").replace("{n}", fmtNumber(fuel.to_add, 1)) : t("live.fuelOk"));
-    }
-    const sub = document.getElementById("live-fuel-sub");
-    sub.textContent = parts.join(" · ");
-    sub.className = "tile-sub " + (fuel.to_add > 0 || (fuel.laps_left != null && fuel.laps_left < 2.5) ? "error-text" : "muted");
-  }
-
-  ensureLiveChart();
-  const trace = s.delta_trace || [];
-  const traceKey = `${trace.length}|${trace[0]}|${trace[trace.length - 1]}`;
-  if (traceKey !== live.traceKey || !live.chart.series?.length) live.chart.setData(trace.map((p) => p[0]), [{ name: "Δ", values: trace.map((p) => p[1]), color: "--series-2" }]);
-  live.traceKey = traceKey;
+  setText("live-briefing-text", s.briefing_text || "");
+  setText("live-inc", s.incidents == null ? "" : `${t("live.incidents")}: ${s.incidents}x`);
+  renderFuel(s.fuel);
 
   const callouts = s.callouts || [];
   const calloutKey = `${getLang()}|${callouts.length}|${callouts[0]?.time ?? ""}`;
@@ -841,9 +922,8 @@ function renderLive() {
     live.calloutKey = calloutKey;
     document.getElementById("live-no-callouts").hidden = callouts.length > 0;
     document.getElementById("live-callouts").replaceChildren(...callouts.map((c) =>
-      el("li", {}, [
-        el("span", { class: "callout-time num", text: new Date(c.time * 1000).toLocaleTimeString(getLang()) }),
-        el("span", { class: "callout-kind", text: t(`callout.${c.kind}`) }),
+      el("li", { class: c.text.length > 140 ? "is-long" : "" }, [
+        el("span", { class: "callout-time num", text: new Date(c.time * 1000).toLocaleTimeString(getLang(), { hour12: false }) }),
         el("span", { class: "callout-text", text: c.text }),
       ])));
   }
@@ -1007,7 +1087,6 @@ document.getElementById("live-imp-file").addEventListener("change", async (e) =>
 function startLive() {
   live.refsSession = null;  // beim Zurückkehren neu laden (in der Analyse importiert oder gelöscht)
   live.active = true;
-  live.traceKey = null;
   openStream();
   loadRivals();
 }
@@ -1308,6 +1387,7 @@ for (const action of ["start", "stop"]) {
 }
 document.getElementById("live-ask-btn").addEventListener("click", async () => {
   const box = document.getElementById("live-ask-text");
+  box.hidden = false;
   try {
     box.textContent = (await sendJSON("/api/next-corner", "POST", {})).text;
   } catch (err) {
@@ -1638,7 +1718,6 @@ onLangChange(() => {
   if (settingsUI.loaded) fillSettings();
   renderMode();
   renderSetups();
-  if (live.chart) { live.group.clear(); live.chart = null; }
   live.lapsKey = null;
   live.calloutKey = null;
   renderLive();
@@ -1649,7 +1728,6 @@ function applyTheme(theme) {
   if (theme) document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   analysis.group.redraw();
-  live.group.redraw();
   if (analysis.compareData) renderCompare(document.getElementById("compare-charts"));
 }
 document.getElementById("theme-toggle").addEventListener("click", () => {

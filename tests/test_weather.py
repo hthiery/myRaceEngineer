@@ -135,3 +135,34 @@ def test_stored_settings_get_the_new_callout_once(tmp_path):
     assert store.get()["mode"]["race_callouts"] == ["fuel", "weather"]
     store.update({"mode": {"race_callouts": ["fuel"]}})  # abgewählt bleibt abgewählt
     assert SettingsStore(path).get()["mode"]["race_callouts"] == ["fuel"]
+
+
+def test_dashboard_gets_weather_and_verdict():
+    c, _ = controller()
+    c.on_briefing_info({**raw(0), "track_temp": 31.0, "air_temp": 19.0})
+    assert c.status()["weather"] == {"wetness": 1, "rain": False, "verdict": "ok_dry", "track_temp": 31.0, "air_temp": 19.0}
+    for t in range(1, 10):
+        c.on_briefing_info(raw(t))
+    c.on_briefing_info(raw(10, 5, rain=0.3))
+    assert c.status()["weather"]["verdict"] == "ok_dry"  # noch nicht beständig nass
+    for t in range(11, 20):
+        c.on_briefing_info(raw(t, 5, rain=0.3))
+    assert c.status()["weather"]["verdict"] == "wrong_dry" and c.status()["weather"]["rain"]
+    c.on_briefing_info({"time": 21.0})
+    assert c.status()["weather"] is None
+
+
+def test_running_lap_has_sector_times():
+    source = SimulatedSource(laps=3, realtime=False, seed=1)
+    session = LiveSession(sectors=3)
+    seen = []
+    for sample in source.samples():
+        session.process(sample)
+        splits = session.snapshot()["splits"] if 0.9 < sample.lap_dist_pct < 0.95 else None
+        if splits:
+            seen.append((sample.lap, splits))
+    laps = {lap["number"]: lap["sectors"] for lap in session.laps if lap["sectors"]}
+    checked = [(splits, laps[n]) for n, splits in seen if n in laps]
+    assert checked
+    for splits, final in checked:
+        assert splits == pytest.approx(final[:2], abs=0.05)

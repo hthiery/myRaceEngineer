@@ -54,7 +54,10 @@ from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
-                "/i18n.js": "i18n.js", "/sw.js": "sw.js"}
+                "/i18n.js": "i18n.js", "/sw.js": "sw.js",
+                **{f"/{name}": name for name in (
+                    "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
+                    "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
 STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
 STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat
 STREAM_IDLE_S = 10.0  # Lebenszeichen, damit getrennte Browser auffallen
@@ -457,6 +460,9 @@ class DashboardServer:
                     return
                 body = resources.files("myraceengineer.dashboard").joinpath("static", name).read_bytes()
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                if name.endswith(".woff2"):
+                    self._send(HTTPStatus.OK, body, "font/woff2", cache="max-age=604800")
+                    return
                 if name.endswith(".js"):
                     ctype = "text/javascript"
                 self._send(HTTPStatus.OK, body, ctype + "; charset=utf-8")
@@ -519,11 +525,11 @@ class DashboardServer:
                 body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
                 self._send(status, body, "application/json; charset=utf-8")
 
-            def _send(self, status: HTTPStatus, body: bytes, ctype: str) -> None:
+            def _send(self, status: HTTPStatus, body: bytes, ctype: str, cache: str = "no-store") -> None:
                 self.send_response(status)
                 self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Cache-Control", cache)
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.end_headers()
                 self.wfile.write(body)

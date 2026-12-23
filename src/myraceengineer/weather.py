@@ -78,6 +78,15 @@ class WeatherWatcher:
         self._warned: dict[str, tuple[float, int]] = {}  # Warnung -> zuletzt, wie oft
         self._changed: dict[str, float] = {}
 
+    def status(self, raw: dict | None) -> dict | None:
+        """Zustand für das Dashboard; verdict gilt wie bei den Ansagen erst auf beständiger Strecke."""
+        w = (raw or {}).get("weather")
+        if not w:
+            return None
+        return {"wetness": w.get("wetness"), "rain": (w.get("rain") or 0) >= RAIN_MIN,
+                "verdict": verdict(w, self._track.value),
+                "track_temp": raw.get("track_temp"), "air_temp": raw.get("air_temp")}
+
     def update(self, raw: dict | None) -> list[str]:
         """Einmal pro Sekunde aufrufen; liefert die neuen Ereignisse."""
         w, now = (raw or {}).get("weather"), (raw or {}).get("time")
