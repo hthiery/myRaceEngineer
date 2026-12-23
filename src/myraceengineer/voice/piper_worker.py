@@ -19,7 +19,7 @@ THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum 
 SENTENCE_PAUSE_S = 0.12
 FILE_MARK = "\tFILE\t"  # dahinter Pfad, Tabulator, Text
 
-# Aussprache: Schreibweisen, die Piper im Deutschen falsch liest
+# Aussprache: Schreibweisen, die Piper und eSpeak NG im Deutschen falsch lesen
 _SPOKEN_DE = [
     (r"(?<![\d,.])1 (?=Zehntel\b|Meter\b|Liter\b|Incident\b)", "ein "),
     (r"(?<![\d,.])1 (?=Runde\b|Sekunde\b|Minute\b)", "eine "),
@@ -30,6 +30,7 @@ _SPOKEN_DE = [
     (r"\bFunkcheck\b", "Funktscheck"),
     (r"\bBremsbalance\b", "Brems-Balangs"),
     (r"\bABS\b", "A-B-S"),
+    (r"(?i)\bIngo(?=s?\b)", "Inggo"),  # sonst ohne hörbares g
 ]
 
 
