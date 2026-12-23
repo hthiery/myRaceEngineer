@@ -1052,7 +1052,35 @@ const form = document.getElementById("settings-form");
 
 function field(name) { return form.elements.namedItem(name); }
 
-async function loadSettings() {
+const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
+
+/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Die Adresse ändert sich ohne hashchange,
+ *  sonst würden die Einstellungen neu geladen und ungespeicherte Eingaben gingen verloren. */
+function showSettingsTab(name, focus = false) {
+  const usable = settingsTabs.filter((tab) => !tab.hidden);
+  const tab = usable.find((x) => x.dataset.settingsTab === name)
+    || usable.find((x) => x.getAttribute("aria-selected") === "true") || usable[0];
+  for (const x of settingsTabs) {
+    x.setAttribute("aria-selected", x === tab);
+    x.tabIndex = x === tab ? 0 : -1;
+    document.getElementById(x.getAttribute("aria-controls")).hidden = x !== tab;
+  }
+  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tab.dataset.settingsTab}`);
+  if (focus) tab.focus();
+}
+for (const tab of settingsTabs) {
+  tab.addEventListener("click", () => showSettingsTab(tab.dataset.settingsTab));
+  tab.addEventListener("keydown", (e) => {
+    const usable = settingsTabs.filter((x) => !x.hidden);
+    const i = usable.indexOf(tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showSettingsTab(usable[next % usable.length].dataset.settingsTab, true);
+  });
+}
+
+async function loadSettings(tab) {
   let data;
   try {
     data = await getJSON("/api/settings");
@@ -1071,6 +1099,7 @@ async function loadSettings() {
   document.getElementById("set-unavailable").hidden = true;
   form.hidden = false;
   fillSettings();
+  showSettingsTab(tab);
 }
 
 function fillVoiceOptions(current) {
@@ -1106,7 +1135,7 @@ function fillSettings() {
   field("engineer.brake_cue").value = st.engineer.brake_cue ?? "voice";
   field("engineer.brake_lead").value = st.engineer.brake_lead ?? 0.3;
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
-  document.getElementById("set-ask").hidden = !settingsUI.data.buttons;
+  document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
   document.getElementById("set-ask-hint").textContent = t("ask.buttonHint");
   const token = field("garage61.token");
@@ -1227,6 +1256,10 @@ async function checkG61() {
   box.replaceChildren(...lines.map((l) => el("div", { text: l })));
 }
 
+// Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
+form.addEventListener("invalid", () => {
+  showSettingsTab(form.querySelector("input:invalid").closest("[data-settings-panel]").dataset.settingsPanel);
+}, true);
 form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
 form.addEventListener("input", (e) => {
   if (e.target.type === "range") updateOutputs();
@@ -1557,7 +1590,7 @@ function route() {
     startLive();
   } else if (current === "settings") {
     stopLive();
-    loadSettings();
+    loadSettings(id);
   } else if (current === "setup") {
     stopLive();
     loadSetups(setupUI.data?.selected);
@@ -1576,7 +1609,10 @@ function showError(err) {
 }
 
 document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
-  tab.addEventListener("click", () => { location.hash = tab.dataset.view === "analysis" && analysis.sessionId ? `#analysis/${analysis.sessionId}` : `#${tab.dataset.view}`; }));
+  tab.addEventListener("click", () => {
+    if (tab.dataset.view === "settings" && location.hash.startsWith("#settings")) return; // schon offen
+    location.hash = tab.dataset.view === "analysis" && analysis.sessionId ? `#analysis/${analysis.sessionId}` : `#${tab.dataset.view}`;
+  }));
 window.addEventListener("hashchange", route);
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;

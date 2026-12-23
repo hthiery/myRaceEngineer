@@ -297,7 +297,15 @@
       <form id="settings-form" class="settings" autocomplete="off" hidden>
         <p id="set-offline" class="notice" hidden data-i18n="set.offline"></p>
 
-        <fieldset class="card">
+        <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
+          <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice" data-i18n="set.tabVoice"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts" data-i18n="set.tabCallouts"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners" data-i18n="set.tabCorners"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons" data-i18n="set.tabButtons"></button>
+          <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference" data-i18n="set.tabReference"></button>
+        </div>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
           <legend><h2 data-i18n="set.voice"></h2></legend>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
           <div class="form-grid">
@@ -321,43 +329,76 @@
             <label class="check"><input type="checkbox" name="voice.varied"> <span data-i18n="set.voiceVaried"></span></label>
             <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
           </div>
-          <div class="field-group">
-            <span class="field-label" data-i18n="set.callouts"></span>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
-            <label class="check"><input type="checkbox" name="voice.callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
-          </div>
-          <div class="field-group">
-            <span class="field-label" data-i18n="set.coachingCallouts"></span>
-            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
-            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
-            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
-            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
-            <label class="check"><input type="checkbox" name="mode.coaching_callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
-            <span class="muted small" data-i18n="set.coachingHint"></span>
-          </div>
-          <div class="field-group">
-            <span class="field-label" data-i18n="set.raceCallouts"></span>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="sectors"> <span data-i18n="set.calloutSectors"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="laps"> <span data-i18n="set.calloutLaps"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="corners"> <span data-i18n="set.calloutCorners"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="fuel"> <span data-i18n="set.calloutFuel"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="incidents"> <span data-i18n="set.calloutIncidents"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="gaps"> <span data-i18n="set.calloutGaps"></span></label>
-            <label class="check"><input type="checkbox" name="mode.race_callouts" value="briefing"> <span data-i18n="set.calloutBriefing"></span></label>
-            <span class="muted small" data-i18n="set.raceHint"></span>
-          </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
         </fieldset>
 
-        <fieldset class="card">
-          <legend><h2 data-i18n="set.engineer"></h2></legend>
+        <fieldset class="card" role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
+          <legend><h2 data-i18n="set.tabCallouts"></h2></legend>
+          <div class="table-wrap">
+            <table class="callout-table">
+              <thead><tr>
+                <th scope="col" data-i18n="set.callout"></th>
+                <th scope="col" id="co-training" data-i18n="mode.training"></th>
+                <th scope="col" id="co-coaching" data-i18n="mode.coaching"></th>
+                <th scope="col" id="co-race" data-i18n="mode.race"></th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <th scope="row" id="co-sectors" data-i18n="set.calloutSectors"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="sectors" aria-labelledby="co-sectors co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="sectors" aria-labelledby="co-sectors co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="sectors" aria-labelledby="co-sectors co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-laps" data-i18n="set.calloutLaps"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="laps" aria-labelledby="co-laps co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="laps" aria-labelledby="co-laps co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="laps" aria-labelledby="co-laps co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-corners" data-i18n="set.calloutCorners"></th>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" checked disabled aria-labelledby="co-corners co-coaching" aria-describedby="co-hint"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="corners" aria-labelledby="co-corners co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-fuel" data-i18n="set.calloutFuel"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="fuel" aria-labelledby="co-fuel co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="fuel" aria-labelledby="co-fuel co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="fuel" aria-labelledby="co-fuel co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-incidents" data-i18n="set.calloutIncidents"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="incidents" aria-labelledby="co-incidents co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="incidents" aria-labelledby="co-incidents co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="incidents" aria-labelledby="co-incidents co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-gaps" data-i18n="set.calloutGaps"></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="gaps" aria-labelledby="co-gaps co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="gaps" aria-labelledby="co-gaps co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="gaps" aria-labelledby="co-gaps co-race"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row" id="co-briefing" data-i18n="set.calloutBriefing"></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="briefing" aria-labelledby="co-briefing co-race"></label></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.raceHint"></span></p>
           <div class="form-grid">
             <label><span data-i18n="set.sectors"></span>
               <input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num">
             </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-corners" aria-labelledby="set-tab-corners" data-settings-panel="corners">
+          <legend><h2 data-i18n="set.tabCorners"></h2></legend>
+          <div class="form-grid">
             <label><span data-i18n="set.minCornerLoss"></span>
               <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
             </label>
@@ -385,7 +426,11 @@
             <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
             <span class="muted small" data-i18n="set.brakeHint"></span>
           </div>
-          <div class="field-group" id="set-ask" hidden>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-buttons" aria-labelledby="set-tab-buttons" data-settings-panel="buttons">
+          <legend><h2 data-i18n="set.tabButtons"></h2></legend>
+          <div class="field-group" id="set-ask">
             <div class="button-row" data-button="corner">
               <span class="field-label" data-i18n="ask.button"></span>
               <b></b>
@@ -408,8 +453,8 @@
           </div>
         </fieldset>
 
-        <fieldset class="card">
-          <legend><h2>Garage 61</h2></legend>
+        <fieldset class="card" role="tabpanel" id="set-panel-reference" aria-labelledby="set-tab-reference" data-settings-panel="reference">
+          <legend><h2 data-i18n="set.tabReference"></h2></legend>
           <p class="muted"><span data-i18n="set.g61Help"></span>
             <a href="https://garage61.net/developer/applications" target="_blank" rel="noopener noreferrer" class="link">garage61.net/developer</a></p>
           <div class="form-grid">

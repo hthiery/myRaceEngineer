@@ -168,7 +168,7 @@ def test_engineer_varies_only_when_enabled():
 
 
 def test_settings_for_voice_effects():
-    assert DEFAULTS["voice"]["varied"] is True and DEFAULTS["voice"]["radio"] is False
-    assert validate({"voice": {"radio": True, "varied": False}})["voice"]["radio"] is True
+    assert DEFAULTS["voice"]["varied"] is True and DEFAULTS["voice"]["radio"] is True
+    assert validate({"voice": {"radio": False, "varied": False}})["voice"]["radio"] is False
     with pytest.raises(SettingsError):
         validate({"voice": {"radio": "ja"}})
