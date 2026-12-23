@@ -469,6 +469,15 @@ main:has(#view-live:not([hidden])) { max-width: none; }
   #live-rivals-table td:first-child { max-width: clamp(130px, 11vw, 260px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #live-rivals-table td:first-child div { overflow: hidden; text-overflow: ellipsis; }
 }
+/* Umgedreht: Listen oben, darunter Rundenband, Delta und Warnung am unteren Rand */
+#flip-toggle { display: none; }
+@media (min-width: 1100px) and (min-height: 560px) {
+  body:has(#view-live:not([hidden]) #live-content:not([hidden])) #flip-toggle { display: block; }
+  .is-flipped:has(#view-live:not([hidden]) #live-content:not([hidden])) #live-warning { order: 1; }
+  .is-flipped .live-bottom { order: -2; }
+  .is-flipped .live-track { order: -1; }
+  .is-flipped .live-info { order: 1; }
+}
 @media (min-width: 1100px) and (min-height: 560px) and (max-height: 800px) {
   #live-content { --gap: 6px; --pad: 5px 12px; }
   #view-live { gap: 5px !important; }

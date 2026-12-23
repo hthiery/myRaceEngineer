@@ -10,6 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from myraceengineer.buttons import ACTIONS, valid_binding
+from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "gaps", "briefing", "weather")
 MODES = ("auto", "training", "coaching", "race")
@@ -50,6 +51,9 @@ DEFAULTS: dict = {
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
+        "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
+        "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
+        "penalty_kind": "drive_through",  # oder "stop_go"
     },
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
@@ -180,6 +184,10 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if e["brake_cue"] not in ("voice", "tone", "off"):
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
+    for key in ("penalty_at", "penalty_every"):
+        e[key] = _int(e[key], f"engineer.{key}", 0, 999)
+    if e["penalty_kind"] not in PENALTY_KINDS:
+        raise SettingsError(f"engineer.penalty_kind: {', '.join(PENALTY_KINDS)}")
     for key in ACTIONS.values():
         if not valid_binding(e[key]):
             raise SettingsError(f"engineer.{key}: ungültiger Knopf")

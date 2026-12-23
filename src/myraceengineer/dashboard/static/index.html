@@ -24,6 +24,11 @@
     </div>
     <div class="tools">
       <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
+      <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/>
+        </svg>
+      </button>
       <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/>
@@ -70,7 +75,6 @@
           <span id="live-session"></span>
           <span id="live-remain"></span>
           <span id="live-weather"></span>
-          <span id="live-inc"></span>
           <span class="num"><span id="live-speed">—</span> km/h, <span data-i18n="live.gear"></span> <span id="live-gear">—</span></span>
           <a id="live-open-analysis" href="#" class="link" data-i18n="live.openAnalysis" hidden></a>
         </div>
@@ -103,6 +107,7 @@
             <div><dt data-i18n="live.last"></dt><dd id="live-last">—</dd></div>
             <div><dt data-i18n="live.best"></dt><dd id="live-best">—</dd></div>
             <div id="live-alltime-row" hidden><dt><span data-i18n="live.alltime"></span> <span id="live-alltime-sub"></span></dt><dd id="live-alltime">—</dd></div>
+            <div id="live-inc-row" hidden><dt><span data-i18n="live.incidents"></span> <span id="live-inc-sub"></span></dt><dd id="live-inc">—</dd></div>
           </dl>
         </div>
 
@@ -390,6 +395,21 @@
               <input type="number" name="engineer.sectors" min="1" max="20" step="1" class="num">
             </label>
           </div>
+          <div class="form-grid">
+            <label><span data-i18n="set.penaltyAt"></span>
+              <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
+            </label>
+            <label><span data-i18n="set.penaltyEvery"></span>
+              <input type="number" name="engineer.penalty_every" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
+            </label>
+            <label><span data-i18n="set.penaltyKind"></span>
+              <select name="engineer.penalty_kind">
+                <option value="drive_through" data-i18n="penalty.drive_through"></option>
+                <option value="stop_go" data-i18n="penalty.stop_go"></option>
+              </select>
+            </label>
+          </div>
+          <p class="muted small" id="set-penalty-hint" data-i18n="set.penaltyHint"></p>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-corners" aria-labelledby="set-tab-corners" data-settings-panel="corners">

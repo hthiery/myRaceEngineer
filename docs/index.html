@@ -313,6 +313,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden.</li>
           <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel.</li>
           <li>Ein <b>gelbes Band</b> ganz oben erscheint nur, wenn die falschen Reifen montiert sind.</li>
+          <li>Der Knopf mit den <b>zwei Pfeilen</b> oben rechts tauscht oben und unten: Delta, Zeiten und Warnung stehen dann am unteren Rand, z. B. für einen Bildschirm über dem Lenkrad. Die Wahl gilt nur für diesen Browser. Den Knopf gibt es ab etwa 1100 × 560 Pixeln.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen.</li>
           <li><b>Fahrer in dieser Session</b>: Bestzeit, letzte Runde, Auto und dein Rückstand. Saubere Runden der anderen werden mitgeschrieben, aber nur im Arbeitsspeicher; nach dem Beenden sind sie weg. <b>Als Live-Referenz</b> gilt nur für die laufende Session. Dauerhaft bleibt nur, was du mit <b>Speichern</b> auswählst (dann unter „Vergleichsdaten“). iRacing liefert von anderen nur die Position: Zeiten sind genau, Tempo und Bremspunkt daraus berechnet, Tipps zum Gas gibt es nicht.</li>
@@ -328,6 +329,7 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds.</li>
           <li><b>Fuel</b>: range in laps, the mark shows the finish.</li>
           <li>A <b>yellow band</b> at the top only appears when the wrong tyres are fitted.</li>
+          <li>The button with <b>two arrows</b> at the top right swaps top and bottom: delta, times and the warning then sit at the bottom edge, e.g. for a screen above the wheel. The choice applies to this browser only. The button is available from about 1100 × 560 pixels.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
           <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
@@ -443,7 +445,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
               <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
             <tr><td><code>incidents</code></td><td>Sofort bei neuen Incident-Punkten. Die Runde zählt dann nicht als Bestzeit.</td>
-              <td>„Strecke verlassen, jetzt 6 Incidents. Runde zählt nicht.“ Den Grund meldet iRacing: „Strecke verlassen“, „Kontrolle verloren“, „Hindernis berührt“ oder „Kontakt“ (anderes Auto). Fehlt die Meldung, wird er aus den Punkten abgeleitet; ist er dann nicht eindeutig, heißt es „Strafe“.</td></tr>
+              <td>„Strecke verlassen, jetzt 6 Incidents. Runde zählt nicht.“ Den Grund meldet iRacing: „Strecke verlassen“, „Kontrolle verloren“, „Hindernis berührt“ oder „Kontakt“ (anderes Auto). Fehlt die Meldung, wird er aus den Punkten abgeleitet; ist er dann nicht eindeutig, heißt es „Strafe“. <b>Im Rennen</b> vergleicht er den Stand mit der Grenze: Ab 5 Punkten davor heißt es „Noch 3 Incidents bis zur Durchfahrtsstrafe“, beim Erreichen „Achtung, Durchfahrtsstrafe“. Die Grenzen (Strafe und Disqualifikation) kommen von iRacing; für Ligaregeln gibst du unter Einstellungen → Ansagen eine eigene Grenze vor, auch als Stop-and-Go-Strafe. In Teamrennen zählen die Punkte des Teams.</td></tr>
             <tr><td><code>gaps</code></td><td><b>Im Rennen</b> nach jeder Runde: Position, Name und Abstand zu Vorder- und Hintermann (in deiner Klasse)
               und wie sich der Abstand in der Runde verändert hat. Zusätzlich eine Warnung, wenn jemand bis auf 0,8 s auffährt
               (nicht in der ersten Runde, einmal pro Annäherung). <br>
@@ -517,7 +519,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               or refuelling, averaged over the last 5.</td>
               <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
             <tr><td><code>incidents</code></td><td>Immediately on new incident points. The lap then does not count as best lap.</td>
-              <td>“Off track, now 6 incidents. Lap won't count.” iRacing reports the cause: “Off track”, “Lost control”, “Hit an obstacle” or “Contact” (another car). Without a report it is derived from the points; if it is then unclear, the callout says “Penalty”.</td></tr>
+              <td>“Off track, now 6 incidents. Lap won't count.” iRacing reports the cause: “Off track”, “Lost control”, “Hit an obstacle” or “Contact” (another car). Without a report it is derived from the points; if it is then unclear, the callout says “Penalty”. <b>In a race</b> the count is compared with the limit: from 5 points before it you hear “3 more incidents until a drive-through penalty”, and “Attention, drive-through penalty” when it is reached. The limits (penalty and disqualification) come from iRacing; for league rules set your own limit under Settings → Callouts, also as a stop-and-go penalty. In team races the points of the team count.</td></tr>
             <tr><td><code>gaps</code></td><td><b>In a race</b> after every lap: position, name and gap of the car ahead and behind (in your class)
               and how the gap changed over the lap. Plus a warning when someone closes to within 0.8 s (not on the first lap,
               once per approach). <br>

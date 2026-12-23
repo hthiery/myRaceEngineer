@@ -20,6 +20,7 @@ import time
 from bisect import bisect_left
 from collections import deque
 
+from myraceengineer import penalties
 from myraceengineer.analysis import (
     Corner,
     CornerComparison,
@@ -112,6 +113,12 @@ _TEXT = {
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
+        "penalty_left": "Noch {n} {word} bis zur {what}.",
+        "penalty_left_dq": "Noch {n} {word}, dann wirst du disqualifiziert.",
+        "penalty_due": "Achtung, {what}.",
+        "penalty_dq": "Achtung, Grenze erreicht, Disqualifikation.",
+        "penalty_drive_through": "Durchfahrtsstrafe",
+        "penalty_stop_go": "Stop-and-Go-Strafe",
         "incident_1": "Incident",
         "cause_off": "Strecke verlassen",
         "cause_contact": "Kontakt",
@@ -228,6 +235,12 @@ _TEXT = {
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
         "incident": "{cause}, now {total} {word}. Lap won't count.",
+        "penalty_left": "{n} more {word} until a {what}.",
+        "penalty_left_dq": "{n} more {word} and you are disqualified.",
+        "penalty_due": "Attention, {what}.",
+        "penalty_dq": "Attention, limit reached, disqualification.",
+        "penalty_drive_through": "drive-through penalty",
+        "penalty_stop_go": "stop-and-go penalty",
         "incident_1": "incident",
         "cause_off": "Off track",
         "cause_contact": "Contact",
@@ -539,6 +552,9 @@ class RaceEngineer:
         self._t = _Phrases(lang, self._varied)
         self._prev_pct: float | None = None
         self._prev_incidents: int | None = None
+        self._incident_rules: dict | None = None  # Grenzen für Strafen, siehe penalties.py
+        self._team_extra = 0  # Punkte der Teamkollegen
+        self._penalties_said: int | None = None  # so viele Strafen sind schon bekannt
         self._off_track_at: float | None = None  # zuletzt neben der Strecke
         self._report: tuple[float, str] | None = None  # von iRacing gemeldeter Grund, noch nicht angesagt
         self._report_flags = 0  # Meldung im vorigen Messpunkt
@@ -894,9 +910,43 @@ class RaceEngineer:
             cause = _reported_cause(s.incident_report or 0) or cause
         self._incident_wait = self._report = None
         if "incidents" in self.callouts:
-            self._say(self._t["incident"].format(
-                cause=self._t[f"cause_{cause}"], total=s.incidents,
-                word=self._t["incident_1" if s.incidents == 1 else "incidents_n"]), PRIO_INCIDENT, "incident")
+            text = self._t["incident"].format(cause=self._t[f"cause_{cause}"], total=s.incidents,
+                                              word=self._incident_word(s.incidents))
+            self._say(" ".join(filter(None, [text, self._penalty_text()])), PRIO_INCIDENT, "incident")
+
+    def _incident_word(self, n: int) -> str:
+        return self._t["incident_1" if n == 1 else "incidents_n"]
+
+    def set_incident_rules(self, rules: dict | None, team: int | None = None) -> None:
+        """Grenzen (penalties.rules) und Punktestand des Teams; einmal pro Sekunde."""
+        own = self._prev_incidents
+        self._team_extra = max(0, team - own) if team is not None and own is not None else 0
+        if rules != self._incident_rules:
+            self._incident_rules = rules
+            now = self.incident_status()
+            self._penalties_said = now["given"] if now else None  # frühere Strafen nicht nachträglich ansagen
+
+    def incident_status(self) -> dict | None:
+        """Punktestand gegen die nächste Grenze, siehe penalties.status."""
+        if self._prev_incidents is None:
+            return None
+        return penalties.status(self._prev_incidents + self._team_extra, self._incident_rules)
+
+    def _penalty_text(self) -> str:
+        now = self.incident_status()
+        if now is None:
+            return ""
+        due = now["given"] > (self._penalties_said or 0)
+        self._penalties_said = now["given"]
+        if now["kind"] == "dq" and now["left"] == 0:
+            return self._t["penalty_dq"]
+        if due:
+            return self._t["penalty_due"].format(what=self._t[f"penalty_{self._incident_rules['kind']}"])
+        if now["left"] is None or now["left"] > penalties.WARN_LEFT:
+            return ""
+        key = "penalty_left_dq" if now["kind"] == "dq" else "penalty_left"
+        what = "" if now["kind"] == "dq" else self._t[f"penalty_{now['kind']}"]
+        return self._t[key].format(n=now["left"], word=self._incident_word(now["left"]), what=what)
 
     def _incident_cause(self, s: TelemetrySample, points: int) -> str:
         """Vermutlicher Grund, falls iRacing keinen meldet.
