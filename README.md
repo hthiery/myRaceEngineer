@@ -69,7 +69,9 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 **Geplant:**
 - [ ] Setup-Vorschläge
 
-## Installation (Entwicklung)
+## Installation
+
+Schritt für Schritt, auch für Claude Code: [INSTALL.md](INSTALL.md). Zum Entwickeln:
 
 Benötigt Python 3.11 oder neuer.
 
