@@ -19,6 +19,10 @@ THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum 
 SENTENCE_PAUSE_S = 0.12
 FILE_MARK = "\tFILE\t"  # dahinter Pfad, Tabulator, Text
 
+UPSET_MARK = "\tUPSET\t"  # dahinter der Text: aufgebracht sprechen
+UPSET_SPEED = 1.18
+UPSET_PITCH = 1.1
+
 # Aussprache: Schreibweisen, die Piper und eSpeak NG im Deutschen falsch lesen
 _SPOKEN_DE = [
     (r"(?<![\d,.])1 (?=Zehntel\b|Meter\b|Liter\b|Incident\b)", "ein "),
@@ -46,7 +50,17 @@ def length_scale(rate: int) -> float:
     return 3 ** (-rate / 10)
 
 
-def radio_effect(audio, rate: int):
+def upset_effect(audio):
+    """Höher und lauter, wie jemand, der sich aufregt; das Tempo gleicht render() aus."""
+    import numpy as np
+
+    if len(audio) < 2:
+        return audio
+    audio = np.interp(np.arange(0, len(audio) - 1, UPSET_PITCH), np.arange(len(audio)), audio)
+    return np.tanh(2.2 * audio / max(1e-6, float(np.abs(audio).max()))) / np.tanh(2.2)
+
+
+def radio_effect(audio, rate: int, drive: float = 2.5):
     """Klingt nach Boxenfunk: enges Frequenzband, leichte Verzerrung, Rauschen, Knacken an den Enden."""
     import numpy as np
 
@@ -54,7 +68,7 @@ def radio_effect(audio, rate: int):
     freq = np.fft.rfftfreq(len(audio), 1 / rate)
     spectrum *= 1 / (1 + (350 / np.maximum(freq, 1)) ** 6) / (1 + (freq / 3200) ** 8)
     band = np.fft.irfft(spectrum, len(audio))
-    band = np.tanh(2.5 * band / max(1e-6, float(np.abs(band).max())))
+    band = np.tanh(drive * band / max(1e-6, float(np.abs(band).max())))
     noise = np.random.default_rng(1)
     band = 0.8 * band + noise.normal(0, 0.006, len(band))
     click = noise.normal(0, 0.12, int(0.04 * rate)) * np.linspace(1, 0, int(0.04 * rate))
@@ -103,16 +117,21 @@ def main(argv: list[str]) -> int:
     options.intra_op_num_threads, options.inter_op_num_threads = THREADS, 1
     voice.session = onnxruntime.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
     config = SynthesisConfig(length_scale=length_scale(rate))
+    # Höhere Tonlage entsteht durch schnelleres Abspielen, deshalb entsprechend länger berechnen
+    upset_config = SynthesisConfig(length_scale=length_scale(rate) / UPSET_SPEED * UPSET_PITCH,
+                                   noise_scale=0.9, noise_w_scale=1.0)
 
-    def render(text: str, cue: bool = False) -> bytes:
+    def render(text: str, cue: bool = False, upset: bool = False) -> bytes:
         parts, hz = [], 22050
-        for chunk in voice.synthesize(spoken(text, lang), config):
+        for chunk in voice.synthesize(spoken(text, lang), upset_config if upset else config):
             hz = chunk.sample_rate
             parts += [chunk.audio_float_array, np.zeros(int(SENTENCE_PAUSE_S * hz))]
         audio = np.concatenate(parts) if parts else np.zeros(1)
         if cue:
             audio = trim(audio, hz)
-        return to_wav(radio_effect(audio, hz) if radio else audio, hz, volume)
+        if upset:
+            audio = upset_effect(audio)
+        return to_wav(radio_effect(audio, hz, 4.0 if upset else 2.5) if radio else audio, hz, volume)
 
     render("Funkcheck.")  # der erste Lauf ist der langsamste
     out = sys.stdout
@@ -129,10 +148,11 @@ def main(argv: list[str]) -> int:
                 pass
             print("DONE", flush=True, file=out)
             continue
-        text = line.strip()
+        upset = line.startswith(UPSET_MARK)
+        text = line.removeprefix(UPSET_MARK).strip()
         if text:
             try:
-                play(render(text))
+                play(render(text, upset=upset))
             except (RuntimeError, OSError, subprocess.SubprocessError):  # kein Ausgabegerät: diese Ansage entfällt
                 pass
         print("DONE", flush=True, file=out)

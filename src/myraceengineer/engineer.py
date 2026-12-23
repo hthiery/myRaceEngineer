@@ -128,11 +128,11 @@ _TEXT = {
         "cause_off": "Strecke verlassen",
         "cause_contact": "Kontakt",
         "contact_hit_dry": "Der ist dir hinten reingefahren. Weiter, Kopf runter.",
-        "contact_hit_strong": "Was macht der denn da? Der ist dir einfach hinten reingefahren!",
+        "contact_hit_strong": "Ey! Was macht der denn da? Der knallt dir voll hinten rein!",
         "contact_again_dry": "Schon wieder die {number}. Halt Abstand zu dem.",
-        "contact_again_strong": "Schon wieder die {number}! Hat der keine Bremse?",
+        "contact_again_strong": "Schon wieder die {number}! Jetzt reicht's aber! Hat der keine Bremse?",
         "contact_own_dry": "Das war deiner. Mehr Abstand.",
-        "contact_own_strong": "Das war deiner! Das da vorne ist ein Auto, kein Bremspunkt.",
+        "contact_own_strong": "Mann, was war das denn? Der war deiner! Das ist ein Auto, kein Bremspunkt!",
         "cause_control": "Kontrolle verloren",
         "cause_object": "Hindernis berührt",
         "cause_unknown": "Strafe",
@@ -261,11 +261,11 @@ _TEXT = {
         "cause_off": "Off track",
         "cause_contact": "Contact",
         "contact_hit_dry": "They ran into the back of you. Head down, keep going.",
-        "contact_hit_strong": "What are they doing? They just drove straight into the back of you!",
+        "contact_hit_strong": "Oi! What are they doing? They just slammed into the back of you!",
         "contact_again_dry": "Car {number} again. Give them some room.",
-        "contact_again_strong": "Car {number} again! Have they got no brakes?",
+        "contact_again_strong": "Car {number} again! That's enough now! Have they got no brakes?",
         "contact_own_dry": "That one was yours. Leave more room.",
-        "contact_own_strong": "That one was yours! That's a car ahead, not a braking marker.",
+        "contact_own_strong": "Come on, what was that? That one was yours! That's a car, not a braking marker!",
         "cause_control": "Lost control",
         "cause_object": "Hit an obstacle",
         "cause_unknown": "Penalty",
@@ -356,13 +356,15 @@ _VARIANTS = {
         "incident": ["{cause}, jetzt {total} {word}. Die Runde zählt nicht."],
         "contact_hit_dry": ["Er hat dich getroffen, nicht umgekehrt. Weiter geht's.",
             "Das war seine Schuld, nicht deine. Weiterfahren."],
-        "contact_hit_strong": ["Verdammt noch mal, hat der keine Augen im Kopf?",
-            "Unfassbar! Hat der seinen Führerschein im Lotto gewonnen?",
-            "Sag mal, geht's noch? Bremsen ist da vorne, nicht in deinem Heck!"],
+        "contact_hit_strong": ["Verdammt noch mal! Hat der keine Augen im Kopf?",
+            "Das gibt's doch nicht! Hat der seinen Führerschein im Lotto gewonnen?",
+            "Sag mal, geht's noch? Der räumt dich einfach ab!",
+            "Was soll der Mist? Bremsen ist da vorne, nicht in deinem Heck!",
+            "Ich glaub, ich spinne! Der fährt dir einfach hinten rein! Unfassbar!"],
         "contact_again_dry": ["Die {number} zum zweiten Mal. Lass den lieber ziehen."],
-        "contact_again_strong": ["Die {number} schon wieder! Ist das hier Autoscooter?"],
+        "contact_again_strong": ["Nein! Nicht schon wieder die {number}! Ist das hier Autoscooter?"],
         "contact_own_dry": ["Du bist aufgefahren. Etwas früher bremsen."],
-        "contact_own_strong": ["Mann, der war deiner! Bremsen, nicht schieben!"],
+        "contact_own_strong": ["Hey! Bremsen, nicht schieben! Der geht auf dich!"],
         "gap_pos": ["Position {p}.", "Du bist P{p}."],
         "rank_pos": ["Position {p} von {n}.", "Du bist P{p} von {n}."],
         "rank_ahead": ["{name} ist vor dir, {amount} schneller.", "Auf {name} vor dir fehlen {amount}."],
@@ -395,13 +397,15 @@ _VARIANTS = {
         "incident": ["{cause}, now {total} {word}. That lap won't count."],
         "contact_hit_dry": ["They hit you, not the other way round. Carry on.",
             "That was their fault, not yours. Keep going."],
-        "contact_hit_strong": ["Bloody hell, are they driving with their eyes shut?",
+        "contact_hit_strong": ["Bloody hell! Are they driving with their eyes shut?",
             "Unbelievable! Did they win their licence in a raffle?",
-            "Seriously? The brakes are in their car, not on your bumper!"],
+            "Are you kidding me? They just took you out!",
+            "What was that? The brakes are in their car, not on your bumper!",
+            "I don't believe it! Straight into the back of you! Ridiculous!"],
         "contact_again_dry": ["That's car {number} for the second time. Better let them go."],
-        "contact_again_strong": ["Car {number} again! Are these bumper cars?"],
+        "contact_again_strong": ["No! Not car {number} again! Are these bumper cars?"],
         "contact_own_dry": ["You ran into them. Brake a little earlier."],
-        "contact_own_strong": ["Come on, that was yours! Brake, don't push!"],
+        "contact_own_strong": ["Hey! Brake, don't push! That one's on you!"],
         "gap_pos": ["Position {p}.", "You're P{p}."],
         "rank_pos": ["Position {p} of {n}.", "You're P{p} of {n}."],
         "rank_ahead": ["{name} is ahead of you, {amount} faster.", "Next ahead is {name}, {amount} faster."],
@@ -998,7 +1002,7 @@ class RaceEngineer:
             text = self._contact_text = random.choice(own)
             for key, value in (("{nummer}", verdict.number), ("{number}", verdict.number), ("{name}", spoken_name(verdict.name))):
                 text = text.replace(key, value)
-        self._say(text, PRIO_LAP, "incident")
+        self._say(text, PRIO_LAP, "incident", upset=style == "strong")
 
     def _incident_word(self, n: int) -> str:
         return self._t["incident_1" if n == 1 else "incidents_n"]
@@ -1403,6 +1407,6 @@ class RaceEngineer:
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
-    def _say(self, text: str, priority: int, kind: str) -> None:
+    def _say(self, text: str, priority: int, kind: str, upset: bool = False) -> None:
         self.history.append({"time": time.time(), "kind": kind, "text": text})
-        self.speaker.say(text, priority)
+        self.speaker.say(text, priority, upset=upset)

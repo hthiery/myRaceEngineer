@@ -25,18 +25,18 @@ from myraceengineer.voice.speaker import NullSpeaker
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
     """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
-    def test(text: str | None = None) -> None:
+    def test(text: str | None = None, upset: bool = False) -> None:
         v = store.get()["voice"]
         text = text or address("Funkcheck." if v["lang"] == "de" else "Radio check.", v["driver"], end=True)
         speaker = current_speaker()
         if speaker is not None and not isinstance(speaker, NullSpeaker):
-            speaker.say(text, priority=3)
+            speaker.say(text, priority=3, upset=upset)
             return
 
         def run() -> None:
             tmp = factory(v)
             try:
-                tmp.say(text, priority=3)
+                tmp.say(text, priority=3, upset=upset)
                 if hasattr(tmp, "wait_idle"):
                     tmp.wait_idle()
             finally:

@@ -1619,7 +1619,7 @@ document.getElementById("set-contact-play").addEventListener("click", async () =
   area.setSelectionRange(start, start + lines[i].length);  // zeigen, welcher Text gerade läuft
   const text = lines[i].trim().replaceAll("{nummer}", "9").replaceAll("{number}", "9").replaceAll("{name}", "Sommer");
   try {
-    await sendJSON("/api/voice-test", "POST", { text });
+    await sendJSON("/api/voice-test", "POST", { text, upset: field("engineer.contact_comments").value === "strong" });
     setMessage(t("set.contactPlaying").replace("{text}", () => text));
   } catch (err) {
     setMessage(String(err.message || err), true);

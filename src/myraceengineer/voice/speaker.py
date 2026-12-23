@@ -25,21 +25,21 @@ from pathlib import Path
 from typing import Protocol
 
 from myraceengineer.voice.cue import linux_player
-from myraceengineer.voice.piper_worker import FILE_MARK, spoken
+from myraceengineer.voice.piper_worker import FILE_MARK, UPSET_MARK, spoken
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
 DEFAULT_MAX_AGE = 8.0
 
 
 class Speaker(Protocol):
-    def say(self, text: str, priority: int = 1) -> None:
-        """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren."""
+    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
+        """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren. upset: aufgebracht sprechen."""
 
     def close(self) -> None: ...
 
 
 class NullSpeaker:
-    def say(self, text: str, priority: int = 1) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
         pass
 
     def close(self) -> None:
@@ -52,7 +52,7 @@ class PrintSpeaker:
     def __init__(self, stream=None) -> None:
         self.stream = stream or sys.stdout
 
-    def say(self, text: str, priority: int = 1) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
         print(f"\n🔊 {text}", file=self.stream, flush=True)
 
     def close(self) -> None:
@@ -65,7 +65,7 @@ class CallbackSpeaker:
     def __init__(self, fn: Callable[[str, int], None]) -> None:
         self.fn = fn
 
-    def say(self, text: str, priority: int = 1) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
         self.fn(text, priority)
 
     def close(self) -> None:
@@ -100,7 +100,10 @@ $s.Volume = __VOLUME__
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
+  $upset = $line.StartsWith("`tUPSET`t")
+  if ($upset) { $line = $line.Substring(7); $s.Rate = [Math]::Min(10, __RATE__ + 2) }
   if ($line.Length -gt 0) { $s.Speak($line) }
+  if ($upset) { $s.Rate = __RATE__ }
   [Console]::Out.WriteLine('DONE')
   [Console]::Out.Flush()
 }
@@ -136,11 +139,11 @@ class _QueueSpeaker:
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
-    def say(self, text: str, priority: int = 1) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False) -> None:
         if self._closed or not text.strip():
             return
         self._counter += 1
-        clean = " ".join(text.split())
+        clean = (UPSET_MARK if upset else "") + " ".join(text.split())
         self._queue.put(_Item((-priority, self._counter), clean, time.monotonic()))
 
     def _speak(self, text: str) -> None:
@@ -291,8 +294,11 @@ class EspeakSpeaker(_QueueSpeaker):
         if exe is None:
             raise RuntimeError("espeak-ng nicht gefunden")
         words = round(175 * 3 ** (max(-10, min(10, int(rate))) / 10))  # pro Minute; Tempo wie bei Windows
-        self._command = [exe, "-v", {"en": "en-us"}.get(lang, lang), "-s", str(words),
-                         "-a", str(max(0, min(100, int(volume)))), "--stdin"]
+        loud = max(0, min(100, int(volume)))
+        base = [exe, "-v", {"en": "en-us"}.get(lang, lang)]
+        self._command = [*base, "-s", str(words), "-a", str(loud), "--stdin"]
+        self._upset_command = [*base, "-s", str(round(words * 1.2)), "-a", str(round(loud * 1.5)), "-p", "70",
+                               "--stdin"]
         self._lang = lang
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
@@ -303,9 +309,9 @@ class EspeakSpeaker(_QueueSpeaker):
         with self._lock:
             if self._closed:
                 return
-            self._proc = subprocess.Popen(self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            self._proc = subprocess.Popen(self._upset_command if text.startswith(UPSET_MARK) else self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL)
-        self._proc.communicate(spoken(text, self._lang).encode("utf-8"))
+        self._proc.communicate(spoken(text.removeprefix(UPSET_MARK), self._lang).encode("utf-8"))
 
     def close(self) -> None:
         """Die laufende Ansage darf noch ausreden."""

@@ -194,7 +194,7 @@ class DevTools:
             text = " ".join(said)
         if not isinstance(text, str) or not text.strip() or len(text) > 500:
             raise DevError("Text fehlt oder ist zu lang")
-        self.runtime.voice_test(text)
+        self.runtime.voice_test(text, upset=kind is not None and kind.endswith("_strong"))
         if (current := self.runtime.current) is not None:
             current[1].engineer.history.append({"time": time.time(), "kind": "info", "text": text})
         return {"ok": True, "text": text}

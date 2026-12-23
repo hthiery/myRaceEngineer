@@ -126,7 +126,7 @@ class DashboardServer:
         settings: SettingsStore | None = None,
         garage61: Garage61Service | None = None,
         voices: Callable[[], list[dict]] | None = None,
-        voice_test: Callable[[str | None], None] | None = None,
+        voice_test: Callable[..., None] | None = None,
         briefing: Callable[[], str | None] | None = None,
         demo: DemoRunner | None = None,
         ask_corner: Callable[[], str | None] | None = None,
@@ -256,7 +256,10 @@ class DashboardServer:
                 text = body.get("text") if isinstance(body, dict) else None
                 if text is not None and (not isinstance(text, str) or len(text) > 200):
                     raise _ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
-                self.voice_test(text)
+                if isinstance(body, dict) and body.get("upset") is True:
+                    self.voice_test(text, upset=True)
+                else:
+                    self.voice_test(text)
                 return {"ok": True}
             if method == "POST" and parts == ["briefing"]:
                 if self.briefing is None:

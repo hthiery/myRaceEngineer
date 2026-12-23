@@ -72,10 +72,12 @@ def test_espeak_on_linux(espeak):
     s = speaker.make_speaker("auto", lang="en", rate=0, volume=60)
     s.say("Box, box")
     s.say("-v ist Text")
-    assert s.wait_idle(5) and s.spoken == 2
+    s.say("Aua!", upset=True)
+    assert s.wait_idle(5) and s.spoken == 3
     s.close()
     assert (espeak / "log").read_text().splitlines() == [
-        "-v en-us -s 175 -a 60 --stdin Box, box", "-v en-us -s 175 -a 60 --stdin -v ist Text"]
+        "-v en-us -s 175 -a 60 --stdin Box, box", "-v en-us -s 175 -a 60 --stdin -v ist Text",
+        "-v en-us -s 210 -a 90 -p 70 --stdin Aua!"]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux")
@@ -174,3 +176,25 @@ def test_settings_for_voice_effects():
     assert validate({"voice": {"radio": False, "varied": False}})["voice"]["radio"] is False
     with pytest.raises(SettingsError):
         validate({"voice": {"radio": "ja"}})
+
+
+def test_upset_line_is_marked_and_louder():
+    np = pytest.importorskip("numpy")
+    from myraceengineer.voice.piper_worker import UPSET_MARK, UPSET_PITCH, upset_effect
+
+    lines = []
+
+    class Fake(speaker._QueueSpeaker):
+        def _speak(self, text):
+            lines.append(text)
+
+    s = Fake()
+    s.say("So  nicht!", upset=True)
+    s.say("Gut.")
+    assert s.wait_idle(5)
+    assert sorted(lines) == sorted([UPSET_MARK + "So nicht!", "Gut."])
+    tone = 0.3 * np.sin(np.linspace(0, 200, 22050)) * np.linspace(0.2, 1, 22050)
+    out = upset_effect(tone)
+    assert len(out) == pytest.approx(len(tone) / UPSET_PITCH, abs=2)  # schneller abgespielt = höher
+    assert np.sqrt((out ** 2).mean()) > np.sqrt((tone ** 2).mean()) and abs(out).max() <= 1
+    assert len(upset_effect(np.zeros(1))) == 1
