@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from myraceengineer import devlog
+from myraceengineer import devlog, devtools
 from myraceengineer.devtools import ALERTS, CALLOUTS, DevError
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.runtime import Runtime
@@ -151,3 +151,17 @@ def test_log_keeps_whole_lines(capsys):
         print("offen", end="")
     assert [x["text"] for x in devlog.LINES] == ["eins zwei"]
     assert capsys.readouterr().out == "eins zwei\noffen"
+
+
+def test_page_offers_every_trigger_and_tabs_match_their_panels():
+    import re
+    from importlib import resources
+
+    static = resources.files("myraceengineer.dashboard").joinpath("static")
+    page, script = (static.joinpath(n).read_text(encoding="utf-8") for n in ("dev.html", "dev.js"))
+    assert re.findall(r'aria-controls="([^"]+)"', page) == re.findall(r'role="tabpanel" id="([^"]+)"', page)
+    callouts = script[script.index("const CALLOUTS"):script.index("const BUTTONS")]
+    assert sorted(re.findall(r'(\w+): "', callouts)) == sorted(devtools.CALLOUTS)
+    alerts = script[script.index("const ALERTS"):script.index("const CALLOUTS")]
+    assert sorted(re.findall(r'(\w+): "', alerts)) == sorted(devtools.ALERTS)
+    assert all(f'id="{i}"' in page for i in re.findall(r'\$\("([\w-]+)"\)', script))

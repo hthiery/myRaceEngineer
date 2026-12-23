@@ -2,14 +2,17 @@
 const $ = (id) => document.getElementById(id);
 
 const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender kommt", lapping: "Du wirst überrundet",
-  faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", limit: "Kurz vor Strafgrenze" };
-const CALLOUTS = { leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus",
-  slower_class: "Langsamere Klasse", gaps: "Abstände", close_behind: "Hinten dran", incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe",
-  contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)",
-  contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)",
-  fuel: "Sprit", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet", briefing: "Start-Briefing" };
+  faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", box: "Box diese Runde", limit: "Kurz vor Strafgrenze" };
+const CALLOUTS = {
+  "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
+  "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },
+  "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
+  "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
+  "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
+};
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
+  ["pit", null, "Am Rundenende zur Box"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
@@ -40,7 +43,7 @@ function button(parent, text, onClick) {
   b.className = "btn";
   b.textContent = text;
   b.addEventListener("click", onClick);
-  $(parent).append(b);
+  (typeof parent === "string" ? $(parent) : parent).append(b);
   return b;
 }
 
@@ -52,7 +55,14 @@ for (const [kind, text, done] of [["crash", "Absturz auslösen", "Absturz ausgel
   button("dev-faults", text, () => post("/api/fault", { kind }, done));
 }
 $("dev-alert-off").addEventListener("click", () => post("/api/alert", { kind: null }, "Testmeldung ausgeblendet"));
-for (const [kind, text] of Object.entries(CALLOUTS)) button("dev-callouts", text, () => post("/api/callout", { kind }));
+for (const [group, items] of Object.entries(CALLOUTS)) {
+  const box = document.createElement("div"), head = document.createElement("h3"), row = document.createElement("div");
+  head.textContent = group;
+  row.className = "row";
+  box.append(head, row);
+  $("dev-callouts").append(box);
+  for (const [kind, text] of Object.entries(items)) button(row, text, () => post("/api/callout", { kind }));
+}
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`)));
@@ -138,6 +148,31 @@ async function refresh() {
   }
 }
 for (const x of document.querySelectorAll("details")) x.addEventListener("toggle", refresh);
+
+// Reiter; der gewählte steht in der Adresse und bleibt so beim Neuladen
+const tabs = [...document.querySelectorAll("[data-tab]")];
+function showTab(name, focus = false) {
+  const tab = tabs.find((x) => x.dataset.tab === name) || tabs[0];
+  for (const x of tabs) {
+    x.setAttribute("aria-selected", x === tab);
+    x.tabIndex = x === tab ? 0 : -1;
+    $(x.getAttribute("aria-controls")).hidden = x !== tab;
+  }
+  history.replaceState(null, "", `#${tab.dataset.tab}`);
+  if (tab.dataset.tab === "log") $("dev-log").scrollTop = $("dev-log").scrollHeight;  // neueste Zeile
+  if (focus) tab.focus();
+}
+tabs.forEach((tab, i) => {
+  tab.addEventListener("click", () => showTab(tab.dataset.tab));
+  tab.addEventListener("keydown", (e) => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showTab(tabs[next % tabs.length].dataset.tab, true);
+  });
+});
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
 
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 1000);
