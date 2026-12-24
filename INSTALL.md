@@ -62,8 +62,8 @@ Ohne iRacing: in der Live-Ansicht **Demo starten**. Mit iRacing verbindet sich d
 | Stimme | dein Name, Sprache, Stimme, Lautstärke; **Testansage** zum Prüfen |
 | Ansagen | welche Ansage in Training, Coaching und Rennen kommt; Klick auf den Namen spielt ein Beispiel |
 | Lenkradknöpfe | Knöpfe für Abfragen wie „Wer ist hinter mir?“ |
-| Referenz & Garage 61 | optional: Token von <https://garage61.net/developer/applications> |
-| Discord | optional: Client-ID und Client-Secret einer eigenen Anwendung von <https://discord.com/developers/applications>, dann **Speichern und verbinden** und in Discord zustimmen |
+| Integrationen → Garage61 | optional: Token von <https://garage61.net/developer/applications> |
+| Integrationen → Discord | optional: Client-ID und Client-Secret einer eigenen Anwendung von <https://discord.com/developers/applications>, dann **Speichern und verbinden** und in Discord zustimmen |
 
 **Aktualisieren:** App beenden, dann im Projektordner `git pull` und den Installationsbefehl aus Schritt 1 (mit Stimme: aus Schritt 2) wiederholen. Einstellungen und Aufzeichnungen im Ordner `data` bleiben erhalten.
 

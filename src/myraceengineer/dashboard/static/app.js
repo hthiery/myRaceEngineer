@@ -1352,31 +1352,45 @@ const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress"];
 function field(name) { return form.elements.namedItem(name); }
 
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
+const integrationTabs = [...document.querySelectorAll("[data-integration-tab]")];
 
-/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Die Adresse ändert sich ohne hashchange,
- *  sonst würden die Einstellungen neu geladen und ungespeicherte Eingaben gingen verloren. */
-function showSettingsTab(name, focus = false) {
-  const usable = settingsTabs.filter((tab) => !tab.hidden);
-  const tab = usable.find((x) => x.dataset.settingsTab === name)
-    || usable.find((x) => x.getAttribute("aria-selected") === "true") || usable[0];
-  for (const x of settingsTabs) {
+function selectTab(tabs, tab) {
+  for (const x of tabs) {
     x.setAttribute("aria-selected", x === tab);
     x.tabIndex = x === tab ? 0 : -1;
     document.getElementById(x.getAttribute("aria-controls")).hidden = x !== tab;
   }
-  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tab.dataset.settingsTab}`);
-  if (focus) tab.focus();
 }
-for (const tab of settingsTabs) {
-  tab.addEventListener("click", () => showSettingsTab(tab.dataset.settingsTab));
-  tab.addEventListener("keydown", (e) => {
-    const usable = settingsTabs.filter((x) => !x.hidden);
-    const i = usable.indexOf(tab);
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    showSettingsTab(usable[next % usable.length].dataset.settingsTab, true);
-  });
+const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
+
+/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Integrationen haben eigene Reiter und werden direkt
+ *  genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
+ *  und ungespeicherte Eingaben gingen verloren. */
+function showSettingsTab(name, focus = false) {
+  const wanted = integrationTabs.find((x) => x.dataset.integrationTab === (name === "reference" ? "garage61" : name));  // alte Adresse
+  const integration = wanted || selectedTab(integrationTabs) || integrationTabs[0];
+  selectTab(integrationTabs, integration);
+  const usable = settingsTabs.filter((tab) => !tab.hidden);
+  const tab = usable.find((x) => x.dataset.settingsTab === (wanted ? "integrations" : name))
+    || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
+  selectTab(settingsTabs, tab);
+  const inside = tab.dataset.settingsTab === "integrations";
+  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${inside ? integration.dataset.integrationTab : tab.dataset.settingsTab}`);
+  if (inside) loadIracing();
+  if (focus) (wanted || tab).focus();
+}
+for (const [tabs, nameOf] of [[settingsTabs, (x) => x.dataset.settingsTab], [integrationTabs, (x) => x.dataset.integrationTab]]) {
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => showSettingsTab(nameOf(tab)));
+    tab.addEventListener("keydown", (e) => {
+      const usable = tabs.filter((x) => !x.hidden);
+      const i = usable.indexOf(tab);
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      showSettingsTab(nameOf(usable[next % usable.length]), true);
+    });
+  }
 }
 
 async function loadSettings(tab) {
@@ -1619,9 +1633,20 @@ async function loadDiscord() {
   const text = [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
   if (box.textContent !== text) box.textContent = text;
 }
-setInterval(() => {
-  if (!document.hidden && !form.hidden && document.getElementById("set-panel-discord").offsetParent) loadDiscord();
-}, 1000);
+const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
+setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+
+/** iRacing braucht keine Einstellungen: nur zeigen, ob die Verbindung steht. */
+async function loadIracing() {
+  const s = await getJSON("/api/live").catch(() => null);
+  if (!s || !settingsUI.data) return;
+  const box = document.getElementById("ir-status");
+  const state = s.demo?.running ? "demo" : s.connected ? "ok" : settingsUI.data.iracing === false ? "unsupported" : "waiting";
+  box.className = `notice ${state === "ok" ? "notice-ok" : ""}`;
+  const text = [t(`ir.${state}`), state === "ok" ? [s.track, s.car].filter(Boolean).join(", ") : ""].filter(Boolean).join(" ");
+  if (box.textContent !== text) box.textContent = text;
+}
+setInterval(() => { if (panelShown("set-panel-iracing")) loadIracing(); }, 2000);
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
@@ -1634,7 +1659,8 @@ document.getElementById("dc-clear").addEventListener("click", async () => {
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
 form.addEventListener("invalid", () => {
-  showSettingsTab(form.querySelector("input:invalid").closest("[data-settings-panel]").dataset.settingsPanel);
+  const { integrationPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-integration-panel], [data-settings-panel]").dataset;
+  showSettingsTab(integrationPanel || settingsPanel);
 }, true);
 form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
 form.addEventListener("input", (e) => {

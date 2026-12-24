@@ -312,8 +312,7 @@
           <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
-          <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span data-i18n="set.tabReference"></span></button>
-          <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-settings-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span data-i18n="set.tabDiscord"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
         </div>
 
@@ -669,10 +668,21 @@
             <label><span data-i18n="set.brakeLead"></span>
               <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
             </label>
+            <label><span data-i18n="set.g61Reference"></span>
+              <select name="garage61.reference">
+                <option value="own" data-i18n="set.refOwn"></option>
+                <option value="alltime" data-i18n="set.refAlltime"></option>
+                <option value="garage61" data-i18n="set.refG61"></option>
+              </select>
+            </label>
           </div>
           <div class="field-group">
             <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
             <span class="muted small" data-i18n="set.brakeHint"></span>
+          </div>
+          <div class="field-group" id="set-g61-lap" hidden>
+            <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
+            <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
           </div>
         </fieldset>
 
@@ -701,66 +711,68 @@
           </div>
         </fieldset>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-reference" aria-labelledby="set-tab-reference" data-settings-panel="reference">
-          <legend><h2 data-i18n="set.tabReference"></h2></legend>
-          <p class="muted"><span data-i18n="set.g61Help"></span>
-            <a href="https://garage61.net/developer/applications" target="_blank" rel="noopener noreferrer" class="link">garage61.net/developer</a></p>
-          <div class="form-grid">
-            <label><span data-i18n="set.g61Token"></span>
-              <input type="password" name="garage61.token" id="set-g61-token" spellcheck="false">
-            </label>
-            <label><span data-i18n="set.g61Reference"></span>
-              <select name="garage61.reference">
-                <option value="own" data-i18n="set.refOwn"></option>
-                <option value="alltime" data-i18n="set.refAlltime"></option>
-                <option value="garage61" data-i18n="set.refG61"></option>
-              </select>
-            </label>
-            <label><span data-i18n="set.g61Drivers"></span>
-              <select name="garage61.drivers">
-                <option value="visible" data-i18n="set.driversVisible"></option>
-                <option value="team" data-i18n="set.driversTeam"></option>
-                <option value="me" data-i18n="set.driversMe"></option>
-              </select>
-            </label>
-            <label id="set-team-wrap"><span data-i18n="set.team"></span>
-              <select name="garage61.team" id="set-team"></select>
-            </label>
+        <!-- Weitere Dienste: ein Reiter und ein Feld mit demselben Namen genügen -->
+        <fieldset role="tabpanel" id="set-panel-integrations" aria-labelledby="set-tab-integrations" data-settings-panel="integrations">
+          <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-integrations">
+            <button type="button" class="tab" role="tab" id="set-tab-iracing" aria-controls="set-panel-iracing" data-integration-tab="iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span>iRacing</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span>Garage61</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
           </div>
-          <div class="field-group" id="set-g61-lap" hidden>
-            <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
-            <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
-          </div>
-          <div class="field-group">
-            <button type="button" id="set-g61-check" class="btn" data-i18n="set.g61Check"></button>
-            <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
-          </div>
-          <div id="set-g61-status" class="notice" hidden></div>
-        </fieldset>
-
-        <fieldset class="card" role="tabpanel" id="set-panel-discord" aria-labelledby="set-tab-discord" data-settings-panel="discord">
-          <legend><h2 data-i18n="set.tabDiscord"></h2></legend>
-          <p class="muted" data-i18n="dc.intro"></p>
-          <div class="field-group">
-            <label class="check"><input type="checkbox" name="discord.enabled"> <span data-i18n="dc.enabled"></span></label>
-            <label class="check"><input type="checkbox" name="discord.display"> <span data-i18n="dc.display"></span></label>
-          </div>
-          <div class="form-grid">
-            <label><span data-i18n="dc.clientId"></span>
-              <input type="text" name="discord.client_id" inputmode="numeric" pattern="[0-9]{15,25}" autocomplete="off" spellcheck="false" class="num" aria-describedby="dc-help">
-            </label>
-            <label><span data-i18n="dc.clientSecret"></span>
-              <input type="password" name="discord.client_secret" autocomplete="off" spellcheck="false" aria-describedby="dc-help">
-            </label>
-          </div>
-          <p class="muted small" id="dc-help"><span data-i18n="dc.help"></span>
-            <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" class="link">discord.com/developers</a></p>
-          <div class="field-group">
-            <button type="button" id="dc-connect" class="btn" data-i18n="dc.connect"></button>
-            <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
-          </div>
-          <div id="dc-status" class="notice" role="status"></div>
-          <p class="muted small" data-i18n="dc.privacy"></p>
+          <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
+            <legend><h2>iRacing</h2></legend>
+            <p class="muted" data-i18n="ir.intro"></p>
+            <div id="ir-status" class="notice" role="status"></div>
+            <p class="muted small" data-i18n="ir.hint"></p>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-garage61" aria-labelledby="set-tab-garage61" data-integration-panel="garage61">
+            <legend><h2>Garage61</h2></legend>
+            <p class="muted"><span data-i18n="set.g61Help"></span>
+              <a href="https://garage61.net/developer/applications" target="_blank" rel="noopener noreferrer" class="link">garage61.net/developer</a></p>
+            <div class="form-grid">
+              <label><span data-i18n="set.g61Token"></span>
+                <input type="password" name="garage61.token" id="set-g61-token" spellcheck="false">
+              </label>
+              <label><span data-i18n="set.g61Drivers"></span>
+                <select name="garage61.drivers">
+                  <option value="visible" data-i18n="set.driversVisible"></option>
+                  <option value="team" data-i18n="set.driversTeam"></option>
+                  <option value="me" data-i18n="set.driversMe"></option>
+                </select>
+              </label>
+              <label id="set-team-wrap"><span data-i18n="set.team"></span>
+                <select name="garage61.team" id="set-team"></select>
+              </label>
+            </div>
+            <div class="field-group">
+              <button type="button" id="set-g61-check" class="btn" data-i18n="set.g61Check"></button>
+              <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
+            </div>
+            <div id="set-g61-status" class="notice" hidden></div>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-discord" aria-labelledby="set-tab-discord" data-integration-panel="discord">
+            <legend><h2>Discord</h2></legend>
+            <p class="muted" data-i18n="dc.intro"></p>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="discord.enabled"> <span data-i18n="dc.enabled"></span></label>
+              <label class="check"><input type="checkbox" name="discord.display"> <span data-i18n="dc.display"></span></label>
+            </div>
+            <div class="form-grid">
+              <label><span data-i18n="dc.clientId"></span>
+                <input type="text" name="discord.client_id" inputmode="numeric" pattern="[0-9]{15,25}" autocomplete="off" spellcheck="false" class="num" aria-describedby="dc-help">
+              </label>
+              <label><span data-i18n="dc.clientSecret"></span>
+                <input type="password" name="discord.client_secret" autocomplete="off" spellcheck="false" aria-describedby="dc-help">
+              </label>
+            </div>
+            <p class="muted small" id="dc-help"><span data-i18n="dc.help"></span>
+              <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer" class="link">discord.com/developers</a></p>
+            <div class="field-group">
+              <button type="button" id="dc-connect" class="btn" data-i18n="dc.connect"></button>
+              <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
+            </div>
+            <div id="dc-status" class="notice" role="status"></div>
+            <p class="muted small" data-i18n="dc.privacy"></p>
+          </fieldset>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">

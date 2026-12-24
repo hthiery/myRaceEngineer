@@ -457,6 +457,7 @@ class DashboardServer:
             "buttons": self.buttons is not None,
             "button_keys": sys.platform == "win32",  # Tasten der Tastatur gehen nur dort
             "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
+            "iracing": sys.platform == "win32",  # die Anbindung gibt es nur dort
             "dev_url": self.dev_url(),
             "path": str(self.settings.path) if self.settings.path else None,
         }
