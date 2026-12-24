@@ -27,7 +27,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 In der Demo heißt der Gegner direkt vor dir wie dein Freund, und die Demo drückt selbst ein paar Knöpfe (FFB, Freund, Sprit, Boxenbefehle).
 
 **Stintplan (lange Rennen)**
-- Fahrerreihenfolge, Stintlänge oder feste Wechselzeiten, Vor-/Nachlauf und Pflichtstopps unter Einstellungen → Stimme
+- Fahrerreihenfolge, Stintlänge oder feste Wechselzeiten, Vor-/Nachlauf und Pflichtstopps unter Einstellungen → Stintplan
 - Erinnerungen an den Boxenstopp; wer als Nächster dran ist, wird vorgewarnt (dafür läuft die App mit demselben Plan auch bei ihm)
 - Plan im Dashboard und im Overlay; iRacing liefert weder Pflichtstopps noch alle Teamfahrer, beides wird eingetragen
 
