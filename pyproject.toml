@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3"]
 listen = ["vosk>=0.3.45", "sounddevice>=0.4"]  # Sprachbefehle, siehe voicecmd.py
 voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für die App
 
