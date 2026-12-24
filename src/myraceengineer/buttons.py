@@ -22,13 +22,16 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer import commands
+
 POLL_S = 0.02
 REPEAT_S = 0.5  # Prellen und Doppeldrücken ignorieren
 RESCAN_S = 5.0  # so oft wird ein fehlendes Gerät neu gesucht
 LEARN_S = 10.0
 
 # Ansage -> Einstellung unter "engineer"
-ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button"}
+ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button",
+           **{action: f"{action}_button" for action in commands.ACTIONS}}
 
 KEYS = {
     **{0x70 + i: f"F{i + 1}" for i in range(24)},

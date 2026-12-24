@@ -303,6 +303,12 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }
 .button-row[hidden] { display: none; }
 .button-row .field-label { flex: 0 1 340px; }
+@media (min-width: 1000px) { /* viele Knöpfe: zweispaltig, damit der Reiter ohne Scrollen passt */
+  #set-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 32px; }
+  #set-ask .button-row { flex-wrap: nowrap; }
+  #set-ask .button-row .field-label { flex: 1 1 0; }
+  #set-ask-hint { grid-column: 1 / -1; }
+}
 #demo-track { max-width: 100%; }
 
 /* Hauptanwendung läuft nicht: Hinweis zeigen, veraltete Live-Werte und wirkungslose Bedienung ausblenden */

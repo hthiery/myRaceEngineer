@@ -287,6 +287,24 @@ class LiveSession:
             if changed and self.recorder is not None:
                 self.recorder.save_setups(self.setups.setups, self.setups.tyres)
 
+    def command(self, action: str) -> str:
+        """Abfrage oder Befehl aus commands.py; liefert die Antwort."""
+        with self._lock:
+            e, s = self.engineer, self._last
+            if e is None:
+                return ""
+            if action == "fuel_status":
+                return e.answer_fuel(self.fuel.status(s))
+            if action == "position":
+                p = self.gaps.class_position or self.gaps.position
+                return e.command_reply("cmd_position" if p else "cmd_unknown", p=p)
+            if action == "last_lap":
+                return e.answer_lap(self.last_lap.lap_time if self.last_lap else None,
+                                    self.best.lap_time if self.best else None)
+            if action == "time_left":
+                return e.answer_time(s.session_time_remain if s else None, s.session_laps_remain if s else None)
+            return ""
+
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""
         with self._lock:

@@ -24,3 +24,21 @@ def silent_cues(monkeypatch):
     from myraceengineer.voice import cue
 
     monkeypatch.setattr(cue, "_play_file", lambda path: None)
+
+
+@pytest.fixture
+def buttons_live():
+    """(Session mit einem Messpunkt, Controller, Einstellungen, Gesagtes)"""
+    from myraceengineer.controller import LiveController
+    from myraceengineer.engineer import RaceEngineer
+    from myraceengineer.settings import SettingsStore
+    from myraceengineer.voice.speaker import CallbackSpeaker
+
+    said, store = [], SettingsStore(None)
+    source = SimulatedSource(laps=1, realtime=False, seed=1)
+    engineer = RaceEngineer(CallbackSpeaker(lambda text, _: said.append(text)))
+    session = LiveSession(info=source.session_info(), engineer=engineer)
+    session.process(next(source.samples()))
+    controller = LiveController(store, session, engineer, source.session_info(), lambda v: engineer.speaker)
+    engineer.configure(varied=False)
+    return session, controller, store, said
