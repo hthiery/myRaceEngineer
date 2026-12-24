@@ -1664,8 +1664,9 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
 });
-document.getElementById("dc-clear").addEventListener("click", () =>
-  saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } }));
+document.getElementById("dc-clear").addEventListener("click", () => {
+  if (confirm(t("dc.confirmClear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
+});
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
 form.addEventListener("invalid", () => {
@@ -1837,7 +1838,10 @@ for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListene
   buttons.forEach((b) => { b.disabled = false; });
 });
 for (const row of BUTTON_ROWS) {
-  row.querySelector("[data-clear]").addEventListener("click", () => saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } }));
+  row.querySelector("[data-clear]").addEventListener("click", () => {
+    if (!confirm(t("ask.confirmClear").replace("{name}", () => row.querySelector("b").textContent))) return;
+    saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } });
+  });
 }
 document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
   try {
@@ -1895,6 +1899,7 @@ document.getElementById("set-g61-check").addEventListener("click", async () => {
   checkG61();
 });
 document.getElementById("set-g61-clear").addEventListener("click", async () => {
+  if (!confirm(t("set.g61ConfirmClear"))) return;
   await saveSettings({ garage61: { token: "", reference: "own" } });
   document.getElementById("set-g61-status").hidden = true;
 });
