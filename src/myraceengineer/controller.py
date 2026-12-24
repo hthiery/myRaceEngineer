@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, penalties
+from myraceengineer import alerts, briefing, friends, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -175,6 +175,18 @@ class LiveController:
         self.session_type = session_type
         self.session.race = briefing.is_race(session_type)
         self._update_mode(self.store.get())
+
+    def learn_friends(self) -> None:
+        """Von der Telemetrie-Schleife aufgerufen: IDs der Freunde nachtragen, die in der Session sind."""
+        known = self.store.get()["friends"]["list"]
+        if not known:
+            return
+        new = friends.learn(known, [d for d in self.session.rivals.drivers() if not d.get("me")])
+        if new != known:
+            try:
+                self.store.update({"friends": {"list": new}})
+            except (OSError, ValueError) as exc:  # darf die Fahrt nicht stören
+                print(f"\nFreundesliste nicht ergänzt: {exc}")
 
     def _update_mode(self, settings: dict, announce: bool = True) -> None:
         mode = effective_mode(settings["mode"]["active"], self.session_type)

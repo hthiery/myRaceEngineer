@@ -17,6 +17,7 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from myraceengineer import friends
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import TelemetrySample
 
@@ -115,8 +116,8 @@ class RivalTracker:
 
     # --- Ausgang ------------------------------------------------------------------------
 
-    def rows(self) -> list[dict]:
-        """Zeitenliste fürs Dashboard, schnellste zuerst."""
+    def rows(self, known: list[dict] | None = None) -> list[dict]:
+        """Zeitenliste fürs Dashboard, schnellste zuerst; mit `known` (Freundesliste) auch, wer dazugehört."""
         with self._lock:
             rows = []
             for idx, d in self._drivers.items():
@@ -124,7 +125,15 @@ class RivalTracker:
                 best = car.best if car else None
                 rows.append({**{k: v for k, v in d.items() if k != "user_id"},
                              "recorded": best.lap_time if best else None, "saved_id": car.saved_id if car else None})
+                if known is not None and not d.get("me"):
+                    friend = friends.find(known, d)
+                    rows[-1]["friend"] = None if friend is None else "team" if friend["team"] else "friend"
         return sorted(rows, key=lambda r: (r["best"] is None, r["best"] or 0, r["name"]))
+
+    def drivers(self) -> list[dict]:
+        """Alle Fahrer mit ihrer iRacing-ID; nur für die Anwendung selbst, nicht für den Browser."""
+        with self._lock:
+            return list(self._drivers.values())
 
     def lap(self, idx: int) -> tuple[dict, RivalLap]:
         """Fahrer und seine mitgeschriebene Runde; KeyError, wenn es keine gibt."""

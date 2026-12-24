@@ -1209,8 +1209,12 @@ function renderRivals() {
     el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("rivals.best") }),
       el("th", { text: t("live.refsGap") }), el("th", { text: t("rivals.last") }), el("th", { text: t("rivals.recorded") }), el("th")])),
     el("tbody", {}, rows.map((r) => el("tr", { class: active === `rival-${r.idx}` ? "row-ref" : r.me ? "row-me" : "" }, [
-      el("td", {}, [r.me ? `${r.name} (${t("rivals.me")})` : r.name,
-        el("div", { class: "muted small", text: [r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
+      el("td", {}, [
+        // nur wenn der Server die Freundesliste kennt und der Fahrer noch nicht darin steht
+        r.friend === null ? el("button", { type: "button", class: "friend-add", title: t("fr.remember"), "aria-label": `${t("fr.remember")}: ${r.name}`,
+          onclick: () => rivalAction("friend", r.idx) }, friendIcon()) : r.friend ? friendIcon() : null,
+        r.me ? `${r.name} (${t("rivals.me")})` : r.name,
+        el("div", { class: "muted small", text: [r.friend ? t(`fr.is_${r.friend}`) : null, r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
       el("td", { class: "time", text: fmtTime(r.best) }),
       el("td", { class: "time", text: r.me || !mine || !r.best ? "—" : fmtDelta(mine - r.best) }),
       el("td", { class: "time", text: fmtTime(r.last) }),
@@ -1224,6 +1228,12 @@ function renderRivals() {
       ])),
     ]))),
   ])]));
+}
+
+function friendIcon() {
+  const box = el("span", { class: "friend-icon" });
+  box.innerHTML = '<svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg>';
+  return box;
 }
 
 async function rivalAction(action, idx) {
@@ -1449,6 +1459,7 @@ function fillSettings() {
   field("discord.client_secret").placeholder = dc?.client_secret_set ? `${t("dc.secretSet")} ${dc.client_secret_hint}` : "";
   document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
   loadDiscord();
+  fillFriends(st.friends);
   field("app.developer").checked = !!st.app.developer;
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -1467,6 +1478,46 @@ function fillTeams(current) {
   sel.value = current || (teams[0]?.slug ?? "");
   document.getElementById("set-team-wrap").hidden = field("garage61.drivers").value !== "team";
 }
+
+// Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
+function friendRow(friend = {}) {
+  const row = el("div", { class: "friend-row" }, [
+    el("input", { type: "text", maxlength: 60, autocomplete: "off", spellcheck: "false", "data-friend": "name",
+      "aria-label": t("fr.name"), placeholder: t("fr.name"), value: friend.iracing_name || "" }),
+    el("input", { type: "text", maxlength: 10, inputmode: "numeric", autocomplete: "off", class: "num", "data-friend": "id",
+      "aria-label": t("fr.id"), placeholder: t("fr.idAuto"), value: friend.iracing_id || "" }),
+    el("label", { class: "check" }, [el("input", { type: "checkbox", "data-friend": "team", checked: !!friend.team }), el("span", { text: t("fr.team") })]),
+    el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.iracing_name || ""}`,
+      text: "×", onclick: () => { row.remove(); renderFriendsEmpty(); document.getElementById("fr-add").focus(); } }),
+  ]);
+  return row;
+}
+
+function renderFriendsEmpty() {
+  const list = document.getElementById("fr-list");
+  document.getElementById("fr-empty").hidden = !!list.children.length;
+  list.hidden = !list.children.length;
+}
+
+function fillFriends(friends) {
+  document.getElementById("set-tab-friends").hidden = !friends;  // ein älterer Server kennt sie noch nicht
+  document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map(friendRow));
+  renderFriendsEmpty();
+}
+
+function collectFriends() {
+  return [...document.querySelectorAll(".friend-row")].map((row) => {
+    const input = (key) => row.querySelector(`[data-friend="${key}"]`);
+    return { iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()), team: input("team").checked };
+  }).filter((f) => f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
+}
+
+document.getElementById("fr-add").addEventListener("click", () => {
+  const row = friendRow();
+  document.getElementById("fr-list").append(row);
+  renderFriendsEmpty();
+  row.querySelector("input").focus();
+});
 
 function updateOutputs() {
   document.getElementById("out-rate").textContent = field("voice.rate").value;
@@ -1526,6 +1577,7 @@ function collectSettings() {
       team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
     },
   };
+  if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {

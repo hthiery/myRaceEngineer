@@ -17,6 +17,8 @@ from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
+MAX_FRIENDS = 60
+MAX_FRIEND_NAME = 60  # Zeichen
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord")
 MODES = ("auto", "training", "coaching", "race")
@@ -141,6 +143,10 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+DEFAULTS["friends"] = {  # siehe friends.py
+    "list": [],  # {"iracing_name", "iracing_id" (0 = unbekannt), "team": gehört zu deinem Team}
+}
+
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 
@@ -182,6 +188,30 @@ def _float(value, name: str, lo: float, hi: float) -> float:
     if not lo <= value <= hi:
         raise SettingsError(f"{name}: erlaubt {lo} bis {hi}")
     return float(value)
+
+
+def _friends(entries) -> list[dict]:
+    """Freundesliste prüfen; je Eintrag genügt der Name oder die ID."""
+    if not isinstance(entries, list) or len(entries) > MAX_FRIENDS:
+        raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
+    result, seen = [], set()
+    for entry in entries:
+        if not isinstance(entry, dict) or not entry.keys() <= {"iracing_name", "iracing_id", "team"}:
+            raise SettingsError("Freunde: je Eintrag iracing_name, iracing_id und team erwartet")
+        name, team = entry.get("iracing_name", ""), entry.get("team", False)
+        if not isinstance(name, str) or len(name) > MAX_FRIEND_NAME or not name.isprintable():
+            raise SettingsError(f"Freunde: Name mit höchstens {MAX_FRIEND_NAME} druckbaren Zeichen erwartet")
+        if not isinstance(team, bool):
+            raise SettingsError("Freunde: team: true/false erwartet")
+        name, uid = " ".join(name.split()), _int(entry.get("iracing_id", 0), f"Freunde: iRacing-ID von {name or '?'}", 0, 10**9)
+        if not name and not uid:
+            raise SettingsError("Freunde: iRacing-Name oder iRacing-ID fehlt")
+        key = uid or name.casefold()  # Namensvettern mit verschiedenen IDs sind erlaubt
+        if key in seen:
+            raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
+        seen.add(key)
+        result.append({"iracing_name": name, "iracing_id": uid, "team": team})
+    return result
 
 
 def validate(data: dict, base: dict | None = None) -> dict:
@@ -264,6 +294,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         if not isinstance(values, list) or len(values) > 12:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
+    result["friends"]["list"] = _friends(result["friends"]["list"])
 
     dc = result["discord"]
     for key in ("enabled", "display"):

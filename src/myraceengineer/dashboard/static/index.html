@@ -313,6 +313,7 @@
           <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-reference" aria-controls="set-panel-reference" data-settings-tab="reference"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span data-i18n="set.tabReference"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-settings-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span data-i18n="set.tabDiscord"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
         </div>
@@ -736,6 +737,15 @@
             <button type="button" id="set-g61-clear" class="btn btn-quiet" data-i18n="set.g61Clear"></button>
           </div>
           <div id="set-g61-status" class="notice" hidden></div>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-friends" aria-labelledby="set-tab-friends" data-settings-panel="friends">
+          <legend><h2 data-i18n="set.tabFriends"></h2></legend>
+          <p class="muted" data-i18n="fr.intro"></p>
+          <p class="muted" id="fr-empty" data-i18n="fr.empty"></p>
+          <div id="fr-list"></div>
+          <button type="button" id="fr-add" class="btn" data-i18n="fr.add"></button>
+          <p class="muted small" data-i18n="fr.hint"></p>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-discord" aria-labelledby="set-tab-discord" data-settings-panel="discord">

@@ -65,4 +65,5 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
         if session_type_fn is not None and time.monotonic() - last_session_check >= 2.0:
             last_session_check = time.monotonic()
             controller.set_session_type(session_type_fn())
+            controller.learn_friends()
         yield s, finished

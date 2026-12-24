@@ -12,6 +12,7 @@ API:
   GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
   POST /api/rivals/reference                      Runde eines Fahrers als Referenz, nur im Speicher: {"idx"}, null = beenden
   POST /api/rivals/save                           Diese Runde dauerhaft speichern: {"idx"}
+  POST /api/rivals/friend                         Diesen Fahrer in die Freundesliste aufnehmen: {"idx"}
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   GET  /api/voices                                Installierte Windows-Stimmen
@@ -49,6 +50,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailable
 from myraceengineer.discord import DiscordLink
@@ -237,7 +239,8 @@ class DashboardServer:
                         "tracks": [], "scenarios": []}
                 if parts == ["rivals"]:
                     access = self.live_access() if self.live_access is not None else None
-                    return {"drivers": access[0].rivals.rows() if access else []}
+                    known = self.settings.get()["friends"]["list"] if self.settings is not None else None
+                    return {"drivers": access[0].rivals.rows(known) if access else []}
                 if parts == ["settings"]:
                     return self._settings_view()
                 if parts == ["discord"]:
@@ -305,7 +308,7 @@ class DashboardServer:
                 if access:
                     access[0].rivals.forget_saved(lap_id)
                 return {"ok": True}
-            if method == "POST" and parts in (["rivals", "reference"], ["rivals", "save"]):
+            if method == "POST" and parts in (["rivals", "reference"], ["rivals", "save"], ["rivals", "friend"]):
                 return self._rivals_post(parts[1], body)
             if method == "POST" and parts == ["next-corner"]:
                 text = self.ask_corner() if self.ask_corner is not None else None
@@ -400,6 +403,8 @@ class DashboardServer:
         idx = body.get("idx") if isinstance(body, dict) else None
         if isinstance(idx, bool) or not (isinstance(idx, int) or (idx is None and action == "reference")):
             raise _ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: idx")
+        if action == "friend":
+            return self._add_friend(session, idx)
         try:
             if action == "reference":
                 controller.use_rival(idx)
@@ -410,6 +415,13 @@ class DashboardServer:
         entry = self._imports().add_recorded(lap, asdict(session.info), driver)
         session.rivals.mark_saved(idx, lap, entry["id"])
         return entry
+
+    def _add_friend(self, session, idx: int) -> dict:
+        driver = next((d for d in session.rivals.drivers() if d["idx"] == idx and not d.get("me")), None)
+        if driver is None or self.settings is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Dieser Fahrer ist nicht mehr in der Session")
+        self.settings.update({"friends": {"list": friends.add(self.settings.get()["friends"]["list"], driver)}})
+        return {"ok": True}
 
     @staticmethod
     def _text_fields(body: object, *names: str) -> dict:

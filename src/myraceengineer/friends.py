@@ -1,0 +1,47 @@
+"""Freundesliste: Fahrer aus iRacing wiedererkennen.
+
+Ein Eintrag ist {"iracing_name", "iracing_id", "team"}. Die ID ist eindeutig und bleibt bei einer Umbenennung gleich;
+ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und nichts angesagt.
+"""
+
+from __future__ import annotations
+
+
+def _key(name: str) -> str:
+    return " ".join(name.split()).casefold()
+
+
+def driver_id(driver: dict) -> int:
+    """iRacing-ID aus der Fahrerliste; 0, wenn es keine gibt (z. B. KI-Fahrer)."""
+    value = driver.get("user_id")
+    return value if isinstance(value, int) and value > 0 else 0
+
+
+def find(friends: list[dict], driver: dict) -> dict | None:
+    """Der Eintrag zu einem Fahrer der Zeitenliste, oder None."""
+    uid, name = driver_id(driver), _key(driver.get("name") or "")
+    by_id = next((f for f in friends if uid and f["iracing_id"] == uid), None)
+    # Der Name zählt nur, wenn nicht beide IDs bekannt sind: Namensvettern sind keine Freunde
+    return by_id or next((f for f in friends if name and _key(f["iracing_name"]) == name and not (uid and f["iracing_id"])), None)
+
+
+def add(friends: list[dict], driver: dict) -> list[dict]:
+    """Liste mit diesem Fahrer; wer schon darin steht, bleibt unverändert."""
+    if find(friends, driver) is not None:
+        return friends
+    return [*friends, {"iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver), "team": False}]
+
+
+def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:
+    """Fehlende IDs und geänderte Namen aus der Session nachtragen, aber nur, wenn es eindeutig ist."""
+    result, taken = [], {f["iracing_id"] for f in friends if f["iracing_id"]}
+    for f in friends:
+        if f["iracing_id"]:
+            name = next((" ".join((d.get("name") or "").split()) for d in drivers if driver_id(d) == f["iracing_id"]), "")
+            result.append({**f, "iracing_name": name or f["iracing_name"]})
+            continue
+        ids = {driver_id(d) for d in drivers if _key(d.get("name") or "") == _key(f["iracing_name"])}
+        uid = ids.pop() if len(ids) == 1 else 0
+        result.append({**f, "iracing_id": 0 if uid in taken else uid})
+        taken.add(uid)
+    return result
