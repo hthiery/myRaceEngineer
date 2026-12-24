@@ -102,6 +102,7 @@ class FriendWatcher:
             return []
         row = next((r for r in rows if not r.get("me") and matches(name, r.get("name", ""))), None)
         if row is None:
+            self.view = None  # nicht (mehr) in der Session
             return []
         first = self._idx != row["idx"]
         if first:
