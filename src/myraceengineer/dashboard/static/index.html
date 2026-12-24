@@ -306,6 +306,7 @@
 
         <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
           <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-features" aria-controls="set-panel-features" data-settings-tab="features"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabFeatures"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
@@ -342,6 +343,18 @@
             <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
           </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-features" aria-labelledby="set-tab-features" data-settings-panel="features">
+          <legend><h2 data-i18n="set.tabFeatures"></h2></legend>
+          <p class="muted small" data-i18n="feat.hint"></p>
+          <div id="feat-extra-box">
+            <h3 data-i18n="feat.extra"></h3>
+            <div class="feature-grid" id="feat-extra"></div>
+          </div>
+          <h3 data-i18n="feat.callouts"></h3>
+          <div class="feature-grid" id="feat-callouts"></div>
+          <p class="muted small" data-i18n="feat.calloutsHint"></p>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">

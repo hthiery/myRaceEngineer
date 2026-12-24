@@ -141,16 +141,28 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+# Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
+EXTRA_FEATURES: dict[str, bool] = {
+}
+
+# Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.
+DEFAULTS["features"] = {
+    **{kind: True for kind in CALLOUT_KINDS if kind != "corners"},  # Kurven-Tipps schaltet das Coaching
+    **EXTRA_FEATURES,
+}
+
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 
 def callouts_for(mode: str, settings: dict) -> list[str]:
     """Ansagen im jeweiligen Modus. Tipps zur Referenz gehören zum Coaching."""
     if mode == "race":
-        return settings["mode"]["race_callouts"]
-    if mode == "coaching":
-        return [*settings["mode"]["coaching_callouts"], "corners"]
-    return settings["voice"]["callouts"]
+        kinds = settings["mode"]["race_callouts"]
+    elif mode == "coaching":
+        kinds = [*settings["mode"]["coaching_callouts"], "corners"]
+    else:
+        kinds = settings["voice"]["callouts"]
+    return [k for k in kinds if settings["features"].get(k, True)]
 
 
 def public_view(settings: dict) -> dict:
@@ -231,6 +243,10 @@ def validate(data: dict, base: dict | None = None) -> dict:
     for key in DEFAULTS["app"]:
         if not isinstance(result["app"][key], bool):
             raise SettingsError(f"app.{key}: true/false erwartet")
+
+    for key, value in result["features"].items():
+        if not isinstance(value, bool):
+            raise SettingsError(f"features.{key}: true/false erwartet")
 
     d = result["display"]
     if d["lang"] not in ("", "de", "en"):
@@ -338,6 +354,20 @@ def validate(data: dict, base: dict | None = None) -> dict:
     return result
 
 
+def _drop_unknown(raw) -> None:
+    """Werte einer anderen Version (oder eines anderen Branches) weglassen, statt alle Einstellungen zu verwerfen."""
+    if not isinstance(raw, dict):
+        return
+    for section in list(raw):
+        if section not in DEFAULTS:
+            print(f"Einstellungen: unbekannter Bereich {section} ignoriert")
+            del raw[section]
+        elif isinstance(raw[section], dict):
+            for key in [k for k in raw[section] if k not in DEFAULTS[section]]:
+                print(f"Einstellungen: unbekannter Wert {section}.{key} ignoriert")
+                del raw[section][key]
+
+
 def _migrate(raw) -> None:
     """Ansagen, die es beim Speichern noch nicht gab, sind sonst abgewählt statt neu."""
     if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):
@@ -395,6 +425,7 @@ class SettingsStore:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             _migrate(raw)
+            _drop_unknown(raw)
             return validate(raw)
         except (OSError, json.JSONDecodeError, SettingsError) as exc:
             print(f"Einstellungen in {self.path} ungültig ({exc}) – verwende Standardwerte.")
