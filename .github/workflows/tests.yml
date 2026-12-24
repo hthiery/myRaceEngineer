@@ -19,7 +19,6 @@ jobs:
           - os: windows-latest
             python: "3.13"
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.os == 'windows-latest' }}  # bis die Tests dort nachweislich laufen
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
