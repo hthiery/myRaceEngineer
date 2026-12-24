@@ -18,6 +18,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Sprit, Platz, letzte Runde und Restzeit per Lenkradknopf oder Taste abfragen
 - Boxenbefehle per Lenkradknopf oder Taste: Reifen, Nachtanken bis ins Ziel, Schnellreparatur, Scheibe
+- Auf Wunsch automatisch nachtanken: im Rennen beim Einfahren die Menge bis ins Ziel
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen

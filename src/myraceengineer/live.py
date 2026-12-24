@@ -62,6 +62,8 @@ class LiveSession:
         self.pit = PitWatcher()
         self.pit_command = None  # setzt feed(): schickt Boxenbefehle an die Quelle
         self._tank: float | None = None  # Tankgröße in l
+        self.auto_fuel = False  # setzt der LiveController
+        self._was_on_pit_road = False
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
@@ -206,6 +208,7 @@ class LiveSession:
             if info is None or self._last is None:
                 return
             self._tank = info.get("tank")
+            self._auto_fuel()
             info = {**info, "length": self.info.track_length_m if self.info else None}
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
@@ -310,6 +313,19 @@ class LiveSession:
             if action == "time_left":
                 return e.answer_time(s.session_time_remain if s else None, s.session_laps_remain if s else None)
             return ""
+
+    def _auto_fuel(self) -> None:
+        """Beim Einfahren in die Box die Spritmenge bis ins Ziel einstellen (nur im Rennen)."""
+        s = self._last
+        entered = s.on_pit_road and not self._was_on_pit_road
+        self._was_on_pit_road = s.on_pit_road
+        if not (entered and self.auto_fuel and self.gaps.race) or self.pit_command is None:
+            return
+        status = self.fuel.status(s)
+        if status and status.get("to_add"):
+            litres = commands.fuel_litres(status, self._tank)
+            if self.pit_command("fuel", litres) and self.engineer is not None:
+                self.engineer.command_reply("cmd_fuel", litres=litres)
 
     def _pit_order(self, action: str) -> str:
         e, s = self.engineer, self._last
