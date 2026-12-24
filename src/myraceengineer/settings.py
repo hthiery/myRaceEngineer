@@ -147,6 +147,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 EXTRA_FEATURES: dict[str, bool] = {
     "queries": True,  # Sprit, Platz, Rundenzeit, Restzeit per Knopf
     "pit_commands": True,  # Reifen, Tanken, Reparatur, Scheibe per Knopf
+    "auto_fuel": False,  # im Rennen beim Einfahren die nötige Spritmenge einstellen
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.
