@@ -242,6 +242,8 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
+        if not settings["features"]["quiet"]:
+            self.engineer.quiet = False  # sonst bliebe es ohne den Knopf still
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress")}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,

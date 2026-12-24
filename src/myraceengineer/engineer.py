@@ -42,6 +42,9 @@ from myraceengineer.weather import RAIN_MIN, VERDICTS
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord"})
 
+# Das kommt auch bei Funkstille: Antworten, Sicherheit und Box
+QUIET_KINDS = frozenset({"command", "spotter", "flags", "damage", "pit"})
+
 PRIO_DISCORD = 0
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
@@ -255,6 +258,8 @@ _TEXT = {
         "cmd_best": "Beste {time}.",
         "cmd_laps_left": "Noch {n} Runden.",
         "cmd_time_left": "Noch {n} Minuten.",
+        "cmd_quiet": "Funkstille.",
+        "cmd_loud": "Ich bin wieder da.",
         "prog_half": "Halbzeit.",
         "prog_gained": "Platz gewonnen, jetzt P{p}.",
         "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
@@ -472,6 +477,8 @@ _TEXT = {
         "cmd_best": "Best {time}.",
         "cmd_laps_left": "{n} laps to go.",
         "cmd_time_left": "{n} minutes to go.",
+        "cmd_quiet": "Radio silence.",
+        "cmd_loud": "I'm back.",
         "prog_half": "Halfway.",
         "prog_gained": "Position gained, now P{p}.",
         "prog_gained_n": "{n} positions gained, now P{p}.",
@@ -735,6 +742,7 @@ class RaceEngineer:
         if unknown:
             raise ValueError(f"Unbekannte Ansagen: {', '.join(sorted(unknown))}")
         self.speaker = speaker
+        self.quiet = False  # Funkstille: nur noch QUIET_KINDS
         self.lang = lang
         self.sectors = sector_cuts(sectors)
         self.callouts = frozenset(callouts)
@@ -1712,5 +1720,7 @@ class RaceEngineer:
         return self.command_reply("cmd_unknown")
 
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
+        if self.quiet and kind not in QUIET_KINDS:
+            return
         self.history.append({"time": time.time(), "kind": kind, "text": text})
         self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))

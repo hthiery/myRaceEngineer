@@ -293,6 +293,9 @@ class LiveSession:
             e, s = self.engineer, self._last
             if e is None:
                 return ""
+            if action == "quiet":
+                e.quiet = not e.quiet
+                return e.command_reply("cmd_quiet" if e.quiet else "cmd_loud")
             if action == "fuel_status":
                 return e.answer_fuel(self.fuel.status(s))
             if action == "position":

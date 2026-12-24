@@ -17,6 +17,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Sprit, Platz, letzte Runde und Restzeit per Lenkradknopf oder Taste abfragen
+- Funkstille per Knopf: nur Spotter, Flaggen, Schäden, Box und Antworten
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
