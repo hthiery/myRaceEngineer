@@ -143,9 +143,14 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+DEFAULTS["listen"] = {  # Sprachbefehle, siehe voicecmd.py
+    "microphone": "",  # Teil des Gerätenamens; leer = Windows-Standard
+}
+
 # Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
 EXTRA_FEATURES: dict[str, bool] = {
     "queries": True,  # Sprit, Platz, Rundenzeit, Restzeit per Knopf
+    "voice_commands": False,  # Sprachbefehle, braucht Vosk, siehe voicecmd.py
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.
@@ -283,6 +288,10 @@ def validate(data: dict, base: dict | None = None) -> dict:
         if not isinstance(values, list) or len(values) > 12:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
+    mic = result["listen"]["microphone"]
+    if not isinstance(mic, str) or len(mic) > 100:
+        raise SettingsError("listen.microphone: höchstens 100 Zeichen")
 
     dc = result["discord"]
     for key in ("enabled", "display"):

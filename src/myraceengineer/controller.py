@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, commands, penalties
+from myraceengineer import alerts, briefing, commands, penalties, voicecmd
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -39,6 +39,7 @@ class LiveController:
         self.speaker_factory = speaker_factory
         self.garage61 = garage61
         self.cue_factory = BrakeCue
+        self.listener: voicecmd.Listener | None = None  # setzt start()
         self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
@@ -65,6 +66,9 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+        if hasattr(self.history, "base_dir"):  # nicht in der Demo
+            self.listener = voicecmd.Listener(self.history.base_dir.parent / "vosk",
+                                              lambda: self.store.get()["listen"]["microphone"])
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -148,7 +152,30 @@ class LiveController:
             return self.session.ask_neighbour(action)
         if not self.store.get()["features"][commands.ACTIONS[action]]:
             return ""  # unter "Funktionen" ausgeschaltet
+        if action == "talk_on":
+            return self.listen()
         return self.session.command(action)
+
+    def listen(self) -> str:
+        """Einmal zuhören und den erkannten Befehl ausführen; liefert, warum es nicht geht."""
+        if self.listener is None:
+            return ""
+        settings = self.store.get()
+        lang, features = settings["voice"]["lang"], settings["features"]
+        allowed = {"corner", "ahead", "behind", *(a for a, f in commands.ACTIONS.items() if features[f])}
+
+        def heard(text: str) -> None:
+            action = voicecmd.parse(text, lang, allowed)
+            print(f"\nGehört: {text!r} -> {action}")
+            if action is None:
+                self.engineer.command_reply("cmd_not_understood")
+            else:
+                self.on_button(action)
+
+        problem = self.listener.listen(lang, heard)
+        if problem:
+            print(f"\n{problem}")
+        return problem or ""
 
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
