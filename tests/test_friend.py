@@ -59,6 +59,14 @@ def test_new_session_starts_the_clock_again():
     assert step(6, _cars()[:1], True) == [] and step(16, _cars()[:1], True) == ["gone"]
 
 
+def test_view_is_empty_after_he_left_the_session():
+    watcher = FriendWatcher()
+    watcher.update(0, "Max", _cars(), 0, _rows(), 100.0, True)
+    assert watcher.view["name"] == "Max"
+    watcher.update(1, "Max", _cars()[:1], 0, _rows()[:1], 100.0, True)
+    assert watcher.view is None
+
+
 def test_without_name_or_driver():
     watcher = FriendWatcher()
     assert watcher.update(0, "", _cars(), 0, _rows(), 100.0, True) == []

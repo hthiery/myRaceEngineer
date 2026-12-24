@@ -19,6 +19,7 @@ def test_all_voice_commands_exist():
         for action, words in phrases.items():
             assert all(voicecmd.parse(w, lang) == action for w in words)
     assert voicecmd.parse("bitte nicht tanken", "de") == "pit_no_fuel"
+    assert voicecmd.parse("keine neue reifen", "de") == "pit_no_tyres"
     assert voicecmd.parse("[unk]", "de") is None
 
 
@@ -32,6 +33,17 @@ def test_pit_commands():
     session.command("pit_fuel")
     assert [name for name, _ in source.pit_commands] == ["lf", "rf", "lr", "rr", "fuel"]
     assert said[1] == "Vier Reifen beim nächsten Stopp."
+
+
+def test_refuel_with_enough_fuel_adds_none():
+    session, said = _session()
+    source = SimulatedSource(laps=1, realtime=False, seed=1)
+    session.process(next(source.samples()))
+    session.pit_command = source.pit_command
+    session.fuel.status = lambda s: {"level": 40.0, "to_add": 0.0, "laps_left": 10.0}
+    session.command("pit_fuel")
+    assert source.pit_commands == [("clear_fuel", 0)]  # nicht ("fuel", 0): das wäre die alte Menge
+    assert said == ["Der Sprit reicht bis ins Ziel, kein Nachtanken."]
 
 
 def test_fuel_litres():
