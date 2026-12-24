@@ -252,6 +252,11 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px 24px; margin: 6px 0 14px; }
 .feature-grid .check { align-items: flex-start; }
 .feature-grid small { display: block; }
+.feat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px; }
+.feat-head h3 { margin: 0; }
+#feat-callouts { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 16px; }
+#set-panel-features > p { margin: 0; }
+#set-panel-features .feature-grid { margin: 6px 0 8px; }
 .callout-table th:not(:first-child), .callout-table td { text-align: center; }
 .callout-table td { padding: 0; }
 .callout-table td label { display: block; padding: 8px 10px; cursor: pointer; }
