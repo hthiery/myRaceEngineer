@@ -29,6 +29,7 @@ RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "inciden
 FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS
 # Im Demo-Rennen "drückt" die Demo selbst ein paar Knöpfe: Sekunde -> Aktion wie in commands.py
 COMMANDS = {
+    25.0: "ffb",
     70.0: "fuel_status", 100.0: "position", 200.0: "last_lap", 300.0: "time_left",
 }
 
