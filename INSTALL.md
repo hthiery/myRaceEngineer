@@ -60,7 +60,7 @@ Ohne iRacing: in der Live-Ansicht **Demo starten**. Mit iRacing verbindet sich d
 | Reiter | Was |
 |---|---|
 | Stimme | dein Name, Sprache, Stimme, Lautstärke; **Testansage** zum Prüfen |
-| Ansagen | welche Ansage in Training, Coaching und Rennen kommt; Klick auf den Namen spielt ein Beispiel |
+| Ansagen | welche Ansage in Training, Coaching und Rennen kommt; Klick auf den Namen spielt ein Beispiel; darunter Kurven-Tipps, Bremspunkt-Signal und Referenz |
 | Lenkradknöpfe | Knöpfe für Abfragen wie „Wer ist hinter mir?“ |
 | Integrationen → Garage61 | optional: Token von <https://garage61.net/developer/applications> |
 | Integrationen → Discord | optional: Client-ID und Client-Secret einer eigenen Anwendung von <https://discord.com/developers/applications>, dann **Speichern und verbinden** und in Discord zustimmen |

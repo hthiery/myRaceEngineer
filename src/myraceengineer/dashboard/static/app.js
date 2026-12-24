@@ -1363,11 +1363,14 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
+const MOVED_TABS = { reference: "garage61", corners: "callouts" };  // alte Adressen
+
 /** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Integrationen haben eigene Reiter und werden direkt
  *  genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
  *  und ungespeicherte Eingaben gingen verloren. */
 function showSettingsTab(name, focus = false) {
-  const wanted = integrationTabs.find((x) => x.dataset.integrationTab === (name === "reference" ? "garage61" : name));  // alte Adresse
+  name = MOVED_TABS[name] ?? name;
+  const wanted = integrationTabs.find((x) => x.dataset.integrationTab === name);
   const integration = wanted || selectedTab(integrationTabs) || integrationTabs[0];
   selectTab(integrationTabs, integration);
   const usable = settingsTabs.filter((tab) => !tab.hidden);

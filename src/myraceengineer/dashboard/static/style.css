@@ -411,12 +411,17 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
 }
 .set-col .form-grid:not(:first-child) { margin-top: 8px; }
+.set-corners { display: flex; flex-direction: column; gap: 8px; }
+.set-corners .form-grid { align-items: end; }
+.set-corners .btn { padding-block: 0; }
+@media (min-width: 1200px) { .set-corners .form-grid { grid-template-columns: 5.2fr 7fr 5.6fr 5fr 4fr 7.5fr; } }
 @media (max-height: 800px) {
   .settings { gap: 10px; }
   .settings .card { padding-block: 12px; }
   .settings fieldset { gap: 10px; }
-  .callout-table td label { padding-block: 3px; }
-  .callout-table :is(th, td) { padding-block: 3px; }
+  main:has(#view-settings:not([hidden])) { padding-block: 12px 8px; }
+  .callout-table td label { padding-block: 2px; }
+  .callout-table :is(th, td) { padding-block: 2px; }
   .callout-table td:has(> label) { padding-block: 0; }
   .alert-sample { width: 27px; height: 27px; }
 }

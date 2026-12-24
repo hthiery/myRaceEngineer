@@ -310,7 +310,6 @@
           <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></button>
-          <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-settings-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
@@ -407,7 +406,7 @@
               </tbody>
             </table>
           </div>
-          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.raceHint"></span></p>
+          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span></p>
           </section>
           <section class="card set-col">
           <h2 data-i18n="set.groupAround"></h2>
@@ -474,6 +473,48 @@
           <p class="muted small"><span data-i18n="set.testHint"></span> <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></p>
           </section>
           </div>
+          <section class="card set-corners">
+          <h2 data-i18n="set.tabCorners"></h2>
+          <div class="form-grid">
+            <label><span data-i18n="set.minCornerLoss"></span>
+              <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
+            </label>
+            <label><span data-i18n="set.cornerTiming"></span>
+              <select name="engineer.corner_timing">
+                <option value="before" data-i18n="set.timingBefore"></option>
+                <option value="after" data-i18n="set.timingAfter"></option>
+              </select>
+            </label>
+            <label><span data-i18n="set.cornerTips"></span>
+              <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
+            </label>
+            <label><span data-i18n="set.brakeCue"></span>
+              <select name="engineer.brake_cue">
+                <option value="voice" data-i18n="set.brakeCueVoice"></option>
+                <option value="tone" data-i18n="set.brakeCueTone"></option>
+                <option value="off" data-i18n="set.brakeCueOff"></option>
+              </select>
+            </label>
+            <label><span data-i18n="set.brakeLead"></span>
+              <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
+            </label>
+            <label><span data-i18n="set.g61Reference"></span>
+              <select name="garage61.reference">
+                <option value="own" data-i18n="set.refOwn"></option>
+                <option value="alltime" data-i18n="set.refAlltime"></option>
+                <option value="garage61" data-i18n="set.refG61"></option>
+              </select>
+            </label>
+          </div>
+          <div class="field-group">
+            <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
+            <div class="field-group" id="set-g61-lap" hidden>
+              <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
+              <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
+            </div>
+          </div>
+          <p class="muted small"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></p>
+          </section>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-options" aria-labelledby="set-tab-options" data-settings-panel="options">
@@ -640,49 +681,6 @@
                 </tr>
               </tbody>
             </table>
-          </div>
-        </fieldset>
-
-        <fieldset class="card" role="tabpanel" id="set-panel-corners" aria-labelledby="set-tab-corners" data-settings-panel="corners">
-          <legend><h2 data-i18n="set.tabCorners"></h2></legend>
-          <div class="form-grid">
-            <label><span data-i18n="set.minCornerLoss"></span>
-              <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
-            </label>
-            <label><span data-i18n="set.cornerTiming"></span>
-              <select name="engineer.corner_timing">
-                <option value="before" data-i18n="set.timingBefore"></option>
-                <option value="after" data-i18n="set.timingAfter"></option>
-              </select>
-            </label>
-            <label><span data-i18n="set.cornerTips"></span>
-              <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
-            </label>
-            <label><span data-i18n="set.brakeCue"></span>
-              <select name="engineer.brake_cue">
-                <option value="voice" data-i18n="set.brakeCueVoice"></option>
-                <option value="tone" data-i18n="set.brakeCueTone"></option>
-                <option value="off" data-i18n="set.brakeCueOff"></option>
-              </select>
-            </label>
-            <label><span data-i18n="set.brakeLead"></span>
-              <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
-            </label>
-            <label><span data-i18n="set.g61Reference"></span>
-              <select name="garage61.reference">
-                <option value="own" data-i18n="set.refOwn"></option>
-                <option value="alltime" data-i18n="set.refAlltime"></option>
-                <option value="garage61" data-i18n="set.refG61"></option>
-              </select>
-            </label>
-          </div>
-          <div class="field-group">
-            <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
-            <span class="muted small" data-i18n="set.brakeHint"></span>
-          </div>
-          <div class="field-group" id="set-g61-lap" hidden>
-            <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
-            <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
           </div>
         </fieldset>
 
