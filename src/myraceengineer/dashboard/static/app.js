@@ -1514,10 +1514,10 @@ function friendRow(friend = {}) {
   // ohne Rufnamen gilt der Vorname: als Platzhalter zeigen
   const suggest = (name) => { nickname.placeholder = name.trim().split(/\s+/)[0] || ""; };
   suggest(friend.iracing_name || "");
-  const remove = () => {
+  const remove = async () => {
     const [nick, name, uid] = ["nickname", "name", "id"].map((key) => row.querySelector(`[data-friend="${key}"]`).value.trim());
     const who = nick && name ? `${nick} (${name})` : nick || name || uid;
-    if (who && !confirm(t("fr.confirm").replace("{name}", () => who))) return;  // leere Zeilen ohne Nachfrage
+    if (who && !await askConfirm(t("fr.confirm").replace("{name}", () => who), t("fr.remove"))) return;  // leere Zeilen ohne Nachfrage
     row.remove();
     renderFriendsEmpty();
     document.getElementById("fr-add").focus();
