@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, penalties
+from myraceengineer import alerts, briefing, commands, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -141,8 +141,14 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "ahead" oder "behind"."""
-        return self.ask_next_corner() if action == "corner" else self.session.ask_neighbour(action)
+        """Festgelegter Knopf: "corner", "ahead", "behind" oder eine Aktion aus commands.py."""
+        if action == "corner":
+            return self.ask_next_corner()
+        if action in ("ahead", "behind"):
+            return self.session.ask_neighbour(action)
+        if not self.store.get()["features"][commands.ACTIONS[action]]:
+            return ""  # unter "Funktionen" ausgeschaltet
+        return self.session.command(action)
 
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,

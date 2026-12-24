@@ -246,6 +246,15 @@ _TEXT = {
         "dc_left_n": "{names} haben den Sprachkanal verlassen.",
         "dc_and": " und ",
         "dc_someone": "Jemand",
+        "cmd_unknown": "Dazu habe ich noch nichts.",
+        "cmd_position": "Du bist auf Platz {p}.",
+        "cmd_level": "{l} Liter im Tank.",
+        "cmd_range": "Reicht für {n} Runden.",
+        "cmd_missing": "Bis ins Ziel fehlen {l} Liter.",
+        "cmd_last": "Letzte Runde {time}.",
+        "cmd_best": "Beste {time}.",
+        "cmd_laps_left": "Noch {n} Runden.",
+        "cmd_time_left": "Noch {n} Minuten.",
         "prog_half": "Halbzeit.",
         "prog_gained": "Platz gewonnen, jetzt P{p}.",
         "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
@@ -454,6 +463,15 @@ _TEXT = {
         "dc_left_n": "{names} left the voice channel.",
         "dc_and": " and ",
         "dc_someone": "Someone",
+        "cmd_unknown": "Nothing on that yet.",
+        "cmd_position": "You are in position {p}.",
+        "cmd_level": "{l} litres in the tank.",
+        "cmd_range": "Good for {n} laps.",
+        "cmd_missing": "You need {l} more litres to finish.",
+        "cmd_last": "Last lap {time}.",
+        "cmd_best": "Best {time}.",
+        "cmd_laps_left": "{n} laps to go.",
+        "cmd_time_left": "{n} minutes to go.",
         "prog_half": "Halfway.",
         "prog_gained": "Position gained, now P{p}.",
         "prog_gained_n": "{n} positions gained, now P{p}.",
@@ -1658,6 +1676,40 @@ class RaceEngineer:
                 trace.lat_accel = own.lat_accel_at(trace.pct)
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
+
+    # --- Abfragen und Befehle (commands.py) ---------------------------------------
+
+    def command_reply(self, key: str, **values) -> str:
+        text = self._t[key].format(**values)
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_fuel(self, fuel: dict | None) -> str:
+        if not fuel:
+            return self.command_reply("cmd_unknown")
+        text = self._t["cmd_level"].format(l=_num(fuel["level"], 1, self.lang))
+        if fuel.get("laps_left"):
+            text += " " + self._t["cmd_range"].format(n=_num(fuel["laps_left"], 1, self.lang))
+        if fuel.get("to_add"):
+            text += " " + self._t["cmd_missing"].format(l=round(fuel["to_add"] + 0.5))
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_lap(self, last: float | None, best: float | None) -> str:
+        if not last:
+            return self.command_reply("cmd_unknown")
+        text = self._t["cmd_last"].format(time=speak_lap_time(last, self.lang))
+        if best:
+            text += " " + self._t["cmd_best"].format(time=speak_lap_time(best, self.lang))
+        self._say(text, PRIO_PIT, "command")
+        return text
+
+    def answer_time(self, seconds: float | None, laps: int | None) -> str:
+        if laps is not None:
+            return self.command_reply("cmd_laps_left", n=laps)
+        if seconds is not None:
+            return self.command_reply("cmd_time_left", n=round(seconds / 60))
+        return self.command_reply("cmd_unknown")
 
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
         self.history.append({"time": time.time(), "kind": kind, "text": text})

@@ -1695,7 +1695,7 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button" };
+const BUTTON_SETTINGS = Object.fromEntries(BUTTON_ROWS.map(({ dataset: { button } }) => [button, button === "corner" ? "ask_button" : `${button}_button`]));
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {
@@ -1703,7 +1703,8 @@ function renderButtons() {
   const labels = settingsUI.data.button_labels || { corner: settingsUI.data.ask_button_label };
   for (const row of BUTTON_ROWS) {
     const action = row.dataset.button;
-    row.hidden = !(action in labels); // ältere App läuft noch: nur der Kurven-Knopf
+    row.hidden = !(action in labels) // ältere App läuft noch: nur der Kurven-Knopf
+      || settingsUI.data.settings.features?.[row.dataset.feature] === false;
     row.querySelector("b").textContent = labels[action] || t("ask.none");
     row.querySelector("[data-clear]").hidden = !labels[action];
   }
@@ -1722,7 +1723,7 @@ const keyUI = { actions: {}, learning: false }; // actions: "key:120" -> Abfrage
 function useKeys(data) {
   keyUI.actions = data?.button_keys === false
     ? Object.fromEntries(Object.entries(BUTTON_SETTINGS).map(([action, key]) => [data.settings.engineer[key], action])
-      .filter(([binding]) => binding.startsWith("key:"))) : {};
+      .filter(([binding]) => binding?.startsWith("key:"))) : {};
 }
 
 const keyBinding = (e) => (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || !(e.code in KEY_CODES) ? null : `key:${KEY_CODES[e.code]}`);

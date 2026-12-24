@@ -27,6 +27,10 @@ RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "inciden
 
 
 FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS
+# Im Demo-Rennen "drückt" die Demo selbst ein paar Knöpfe: Sekunde -> Aktion wie in commands.py
+COMMANDS = {
+    70.0: "fuel_status", 100.0: "position", 200.0: "last_lap", 300.0: "time_left",
+}
 
 
 class DemoUnavailable(RuntimeError):
@@ -191,9 +195,12 @@ class DemoRunner:
             controller.start()
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")
-            for _ in feed(source, session, controller):
+            pending = sorted(COMMANDS.items()) if run.scenario == FULL_RACE else []
+            for sample, _ in feed(source, session, controller):
                 if run.stop.is_set():
                     break
+                while pending and sample.session_time >= pending[0][0]:
+                    controller.on_button(pending.pop(0)[1])
             else:  # Rennen zu Ende: letzte Ansagen noch ausreden lassen
                 while not run.stop.is_set() and not getattr(controller.speaker, "wait_idle", lambda timeout: True)(0.2):
                     pass

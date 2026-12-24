@@ -9,6 +9,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer import commands
 from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.damage import OPTIONS as DAMAGE_OPTIONS
@@ -57,6 +58,7 @@ DEFAULTS: dict = {
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
+        **{f"{action}_button": "" for action in commands.ACTIONS},  # siehe commands.py
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
         "contact_texts": [],  # eigene Texte, wenn dich jemand getroffen hat; {nummer} und {name} = der andere
@@ -143,6 +145,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 
 # Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
 EXTRA_FEATURES: dict[str, bool] = {
+    "queries": True,  # Sprit, Platz, Rundenzeit, Restzeit per Knopf
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.

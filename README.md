@@ -16,6 +16,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kurven-Tipps vor der Kurve: Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
+- Sprit, Platz, letzte Runde und Restzeit per Lenkradknopf oder Taste abfragen
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
@@ -168,6 +169,7 @@ src/myraceengineer/
     engineer.py             RaceEngineer (Ansagen DE/EN)
     samples.py              Beispielansagen zum Anhören
     buttons.py              Lenkradknöpfe und Tasten für Abfragen
+    commands.py             Aktionen für Knöpfe und ihr Hauptschalter
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten
     recorder.py             Speichern von Runden
