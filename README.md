@@ -48,7 +48,8 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
 - Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
-- Ansagen zu Freunden: Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo
+- Ansagen zu Freunden: Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
+  beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61
 - Einstellungen mit einem Reiter „Integrationen“ für iRacing, Garage61 und Discord
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen

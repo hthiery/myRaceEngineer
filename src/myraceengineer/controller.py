@@ -47,6 +47,8 @@ class LiveController:
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
+        self._friends_asked = False  # Bestzeiten der Freunde: einmal pro Session
+        self._friends_thread: threading.Thread | None = None
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
         self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
@@ -65,6 +67,7 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+        self._friend_times(settings)
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -198,6 +201,33 @@ class LiveController:
             print(f"\nModus: {MODE_NAMES[mode]}")
             if settings["voice"]["enabled"]:
                 self.engineer.announce_mode(mode)
+        self._friend_times(settings)
+
+    def _friend_times(self, settings: dict) -> None:
+        """Bestzeiten der Freunde mit diesem Auto auf dieser Strecke von Garage61 holen und ansagen, nie im Rennen."""
+        known = {f["garage61"]: f for f in settings["friends"]["list"] if f["callouts"] and f["garage61"]}
+        if (self._friends_asked or not known or not self._friend_times_wanted(settings)
+                or self.garage61 is None or not self.garage61.configured):
+            return
+        self._friends_asked = True
+
+        def load() -> None:
+            try:
+                best = self.garage61.best_times(self._combo(), list(known))
+            except Exception as exc:  # darf die Fahrt nicht stören
+                print(f"\nBestzeiten der Freunde nicht geladen: {exc}")
+                return
+            times = [(friends.short_name(known[slug]), lap_time) for slug, lap_time in best.items()]
+            print("\nBestzeiten der Freunde (Garage61): " + (", ".join(f"{n} {t:.3f} s" for n, t in times) or "keine"))
+            if self._friend_times_wanted(self.store.get()):  # inzwischen kann das Rennen begonnen haben
+                self.engineer.announce_friend_times(times)
+
+        self._friends_thread = threading.Thread(target=load, name="friend-times", daemon=True)
+        self._friends_thread.start()
+
+    def _friend_times_wanted(self, settings: dict) -> bool:
+        return (self.session_type is not None and not briefing.is_race(self.session_type) and self.mode != "race"
+                and "friends" in callouts_for(self.mode, settings))
 
     def _apply_external(self) -> None:
         """Garage61-Referenz im Training und Coaching verwenden; im Rennen zählt die eigene Bestzeit."""

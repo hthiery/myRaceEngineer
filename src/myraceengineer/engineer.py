@@ -44,6 +44,7 @@ ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "co
 
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1
+MAX_FRIEND_TIMES = 3  # so viele Bestzeiten nennt die Ansage beim Start
 PRIO_SECTOR = 1
 PRIO_CORNER = 2
 PRIO_LAP = 3
@@ -247,6 +248,8 @@ _TEXT = {
         "dc_left_n": "{names} haben den Sprachkanal verlassen.",
         "dc_and": " und ",
         "dc_someone": "Jemand",
+        "fr_best": "Bestzeit mit diesem Auto von {name}: {time}.",
+        "fr_best_n": "Bestzeiten deiner Freunde mit diesem Auto:",
         "fr_here": "{names} ist in der Session.",
         "fr_here_n": "{names} sind in der Session.",
         "fr_lap": "{name} fährt {time}.",
@@ -471,6 +474,8 @@ _TEXT = {
         "dc_left_n": "{names} left the voice channel.",
         "dc_and": " and ",
         "dc_someone": "Someone",
+        "fr_best": "Best lap in this car by {name}: {time}.",
+        "fr_best_n": "Your friends' best laps in this car:",
         "fr_here": "{names} is in the session.",
         "fr_here_n": "{names} are in the session.",
         "fr_lap": "{name} did a {time}.",
@@ -1481,6 +1486,18 @@ class RaceEngineer:
 
     def _listed(self, names: list[str]) -> str:
         return ", ".join(names[:-1]) + self._t["dc_and"] + names[-1] if len(names) > 1 else names[0]
+
+    def announce_friend_times(self, times: list[tuple[str, float]]) -> None:
+        """Bestzeiten der Freunde (Name, Sekunden), die schnellste zuerst."""
+        if "friends" not in self.callouts or not times:
+            return
+        t = self._t
+        said = [(sayable_name(name) or t["dc_someone"], speak_lap_time(s, self.lang)) for name, s in times[:MAX_FRIEND_TIMES]]
+        if len(said) == 1:
+            text = t["fr_best"].format(name=said[0][0], time=said[0][1])
+        else:
+            text = " ".join([t["fr_best_n"], *(f"{name} {time}." for name, time in said)])
+        self._say(text, PRIO_FRIENDS, "friends", ttl=30)
 
     def on_friends(self, events: list[dict]) -> None:
         """Was bei Freunden auf der Strecke passiert, siehe friendwatch.FriendWatcher."""

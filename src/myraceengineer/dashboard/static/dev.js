@@ -13,7 +13,7 @@ const CALLOUTS = {
   "Schäden und Motor": { car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" },
   "Rennverlauf": { prog_minutes: "Restzeit", prog_laps: "Restrunden", prog_half: "Halbzeit", prog_gained: "Platz gewonnen", prog_lost: "Plätze verloren", prog_summary: "Im Ziel" },
   "Discord": { dc_joined: "Jemand kommt", dc_left: "Jemand geht" },
-  "Freunde": { fr_here: "In der Session", fr_lap: "Runde", fr_lap_best: "Bestzeit", fr_pit_in: "An der Box", fr_pit_out: "Aus der Box", fr_off: "Neben der Strecke",
+  "Freunde": { fr_best: "Bestzeiten beim Start", fr_here: "In der Session", fr_lap: "Runde", fr_lap_best: "Bestzeit", fr_pit_in: "An der Box", fr_pit_out: "Aus der Box", fr_off: "Neben der Strecke",
     fr_gone: "Weg", fr_back: "Wieder da", fr_up: "Platz gewonnen", fr_down: "Platz verloren" },
   "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
   "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },

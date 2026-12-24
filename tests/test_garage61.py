@@ -71,9 +71,9 @@ class FakeGarage61:
                 if path == "/laps":
                     return self._json(200, {"total": 3, "items": [
                         {"id": "slow", "lapTime": fake.lap.lap_time + 2, "canViewTelemetry": True,
-                         "driver": {"firstName": "Lena", "lastName": "Slow"}},
+                         "driver": {"slug": "lena", "firstName": "Lena", "lastName": "Slow"}},
                         {"id": "fast", "lapTime": fake.lap.lap_time, "canViewTelemetry": True, "clean": True,
-                         "driver": {"firstName": "Ana", "lastName": "Fast"}, "startTime": "2026-12-01T10:00:00Z"},
+                         "driver": {"slug": "ana-fast", "firstName": "Ana", "lastName": "Fast"}, "startTime": "2026-12-01T10:00:00Z"},
                         {"id": "hidden", "lapTime": fake.lap.lap_time - 1, "canViewTelemetry": False,
                          "driver": {"nickName": "Ghost"}},
                     ]})

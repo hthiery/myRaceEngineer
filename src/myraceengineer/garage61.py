@@ -449,6 +449,7 @@ class Garage61Service:
                 "id": i.get("id"),
                 "lap_time": i.get("lapTime"),
                 "driver": driver_name(i),
+                "slug": (i.get("driver") or {}).get("slug"),
                 "date": i.get("startTime"),
                 "telemetry": bool(i.get("canViewTelemetry")),
                 "clean": bool(i.get("clean")),
@@ -457,6 +458,17 @@ class Garage61Service:
             for i in items[:limit]
         ]
         return {"car_id": car, "track_id": track, "total": data.get("total", len(items)), "laps": laps}
+
+    def best_times(self, meta: dict, slugs: list[str]) -> dict[str, float]:
+        """Bestzeiten dieser Fahrer (Garage61-Kennung) mit Auto/Strecke aus `meta`, die schnellste zuerst.
+
+        Garage61 lehnt Kennungen als Fahrerfilter ab, liefert aber je Fahrer die schnellste Runde.
+        """
+        best: dict[str, float] = {}
+        for lap in self.reference_laps(meta, limit=200)["laps"]:
+            if lap["slug"] in slugs:
+                best.setdefault(lap["slug"], lap["lap_time"])
+        return best
 
     def chosen_reference(self, meta: dict, g61: dict) -> tuple[dict, Lap] | None:
         """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste."""
