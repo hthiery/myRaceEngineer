@@ -299,8 +299,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("commands.microphone: höchstens 100 Zeichen")
 
     fr = result["friend"]
-    if not isinstance(fr["name"], str) or len(fr["name"]) > 60 or any(not c.isalnum() and c not in " -'’." for c in fr["name"]):
-        raise SettingsError("friend.name: höchstens 60 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
+    if not isinstance(fr["name"], str) or len(fr["name"]) > 60 or not fr["name"].isprintable():
+        raise SettingsError("friend.name: höchstens 60 druckbare Zeichen")
     fr["name"] = " ".join(fr["name"].split())
     if not isinstance(fr["team"], str) or len(fr["team"]) > 64:
         raise SettingsError("friend.team: höchstens 64 Zeichen")

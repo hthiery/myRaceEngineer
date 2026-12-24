@@ -161,11 +161,15 @@ def test_ps_script_rejects_injection():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-Sprachausgabe")
 def test_windows_speaker_roundtrip():
+    import ctypes
+
     from myraceengineer.voice import WindowsSpeaker
 
     speaker = WindowsSpeaker(lang="de", volume=0)
     try:
         assert speaker.voice_name
+        if not ctypes.windll.winmm.waveOutGetNumDevs():  # z. B. auf den Rechnern von GitHub Actions
+            pytest.skip("kein Audiogerät")
         speaker.say("Test.")
         assert speaker.wait_idle(20)
         assert speaker.spoken == 1

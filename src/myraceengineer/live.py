@@ -379,7 +379,10 @@ class LiveSession:
                 if self.pit_command is None or s is None:
                     return e.command_reply("cmd_not_in_car")
                 if action == commands.FUEL_ACTION:
-                    litres = commands.fuel_litres(self.fuel.status(s), self._tank)
+                    status = self.fuel.status(s)
+                    if status and status["to_add"] == 0:  # fuel 0 hieße für iRacing: die zuletzt eingestellte Menge
+                        return e.command_reply("cmd_fuel_enough" if self.pit_command("clear_fuel", 0) else "cmd_not_in_car")
+                    litres = commands.fuel_litres(status, self._tank)
                     sent = self.pit_command("fuel", litres)
                     return e.command_reply(("cmd_fuel" if litres else "cmd_fuel_keep") if sent else "cmd_not_in_car",
                                            litres=litres)
