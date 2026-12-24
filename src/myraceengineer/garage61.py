@@ -95,6 +95,10 @@ class Garage61Client:
     def tracks(self) -> list[dict]:
         return self._json("/tracks").get("items", [])
 
+    def team(self, slug: str) -> dict:
+        _check_id(slug)
+        return self._json(f"/teams/{slug}")
+
     def find_laps(self, **params) -> dict:
         return self._json("/laps", params)
 
@@ -341,6 +345,7 @@ class Garage61Service:
         self.imports = imports  # ImportStore mit heruntergeladenen Runden (ohne Token nutzbar)
         self._content: dict[str, tuple[float, list[dict]]] = {}
         self._status: tuple[float, str, dict] | None = None
+        self._drivers: tuple[float, str, dict] | None = None
 
     def client(self) -> Garage61Client:
         return Garage61Client(self._token_getter(), base_url=self.base_url)
@@ -377,6 +382,33 @@ class Garage61Service:
         except Garage61Error as exc:
             result = {"configured": True, "ok": False, "error": str(exc)}
         self._status = (time.time(), token, result)
+        return result
+
+    def team_drivers(self) -> dict:
+        """Die anderen Fahrer aus allen eigenen Teams mit ihren iRacing-Konten, für die Freundesliste."""
+        token = self._token_getter()
+        if self._drivers and self._drivers[1] == token and time.time() - self._drivers[0] < 300:
+            return self._drivers[2]
+        client = self.client()
+        me = client.me()
+        drivers, hidden = {}, []
+        for t in me.get("teams") or []:
+            if not isinstance(t, dict) or not t.get("slug"):
+                continue
+            name, members = t.get("name") or t["slug"], client.team(t["slug"]).get("members")
+            if members is None:  # das Team zeigt seine Mitglieder nur den Besitzern
+                hidden.append(name)
+                continue
+            for m in members:
+                if not isinstance(m, dict) or not m.get("slug") or m["slug"] == me.get("slug"):
+                    continue
+                entry = drivers.setdefault(m["slug"], {
+                    "slug": m["slug"], "name": driver_name({"driver": m}), "teams": [],
+                    "accounts": [{"id": int(a["id"]), "name": a.get("name") or ""} for a in m.get("accounts") or []
+                                 if a.get("platform") == "iracing" and str(a.get("id")).isdecimal()]})
+                entry["teams"].append(name)
+        result = {"drivers": sorted(drivers.values(), key=lambda d: d["name"].casefold()), "hidden_teams": hidden}
+        self._drivers = (time.time(), token, result)
         return result
 
     def _cached_content(self, kind: str) -> list[dict]:

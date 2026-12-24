@@ -1,6 +1,6 @@
 """Freundesliste: Fahrer aus iRacing wiedererkennen.
 
-Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "team"}. Die ID ist eindeutig und bleibt bei einer Umbenennung gleich;
+Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "team"}. Die ID ist eindeutig und bleibt bei einer Umbenennung gleich;
 ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und nichts angesagt.
 """
 
@@ -29,7 +29,8 @@ def add(friends: list[dict], driver: dict) -> list[dict]:
     """Liste mit diesem Fahrer; wer schon darin steht, bleibt unverändert."""
     if find(friends, driver) is not None:
         return friends
-    return [*friends, {"nickname": "", "iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver), "team": False}]
+    return [*friends, {"nickname": "", "iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver),
+                         "garage61": "", "team": False}]
 
 
 def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:

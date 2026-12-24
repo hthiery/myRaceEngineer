@@ -41,6 +41,7 @@ class FakeGarage61:
         self.lap = lap
         self.requests = []
         self.csv_calls = 0
+        self.members_hidden = False
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -54,6 +55,12 @@ class FakeGarage61:
                     return self._json(200, {"firstName": "Max", "lastName": "Test", "slug": "max-test",
                                             "subscriptionPlan": "free", "apiPermissions": ["driving_data"],
                                             "teams": [{"id": "t1", "slug": "fast-team", "name": "Fast Team"}]})
+                if path == "/teams/fast-team":
+                    account = {"platform": "iracing", "id": "4711", "name": "Ana Fast2", "ratings": []}
+                    return self._json(200, {"slug": "fast-team", **({} if fake.members_hidden else {"members": [
+                        {"slug": "max-test", "firstName": "Max", "lastName": "Test", "accounts": [{**account, "id": "1"}]},
+                        {"slug": "zoe", "firstName": "Zoe", "lastName": "Neu", "accounts": []},
+                        {"slug": "ana-fast", "firstName": "Ana", "lastName": "Fast", "accounts": [account, {"platform": "acc", "id": "x"}]}]})})
                 if path == "/cars":
                     return self._json(200, {"items": [
                         {"id": 7, "name": "Simulator GT3", "platform": "iracing", "platform_id": "999"},
@@ -189,6 +196,22 @@ def test_service_no_match(fake):
     assert exc.value.code == "no_match"
 
 
+def test_team_drivers_with_iracing_accounts(fake):
+    token = [TOKEN]
+    svc = Garage61Service(lambda: token[0], base_url=fake.base_url)
+    found = svc.team_drivers()
+    assert found == {"hidden_teams": [], "drivers": [
+        {"slug": "ana-fast", "name": "Ana Fast", "teams": ["Fast Team"], "accounts": [{"id": 4711, "name": "Ana Fast2"}]},
+        {"slug": "zoe", "name": "Zoe Neu", "teams": ["Fast Team"], "accounts": []}]}
+    calls = len(fake.requests)
+    assert svc.team_drivers() is found and len(fake.requests) == calls
+    fake.members_hidden = True
+    assert Garage61Service(lambda: TOKEN, base_url=fake.base_url).team_drivers() == {"drivers": [], "hidden_teams": ["Fast Team"]}
+    token[0] = "anderer"  # ein neuer Token gilt sofort
+    with pytest.raises(Garage61Error):
+        svc.team_drivers()
+
+
 def test_dashboard_garage61_endpoints(fake, recorded_session, tmp_path):
     base, sid, _ = recorded_session
     store = SettingsStore(None)
@@ -198,6 +221,7 @@ def test_dashboard_garage61_endpoints(fake, recorded_session, tmp_path):
         status = srv.handle_api("GET", "/api/garage61/status", {})
         assert status == {"configured": False}
         store.update({"garage61": {"token": TOKEN}})
+        assert srv.handle_api("GET", "/api/garage61/drivers", {})["drivers"][0]["slug"] == "ana-fast"
         laps = srv.handle_api("GET", "/api/garage61/laps", {"session": [sid]})
         assert laps["laps"][1]["id"] == "fast"
         lap_time = laps["laps"][1]["lap_time"]

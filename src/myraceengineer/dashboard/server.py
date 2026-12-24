@@ -27,6 +27,7 @@ API:
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
+  GET  /api/garage61/drivers                      Fahrer der eigenen Garage61-Teams mit iRacing-Name und ID
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
   GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
@@ -488,6 +489,8 @@ class DashboardServer:
         own_file = is_import(parts[1]) if len(parts) == 2 else is_import(query.get("lap", [""])[0])
         if not self.garage61.configured and not own_file:
             raise _ApiError(HTTPStatus.CONFLICT, "Kein Garage61-Token eingetragen")
+        if parts == ["drivers"]:
+            return self.garage61.team_drivers()
         if parts == ["laps"]:
             meta = self._session_meta(_str_param(query, "session"))
             g61 = self.settings.get()["garage61"] if self.settings else {"drivers": "visible", "team": ""}

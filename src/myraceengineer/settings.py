@@ -145,7 +145,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
-    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "team": gehört zu deinem Team}
+    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "team": gehört zu deinem Team}
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -197,8 +197,8 @@ def _friends(entries) -> list[dict]:
         raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
     result, seen = [], set()
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "team"}:
-            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id und team erwartet")
+        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "team"}:
+            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61 und team erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
         nickname = entry.get("nickname", "")
         for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME)):
@@ -206,6 +206,9 @@ def _friends(entries) -> list[dict]:
                 raise SettingsError(f"Freunde: {label} mit höchstens {limit} druckbaren Zeichen erwartet")
         if not isinstance(team, bool):
             raise SettingsError("Freunde: team: true/false erwartet")
+        slug = entry.get("garage61", "")
+        if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", slug):
+            raise SettingsError("Freunde: ungültige Garage61-Kennung")
         name, uid = " ".join(name.split()), _int(entry.get("iracing_id", 0), f"Freunde: iRacing-ID von {name or '?'}", 0, 10**9)
         if not name and not uid:
             raise SettingsError(f"Freunde: iRacing-Name oder iRacing-ID fehlt{f' bei {nickname}' if nickname else ''}")
@@ -213,7 +216,8 @@ def _friends(entries) -> list[dict]:
         if key in seen:
             raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
         seen.add(key)
-        result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid, "team": team})
+        result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid,
+                       "garage61": slug, "team": team})
     return result
 
 

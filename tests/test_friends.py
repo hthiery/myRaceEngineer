@@ -7,8 +7,8 @@ from myraceengineer.settings import SettingsError, SettingsStore, validate
 from test_rivals import call, live_setup
 
 
-def friend(name="", uid=0, team=False, nickname=""):
-    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "team": team}
+def friend(name="", uid=0, team=False, nickname="", garage61=""):
+    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team}
 
 
 def driver(name, uid, idx=1):
@@ -32,9 +32,9 @@ def test_add_only_once():
 
 
 def test_learn_fills_in_what_is_certain():
-    known = [friend("Ana", team=True, nickname="Ani"), friend("Max"), friend("", 33)]
+    known = [friend("Ana", team=True, nickname="Ani", garage61="ana-m"), friend("Max"), friend("", 33)]
     session = [driver("Ana", 11), driver("Max", 21), driver("Max", 22), driver("Cem", 33)]
-    assert friends.learn(known, session) == [friend("Ana", 11, True, "Ani"), friend("Max"), friend("Cem", 33)]
+    assert friends.learn(known, session) == [friend("Ana", 11, True, "Ani", "ana-m"), friend("Max"), friend("Cem", 33)]
     assert friends.learn(known, []) == known
     both = [friend("Ana"), friend("Ana", 11)]  # keine doppelte ID
     validate({"friends": {"list": friends.learn(both, session)}})
@@ -45,6 +45,7 @@ def test_learn_fills_in_what_is_certain():
     "Ana", [7], [{"name": "Ana"}], [friend()], [friend("x" * 61)], [friend("A\nB")], [friend("Ana", -1)], [friend("Ana", None)],
     [friend("Ana", True)], [friend("Ana", team=1)], [friend("Ana"), friend("ana ")], [friend("Ana", 5), friend("Ben", 5)],
     [friend(f"F{i}") for i in range(61)], [friend("Ana", nickname="x" * 31)], [friend("Ana", nickname=7)], [friend(nickname="Ani")],
+    [friend("Ana", garage61="../me")], [friend("Ana", garage61=None)],
 ])
 def test_settings_reject(bad):
     with pytest.raises(SettingsError):

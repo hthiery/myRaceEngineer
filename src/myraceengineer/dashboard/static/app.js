@@ -1524,13 +1524,74 @@ function friendRow(friend = {}) {
   };
   const row = el("tr", { class: "friend-row" }, [
     el("td", {}, nickname),
-    el("td", {}, input("name", "fr.name", { maxlength: 60, value: friend.iracing_name || "", oninput: (e) => suggest(e.target.value) })),
-    el("td", {}, input("id", "fr.id", { maxlength: 10, inputmode: "numeric", class: "num", placeholder: t("fr.idAuto"), value: friend.iracing_id || "" })),
+    el("td", {}, input("name", "fr.name", { maxlength: 60, list: "fr-names", value: friend.iracing_name || "",
+      oninput: (e) => suggest(e.target.value), onchange: () => linkFriend(row, true) })),
+    el("td", {}, input("id", "fr.id", { maxlength: 10, inputmode: "numeric", class: "num", placeholder: t("fr.idAuto"), value: friend.iracing_id || "",
+      onchange: () => { delete row.dataset.autoId; linkFriend(row, true); } })),
+    el("td", { class: "fr-g61 muted" }),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
     el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
       text: "×", onclick: remove })),
   ]);
+  row.dataset.g61 = friend.garage61 || "";
+  linkFriend(row);
   return row;
+}
+
+/** Fahrer aus den Garage61-Teams zuordnen: über die iRacing-ID, ohne ID über den genauen iRacing-Namen.
+ *  `edited`: Name oder ID wurden gerade geändert, die bisherige Zuordnung gilt dann nicht mehr. */
+function linkFriend(row, edited = false) {
+  const input = (key) => row.querySelector(`[data-friend="${key}"]`);
+  const same = (a, b) => a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+  if (edited) {
+    row.dataset.g61 = "";
+    if (row.dataset.autoId && input("id").value === row.dataset.autoId) input("id").value = "";  // gehörte zum alten Namen
+    delete row.dataset.autoId;
+  }
+  const name = input("name").value.trim(), id = input("id").value.trim(), drivers = settingsUI.g61Drivers;
+  const hits = (drivers ?? []).flatMap((d) => d.accounts.filter((a) => (id ? String(a.id) === id : name && same(a.name, name))).map((a) => [d, a]));
+  const [driver, account] = hits.length === 1 ? hits[0] : [];
+  if (driver) {
+    row.dataset.g61 = driver.slug;
+    if (!id) input("id").value = row.dataset.autoId = String(account.id);
+    if (!name) { input("name").value = account.name; input("name").dispatchEvent(new Event("input", { bubbles: true })); }
+  }
+  const cell = row.querySelector(".fr-g61");
+  cell.textContent = driver ? driver.name : row.dataset.g61 || (drivers && (name || id) ? t("fr.g61None") : "—");
+  cell.title = driver ? driver.teams.join(", ") : "";
+  cell.classList.toggle("muted", !driver);
+}
+
+/** Fahrer der eigenen Garage61-Teams einmal je Token laden; die Tabelle ist bis dahin schon benutzbar. */
+async function loadG61Drivers() {
+  const { token_set: hasToken, token_hint: hint } = settingsUI.data.settings.garage61;
+  const status = document.getElementById("fr-g61");
+  const key = hasToken ? `token ${hint}` : "";
+  if (!hasToken) {
+    settingsUI.g61Key = "";
+    settingsUI.g61Drivers = null;
+    status.textContent = t("fr.g61NoToken");
+  } else if (settingsUI.g61Key !== key) {
+    settingsUI.g61Key = key;
+    settingsUI.g61Drivers = null;
+    status.textContent = t("g61.loading");
+    try {
+      const { drivers, hidden_teams: hidden } = await getJSON("/api/garage61/drivers");
+      if (settingsUI.g61Key !== key) return;
+      settingsUI.g61Drivers = drivers;
+      settingsUI.g61Hidden = hidden;
+    } catch (err) {
+      if (settingsUI.g61Key === key) { settingsUI.g61Key = null; status.textContent = `Garage61: ${err.message || err}`; }  // beim nächsten Öffnen neu versuchen
+      return;
+    }
+    document.querySelectorAll(".friend-row").forEach((row) => linkFriend(row));
+  }
+  const drivers = settingsUI.g61Drivers;
+  document.getElementById("fr-names").replaceChildren(...[...new Set((drivers ?? []).flatMap((d) => d.accounts.map((a) => a.name)))].map((value) => el("option", { value })));
+  if (drivers) {
+    status.textContent = t("fr.g61Count").replace("{n}", drivers.length)
+      + (settingsUI.g61Hidden.length ? ` ${t("fr.g61Hidden").replace("{teams}", () => settingsUI.g61Hidden.join(", "))}` : "");
+  }
 }
 
 function renderFriendsEmpty() {
@@ -1541,14 +1602,16 @@ function renderFriendsEmpty() {
 
 function fillFriends(friends) {
   document.getElementById("set-tab-friends").hidden = !friends;  // ein älterer Server kennt sie noch nicht
-  document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map(friendRow));
+  document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map((f) => friendRow(f)));
   renderFriendsEmpty();
+  if (friends) loadG61Drivers();
 }
 
 function collectFriends() {
   return [...document.querySelectorAll(".friend-row")].map((row) => {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
-    return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()), team: input("team").checked };
+    return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()),
+      garage61: row.dataset.g61, team: input("team").checked };
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 
