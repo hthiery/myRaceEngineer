@@ -62,6 +62,7 @@ from myraceengineer.setups import compare_setups, overview
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
+                 "/overlay.html": "overlay.html", "/overlay.js": "overlay.js",
                 **{f"/{name}": name for name in (
                     "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
                     "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
@@ -513,11 +514,12 @@ class DashboardServer:
                     self._api("GET", url)
                     return
                 name = STATIC_FILES.get(url.path)
-                if name is None:
+                if name is None or (name.startswith("overlay.") and server.settings is not None
+                                    and not server.settings.get()["features"]["overlay"]):
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})
                     return
                 body = resources.files("myraceengineer.dashboard").joinpath("static", name).read_bytes()
-                if name == "index.html":
+                if name in ("index.html", "overlay.html"):
                     body = server.with_display(body)
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
                 if name.endswith(".woff2"):

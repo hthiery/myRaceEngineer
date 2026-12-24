@@ -143,6 +143,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 
 # Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
 EXTRA_FEATURES: dict[str, bool] = {
+    "overlay": True,  # Seite /overlay.html, z. B. für VR
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.

@@ -1403,6 +1403,7 @@ function renderFeatures() {
       cb.title = on ? "" : t("feat.off");
     }
   }
+  document.getElementById("set-overlay").hidden = !features?.overlay;
   document.getElementById("feat-extra").replaceChildren(...extra);
   document.getElementById("feat-extra-box").hidden = !extra.length;
   document.getElementById("feat-callouts").replaceChildren(...callouts);

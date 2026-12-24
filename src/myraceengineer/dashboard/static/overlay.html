@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>myRaceEngineer Overlay</title>
+<style>
+  html, body { margin: 0; background: transparent; color: #fff; font: 600 34px/1.25 "Segoe UI", sans-serif; }
+  #box { width: 620px; padding: 16px 20px; background: rgba(8, 12, 22, .72); border-radius: 18px; }
+  .row { display: flex; justify-content: space-between; gap: 16px; white-space: nowrap; overflow: hidden; }
+  .dim { color: #9fb0c8; }
+  #delta { font-size: 76px; }
+  .fast { color: #3ddc84; } .slow { color: #ff5d5d; }
+  #say { font-size: 26px; white-space: normal; border-top: 1px solid #ffffff33; margin-top: 8px; padding-top: 8px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="box">
+  <div class="row"><span id="delta">–</span><span id="pos"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.lap"></span><span id="lap"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.fuel"></span><span id="fuel"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.ahead"></span><span id="ahead"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.behind"></span><span id="behind"></span></div>
+  <div class="row" id="friend-row" hidden><span class="dim" id="friend-name"></span><span id="friend"></span></div>
+  <div class="row" id="stint-row" hidden><span class="dim" data-i18n="ov.change"></span><span id="stint"></span></div>
+  <div id="say" hidden></div>
+</div>
+<script type="module" src="/overlay.js"></script>
+</body>
+</html>
