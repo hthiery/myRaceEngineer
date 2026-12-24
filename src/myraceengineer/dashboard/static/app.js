@@ -1396,6 +1396,8 @@ for (const [tabs, nameOf] of [[settingsTabs, (x) => x.dataset.settingsTab], [int
   }
 }
 
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.activeElement.closest?.(".tip")?.firstElementChild.blur(); });
+
 async function loadSettings(tab) {
   let data;
   try {
