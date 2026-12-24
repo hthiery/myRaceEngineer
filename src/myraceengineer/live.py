@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from myraceengineer import ffb
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
@@ -293,6 +294,9 @@ class LiveSession:
             e, s = self.engineer, self._last
             if e is None:
                 return ""
+            if action == "ffb":
+                values = ffb.read()
+                return e.command_reply("cmd_ffb", **values) if values else e.command_reply("cmd_ffb_none")
             if action == "fuel_status":
                 return e.answer_fuel(self.fuel.status(s))
             if action == "position":

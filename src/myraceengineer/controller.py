@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, commands, penalties
+from myraceengineer import alerts, briefing, commands, ffb, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -65,6 +65,8 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+        if settings["features"]["ffb"] and (values := ffb.read()):
+            self.engineer.command_reply("cmd_ffb", **values)
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:

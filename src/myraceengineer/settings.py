@@ -146,6 +146,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 # Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
 EXTRA_FEATURES: dict[str, bool] = {
     "queries": True,  # Sprit, Platz, Rundenzeit, Restzeit per Knopf
+    "ffb": False,  # FFB-Stärke aus MAIRA ansagen, siehe ffb.py
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.

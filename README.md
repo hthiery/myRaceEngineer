@@ -17,6 +17,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Sprit, Platz, letzte Runde und Restzeit per Lenkradknopf oder Taste abfragen
+- Auf Wunsch FFB-Stärke aus MAIRA, beim Start und per Knopf
 - Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
@@ -170,6 +171,7 @@ src/myraceengineer/
     samples.py              Beispielansagen zum Anhören
     buttons.py              Lenkradknöpfe und Tasten für Abfragen
     commands.py             Aktionen für Knöpfe und ihr Hauptschalter
+    ffb.py                  FFB-Stärke aus MAIRA
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten
     recorder.py             Speichern von Runden
