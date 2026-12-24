@@ -75,6 +75,11 @@ class FriendWatcher:
         self._idx: int | None = None
         self._last_time: float | None = None
         self._best: float | None = None
+        self._restart()
+
+    def _restart(self) -> None:
+        """Was an der Sessionzeit hängt: beginnt sie neu (z. B. Training -> Rennen), gilt es nicht mehr."""
+        self._t = float("-inf")
         self._seen: float | None = None  # zuletzt auf der Strecke
         self._gone = False
         self._in_pit: bool | None = None
@@ -88,6 +93,9 @@ class FriendWatcher:
         if name != self._name:
             self._name = name
             self._reset()
+        if t < self._t:
+            self._restart()
+        self._t = t
         if not name:
             return []
         row = next((r for r in rows if not r.get("me") and matches(name, r.get("name", ""))), None)
