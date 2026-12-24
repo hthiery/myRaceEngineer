@@ -1486,13 +1486,21 @@ function friendRow(friend = {}) {
   // ohne Rufnamen gilt der Vorname: als Platzhalter zeigen
   const suggest = (name) => { nickname.placeholder = name.trim().split(/\s+/)[0] || ""; };
   suggest(friend.iracing_name || "");
+  const remove = () => {
+    const [nick, name, uid] = ["nickname", "name", "id"].map((key) => row.querySelector(`[data-friend="${key}"]`).value.trim());
+    const who = nick && name ? `${nick} (${name})` : nick || name || uid;
+    if (who && !confirm(t("fr.confirm").replace("{name}", () => who))) return;  // leere Zeilen ohne Nachfrage
+    row.remove();
+    renderFriendsEmpty();
+    document.getElementById("fr-add").focus();
+  };
   const row = el("tr", { class: "friend-row" }, [
     el("td", {}, nickname),
     el("td", {}, input("name", "fr.name", { maxlength: 60, value: friend.iracing_name || "", oninput: (e) => suggest(e.target.value) })),
     el("td", {}, input("id", "fr.id", { maxlength: 10, inputmode: "numeric", class: "num", placeholder: t("fr.idAuto"), value: friend.iracing_id || "" })),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
     el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
-      text: "×", onclick: () => { row.remove(); renderFriendsEmpty(); document.getElementById("fr-add").focus(); } })),
+      text: "×", onclick: remove })),
   ]);
   return row;
 }
