@@ -1090,6 +1090,7 @@ function renderLive() {
   renderGaps(s.gaps);
   renderTraffic(s.traffic);
   renderPit(s.pit);
+  renderStints(s.stints);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
   document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
@@ -1448,6 +1449,14 @@ function fillSettings() {
   field("commands.ffb_at_start").checked = st.commands?.ffb_at_start !== false;
   field("friend.name").disabled = !st.friend;  // ein älterer Server kennt es noch nicht
   settingsUI.friendMembers = st.friend?.members ?? [];
+  const sp = st.stints ?? {};
+  field("stints.enabled").checked = !!sp.enabled;
+  field("stints.drivers").value = (sp.drivers ?? []).join("\n");
+  field("stints.me").value = sp.me ?? "";
+  field("stints.stint_minutes").value = sp.stint_minutes ?? 45;
+  field("stints.change_minutes").value = (sp.change_minutes ?? []).join(", ");
+  field("stints.window_laps").value = sp.window_laps ?? 2;
+  field("stints.mandatory_stops").value = sp.mandatory_stops ?? 0;
   fillFriendTeams(st.friend?.team ?? "");
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
@@ -1512,6 +1521,28 @@ document.getElementById("set-friend-driver").addEventListener("change", (ev) => 
 field("friend.name").addEventListener("input", () => {
   settingsUI.friendMembers = [];  // ein eingetippter Name ersetzt die Gruppe
 });
+
+// Stintplan: Fahrer aus der gewählten Garage61-Gruppe übernehmen (ich zuerst).
+document.getElementById("set-stint-team").addEventListener("click", async () => {
+  const team = field("friend.team").value;
+  if (!team) return;
+  const { members } = await getJSON(`/api/garage61/team?team=${encodeURIComponent(team)}`);
+  const me = field("stints.me").value.trim();
+  field("stints.drivers").value = [...(me ? [me] : []), ...members.filter((m) => m !== me)].join("\n");
+});
+
+function renderStints(plan) {
+  const box = document.getElementById("live-stints");
+  box.hidden = !plan;
+  if (!plan) return;
+  document.getElementById("live-stints-next").textContent = plan.next_in == null ? ""
+    : `${t("live.stintNext")} ${Math.ceil(plan.next_in / 60)} min${plan.next_driver ? ` → ${plan.next_driver}` : ""}`;
+  document.getElementById("live-stint-rows").replaceChildren(...plan.rows.map((r) => el("tr", { class: `stint-${r.status}` }, [
+    el("td", { text: r.status === "current" ? "▶" : r.status === "done" ? "✓" : "" }),
+    el("td", { text: r.driver || "–" }),
+    el("td", { class: "num", text: `${r.from_min}–${r.to_min} min` }),
+    el("td", { class: "num", text: r.from_lap ? `${t("live.stintLap")} ${r.from_lap}` : "" })])));
+}
 
 function fillTeams(current) {
   const sel = document.getElementById("set-team");
@@ -1586,6 +1617,15 @@ function collectSettings() {
   if (settingsUI.data.settings.commands) payload.commands = { auto_fuel: field("commands.auto_fuel").checked, microphone: field("commands.microphone").value,
     ffb_at_start: field("commands.ffb_at_start").checked };
   if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim(), team: field("friend.team").value, members: settingsUI.friendMembers };
+  if (settingsUI.data.settings.stints) payload.stints = {
+    enabled: field("stints.enabled").checked,
+    drivers: field("stints.drivers").value.split("\n").map((n) => n.trim()).filter(Boolean),
+    me: field("stints.me").value.trim(),
+    stint_minutes: Number(field("stints.stint_minutes").value) || 0,
+    change_minutes: field("stints.change_minutes").value.split(/[,; ]+/).map(Number).filter((n) => n > 0),
+    window_laps: Number(field("stints.window_laps").value) || 0,
+    mandatory_stops: Number(field("stints.mandatory_stops").value) || 0,
+  };
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
     const secret = field("discord.client_secret").value.trim();

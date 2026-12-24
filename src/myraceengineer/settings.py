@@ -155,6 +155,16 @@ DEFAULTS["friend"] = {  # siehe friend.py
     "members": [],  # ganze Gruppe: alle Namen; leer = nur `name`
 }
 
+DEFAULTS["stints"] = {  # siehe stints.py
+    "enabled": False,
+    "drivers": [],  # Reihenfolge, der erste startet
+    "me": "",  # mein Name in dieser Liste
+    "stint_minutes": 45,
+    "change_minutes": [],  # feste Zeitpunkte statt gleich langer Stints
+    "window_laps": 2,
+    "mandatory_stops": 0,
+}
+
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 
@@ -295,6 +305,21 @@ def validate(data: dict, base: dict | None = None) -> dict:
     if not isinstance(fr["members"], list) or len(fr["members"]) > 60 or not all(isinstance(m, str) for m in fr["members"]):
         raise SettingsError("friend.members: höchstens 60 Namen erwartet")
     fr["members"] = [m for m in (" ".join(m.split()) for m in fr["members"]) if m and len(m) <= 60]
+
+    st = result["stints"]
+    if not isinstance(st["enabled"], bool):
+        raise SettingsError("stints.enabled: true/false erwartet")
+    if not isinstance(st["drivers"], list) or len(st["drivers"]) > 16 or not all(isinstance(d, str) and len(d) <= 60 for d in st["drivers"]):
+        raise SettingsError("stints.drivers: höchstens 16 Namen")
+    st["drivers"] = [" ".join(d.split()) for d in st["drivers"] if d.strip()]
+    if not isinstance(st["me"], str) or len(st["me"]) > 60:
+        raise SettingsError("stints.me: höchstens 60 Zeichen")
+    for key, low, high in (("stint_minutes", 0, 600), ("window_laps", 0, 20), ("mandatory_stops", 0, 30)):
+        if not isinstance(st[key], int) or isinstance(st[key], bool) or not low <= st[key] <= high:
+            raise SettingsError(f"stints.{key}: ganze Zahl von {low} bis {high}")
+    if not isinstance(st["change_minutes"], list) or len(st["change_minutes"]) > 30 or not all(
+            isinstance(m, (int, float)) and 0 < m <= 2880 for m in st["change_minutes"]):
+        raise SettingsError("stints.change_minutes: Minuten von 1 bis 2880")
 
     dc = result["discord"]
     for key in ("enabled", "display"):

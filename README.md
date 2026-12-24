@@ -26,6 +26,11 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Seine Rundenzeiten, Platz und Abstand zu dir, Box, Ausritte, Positionswechsel
 In der Demo heißt der Gegner direkt vor dir wie dein Freund, und die Demo drückt selbst ein paar Knöpfe (FFB, Freund, Sprit, Boxenbefehle).
 
+**Stintplan (lange Rennen)**
+- Fahrerreihenfolge, Stintlänge oder feste Wechselzeiten, Vor-/Nachlauf und Pflichtstopps unter Einstellungen → Stimme
+- Erinnerungen an den Boxenstopp; wer als Nächster dran ist, wird vorgewarnt (dafür läuft die App mit demselben Plan auch bei ihm)
+- Plan im Dashboard und im Overlay; iRacing liefert weder Pflichtstopps noch alle Teamfahrer, beides wird eingetragen
+
 **Befehle und Overlay**
 - Per Lenkradknopf, Taste oder Stimme: Reifen, Nachtanken, Schnellreparatur, Scheibe; Fragen nach Sprit, Platz, Rundenzeit, Restzeit, Freund; Funkstille
 - FFB-Stärke aus MAIRA: beim Start und auf Nachfrage

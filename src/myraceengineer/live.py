@@ -9,6 +9,7 @@ from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.flags import FlagWatcher
+from myraceengineer.stints import StintWatcher
 from myraceengineer.friend import FriendGroup, watched
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
@@ -62,6 +63,8 @@ class LiveSession:
         self.gaps = GapTracker()
         self.pit = PitWatcher()
         self.friend = FriendGroup()
+        self.stints = StintWatcher()
+        self._race_start: float | None = None  # Sitzungszeit beim Rennstart, falls die Restzeit fehlt
         self.friend_rows = None  # setzt feed(), wenn die Quelle statt der Zeitenliste eigene Zeiten liefert
         self.pit_command = None  # setzt feed(): schickt Boxenaufträge an die Quelle
         self.auto_fuel = False  # setzt der LiveController
@@ -70,7 +73,7 @@ class LiveSession:
         self._neighbour_pit: dict[str, tuple[int, bool]] = {}
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "friend")}  # setzt der LiveController
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "friend", "stints")}  # setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
@@ -191,12 +194,36 @@ class LiveSession:
             return
         self.alltime = {**best, "new": new} if best else None
 
+    def _plan_stints(self, session_time: float, remain: float | None, on_pit_road: bool) -> None:
+        """Stintplan fortschreiben und fällige Erinnerungen ansagen (nur im Rennen)."""
+        race = self.gaps.race if self.race is None else self.race
+        if not race:
+            return
+        total, laps = self._race_total
+        lap_time = self._gap_lap_time()
+        if not total and laps and lap_time:
+            total = laps * lap_time
+        if self._race_start is None:
+            self._race_start = session_time
+        t = total - remain if total and remain is not None and remain <= total else session_time - self._race_start
+        lang = self.engineer.lang if self.engineer is not None else "de"
+        for text in self.stints.update(self.watch_cfg["stints"], t, total, lap_time, on_pit_road, lang):
+            if self.engineer is not None:
+                self.engineer.say_plan(text)
+
+    def idle_tick(self, info: dict) -> None:
+        """Du sitzt nicht im Auto (Teamkollege fährt): nur der Stintplan läuft weiter."""
+        with self._lock:
+            if info.get("time_total") or info.get("laps_total"):
+                self._race_total = info.get("time_total"), info.get("laps_total")
+            self._plan_stints(info["session_time"], info.get("remain"), bool(info.get("on_pit_road")))
+
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
             lap_time = self._gap_lap_time()
             events = self.gaps.update(cars, player_idx, lap_time)
-            self._watch_neighbour_pits(cars)
+            self._watch_neighbour_pits(cars, player_idx)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
                 self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
@@ -242,6 +269,7 @@ class LiveSession:
             if self.hazards.remind(hazard, self.flags.yellow and cfg["flags"]["yellow"]):
                 flags.append("hazard")
             damage = self.damage.update(now, info, s.rpm, s.on_pit_road, cfg["damage"])
+            self._plan_stints(s.session_time, s.session_time_remain, s.on_pit_road)
             progress = self.progress.update(
                 now, race, s.lap, s.session_time_remain, s.session_laps_remain, self._race_total,
                 self.gaps.class_position or self.gaps.position or 0, self._grid, s.on_pit_road, self.flags.checkered, cfg["progress"])
@@ -306,14 +334,14 @@ class LiveSession:
             if changed and self.recorder is not None:
                 self.recorder.save_setups(self.setups.setups, self.setups.tyres)
 
-    def _watch_neighbour_pits(self, cars: list[CarState]) -> None:
+    def _watch_neighbour_pits(self, cars: list[CarState], player_idx: int) -> None:
         """Ansagen, wenn Vorder- oder Hintermann im Rennen an die Box geht."""
         status = self.gaps.status()
         if not self.gaps.race or not status or self.engineer is None:
             return
         for role in ("ahead", "behind"):
             near = status.get(role)
-            car = next((c for c in cars if near and c.number == near["number"]), None)
+            car = next((c for c in cars if near and c.number == near["number"] and c.idx != player_idx), None)
             if car is None:
                 continue
             before = self._neighbour_pit.get(role)
@@ -480,6 +508,7 @@ class LiveSession:
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
                 "friend": self.friend.view,
+                "stints": self.stints.view,
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),

@@ -23,6 +23,11 @@ function render(s) {
     $("friend").textContent = [fr.position && `P${fr.position}`, fr.gap != null && `${fr.gap > 0 ? "vor" : "hinter"} ${Math.abs(fr.gap).toFixed(1)} s`,
       fr.last && time(fr.last)].filter(Boolean).join("  ");
   }
+  const plan = s.stints;
+  $("stint-row").hidden = plan?.next_in == null;
+  if (plan?.next_in != null) {
+    $("stint").textContent = [`${Math.ceil(plan.next_in / 60)} min`, plan.next_driver?.split(" ")[0]].filter(Boolean).join("  ");
+  }
   const said = s.callouts?.[0];
   $("say").hidden = !said || Date.now() / 1000 - said.time > 8;
   $("say").textContent = said?.text ?? "";

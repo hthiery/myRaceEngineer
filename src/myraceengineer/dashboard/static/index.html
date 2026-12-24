@@ -83,6 +83,10 @@
 
         <div class="live-top">
           <div class="live-side">
+            <section id="live-stints" hidden>
+              <div class="live-caption"><h2 data-i18n="live.stints"></h2><span id="live-stints-next"></span></div>
+              <table><tbody id="live-stint-rows"></tbody></table>
+            </section>
             <section id="live-gaps" hidden>
               <div class="live-caption"><h2 id="live-pos"></h2><span data-i18n="live.gapUnit"></span></div>
               <div class="gap-values"><span id="live-behind"></span><span id="live-ahead"></span></div>
@@ -320,6 +324,18 @@
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
           <legend><h2 data-i18n="set.voice"></h2></legend>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
+          <div class="form-grid" id="set-stints">
+            <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="set.stints"></span></label>
+            <label><span data-i18n="set.stintDrivers"></span>
+              <textarea name="stints.drivers" rows="3"></textarea>
+              <button type="button" class="link" id="set-stint-team" data-i18n="set.stintFromTeam"></button>
+            </label>
+            <label><span data-i18n="set.stintMe"></span><input type="text" name="stints.me" maxlength="60"></label>
+            <label><span data-i18n="set.stintMinutes"></span><input type="number" name="stints.stint_minutes" min="0" max="600"></label>
+            <label><span data-i18n="set.stintChanges"></span><input type="text" name="stints.change_minutes" placeholder="45, 90"></label>
+            <label><span data-i18n="set.stintWindow"></span><input type="number" name="stints.window_laps" min="0" max="20"></label>
+            <label><span data-i18n="set.stintStops"></span><input type="number" name="stints.mandatory_stops" min="0" max="30"></label>
+          </div>
           <div class="form-grid">
             <label><span data-i18n="set.driver"></span>
               <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
