@@ -53,6 +53,12 @@ function askConfirm(question, ok) {
   const box = document.getElementById("confirm-box");
   document.getElementById("confirm-ok").addEventListener("click", () => box.close("ok"));
   document.getElementById("confirm-cancel").addEventListener("click", () => box.close(""));
+  box.addEventListener("keydown", (e) => {  // Tab und Enter kann der Browser selbst
+    const id = { ArrowLeft: "confirm-cancel", ArrowUp: "confirm-cancel", ArrowRight: "confirm-ok", ArrowDown: "confirm-ok" }[e.key];
+    if (!id) return;
+    e.preventDefault();
+    document.getElementById(id).focus();
+  });
   box.addEventListener("click", (e) => {  // daneben geklickt: wie Abbrechen
     const r = box.getBoundingClientRect();
     if (e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) box.close("");
