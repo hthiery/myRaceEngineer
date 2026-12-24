@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 
+from myraceengineer import commands
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
@@ -59,6 +60,8 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.pit_command = None  # setzt feed(): schickt Boxenbefehle an die Quelle
+        self._tank: float | None = None  # Tankgröße in l
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
@@ -202,6 +205,7 @@ class LiveSession:
         with self._lock:
             if info is None or self._last is None:
                 return
+            self._tank = info.get("tank")
             info = {**info, "length": self.info.track_length_m if self.info else None}
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
@@ -293,6 +297,8 @@ class LiveSession:
             e, s = self.engineer, self._last
             if e is None:
                 return ""
+            if action in commands.PIT or action == "pit_fuel":
+                return self._pit_order(action)
             if action == "fuel_status":
                 return e.answer_fuel(self.fuel.status(s))
             if action == "position":
@@ -304,6 +310,20 @@ class LiveSession:
             if action == "time_left":
                 return e.answer_time(s.session_time_remain if s else None, s.session_laps_remain if s else None)
             return ""
+
+    def _pit_order(self, action: str) -> str:
+        e, s = self.engineer, self._last
+        if self.pit_command is None or s is None:
+            return e.command_reply("cmd_not_in_car")
+        if action != "pit_fuel":
+            sent = all([self.pit_command(name, value) for name, value in commands.PIT[action]])
+            return e.command_reply(f"cmd_{action}" if sent else "cmd_not_in_car")
+        status = self.fuel.status(s)
+        if status and status["to_add"] == 0:  # fuel 0 hieße für iRacing: die zuletzt eingestellte Menge
+            return e.command_reply("cmd_fuel_enough" if self.pit_command("clear_fuel", 0) else "cmd_not_in_car")
+        litres = commands.fuel_litres(status, self._tank)
+        sent = self.pit_command("fuel", litres)
+        return e.command_reply(("cmd_fuel" if litres else "cmd_fuel_keep") if sent else "cmd_not_in_car", litres=litres)
 
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""
