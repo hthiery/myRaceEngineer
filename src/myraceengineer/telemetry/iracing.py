@@ -246,6 +246,15 @@ class IRacingSource:
             "incidents": self._incident_limits(),
         }
 
+    def pit_command(self, name: str, value: int = 0) -> bool:
+        """Boxenauftrag setzen (irsdk.PitCommandMode); nur im Auto wirksam."""
+        import irsdk
+
+        if not self.connected or not self._ir["IsOnTrack"]:
+            return False
+        self._ir.pit_command(getattr(irsdk.PitCommandMode, name), value)
+        return True
+
     def track_info(self) -> dict | None:
         """Autos neben dir (irsdk_CarLeftRight), Flaggen, Motorwarnungen und Temperaturen (°C)."""
         ir = self._ir
