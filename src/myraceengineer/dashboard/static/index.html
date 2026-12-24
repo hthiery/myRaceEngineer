@@ -346,7 +346,7 @@
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
           <div class="set-cols">
           <section class="card set-col">
-          <h2 data-i18n="set.groupDriving"></h2>
+          <div class="tip-head"><h2 data-i18n="set.groupDriving"></h2><span class="tip"><button type="button" aria-labelledby="tip-driving"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-driving"><span id="co-hint" data-i18n="set.coachingHint"></span></span></span></div>
           <div class="table-wrap">
             <table class="callout-table">
               <thead><tr>
@@ -407,10 +407,9 @@
               </tbody>
             </table>
           </div>
-          <p class="muted small"><span id="co-hint" data-i18n="set.coachingHint"></span></p>
           </section>
           <section class="card set-col">
-          <h2 data-i18n="set.groupAround"></h2>
+          <div class="tip-head"><h2 data-i18n="set.groupAround"></h2><span class="tip"><button type="button" aria-labelledby="tip-around"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-around"><span data-i18n="set.testHint"></span> <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></span></span></div>
           <div class="table-wrap">
             <table class="callout-table">
               <thead><tr>
@@ -471,11 +470,10 @@
               </tbody>
             </table>
           </div>
-          <p class="muted small"><span data-i18n="set.testHint"></span> <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></p>
           </section>
           </div>
           <section class="card set-corners">
-          <h2 data-i18n="set.tabCorners"></h2>
+          <div class="tip-head"><h2 data-i18n="set.tabCorners"></h2><span class="tip"><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span></div>
           <div class="form-grid">
             <label><span data-i18n="set.minCornerLoss"></span>
               <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
@@ -514,14 +512,13 @@
               <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
             </div>
           </div>
-          <p class="muted small"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></p>
           </section>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-options" aria-labelledby="set-tab-options" data-settings-panel="options">
           <div class="set-cols">
           <section class="card set-col">
-          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span data-i18n="set.calloutSpotter"></span></h2>
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span data-i18n="set.calloutSpotter"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-spotter"><span data-i18n="opt.spotHint"></span></span></span></div>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="spotter.clear"> <span data-i18n="opt.spotClear"></span></label>
               <label class="check"><input type="checkbox" name="spotter.display"> <span data-i18n="opt.spotDisplay"></span></label>
@@ -531,10 +528,9 @@
                 <input type="number" name="spotter.repeat_s" min="0" max="60" step="1" class="num">
               </label>
             </div>
-          <p class="muted small" data-i18n="opt.spotHint"></p>
           </section>
           <section class="card set-col hue-amber">
-          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span data-i18n="set.calloutFlags"></span></h2>
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span data-i18n="set.calloutFlags"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-flags"><span data-i18n="opt.flagHint"></span></span></span></div>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="flags.green"> <span data-i18n="opt.flag_green"></span></label>
               <label class="check"><input type="checkbox" name="flags.yellow"> <span data-i18n="opt.flag_yellow"></span></label>
@@ -546,10 +542,9 @@
               <label class="check"><input type="checkbox" name="flags.red"> <span data-i18n="opt.flag_red"></span></label>
               <label class="check"><input type="checkbox" name="flags.debris"> <span data-i18n="opt.flag_debris"></span></label>
             </div>
-          <p class="muted small" data-i18n="opt.flagHint"></p>
           </section>
           <section class="card set-col hue-pink">
-          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span data-i18n="set.calloutDamage"></span></h2>
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span data-i18n="set.calloutDamage"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-damage"><span data-i18n="opt.dmgHint"></span></span></span></div>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="damage.body"> <span data-i18n="opt.dmg_body"></span></label>
               <label class="check"><input type="checkbox" name="damage.water"> <span data-i18n="opt.dmg_water"></span></label>
@@ -567,10 +562,9 @@
                 <input type="number" name="damage.repeat_s" min="0" max="3600" step="1" class="num">
               </label>
             </div>
-          <p class="muted small" data-i18n="opt.dmgHint"></p>
           </section>
           <section class="card set-col hue-violet">
-          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span data-i18n="set.calloutProgress"></span></h2>
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span data-i18n="set.calloutProgress"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-progress"><span data-i18n="opt.progHint"></span></span></span></div>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="progress.half"> <span data-i18n="opt.half"></span></label>
               <label class="check"><input type="checkbox" name="progress.position"> <span data-i18n="opt.position"></span></label>
@@ -584,7 +578,6 @@
                 <input type="text" name="progress.laps" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
               </label>
             </div>
-          <p class="muted small" data-i18n="opt.progHint"></p>
           </section>
           </div>
         </fieldset>
@@ -592,7 +585,7 @@
         <fieldset role="tabpanel" id="set-panel-incidents" aria-labelledby="set-tab-incidents" data-settings-panel="incidents">
           <div class="set-cols">
           <section class="card set-col hue-violet">
-          <h2 data-i18n="set.groupContact"></h2>
+          <div class="tip-head"><h2 data-i18n="set.groupContact"></h2><span class="tip"><button type="button" aria-labelledby="tip-contact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-contact"><span id="set-contact-hint" data-i18n="set.contactHint"></span></span></span></div>
           <div class="form-grid contact-grid">
             <label><span data-i18n="set.contact"></span>
               <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
@@ -606,10 +599,9 @@
               <textarea name="engineer.contact_texts" id="set-contact-texts" rows="3" data-i18n-placeholder="set.contactTextsHint" aria-describedby="set-contact-hint"></textarea>
             </div>
           </div>
-          <p class="muted small" id="set-contact-hint" data-i18n="set.contactHint"></p>
           </section>
           <section class="card set-col hue-amber">
-          <h2 data-i18n="set.groupPenalty"></h2>
+          <div class="tip-head"><h2 data-i18n="set.groupPenalty"></h2><span class="tip"><button type="button" aria-labelledby="tip-penalty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-penalty"><span id="set-penalty-hint" data-i18n="set.penaltyHint"></span></span></span></div>
           <div class="form-grid">
             <label><span data-i18n="set.penaltyAt"></span>
               <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
@@ -624,14 +616,12 @@
               </select>
             </label>
           </div>
-          <p class="muted small" id="set-penalty-hint" data-i18n="set.penaltyHint"></p>
           </section>
           </div>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-alerts" aria-labelledby="set-tab-alerts" data-settings-panel="alerts">
-          <legend><h2 data-i18n="set.tabAlerts"></h2></legend>
-          <p class="muted small" data-i18n="alertset.hint"></p>
+          <legend><h2 data-i18n="set.tabAlerts"></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></legend>
           <div class="table-wrap">
             <table class="callout-table alert-table">
               <thead><tr>
@@ -741,10 +731,8 @@
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
-            <legend><h2>iRacing</h2></legend>
-            <p class="muted" data-i18n="ir.intro"></p>
+            <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
             <div id="ir-status" class="notice" role="status"></div>
-            <p class="muted small" data-i18n="ir.hint"></p>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-garage61" aria-labelledby="set-tab-garage61" data-integration-panel="garage61">
             <legend><h2>Garage61</h2></legend>
@@ -772,8 +760,7 @@
             <div id="set-g61-status" class="notice" hidden></div>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-discord" aria-labelledby="set-tab-discord" data-integration-panel="discord">
-            <legend><h2>Discord</h2></legend>
-            <p class="muted" data-i18n="dc.intro"></p>
+            <legend><h2>Discord</h2><span class="tip"><button type="button" aria-labelledby="tip-discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-discord"><span data-i18n="dc.intro"></span> <span data-i18n="dc.privacy"></span></span></span></legend>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="discord.enabled"> <span data-i18n="dc.enabled"></span></label>
               <label class="check"><input type="checkbox" name="discord.display"> <span data-i18n="dc.display"></span></label>
@@ -793,14 +780,12 @@
               <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
             </div>
             <div id="dc-status" class="notice" role="status"></div>
-            <p class="muted small" data-i18n="dc.privacy"></p>
           </fieldset>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">
-          <legend><h2 data-i18n="set.tabDeveloper"></h2></legend>
+          <legend><h2 data-i18n="set.tabDeveloper"></h2><span class="tip"><button type="button" aria-labelledby="tip-developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-developer"><span id="set-dev-hint" data-i18n="set.developerHint"></span></span></span></legend>
           <label class="check"><input type="checkbox" name="app.developer" aria-describedby="set-dev-hint"> <span data-i18n="set.developer"></span></label>
-          <p class="muted small" id="set-dev-hint" data-i18n="set.developerHint"></p>
           <p hidden><span data-i18n="set.developerOpen"></span> <a id="set-dev-link" class="link" target="_blank" rel="noopener noreferrer"></a></p>
         </fieldset>
 

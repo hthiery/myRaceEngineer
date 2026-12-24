@@ -411,7 +411,18 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .settings .hue-violet { --hue: var(--hue-violet); }
 .settings .hue-pink { --hue: var(--hue-pink); }
 .settings .hue-amber { --hue: var(--hue-amber); }
-.settings .card > h2 { margin: 0; }
+.settings .card > h2, .tip-head h2 { margin: 0; }
+/* Hinweis zur Kachel: erscheint am „i“ neben der Überschrift (Maus, Tastatur, Antippen) */
+.tip-head, .settings legend { display: flex; align-items: center; position: relative; }
+.settings legend h2 { flex: none; }
+.tip button { display: flex; padding: 4px 10px; border: 0; background: none; color: var(--text-secondary); cursor: help; }
+.tip:is(:hover, :focus-within) button { color: var(--hue-blue); }
+.tip-text {
+  display: none; position: absolute; z-index: 20; top: 100%; left: 0; width: max-content; max-width: min(480px, 100%);
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--axis); border-radius: 8px; padding: 10px 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3); font-size: 13px; line-height: 1.45; white-space: pre-line;
+}
+.tip:is(:hover, :focus-within) .tip-text { display: block; }
 .row-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; }
 .row-field label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); }
 .settings .row-field input { width: 58px; padding: 1px 6px; }
