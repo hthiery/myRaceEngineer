@@ -59,6 +59,8 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.neighbour_pit = True  # setzt der LiveController
+        self._neighbour_pit: dict[str, tuple[int, bool]] = {}
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
@@ -187,6 +189,7 @@ class LiveSession:
         with self._lock:
             lap_time = self._gap_lap_time()
             events = self.gaps.update(cars, player_idx, lap_time)
+            self._watch_neighbour_pits(cars, player_idx)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
                 self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
@@ -196,6 +199,21 @@ class LiveSession:
                     self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                     self.engineer.on_traffic(events["traffic"])
                 self._announce_ranking(events["line"])
+
+    def _watch_neighbour_pits(self, cars: list[CarState], player_idx: int) -> None:
+        """Ansagen, wenn Vorder- oder Hintermann im Rennen an die Box geht."""
+        status = self.gaps.status()
+        if not self.neighbour_pit or not self.gaps.race or not status or self.engineer is None:
+            return
+        for role in ("ahead", "behind"):
+            near = status.get(role)
+            car = next((c for c in cars if near and c.number == near["number"] and c.idx != player_idx), None)
+            if car is None:
+                continue
+            before = self._neighbour_pit.get(role)
+            self._neighbour_pit[role] = (car.idx, car.on_pit_road)
+            if before == (car.idx, False) and car.on_pit_road:
+                self.engineer.on_neighbour_pit(role, car.name)
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""

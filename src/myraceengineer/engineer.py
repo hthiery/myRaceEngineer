@@ -246,6 +246,8 @@ _TEXT = {
         "dc_left_n": "{names} haben den Sprachkanal verlassen.",
         "dc_and": " und ",
         "dc_someone": "Jemand",
+        "nb_pit_ahead": "{name} vor dir geht an die Box.",
+        "nb_pit_behind": "{name} hinter dir geht an die Box.",
         "prog_half": "Halbzeit.",
         "prog_gained": "Platz gewonnen, jetzt P{p}.",
         "prog_gained_n": "{n} Plätze gewonnen, jetzt P{p}.",
@@ -454,6 +456,8 @@ _TEXT = {
         "dc_left_n": "{names} left the voice channel.",
         "dc_and": " and ",
         "dc_someone": "Someone",
+        "nb_pit_ahead": "{name} ahead is pitting.",
+        "nb_pit_behind": "{name} behind is pitting.",
         "prog_half": "Halfway.",
         "prog_gained": "Position gained, now P{p}.",
         "prog_gained_n": "{n} positions gained, now P{p}.",
@@ -1658,6 +1662,10 @@ class RaceEngineer:
                 trace.lat_accel = own.lat_accel_at(trace.pct)
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
+
+    def on_neighbour_pit(self, role: str, name: str) -> None:
+        if "pit" in self.callouts:
+            self._say(self._t[f"nb_pit_{role}"].format(name=spoken_name(name)), PRIO_GAP, "pit")
 
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
         self.history.append({"time": time.time(), "kind": kind, "text": text})
