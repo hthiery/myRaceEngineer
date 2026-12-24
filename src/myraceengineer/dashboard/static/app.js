@@ -1451,12 +1451,15 @@ function fillSettings() {
   settingsUI.friendMembers = st.friend?.members ?? [];
   const sp = st.stints ?? {};
   field("stints.enabled").checked = !!sp.enabled;
+  field("stints.race_minutes").value = sp.race_minutes ?? 0;
+  field("stints.start_time").value = sp.start_time ?? "";
   field("stints.drivers").value = (sp.drivers ?? []).join("\n");
   field("stints.me").value = sp.me ?? "";
   field("stints.stint_minutes").value = sp.stint_minutes ?? 45;
   field("stints.change_minutes").value = (sp.change_minutes ?? []).join(", ");
   field("stints.window_laps").value = sp.window_laps ?? 2;
   field("stints.mandatory_stops").value = sp.mandatory_stops ?? 0;
+  previewStints();
   fillFriendTeams(st.friend?.team ?? "");
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
@@ -1529,7 +1532,45 @@ document.getElementById("set-stint-team").addEventListener("click", async () => 
   const { members } = await getJSON(`/api/garage61/team?team=${encodeURIComponent(team)}`);
   const me = field("stints.me").value.trim();
   field("stints.drivers").value = [...(me ? [me] : []), ...members.filter((m) => m !== me)].join("\n");
+  previewStints();
 });
+
+function stintSettings() {
+  return {
+    enabled: field("stints.enabled").checked,
+    race_minutes: Number(field("stints.race_minutes").value) || 0,
+    start_time: field("stints.start_time").value,
+    drivers: field("stints.drivers").value.split("\n").map((n) => n.trim()).filter(Boolean),
+    me: field("stints.me").value.trim(),
+    stint_minutes: Number(field("stints.stint_minutes").value) || 0,
+    change_minutes: field("stints.change_minutes").value.split(/[,; ]+/).map(Number).filter((n) => n > 0),
+    window_laps: Number(field("stints.window_laps").value) || 0,
+    mandatory_stops: Number(field("stints.mandatory_stops").value) || 0,
+  };
+}
+
+// Vorschau vor dem Rennen: Länge von Hand oder, falls iRacing verbunden ist, von dort.
+async function previewStints() {
+  const body = stintSettings();
+  const live = await getJSON("/api/live").catch(() => null);
+  const fromSim = live?.race_length ? Math.round(live.race_length / 60) : 0;
+  document.getElementById("set-stint-race-hint").textContent = fromSim ? `${t("set.stintFromSim")} ${fromSim} min` : t("set.stintNoSim");
+  body.race_minutes ||= fromSim;
+  const { stints } = await getJSON("/api/stints/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => ({ stints: [] }));
+  const [h, m] = body.start_time.split(":").map(Number);
+  const clock = (s) => {
+    if (!body.start_time) return "";
+    const min = (h * 60 + m + Math.round(s / 60)) % 1440;
+    return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  };
+  document.getElementById("set-stint-preview").replaceChildren(...stints.map((st) => el("tr", {}, [
+    el("td", { text: st.driver || "–" }),
+    el("td", { class: "num", text: `${Math.round(st.start / 60)}–${Math.round(st.end / 60)} min` }),
+    el("td", { class: "num", text: clock(st.start) })])));
+}
+document.getElementById("set-stints").addEventListener("input", previewStints);
+document.getElementById("set-tab-stints").addEventListener("click", previewStints);
 
 function renderStints(plan) {
   const box = document.getElementById("live-stints");
@@ -1617,15 +1658,7 @@ function collectSettings() {
   if (settingsUI.data.settings.commands) payload.commands = { auto_fuel: field("commands.auto_fuel").checked, microphone: field("commands.microphone").value,
     ffb_at_start: field("commands.ffb_at_start").checked };
   if (settingsUI.data.settings.friend) payload.friend = { name: field("friend.name").value.trim(), team: field("friend.team").value, members: settingsUI.friendMembers };
-  if (settingsUI.data.settings.stints) payload.stints = {
-    enabled: field("stints.enabled").checked,
-    drivers: field("stints.drivers").value.split("\n").map((n) => n.trim()).filter(Boolean),
-    me: field("stints.me").value.trim(),
-    stint_minutes: Number(field("stints.stint_minutes").value) || 0,
-    change_minutes: field("stints.change_minutes").value.split(/[,; ]+/).map(Number).filter((n) => n > 0),
-    window_laps: Number(field("stints.window_laps").value) || 0,
-    mandatory_stops: Number(field("stints.mandatory_stops").value) || 0,
-  };
+  if (settingsUI.data.settings.stints) payload.stints = stintSettings();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
     const secret = field("discord.client_secret").value.trim();

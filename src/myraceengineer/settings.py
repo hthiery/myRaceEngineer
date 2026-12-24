@@ -157,6 +157,8 @@ DEFAULTS["friend"] = {  # siehe friend.py
 
 DEFAULTS["stints"] = {  # siehe stints.py
     "enabled": False,
+    "race_minutes": 0,  # nur für die Vorschau vor dem Rennen; 0 = Länge aus iRacing
+    "start_time": "",  # Rennstart als HH:MM, für Uhrzeiten in der Vorschau
     "drivers": [],  # Reihenfolge, der erste startet
     "me": "",  # mein Name in dieser Liste
     "stint_minutes": 45,
@@ -314,7 +316,9 @@ def validate(data: dict, base: dict | None = None) -> dict:
     st["drivers"] = [" ".join(d.split()) for d in st["drivers"] if d.strip()]
     if not isinstance(st["me"], str) or len(st["me"]) > 60:
         raise SettingsError("stints.me: höchstens 60 Zeichen")
-    for key, low, high in (("stint_minutes", 0, 600), ("window_laps", 0, 20), ("mandatory_stops", 0, 30)):
+    if not isinstance(st["start_time"], str) or (st["start_time"] and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", st["start_time"])):
+        raise SettingsError("stints.start_time: Uhrzeit wie 20:00")
+    for key, low, high in (("race_minutes", 0, 2880), ("stint_minutes", 0, 600), ("window_laps", 0, 20), ("mandatory_stops", 0, 30)):
         if not isinstance(st[key], int) or isinstance(st[key], bool) or not low <= st[key] <= high:
             raise SettingsError(f"stints.{key}: ganze Zahl von {low} bis {high}")
     if not isinstance(st["change_minutes"], list) or len(st["change_minutes"]) > 30 or not all(

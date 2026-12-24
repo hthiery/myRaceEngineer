@@ -204,7 +204,7 @@ class IRacingSource:
         player = (self._ir["DriverInfo"] or {}).get("DriverCarIdx")
         pit = _safe(lambda: self._ir["CarIdxOnPitRoad"][player]) if player is not None else False
         self.idle({"session_time": info["time"], "remain": _remaining(self._ir["SessionTimeRemain"], 1e6),
-                   "time_total": info["time_total"], "laps_total": info["laps_total"], "on_pit_road": bool(pit)})
+                   "time_total": info["time_total"], "laps_total": info["laps_total"], "race_time_total": info["race_time_total"], "on_pit_road": bool(pit)})
 
     def briefing_info(self) -> dict | None:
         """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
@@ -248,6 +248,8 @@ class IRacingSource:
             "class_size": sum(1 for d in drivers if d.get("CarClassID") == my_class) or None,
             "fuel_level": _opt_float(ir["FuelLevel"]),
             "laps_total": _session_laps(session.get("SessionLaps")),
+            "race_time_total": next((_session_seconds(s.get("SessionTime")) for s in sessions
+                                     if "race" in str(s.get("SessionType", "")).lower()), None),
             "time_total": _session_seconds(session.get("SessionTime")),
             "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
             "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),

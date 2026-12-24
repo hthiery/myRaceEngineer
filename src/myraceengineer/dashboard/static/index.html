@@ -362,6 +362,9 @@
         <fieldset class="card" role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
           <legend><h2 data-i18n="set.stints"></h2></legend>
           <div class="form-grid" id="set-stints">
+            <label><span data-i18n="set.stintRace"></span><input type="number" name="stints.race_minutes" min="0" max="2880">
+              <small id="set-stint-race-hint"></small></label>
+            <label><span data-i18n="set.stintStart"></span><input type="time" name="stints.start_time"></label>
             <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="set.stints"></span></label>
             <label><span data-i18n="set.stintDrivers"></span>
               <textarea name="stints.drivers" rows="3"></textarea>
@@ -373,6 +376,8 @@
             <label><span data-i18n="set.stintWindow"></span><input type="number" name="stints.window_laps" min="0" max="20"></label>
             <label><span data-i18n="set.stintStops"></span><input type="number" name="stints.mandatory_stops" min="0" max="30"></label>
           </div>
+          <h3 data-i18n="set.stintPreview"></h3>
+          <table><tbody id="set-stint-preview"></tbody></table>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
