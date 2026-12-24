@@ -20,6 +20,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören
+- Seite „Funktionen“ in den Einstellungen: jede Funktion mit einem Schalter an oder aus
 
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter

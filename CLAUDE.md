@@ -52,6 +52,7 @@ Tests check that these places stay in step:
 - Sample callout: `CALLOUTS` in `samples.py` and a button in `CALLOUTS` in `dev.js`.
 - Warning band message: `SITUATIONS` in `alerts.py`, `ALERTS` in `devtools.py`, and `ALERT_ICONS`, which exists in both `app.js` and `dev.js`.
 - Icons: `icons.svg` must contain exactly the icons in use, no more and no fewer (Phosphor, MIT).
+- Main switch on the "Funktionen" settings page: callout kinds get one automatically; anything else needs an entry in `EXTRA_FEATURES` (`settings.py`) and `feat.<name>` / `feat.<name>Hint` in both languages.
 - Demo scenario: `SCENARIOS`, the `demo.sc_<id>` strings in both languages, an `<option>` in `dev.html`, and `EXPECTED` in `tests/test_demo.py`.
 
 The live view and every settings tab are meant to fit on one screen without scrolling, down to 1366×768.
