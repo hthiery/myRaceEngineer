@@ -20,7 +20,7 @@ RATE = 16000
 PHRASES = {
     "de": {
         "pit_tyres": ("vier reifen", "reifen wechseln", "neue reifen"),
-        "pit_no_tyres": ("keine reifen",),
+        "pit_no_tyres": ("keine reifen", "keine neue reifen", "keine neuen reifen"),
         "pit_fuel": ("nachtanken", "tanken", "sprit nachfüllen"),
         "pit_no_fuel": ("nicht tanken", "kein sprit"),
         "pit_repair": ("schnelle reparatur", "schnell reparatur", "reparieren"),
@@ -39,7 +39,7 @@ PHRASES = {
     },
     "en": {
         "pit_tyres": ("four tyres", "change tyres", "new tyres"),
-        "pit_no_tyres": ("no tyres",),
+        "pit_no_tyres": ("no tyres", "no new tyres"),
         "pit_fuel": ("refuel", "add fuel"),
         "pit_no_fuel": ("no fuel",),
         "pit_repair": ("fast repair",),

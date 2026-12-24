@@ -17,14 +17,14 @@
 <body>
 <div id="box">
   <div class="row"><span id="delta">–</span><span id="pos"></span></div>
-  <div class="row"><span class="dim">Runde</span><span id="lap"></span></div>
-  <div class="row"><span class="dim">Sprit</span><span id="fuel"></span></div>
-  <div class="row"><span class="dim">Vor dir</span><span id="ahead"></span></div>
-  <div class="row"><span class="dim">Hinter dir</span><span id="behind"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.lap"></span><span id="lap"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.fuel"></span><span id="fuel"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.ahead"></span><span id="ahead"></span></div>
+  <div class="row"><span class="dim" data-i18n="ov.behind"></span><span id="behind"></span></div>
   <div class="row" id="friend-row" hidden><span class="dim" id="friend-name"></span><span id="friend"></span></div>
   <div class="row" id="stint-row" hidden><span class="dim">Wechsel</span><span id="stint"></span></div>
   <div id="say" hidden></div>
 </div>
-<script src="/overlay.js"></script>
+<script type="module" src="/overlay.js"></script>
 </body>
 </html>

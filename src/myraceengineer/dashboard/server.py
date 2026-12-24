@@ -525,7 +525,7 @@ class DashboardServer:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})
                     return
                 body = resources.files("myraceengineer.dashboard").joinpath("static", name).read_bytes()
-                if name == "index.html":
+                if name in ("index.html", "overlay.html"):
                     body = server.with_display(body)
                 ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
                 if name.endswith(".woff2"):
