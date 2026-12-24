@@ -64,6 +64,8 @@ class LiveSession:
         self.pit = PitWatcher()
         self.friend = FriendGroup()
         self.stints = StintWatcher()
+        self.race_length: float | None = None  # Dauer des Rennens laut iRacing, auch schon im Training
+        self.race_length: float | None = None  # Dauer des Rennens laut iRacing, auch schon im Training
         self._race_start: float | None = None  # Sitzungszeit beim Rennstart, falls die Restzeit fehlt
         self.friend_rows = None  # setzt feed(), wenn die Quelle statt der Zeitenliste eigene Zeiten liefert
         self.pit_command = None  # setzt feed(): schickt Boxenaufträge an die Quelle
@@ -214,8 +216,10 @@ class LiveSession:
     def idle_tick(self, info: dict) -> None:
         """Du sitzt nicht im Auto (Teamkollege fährt): nur der Stintplan läuft weiter."""
         with self._lock:
+            self.race_length = info.get("race_time_total") or self.race_length
             if info.get("time_total") or info.get("laps_total"):
                 self._race_total = info.get("time_total"), info.get("laps_total")
+                self.race_length = info.get("race_time_total") or self.race_length
             self._plan_stints(info["session_time"], info.get("remain"), bool(info.get("on_pit_road")))
 
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
@@ -324,6 +328,7 @@ class LiveSession:
             self.setups.on_car_state(info)
             if info:
                 self._race_total = info.get("time_total"), info.get("laps_total")
+                self.race_length = info.get("race_time_total") or self.race_length
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
@@ -509,6 +514,7 @@ class LiveSession:
                 "gaps": self.gaps.status(),
                 "friend": self.friend.view,
                 "stints": self.stints.view,
+                "race_length": self.race_length,
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
