@@ -214,6 +214,10 @@ class DemoRunner:
             controller.start()
             if friends:
                 controller.watch_friend(_DemoFriendTimes(info.car), f"{info.track}|", friends)
+            if run.scenario == FULL_RACE and not settings["stints"]["enabled"]:
+                me = settings["voice"].get("driver") or "Du"
+                session.stints.override = {"enabled": True, "drivers": [me, friends[0] if friends else "Tim Keller"],
+                                           "me": me, "change_minutes": [7], "window_laps": 1}
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")
             pending = list(COMMANDS) if run.scenario == FULL_RACE else []

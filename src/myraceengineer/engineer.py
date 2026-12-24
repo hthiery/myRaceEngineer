@@ -1841,6 +1841,9 @@ class RaceEngineer:
         if "pit" in self.callouts:
             self._say(self._t[f"cmd_pit_{role}"].format(name=spoken_name(name)), PRIO_GAP, "pit")
 
+    def say_plan(self, text: str) -> None:
+        self._say(text, PRIO_PIT, "pit", ttl=30)
+
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
         if self.quiet and kind not in ("command", "spotter", "flags", "damage", "pit"):
             return
