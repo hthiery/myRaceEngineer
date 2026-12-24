@@ -36,6 +36,34 @@ function el(tag, attrs = {}, children = []) {
   for (const c of [].concat(children)) if (c != null) node.append(c);
   return node;
 }
+/** Nachfrage in der Mitte der Seite; liefert true nur beim Klick auf `ok`. Der erste Absatz ist die Frage, der Rest die Erklärung. */
+function askConfirm(question, ok) {
+  const box = document.getElementById("confirm-box");
+  if (box.open) return Promise.resolve(false);
+  const [title, ...rest] = question.split("\n\n");
+  document.getElementById("confirm-title").textContent = title;
+  document.getElementById("confirm-text").textContent = rest.join("\n\n");
+  document.getElementById("confirm-text").hidden = !rest.length;
+  document.getElementById("confirm-ok").textContent = ok;
+  box.returnValue = "";
+  box.showModal();
+  return new Promise((resolve) => box.addEventListener("close", () => resolve(box.returnValue === "ok"), { once: true }));
+}
+{
+  const box = document.getElementById("confirm-box");
+  document.getElementById("confirm-ok").addEventListener("click", () => box.close("ok"));
+  document.getElementById("confirm-cancel").addEventListener("click", () => box.close(""));
+  box.addEventListener("keydown", (e) => {  // Tab und Enter kann der Browser selbst
+    const id = { ArrowLeft: "confirm-cancel", ArrowUp: "confirm-cancel", ArrowRight: "confirm-ok", ArrowDown: "confirm-ok" }[e.key];
+    if (!id) return;
+    e.preventDefault();
+    document.getElementById(id).focus();
+  });
+  box.addEventListener("click", (e) => {  // daneben geklickt: wie Abbrechen
+    const r = box.getBoundingClientRect();
+    if (e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) box.close("");
+  });
+}
 async function getJSON(url, options = {}) {
   let res;
   try {
@@ -834,7 +862,7 @@ async function deleteImport(lap, statusId) {
   try {
     const isRef = liveRefId(await getJSON("/api/settings")) === lap.id;
     const question = t("imp.confirm").replace("{name}", `${lap.driver || "—"} · ${fmtTime(lap.lap_time)}`);
-    if (!confirm(isRef ? `${question}\n\n${t("imp.confirmRef")}` : question)) return;
+    if (!await askConfirm(isRef ? `${question}\n\n${t("imp.confirmRef")}` : question, t("imp.delete"))) return;
     await sendJSON("/api/imports/delete", "POST", { id: lap.id });
     // Ohne Runde zählt wieder die eigene Bestzeit, nicht irgendeine andere fremde Runde
     if (isRef) await sendJSON("/api/settings", "PUT", { garage61: { reference: "own", lap_id: "" } });
@@ -1664,8 +1692,8 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
 });
-document.getElementById("dc-clear").addEventListener("click", () => {
-  if (confirm(t("dc.confirmClear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
+document.getElementById("dc-clear").addEventListener("click", async () => {
+  if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
 });
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
@@ -1838,8 +1866,8 @@ for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListene
   buttons.forEach((b) => { b.disabled = false; });
 });
 for (const row of BUTTON_ROWS) {
-  row.querySelector("[data-clear]").addEventListener("click", () => {
-    if (!confirm(t("ask.confirmClear").replace("{name}", () => row.querySelector("b").textContent))) return;
+  row.querySelector("[data-clear]").addEventListener("click", async () => {
+    if (!await askConfirm(t("ask.confirmClear").replace("{name}", () => row.querySelector("b").textContent), t("ask.clear"))) return;
     saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } });
   });
 }
@@ -1899,7 +1927,7 @@ document.getElementById("set-g61-check").addEventListener("click", async () => {
   checkG61();
 });
 document.getElementById("set-g61-clear").addEventListener("click", async () => {
-  if (!confirm(t("set.g61ConfirmClear"))) return;
+  if (!await askConfirm(t("set.g61ConfirmClear"), t("imp.delete"))) return;
   await saveSettings({ garage61: { token: "", reference: "own" } });
   document.getElementById("set-g61-status").hidden = true;
 });

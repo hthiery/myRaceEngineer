@@ -215,6 +215,16 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn-delete { width: 28px; padding: 3px 0; text-align: center; font-size: 15px; line-height: 1.2; color: var(--text-secondary); }
 .btn-delete:hover:not(:disabled), .btn-delete:focus-visible { background: #c62f3b; border-color: #c62f3b; color: #fff; }
 .btn-delete-gap { width: 28px; }
+.btn-danger { background: #c62f3b; border-color: #c62f3b; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #a92732; border-color: #a92732; }
+.confirm-box {
+  margin: auto; width: min(440px, calc(100vw - 32px)); padding: 20px 24px; color: var(--text-primary); background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+.confirm-box::backdrop { background: rgba(8, 12, 16, 0.55); }
+.confirm-box h2 { margin: 0; font-size: 18px; line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; }
+.confirm-box p { margin: 8px 0 0; white-space: pre-line; }
+.confirm-box .form-actions { justify-content: flex-end; margin-top: 20px; }
 .btn-quiet { border-color: transparent; color: var(--text-secondary); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }
