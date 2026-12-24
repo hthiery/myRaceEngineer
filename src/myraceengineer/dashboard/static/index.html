@@ -310,6 +310,7 @@
 
         <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
           <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-stints" aria-controls="set-panel-stints" data-settings-tab="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="set.tabStints"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
@@ -324,18 +325,6 @@
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
           <legend><h2 data-i18n="set.voice"></h2></legend>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
-          <div class="form-grid" id="set-stints">
-            <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="set.stints"></span></label>
-            <label><span data-i18n="set.stintDrivers"></span>
-              <textarea name="stints.drivers" rows="3"></textarea>
-              <button type="button" class="link" id="set-stint-team" data-i18n="set.stintFromTeam"></button>
-            </label>
-            <label><span data-i18n="set.stintMe"></span><input type="text" name="stints.me" maxlength="60"></label>
-            <label><span data-i18n="set.stintMinutes"></span><input type="number" name="stints.stint_minutes" min="0" max="600"></label>
-            <label><span data-i18n="set.stintChanges"></span><input type="text" name="stints.change_minutes" placeholder="45, 90"></label>
-            <label><span data-i18n="set.stintWindow"></span><input type="number" name="stints.window_laps" min="0" max="20"></label>
-            <label><span data-i18n="set.stintStops"></span><input type="number" name="stints.mandatory_stops" min="0" max="30"></label>
-          </div>
           <div class="form-grid">
             <label><span data-i18n="set.driver"></span>
               <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
@@ -368,6 +357,22 @@
             <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
           </div>
           <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
+          <legend><h2 data-i18n="set.stints"></h2></legend>
+          <div class="form-grid" id="set-stints">
+            <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="set.stints"></span></label>
+            <label><span data-i18n="set.stintDrivers"></span>
+              <textarea name="stints.drivers" rows="3"></textarea>
+              <button type="button" class="link" id="set-stint-team" data-i18n="set.stintFromTeam"></button>
+            </label>
+            <label><span data-i18n="set.stintMe"></span><input type="text" name="stints.me" maxlength="60"></label>
+            <label><span data-i18n="set.stintMinutes"></span><input type="number" name="stints.stint_minutes" min="0" max="600"></label>
+            <label><span data-i18n="set.stintChanges"></span><input type="text" name="stints.change_minutes" placeholder="45, 90"></label>
+            <label><span data-i18n="set.stintWindow"></span><input type="number" name="stints.window_laps" min="0" max="20"></label>
+            <label><span data-i18n="set.stintStops"></span><input type="number" name="stints.mandatory_stops" min="0" max="30"></label>
+          </div>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
