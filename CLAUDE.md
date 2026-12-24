@@ -26,6 +26,14 @@ No linter is configured. The iRacing connection works on Windows only; on Linux 
 - Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `_TEXT` (plus alternative wordings) in `engineer.py`, both languages in `docs/index.html`. The developer page is German only.
 - User-facing features are documented in `docs/index.html` (DE and EN) and the feature and module lists in `README.md`.
 
+## Branches and pull requests
+
+- One feature per branch and per pull request. If a task contains several independent features, split it into several branches and pull requests. Fixes and refactorings that the feature does not need get their own pull request too.
+- Always start a new feature from the current `main`, never from another feature branch: `git fetch origin && git switch -c <feature> --no-track origin/main`.
+- Do not merge other feature branches into yours. If a feature needs one that is not in `main` yet, wait until that one is merged; if that is not possible, ask the user first.
+- To bring a branch up to date, merge `origin/main` into it.
+- Before opening a pull request, check that `git log origin/main..HEAD` and `git diff origin/main...HEAD` show only this feature, and that all tests pass.
+
 ## Architecture
 
 **Data flow.** `feed.py` is the loop shared by real sessions and the demo. It pulls 60 Hz `TelemetrySample`s from a source and passes them to `LiveSession.process()`; slower data (`cars()`, `pit_info()`, `track_info()`, `briefing_info()`, `setup_info()`) is polled at its own rate. These source methods are optional and looked up with `getattr`.
