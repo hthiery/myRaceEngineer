@@ -1385,6 +1385,29 @@ function fillVoiceOptions(current) {
   sel.value = current || "";
 }
 
+/** Seite "Funktionen": ein Hauptschalter je Eintrag, den der Server kennt. */
+function renderFeatures() {
+  const features = settingsUI.data.settings.features;  // ein älterer Server kennt sie noch nicht
+  document.getElementById("set-tab-features").hidden = !features;
+  const extra = [], callouts = [];
+  for (const [key, on] of Object.entries(features ?? {})) {
+    const label = document.getElementById(`co-${key}`);  // Zeile in der Tabelle der Ansagen
+    const hint = t(`feat.${key}Hint`);
+    (label ? callouts : extra).push(el("label", { class: "check" }, [
+      el("input", { type: "checkbox", name: `features.${key}`, checked: on }),
+      el("span", {}, [label ? label.textContent : t(`feat.${key}`),
+        ...(hint === `feat.${key}Hint` ? [] : [el("small", { class: "muted", text: hint })])]),
+    ]));
+    for (const cb of form.querySelectorAll(`.callout-table input[value="${key}"]`)) {
+      cb.disabled = !on || (key === "discord" && !settingsUI.data.settings.discord);
+      cb.title = on ? "" : t("feat.off");
+    }
+  }
+  document.getElementById("feat-extra").replaceChildren(...extra);
+  document.getElementById("feat-extra-box").hidden = !extra.length;
+  document.getElementById("feat-callouts").replaceChildren(...callouts);
+}
+
 function fillSettings() {
   const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
   document.getElementById("set-offline").hidden = isLive;
@@ -1446,6 +1469,7 @@ function fillSettings() {
   field("friend.name").disabled = !st.friend;  // ein älterer Server kennt es noch nicht
   settingsUI.friendMembers = st.friend?.members ?? [];
   fillFriendTeams(st.friend?.team ?? "");
+  renderFeatures();
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
   field("discord.client_id").value = dc?.client_id ?? "";
@@ -1573,6 +1597,8 @@ function collectSettings() {
           : "list" in input.dataset ? input.value.split(/[\s,;]+/).filter(Boolean).map(Number) : Number(input.value)];
       }))])),
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked } } : {}),
+    ...("features" in settingsUI.data.settings ? { features: Object.fromEntries(
+      Object.keys(settingsUI.data.settings.features).map((key) => [key, field(`features.${key}`).checked])) } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,

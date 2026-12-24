@@ -59,6 +59,14 @@ def test_new_session_starts_the_clock_again():
     assert step(6, _cars()[:1], True) == [] and step(16, _cars()[:1], True) == ["gone"]
 
 
+def test_view_is_empty_after_he_left_the_session():
+    watcher = FriendWatcher()
+    watcher.update(0, "Max", _cars(), 0, _rows(), 100.0, True)
+    assert watcher.view["name"] == "Max"
+    watcher.update(1, "Max", _cars()[:1], 0, _rows()[:1], 100.0, True)
+    assert watcher.view is None
+
+
 def test_without_name_or_driver():
     watcher = FriendWatcher()
     assert watcher.update(0, "", _cars(), 0, _rows(), 100.0, True) == []
@@ -100,8 +108,17 @@ def test_whole_group_and_member_list():
             CarState(idx=1, number="2", name="Max Muster", lap=3, pct=0.8),
             CarState(idx=2, number="3", name="Eva Test", lap=3, pct=0.52)]
     seen = group.update(1.0, watched(cfg), cars, 0, rows, 90.0, True)
-    assert [n for n, _ in seen] == ["Max Muster", "Eva Test"]
+    assert [n for n, _ in seen] == ["Max Muster", "Eva Test"] and group.view["name"] == "Eva"
     service = Garage61Service(lambda: "x")
     service.client = lambda: SimpleNamespace(me=lambda: {"slug": "ich"}, team=lambda slug: {"members": [
         {"slug": "ich", "firstName": "Ich", "lastName": "Selbst"}, {"slug": "m", "firstName": "Max", "lastName": "Muster"}]})
     assert service.team_members("gruppe") == {"members": ["Max Muster"]}
+
+
+def test_switched_off_under_features_nobody_is_watched():
+    from myraceengineer.controller import friend_cfg
+    from myraceengineer.settings import validate
+
+    on = validate({"friend": {"name": "Max"}})
+    assert watched(friend_cfg(on)) == ["Max"]
+    assert watched(friend_cfg(validate({"features": {"friend": False}}, on))) == []

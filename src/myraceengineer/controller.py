@@ -11,7 +11,7 @@ from myraceengineer.friend import FriendHistory, matches, watched
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
 from myraceengineer.rivals import to_lap
-from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
+from myraceengineer.settings import DEFAULTS, MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
@@ -20,6 +20,11 @@ from myraceengineer.weather import VERDICTS, WeatherWatcher
 SpeakerFactory = Callable[[dict], Speaker]
 
 _VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume", "radio")
+
+
+def friend_cfg(settings: dict) -> dict:
+    """Wer beobachtet wird; ausgeschaltet unter "Funktionen" = niemand."""
+    return settings["friend"] if settings["features"]["friend"] else DEFAULTS["friend"]
 
 
 class LiveController:
@@ -68,7 +73,7 @@ class LiveController:
             self.session.update_alltime()
             self.session.friend.history = FriendHistory(self.history.base_dir.parent / "friend_times.json")
             self.session.friend.track = f"{self.info.track}|{self.info.track_config or ''}"
-            self._announce_friend(watched(settings["friend"]))
+            self._announce_friend(watched(friend_cfg(settings)))
         self.store.subscribe(self._on_change)
 
     def close(self, abort: bool = False) -> None:
@@ -206,14 +211,19 @@ class LiveController:
         elif old["engineer"]["brake_cue"] != new["engineer"]["brake_cue"]:
             self._apply_cue(new)
         self._update_mode(new)
-        if watched(old["friend"]) != watched(new["friend"]):
-            self._announce_friend(watched(new["friend"]))
+        if watched(friend_cfg(old)) != watched(friend_cfg(new)):
+            self._announce_friend(watched(friend_cfg(new)))
         if old["engineer"]["sectors"] != new["engineer"]["sectors"]:
             self.session.set_sectors(new["engineer"]["sectors"])
         if any(old["garage61"][k] != new["garage61"][k] for k in new["garage61"] if k != "token") or (
             new["garage61"]["reference"] == "garage61" and old["garage61"]["token"] != new["garage61"]["token"]
         ):
             self._apply_reference(new["garage61"])
+
+    def watch_friend(self, history, track: str, names: list[str]) -> None:
+        """Zeiten von woanders (Demo) setzen und wie beim Start ansagen."""
+        self.session.friend.history, self.session.friend.track = history, track
+        self._announce_friend(names)
 
     def _announce_friend(self, names: list[str]) -> None:
         """Bestzeiten auf dieser Strecke ansagen; Garage61 im Hintergrund fragen."""
@@ -268,7 +278,8 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
-        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "friend")}
+        self.session.watch_cfg = {**{k: settings[k] for k in ("spotter", "flags", "damage", "progress")},
+                                  "friend": friend_cfg(settings)}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],

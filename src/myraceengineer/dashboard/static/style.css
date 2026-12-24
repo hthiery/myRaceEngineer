@@ -249,6 +249,9 @@ input[type="text"], input[type="number"], input[type="password"] {
 input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .check input { accent-color: var(--series-1); width: 16px; height: 16px; }
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 8px 24px; margin: 6px 0 14px; }
+.feature-grid .check { align-items: flex-start; }
+.feature-grid small { display: block; }
 .callout-table th:not(:first-child), .callout-table td { text-align: center; }
 .callout-table td { padding: 0; }
 .callout-table td label { display: block; padding: 8px 10px; cursor: pointer; }

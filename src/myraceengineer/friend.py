@@ -69,9 +69,11 @@ class FriendWatcher:
         self.history: FriendHistory | None = None  # setzt der LiveController
         self.track = ""
         self._name = ""
+        self.view: dict | None = None  # letzter Stand fürs Overlay
         self._reset()
 
     def _reset(self) -> None:
+        self.view = None
         self._idx: int | None = None
         self._last_time: float | None = None
         self._best: float | None = None
@@ -100,6 +102,7 @@ class FriendWatcher:
             return []
         row = next((r for r in rows if not r.get("me") and matches(name, r.get("name", ""))), None)
         if row is None:
+            self.view = None  # nicht (mehr) in der Session
             return []
         first = self._idx != row["idx"]
         if first:
@@ -108,6 +111,7 @@ class FriendWatcher:
         car = next((c for c in cars if c.idx == row["idx"]), None)
         me = next((c for c in cars if c.idx == player_idx), None)
         where = self._where(row, car, me, rows, lap_time, race)
+        self.view = {"name": name.split()[0], **where, "last": row.get("last"), "best": row.get("best")}
         events: list[dict] = [{"kind": "here", **where}] if first else []
 
         best = row.get("best")
@@ -195,3 +199,9 @@ class FriendGroup:
             if events:
                 seen.append((name, events))
         return seen
+
+    @property
+    def view(self) -> dict | None:
+        """Stand fürs Overlay und die Abfrage: wer dir auf der Strecke am nächsten ist."""
+        views = [w.view for w in self._watchers.values() if w.view]
+        return min(views, key=lambda v: float("inf") if v["gap"] is None else abs(v["gap"]), default=None)

@@ -61,6 +61,7 @@ class LiveSession:
         self.gaps = GapTracker()
         self.pit = PitWatcher()
         self.friend = FriendGroup()
+        self.friend_rows = None  # setzt feed(), wenn die Quelle statt der Zeitenliste eigene Zeiten liefert
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "friend")}  # setzt der LiveController
@@ -202,7 +203,7 @@ class LiveSession:
             if names and self._last is not None:
                 race = self.gaps.race if self.race is None else self.race
                 for name, seen in self.friend.update(self._last.session_time, names, cars, player_idx,
-                                                     self.rivals.rows(), lap_time, race):
+                                                     (self.friend_rows or self.rivals.rows)(), lap_time, race):
                     if self.engineer is not None:
                         self.engineer.on_friend(name, seen)
 
@@ -407,6 +408,7 @@ class LiveSession:
                 "reference": reference if ref is not None else None,
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
+                "friend": self.friend.view,
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
