@@ -26,6 +26,7 @@ API:
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
+  POST /api/stints/preview                        Stintplan zu Einstellungen berechnen, ohne zu speichern
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
   GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
   GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
@@ -56,7 +57,8 @@ from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
-from myraceengineer.settings import SettingsError, SettingsStore, public_view
+from myraceengineer.settings import SettingsError, SettingsStore, public_view, validate
+from myraceengineer.stints import plan
 from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
 
@@ -335,6 +337,9 @@ class DashboardServer:
                 return self._settings_view()
             if method == "POST" and parts == ["demo"]:
                 return self._demo(body)
+            if method == "POST" and parts == ["stints", "preview"]:
+                cfg = validate({"stints": body})["stints"]
+                return {"stints": plan(cfg, cfg["race_minutes"] * 60)}
         except DemoUnavailable as exc:
             raise _ApiError(HTTPStatus.CONFLICT, str(exc)) from None
         except SettingsError as exc:

@@ -189,6 +189,9 @@ class DemoRunner:
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
                                         _NoGarage61(), history=history)
             controller.start()
+            if run.scenario == FULL_RACE:  # Wechsel nach 7 Minuten, passend zum kurzen Rennen
+                me = settings["voice"]["driver"] or "Du"
+                session.stints.override = {"drivers": [me, "Tim Keller"], "me": me, "change_minutes": [7], "window_laps": 1}
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")
             for _ in feed(source, session, controller):

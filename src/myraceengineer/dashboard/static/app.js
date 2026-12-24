@@ -1090,6 +1090,7 @@ function renderLive() {
   renderGaps(s.gaps);
   renderTraffic(s.traffic);
   renderPit(s.pit);
+  renderStints(s.stints);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
   document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
@@ -1465,6 +1466,18 @@ function fillSettings() {
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
+  const sp = st.stints ?? {};
+  field("stints.race_minutes").value = sp.race_minutes ?? 0;
+  field("stints.start_time").value = sp.start_time ?? "";
+  field("stints.drivers").value = (sp.drivers ?? []).join("\n");
+  field("stints.me").value = sp.me ?? "";
+  field("stints.stint_minutes").value = sp.stint_minutes ?? 45;
+  field("stints.change_minutes").value = (sp.change_minutes ?? []).join(", ");
+  field("stints.window_laps").value = sp.window_laps ?? 2;
+  field("stints.mandatory_stops").value = sp.mandatory_stops ?? 0;
+  document.getElementById("set-tab-stints").hidden = !st.stints;
+  document.getElementById("set-stint-off").hidden = !!st.features?.stints;
+  previewStints();
   renderFeatures();
   field("discord.enabled").checked = !!dc?.enabled;
   field("discord.display").checked = dc?.display !== false;
@@ -1479,6 +1492,56 @@ function fillSettings() {
   devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   updateOutputs();
+}
+
+// Stintplan: Eingaben, Vorschau und Stand in der Live-Ansicht
+function stintSettings() {
+  return {
+    race_minutes: Number(field("stints.race_minutes").value) || 0,
+    start_time: field("stints.start_time").value,
+    drivers: field("stints.drivers").value.split("\n").map((n) => n.trim()).filter(Boolean),
+    me: field("stints.me").value.trim(),
+    stint_minutes: Number(field("stints.stint_minutes").value) || 0,
+    change_minutes: field("stints.change_minutes").value.split(/[,; ]+/).map(Number).filter((n) => n > 0),
+    window_laps: Number(field("stints.window_laps").value) || 0,
+    mandatory_stops: Number(field("stints.mandatory_stops").value) || 0,
+  };
+}
+
+// Vorschau vor dem Rennen: Länge von Hand oder, falls iRacing verbunden ist, von dort.
+async function previewStints() {
+  const body = stintSettings();
+  const live = await getJSON("/api/live").catch(() => null);
+  const fromSim = live?.race_length ? Math.round(live.race_length / 60) : 0;
+  document.getElementById("set-stint-race-hint").textContent = fromSim ? `${t("set.stintFromSim")} ${fromSim} min` : t("set.stintNoSim");
+  body.race_minutes ||= fromSim;
+  const { stints } = await getJSON("/api/stints/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => ({ stints: [] }));
+  const [h, m] = body.start_time.split(":").map(Number);
+  const clock = (s) => {
+    if (!body.start_time) return "";
+    const min = (h * 60 + m + Math.round(s / 60)) % 1440;
+    return `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+  };
+  document.getElementById("set-stint-preview").replaceChildren(...stints.map((st) => el("tr", {}, [
+    el("td", { text: st.driver || "–" }),
+    el("td", { class: "num", text: `${Math.round(st.start / 60)}–${Math.round(st.end / 60)} min` }),
+    el("td", { class: "num", text: clock(st.start) })])));
+}
+document.getElementById("set-stints").addEventListener("input", previewStints);
+document.getElementById("set-tab-stints").addEventListener("click", previewStints);
+
+function renderStints(plan) {
+  const box = document.getElementById("live-stints");
+  box.hidden = !plan;
+  if (!plan) return;
+  document.getElementById("live-stints-next").textContent = plan.next_in == null ? ""
+    : `${t("live.stintNext")} ${Math.ceil(plan.next_in / 60)} min${plan.next_driver ? ` → ${plan.next_driver}` : ""}`;
+  document.getElementById("live-stint-rows").replaceChildren(...plan.rows.map((r) => el("tr", { class: `stint-${r.status}` }, [
+    el("td", { text: r.status === "current" ? "▶" : r.status === "done" ? "✓" : "" }),
+    el("td", { text: r.driver || "–" }),
+    el("td", { class: "num", text: `${r.from_min}–${r.to_min} min` }),
+    el("td", { class: "num", text: r.from_lap ? `${t("live.stintLap")} ${r.from_lap}` : "" })])));
 }
 
 function fillTeams(current) {
@@ -1553,6 +1616,7 @@ function collectSettings() {
     },
   };
   const token = field("garage61.token").value.trim();
+  if (settingsUI.data.settings.stints) payload.stints = stintSettings();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
     const secret = field("discord.client_secret").value.trim();
