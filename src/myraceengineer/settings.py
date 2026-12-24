@@ -21,7 +21,7 @@ MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord")
+                 "spotter", "flags", "damage", "progress", "discord", "friends")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -47,7 +47,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -70,11 +70,11 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress"],
-        "callouts_version": 6,  # Stand der Ansagearten, siehe _migrate()
+                          "spotter", "flags", "damage", "progress", "friends"],
+        "callouts_version": 7,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -145,7 +145,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
-    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "team": gehört zu deinem Team}
+    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "team", "callouts" (Ansagen): gehört zu deinem Team}
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -197,8 +197,8 @@ def _friends(entries) -> list[dict]:
         raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
     result, seen = [], set()
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "team"}:
-            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61 und team erwartet")
+        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}:
+            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, team und callouts erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
         nickname = entry.get("nickname", "")
         for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME)):
@@ -206,6 +206,9 @@ def _friends(entries) -> list[dict]:
                 raise SettingsError(f"Freunde: {label} mit höchstens {limit} druckbaren Zeichen erwartet")
         if not isinstance(team, bool):
             raise SettingsError("Freunde: team: true/false erwartet")
+        callouts = entry.get("callouts", True)
+        if not isinstance(callouts, bool):
+            raise SettingsError("Freunde: callouts: true/false erwartet")
         slug = entry.get("garage61", "")
         if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", slug):
             raise SettingsError("Freunde: ungültige Garage61-Kennung")
@@ -217,7 +220,7 @@ def _friends(entries) -> list[dict]:
             raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
         seen.add(key)
         result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid,
-                       "garage61": slug, "team": team})
+                       "garage61": slug, "team": team, "callouts": callouts})
     return result
 
 
@@ -416,7 +419,12 @@ def _migrate(raw) -> None:
             kinds = raw.get(section, {}).get(key)
             if isinstance(kinds, list) and "discord" not in kinds:
                 kinds.append("discord")
-        raw.setdefault("mode", {})["callouts_version"] = 6
+    if version in (0, 1, 2, 3, 4, 5, 6):  # ohne eingetragene Freunde bleibt es still
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list) and "friends" not in kinds:
+                kinds.append("friends")
+        raw.setdefault("mode", {})["callouts_version"] = 7
 
 
 class SettingsStore:

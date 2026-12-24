@@ -48,6 +48,10 @@ def _progress(kind: str, **values) -> Callable[[RaceEngineer], None]:
     return lambda e: e.on_progress([{"kind": kind, **values}], 88.3, 0)
 
 
+def _friend(kind: str, **values) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_friends([{"kind": kind, "name": "Max", "idx": 1, **values}])
+
+
 # Beispiele, formuliert vom echten Renningenieur
 CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "sector": lambda e: e._say(e._t["sector_faster"].format(n=2, amount=speak_amount(0.3, e.lang)), 1, "sectors"),
@@ -84,6 +88,10 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_summary": _progress("summary", position=5, gained=3),
     "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
     "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
+    "fr_here": _friend("here"), "fr_lap": _friend("lap", time=88.7, best=False, position=4, gap=3.2, laps=0),
+    "fr_lap_best": _friend("lap", time=87.9, best=True, position=3, gap=None, laps=0),
+    "fr_pit_in": _friend("pit_in"), "fr_pit_out": _friend("pit_out"), "fr_off": _friend("off"), "fr_gone": _friend("gone"),
+    "fr_back": _friend("back"), "fr_up": _friend("up", position=3), "fr_down": _friend("down", position=6),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
@@ -102,6 +110,7 @@ KINDS = {
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"),
+    "friends": ("fr_lap", "fr_lap_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }
 
 

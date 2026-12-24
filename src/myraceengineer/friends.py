@@ -1,7 +1,8 @@
 """Freundesliste: Fahrer aus iRacing wiedererkennen.
 
-Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "team"}. Die ID ist eindeutig und bleibt bei einer Umbenennung gleich;
-ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und nichts angesagt.
+Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}. Die ID ist eindeutig und bleibt
+bei einer Umbenennung gleich; ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und
+nichts angesagt; was es über Freunde zu sagen gibt, findet friendwatch.py.
 """
 
 from __future__ import annotations
@@ -25,12 +26,18 @@ def find(friends: list[dict], driver: dict) -> dict | None:
     return by_id or next((f for f in friends if name and _key(f["iracing_name"]) == name and not (uid and f["iracing_id"])), None)
 
 
+def short_name(friend: dict, name: str = "") -> str:
+    """So heißt der Freund in den Ansagen: Rufname, sonst Vorname."""
+    words = (friend["nickname"] or friend["iracing_name"] or name).split()
+    return friend["nickname"] or (words[0] if words else "")
+
+
 def add(friends: list[dict], driver: dict) -> list[dict]:
     """Liste mit diesem Fahrer; wer schon darin steht, bleibt unverändert."""
     if find(friends, driver) is not None:
         return friends
     return [*friends, {"nickname": "", "iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver),
-                         "garage61": "", "team": False}]
+                         "garage61": "", "team": False, "callouts": True}]
 
 
 def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:

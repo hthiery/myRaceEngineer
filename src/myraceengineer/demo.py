@@ -26,6 +26,7 @@ RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "inciden
         "rain": True, "traffic": True, "pit_stops": True, "events": RACE_EVENTS}
 
 
+DEMO_FRIENDS = 2  # so viele Gegner heißen wie deine Freunde
 FULL_RACE = "race"  # sonst einer der kurzen Abläufe aus SCENARIOS
 
 
@@ -178,9 +179,10 @@ class DemoRunner:
                 source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP))
             else:
                 source = self._source_factory()
+            settings = self.store.get()
+            source.rename_nearby([f["iracing_name"] for f in settings["friends"]["list"] if f["callouts"] and f["iracing_name"]][:DEMO_FRIENDS])
             run.source = source
             info = source.session_info()
-            settings = self.store.get()
             engineer = make_engineer(settings, info)
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
             history = _PracticeHistory(source)

@@ -7,8 +7,8 @@ from myraceengineer.settings import SettingsError, SettingsStore, validate
 from test_rivals import call, live_setup
 
 
-def friend(name="", uid=0, team=False, nickname="", garage61=""):
-    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team}
+def friend(name="", uid=0, team=False, nickname="", garage61="", callouts=True):
+    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team, "callouts": callouts}
 
 
 def driver(name, uid, idx=1):
@@ -45,7 +45,7 @@ def test_learn_fills_in_what_is_certain():
     "Ana", [7], [{"name": "Ana"}], [friend()], [friend("x" * 61)], [friend("A\nB")], [friend("Ana", -1)], [friend("Ana", None)],
     [friend("Ana", True)], [friend("Ana", team=1)], [friend("Ana"), friend("ana ")], [friend("Ana", 5), friend("Ben", 5)],
     [friend(f"F{i}") for i in range(61)], [friend("Ana", nickname="x" * 31)], [friend("Ana", nickname=7)], [friend(nickname="Ani")],
-    [friend("Ana", garage61="../me")], [friend("Ana", garage61=None)],
+    [friend("Ana", garage61="../me")], [friend("Ana", garage61=None)], [friend("Ana", callouts="ja")],
 ])
 def test_settings_reject(bad):
     with pytest.raises(SettingsError):

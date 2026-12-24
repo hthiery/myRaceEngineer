@@ -8,6 +8,7 @@ from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.flags import FlagWatcher
+from myraceengineer.friendwatch import FriendWatcher
 from myraceengineer.fuel import FuelTracker
 from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
@@ -62,6 +63,8 @@ class LiveSession:
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
+        self.friend_watch = FriendWatcher()
+        self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
@@ -195,7 +198,19 @@ class LiveSession:
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                     self.engineer.on_traffic(events["traffic"])
+                    self._watch_friends(cars, player_idx, lap_time)
                 self._announce_ranking(events["line"])
+
+    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
+        if self._last is None:
+            return
+        race = self.gaps.race if self.race is None else self.race
+        events = self.friend_watch.update(self._last.session_time, self.friends, cars, player_idx, lap_time, race)
+        if not race and any(e["kind"] == "lap" for e in events):  # im Training zählt der Platz nach Bestzeit
+            timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
+            places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
+            events = [{**e, "position": places.get(e["idx"], 0)} if e["kind"] == "lap" else e for e in events]
+        self.engineer.on_friends(events)
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""

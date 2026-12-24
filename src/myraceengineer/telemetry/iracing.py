@@ -134,6 +134,7 @@ class IRacingSource:
         classes = ir["CarIdxClass"] or []
         pit = ir["CarIdxOnPitRoad"] or []
         surfaces = _safe(lambda: ir["CarIdxTrackSurface"]) or []
+        last, best = (_safe(lambda k=k: ir[k]) or [] for k in ("CarIdxLastLapTime", "CarIdxBestLapTime"))
         cars = []
         for drv in driver_info.get("Drivers", []):
             idx = drv.get("CarIdx")
@@ -153,6 +154,8 @@ class IRacingSource:
                 on_pit_road=bool(pit[idx]) if idx < len(pit) else False,
                 class_lap_time=_opt_float(drv.get("CarClassEstLapTime")) or 0.0,
                 off_track=idx < len(surfaces) and surfaces[idx] == 0,  # irsdk_OffTrack
+                user_id=_to_int(drv.get("UserID")) or 0,
+                last_lap=_lap_time(last, idx), best_lap=_lap_time(best, idx),
             ))
         return cars, int(player)
 

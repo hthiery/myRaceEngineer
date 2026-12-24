@@ -41,6 +41,9 @@ class CarState:
     on_pit_road: bool = False
     class_lap_time: float = 0.0  # s, typische Rundenzeit der Klasse, 0 = unbekannt
     off_track: bool = False
+    user_id: int = 0  # iRacing-ID, 0 = unbekannt
+    last_lap: float | None = None  # s, letzte Runde
+    best_lap: float | None = None  # s, Bestzeit dieser Session
 
     @property
     def progress(self) -> float:

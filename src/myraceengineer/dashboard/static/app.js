@@ -1497,6 +1497,7 @@ function fillSettings() {
   testBtn.title = canTest ? "" : t("set.voiceTestNA");
   document.getElementById("set-contact-play").disabled = !canTest;
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
+  for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
@@ -1527,6 +1528,9 @@ function fillTeams(current) {
 }
 
 // Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
+/** Ein älterer Server kennt die Ansagen zu Freunden noch nicht und würde sie ablehnen. */
+const friendCallouts = () => settingsUI.data.settings.mode.callouts_version >= 7;
+
 function friendRow(friend = {}) {
   const input = (key, label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "data-friend": key, "aria-label": t(label), ...attrs });
   const nickname = input("nickname", "fr.nickname", { maxlength: 30, value: friend.nickname || "" });
@@ -1549,6 +1553,8 @@ function friendRow(friend = {}) {
       onchange: () => { delete row.dataset.autoId; linkFriend(row, true); } })),
     el("td", { class: "fr-g61 muted" }),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
+    el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "callouts", "aria-label": t("fr.callouts"), checked: friend.callouts !== false,
+      disabled: !friendCallouts() }))),
     el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
       text: "×", onclick: remove })),
   ]);
@@ -1630,7 +1636,8 @@ function collectFriends() {
   return [...document.querySelectorAll(".friend-row")].map((row) => {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
     return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()),
-      garage61: row.dataset.g61, team: input("team").checked };
+      garage61: row.dataset.g61, team: input("team").checked,
+      ...(friendCallouts() ? { callouts: input("callouts").checked } : {}) };
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 

@@ -499,8 +499,26 @@ class SimulatedSource:
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
                                  on_pit_road=idx in pits,
-                                 class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale))
+                                 class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
+                                 **(self._rival_laps(idx, int(p)) if idx else {})))
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
+
+    def rename_nearby(self, names: list[str]) -> None:
+        """Die Gegner, die beim Start am nächsten sind, heißen wie `names`: so kommen Freunde in die Demo."""
+        order = sorted(range(len(self._opponents)), key=lambda i: abs(self._opponents[i][0]))
+        opponents = list(self._opponents)
+        for i, name in zip(order, names):
+            opponents[i] = (*opponents[i][:4], name)
+        self._opponents = opponents
+
+    def _rival_laps(self, idx: int, lap: int) -> dict:
+        """Letzte und beste Rundenzeit eines Gegners; erfunden um seine Durchschnittszeit, Boxenstopps fehlen darin."""
+        done = lap - (2 if self._start_pct else 1)  # die angebrochene Runde beim fliegenden Start zählt nicht
+        if done < 1 or idx > len(self._opponents):
+            return {}
+        _, lap_time, phase, *_ = self._opponents[idx - 1]
+        times = [lap_time * self._opponent_scale * (1 + 0.004 * math.sin(2.0 * n + phase)) for n in range(1, done + 1)]
+        return {"last_lap": times[-1], "best_lap": min(times)}
 
     def _rival_time(self, i: int, start: float, t: float, lap_time: float) -> tuple[float, bool]:
         """Fahrzeit abzüglich des Boxenstopps und ob der Gegner gerade in der Boxengasse ist."""

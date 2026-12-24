@@ -467,6 +467,12 @@
                   <td><label><input type="checkbox" name="mode.coaching_callouts" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
                   <td><label><input type="checkbox" name="mode.race_callouts" value="discord" aria-labelledby="co-discord co-race"></label></td>
                 </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
+                  <td><label><input type="checkbox" name="voice.callouts" value="friends" aria-labelledby="co-friends co-training"></label></td>
+                  <td><label><input type="checkbox" name="mode.coaching_callouts" value="friends" aria-labelledby="co-friends co-coaching"></label></td>
+                  <td><label><input type="checkbox" name="mode.race_callouts" value="friends" aria-labelledby="co-friends co-race"></label></td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -711,6 +717,7 @@
                 <th scope="col" data-i18n="fr.id"></th>
                 <th scope="col">Garage61</th>
                 <th scope="col" data-i18n="fr.team"></th>
+                <th scope="col" data-i18n="fr.callouts"></th>
                 <th></th>
               </tr></thead>
               <tbody id="fr-list"></tbody>
