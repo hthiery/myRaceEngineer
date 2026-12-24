@@ -128,6 +128,7 @@ class RivalTracker:
                 if known is not None and not d.get("me"):
                     friend = friends.find(known, d)
                     rows[-1]["friend"] = None if friend is None else "team" if friend["team"] else "friend"
+                    rows[-1]["nickname"] = friend["nickname"] if friend else ""
         return sorted(rows, key=lambda r: (r["best"] is None, r["best"] or 0, r["name"]))
 
     def drivers(self) -> list[dict]:

@@ -7,8 +7,8 @@ from myraceengineer.settings import SettingsError, SettingsStore, validate
 from test_rivals import call, live_setup
 
 
-def friend(name="", uid=0, team=False):
-    return {"iracing_name": name, "iracing_id": uid, "team": team}
+def friend(name="", uid=0, team=False, nickname=""):
+    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "team": team}
 
 
 def driver(name, uid, idx=1):
@@ -32,9 +32,9 @@ def test_add_only_once():
 
 
 def test_learn_fills_in_what_is_certain():
-    known = [friend("Ana", team=True), friend("Max"), friend("", 33)]
+    known = [friend("Ana", team=True, nickname="Ani"), friend("Max"), friend("", 33)]
     session = [driver("Ana", 11), driver("Max", 21), driver("Max", 22), driver("Cem", 33)]
-    assert friends.learn(known, session) == [friend("Ana", 11, True), friend("Max"), friend("Cem", 33)]
+    assert friends.learn(known, session) == [friend("Ana", 11, True, "Ani"), friend("Max"), friend("Cem", 33)]
     assert friends.learn(known, []) == known
     both = [friend("Ana"), friend("Ana", 11)]  # keine doppelte ID
     validate({"friends": {"list": friends.learn(both, session)}})
@@ -44,7 +44,7 @@ def test_learn_fills_in_what_is_certain():
 @pytest.mark.parametrize("bad", [
     "Ana", [7], [{"name": "Ana"}], [friend()], [friend("x" * 61)], [friend("A\nB")], [friend("Ana", -1)], [friend("Ana", None)],
     [friend("Ana", True)], [friend("Ana", team=1)], [friend("Ana"), friend("ana ")], [friend("Ana", 5), friend("Ben", 5)],
-    [friend(f"F{i}") for i in range(61)],
+    [friend(f"F{i}") for i in range(61)], [friend("Ana", nickname="x" * 31)], [friend("Ana", nickname=7)], [friend(nickname="Ani")],
 ])
 def test_settings_reject(bad):
     with pytest.raises(SettingsError):
@@ -53,8 +53,8 @@ def test_settings_reject(bad):
 
 def test_settings_are_stored(tmp_path):
     store = SettingsStore(tmp_path / "settings.json")
-    store.update({"friends": {"list": [{"iracing_name": " Ana  Muster "}, friend("Max", 1), friend("Max", 2, True)]}})
-    expected = [friend("Ana Muster"), friend("Max", 1), friend("Max", 2, True)]
+    store.update({"friends": {"list": [{"iracing_name": " Ana  Muster "}, friend("Max", 1), friend("Max", 2, True, " Mäxchen  2 ")]}})
+    expected = [friend("Ana Muster"), friend("Max", 1), friend("Max", 2, True, "Mäxchen 2")]
     assert SettingsStore(tmp_path / "settings.json").get()["friends"]["list"] == expected
 
 
@@ -83,8 +83,8 @@ def test_api_marks_and_adds(tmp_path):
         assert rows()["Ana"]["friend"] is None and "friend" not in rows()["Ich"]
         assert call(srv, "/api/rivals/friend", {"idx": 1})[0] == 200
         assert ctl.store.get()["friends"]["list"] == [friend("Ana", 11)] and rows()["Ana"]["friend"] == "friend"
-        ctl.store.update({"friends": {"list": [friend("Ana", 11, True)]}})
-        assert rows()["Ana"]["friend"] == "team"
+        ctl.store.update({"friends": {"list": [friend("Ana", 11, True, "Ani")]}})
+        assert rows()["Ana"]["friend"] == "team" and rows()["Ana"]["nickname"] == "Ani"
         assert call(srv, "/api/rivals/friend", {"idx": 0})[0] == 404  # du selbst
         assert call(srv, "/api/rivals/friend", {"idx": 9})[0] == 404
         assert call(srv, "/api/rivals/friend", {"idx": None})[0] == 400

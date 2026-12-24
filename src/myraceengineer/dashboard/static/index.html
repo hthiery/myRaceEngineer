@@ -743,7 +743,18 @@
           <legend><h2 data-i18n="set.tabFriends"></h2></legend>
           <p class="muted" data-i18n="fr.intro"></p>
           <p class="muted" id="fr-empty" data-i18n="fr.empty"></p>
-          <div id="fr-list"></div>
+          <div id="fr-table" class="table-wrap">
+            <table>
+              <thead><tr>
+                <th scope="col" data-i18n="fr.nickname"></th>
+                <th scope="col" data-i18n="fr.name"></th>
+                <th scope="col" data-i18n="fr.id"></th>
+                <th scope="col" data-i18n="fr.team"></th>
+                <th></th>
+              </tr></thead>
+              <tbody id="fr-list"></tbody>
+            </table>
+          </div>
           <button type="button" id="fr-add" class="btn" data-i18n="fr.add"></button>
           <p class="muted small" data-i18n="fr.hint"></p>
         </fieldset>

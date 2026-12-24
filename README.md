@@ -47,7 +47,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
-- Freundesliste mit iRacing-Name und ID, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
+- Freundesliste mit Rufname, iRacing-Name und ID, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen

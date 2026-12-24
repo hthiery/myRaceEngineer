@@ -254,10 +254,16 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .callout-table td label { display: block; padding: 8px 10px; cursor: pointer; }
 .callout-table tbody th { font-size: inherit; font-weight: 400; color: var(--text-primary); }
 .field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-#fr-list { display: flex; flex-direction: column; gap: 6px; max-height: max(160px, calc(100vh - 470px)); overflow-y: auto; }
-.friend-row { display: grid; grid-template-columns: minmax(0, 320px) 150px auto 28px; align-items: center; justify-content: start; gap: 6px 14px; }
-.friend-row input[type="text"] { width: 100%; }
-@media (max-width: 640px) { .friend-row { grid-template-columns: minmax(0, 1fr) 28px; } .friend-row .btn-delete { grid-area: 1 / 2; } }
+#fr-table { max-height: max(180px, calc(100vh - 470px)); overflow-y: auto; }
+#fr-table table { max-width: 900px; }
+#fr-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
+#fr-table :is(th, td) { padding: 4px 14px 4px 0; text-align: left; }
+#fr-table :is(th, td):nth-child(4) { text-align: center; }
+#fr-table td:nth-child(4) label { display: block; padding: 6px; cursor: pointer; }
+#fr-table td:nth-child(4) input { accent-color: var(--series-1); width: 16px; height: 16px; vertical-align: middle; }
+#fr-table input[type="text"] { width: 100%; min-width: 110px; }
+#fr-table :is(th, td):nth-child(1) { width: 24%; }
+#fr-table :is(th, td):nth-child(2) { width: 40%; }
 .friend-icon { margin-right: 6px; color: var(--me); }
 .friend-add { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
 .friend-add .friend-icon { color: var(--text-secondary); opacity: 0.6; }

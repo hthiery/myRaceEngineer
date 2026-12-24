@@ -1214,7 +1214,7 @@ function renderRivals() {
         r.friend === null ? el("button", { type: "button", class: "friend-add", title: t("fr.remember"), "aria-label": `${t("fr.remember")}: ${r.name}`,
           onclick: () => rivalAction("friend", r.idx) }, friendIcon()) : r.friend ? friendIcon() : null,
         r.me ? `${r.name} (${t("rivals.me")})` : r.name,
-        el("div", { class: "muted small", text: [r.friend ? t(`fr.is_${r.friend}`) : null, r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
+        el("div", { class: "muted small", text: [r.friend ? t(`fr.is_${r.friend}`) : null, r.nickname, r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
       el("td", { class: "time", text: fmtTime(r.best) }),
       el("td", { class: "time", text: r.me || !mine || !r.best ? "—" : fmtDelta(mine - r.best) }),
       el("td", { class: "time", text: fmtTime(r.last) }),
@@ -1481,22 +1481,26 @@ function fillTeams(current) {
 
 // Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
 function friendRow(friend = {}) {
-  const row = el("div", { class: "friend-row" }, [
-    el("input", { type: "text", maxlength: 60, autocomplete: "off", spellcheck: "false", "data-friend": "name",
-      "aria-label": t("fr.name"), placeholder: t("fr.name"), value: friend.iracing_name || "" }),
-    el("input", { type: "text", maxlength: 10, inputmode: "numeric", autocomplete: "off", class: "num", "data-friend": "id",
-      "aria-label": t("fr.id"), placeholder: t("fr.idAuto"), value: friend.iracing_id || "" }),
-    el("label", { class: "check" }, [el("input", { type: "checkbox", "data-friend": "team", checked: !!friend.team }), el("span", { text: t("fr.team") })]),
-    el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.iracing_name || ""}`,
-      text: "×", onclick: () => { row.remove(); renderFriendsEmpty(); document.getElementById("fr-add").focus(); } }),
+  const input = (key, label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "data-friend": key, "aria-label": t(label), ...attrs });
+  const nickname = input("nickname", "fr.nickname", { maxlength: 30, value: friend.nickname || "" });
+  // ohne Rufnamen gilt der Vorname: als Platzhalter zeigen
+  const suggest = (name) => { nickname.placeholder = name.trim().split(/\s+/)[0] || ""; };
+  suggest(friend.iracing_name || "");
+  const row = el("tr", { class: "friend-row" }, [
+    el("td", {}, nickname),
+    el("td", {}, input("name", "fr.name", { maxlength: 60, value: friend.iracing_name || "", oninput: (e) => suggest(e.target.value) })),
+    el("td", {}, input("id", "fr.id", { maxlength: 10, inputmode: "numeric", class: "num", placeholder: t("fr.idAuto"), value: friend.iracing_id || "" })),
+    el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
+    el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
+      text: "×", onclick: () => { row.remove(); renderFriendsEmpty(); document.getElementById("fr-add").focus(); } })),
   ]);
   return row;
 }
 
 function renderFriendsEmpty() {
-  const list = document.getElementById("fr-list");
-  document.getElementById("fr-empty").hidden = !!list.children.length;
-  list.hidden = !list.children.length;
+  const any = !!document.getElementById("fr-list").children.length;
+  document.getElementById("fr-empty").hidden = any;
+  document.getElementById("fr-table").hidden = !any;
 }
 
 function fillFriends(friends) {
@@ -1508,8 +1512,8 @@ function fillFriends(friends) {
 function collectFriends() {
   return [...document.querySelectorAll(".friend-row")].map((row) => {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
-    return { iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()), team: input("team").checked };
-  }).filter((f) => f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
+    return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()), team: input("team").checked };
+  }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 
 document.getElementById("fr-add").addEventListener("click", () => {

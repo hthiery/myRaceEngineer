@@ -19,6 +19,7 @@ MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
 MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
+MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord")
 MODES = ("auto", "training", "coaching", "race")
@@ -144,7 +145,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
-    "list": [],  # {"iracing_name", "iracing_id" (0 = unbekannt), "team": gehört zu deinem Team}
+    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "team": gehört zu deinem Team}
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -196,21 +197,23 @@ def _friends(entries) -> list[dict]:
         raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
     result, seen = [], set()
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.keys() <= {"iracing_name", "iracing_id", "team"}:
-            raise SettingsError("Freunde: je Eintrag iracing_name, iracing_id und team erwartet")
+        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "team"}:
+            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id und team erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
-        if not isinstance(name, str) or len(name) > MAX_FRIEND_NAME or not name.isprintable():
-            raise SettingsError(f"Freunde: Name mit höchstens {MAX_FRIEND_NAME} druckbaren Zeichen erwartet")
+        nickname = entry.get("nickname", "")
+        for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME)):
+            if not isinstance(text, str) or len(text) > limit or not text.isprintable():
+                raise SettingsError(f"Freunde: {label} mit höchstens {limit} druckbaren Zeichen erwartet")
         if not isinstance(team, bool):
             raise SettingsError("Freunde: team: true/false erwartet")
         name, uid = " ".join(name.split()), _int(entry.get("iracing_id", 0), f"Freunde: iRacing-ID von {name or '?'}", 0, 10**9)
         if not name and not uid:
-            raise SettingsError("Freunde: iRacing-Name oder iRacing-ID fehlt")
+            raise SettingsError(f"Freunde: iRacing-Name oder iRacing-ID fehlt{f' bei {nickname}' if nickname else ''}")
         key = uid or name.casefold()  # Namensvettern mit verschiedenen IDs sind erlaubt
         if key in seen:
             raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
         seen.add(key)
-        result.append({"iracing_name": name, "iracing_id": uid, "team": team})
+        result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid, "team": team})
     return result
 
 
