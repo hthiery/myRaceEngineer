@@ -1,10 +1,12 @@
 from types import SimpleNamespace
 
+import pytest
+
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.friend import FriendGroup, FriendHistory, FriendWatcher, matches, watched
 from myraceengineer.gaps import CarState
 from myraceengineer.garage61 import Garage61Service, driver_name, full_name
-from myraceengineer.settings import SettingsStore, validate
+from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.voice.speaker import CallbackSpeaker
 
 
@@ -45,6 +47,18 @@ def test_events(tmp_path):
     assert FriendHistory(tmp_path / "friend_times.json").times("max", "Ring|")[0]["lap_time"] == 90.0
 
 
+def test_new_session_starts_the_clock_again():
+    watcher = FriendWatcher()
+
+    def step(t, cars, race):
+        return [e["kind"] for e in watcher.update(t, "Max", cars, 0, _rows(), 100.0, race)]
+
+    assert step(3000, _cars(), False) == ["here"]
+    assert step(3001, _cars(off_track=True), False) == ["off"]
+    assert step(5, _cars(off_track=True), True) == ["off"]  # Rennen: die Sessionzeit beginnt bei 0
+    assert step(6, _cars()[:1], True) == [] and step(16, _cars()[:1], True) == ["gone"]
+
+
 def test_without_name_or_driver():
     watcher = FriendWatcher()
     assert watcher.update(0, "", _cars(), 0, _rows(), 100.0, True) == []
@@ -63,6 +77,10 @@ def test_callouts():
 
 def test_setting_and_migration(tmp_path):
     assert validate({"friend": {"name": "  Max   Muster "}})["friend"]["name"] == "Max Muster"
+    assert validate({"friend": {"name": "Muster, Max_1 (GER)"}})["friend"]["name"] == "Muster, Max_1 (GER)"  # aus Garage61
+    for bad in ("Max\nMuster", "x" * 61):
+        with pytest.raises(SettingsError):
+            validate({"friend": {"name": bad}})
     path = tmp_path / "settings.json"
     path.write_text('{"mode": {"race_callouts": ["laps"], "callouts_version": 6}}', encoding="utf-8")
     assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps", "friend"]
