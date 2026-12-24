@@ -1659,6 +1659,9 @@ class RaceEngineer:
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
+    def say_plan(self, text: str) -> None:
+        self._say(text, PRIO_PIT, "pit", ttl=30)
+
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
         self.history.append({"time": time.time(), "kind": kind, "text": text})
         self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))

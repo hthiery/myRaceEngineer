@@ -22,6 +22,11 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören
 - Seite „Funktionen“ in den Einstellungen: jede Funktion mit einem Schalter an oder aus
 
+**Stintplan (lange Rennen)**
+- Fahrerreihenfolge, Stintlänge oder feste Wechselzeiten, Vor-/Nachlauf und Pflichtstopps unter Einstellungen → Stintplan
+- Erinnerungen an den Boxenstopp; wer als Nächster dran ist, wird vorgewarnt (dafür läuft die App mit demselben Plan auch bei ihm)
+- Plan im Dashboard und im Overlay; iRacing liefert weder Pflichtstopps noch alle Teamfahrer, beides wird eingetragen
+
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse
@@ -159,6 +164,7 @@ src/myraceengineer/
     progress.py             Restzeit, Platzwechsel, Zusammenfassung
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
+    stints.py               Stintplan: Fahrerwechsel und Pflichtstopps
     gaps.py                 Abstände und Verkehr
     penalties.py            Incident-Grenzen
     weather.py              Regen, Streckennässe und Reifenwahl

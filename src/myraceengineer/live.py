@@ -19,6 +19,7 @@ from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
+from myraceengineer.stints import StintWatcher
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
@@ -59,9 +60,12 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.stints = StintWatcher()
+        self.race_length: float | None = None  # Dauer des Rennens laut iRacing, auch schon im Training
+        self._race_start: float | None = None  # Sessionzeit beim Rennstart, falls die Restzeit fehlt
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
+        self.watch_cfg = {**{k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}, "stints": None}  # setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
@@ -182,6 +186,31 @@ class LiveSession:
             return
         self.alltime = {**best, "new": new} if best else None
 
+    def _plan_stints(self, session_time: float, remain: float | None, on_pit_road: bool) -> None:
+        """Stintplan fortschreiben und fällige Erinnerungen ansagen (nur im Rennen)."""
+        race = self.gaps.race if self.race is None else self.race
+        if not race:
+            return
+        total, laps = self._race_total
+        lap_time = self._gap_lap_time()
+        if not total and laps and lap_time:
+            total = laps * lap_time
+        if self._race_start is None:
+            self._race_start = session_time
+        t = total - remain if total and remain is not None and remain <= total else session_time - self._race_start
+        lang = self.engineer.lang if self.engineer is not None else "de"
+        for text in self.stints.update(self.watch_cfg["stints"], t, total, lap_time, on_pit_road, lang):
+            if self.engineer is not None:
+                self.engineer.say_plan(text)
+
+    def idle_tick(self, info: dict) -> None:
+        """Du sitzt nicht im Auto (Teamkollege fährt): nur der Stintplan läuft weiter."""
+        with self._lock:
+            if info.get("time_total") or info.get("laps_total"):
+                self._race_total = info.get("time_total"), info.get("laps_total")
+            self.race_length = info.get("race_time_total") or self.race_length
+            self._plan_stints(info["session_time"], info.get("remain"), bool(info.get("on_pit_road")))
+
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
@@ -223,6 +252,7 @@ class LiveSession:
             if self.hazards.remind(hazard, self.flags.yellow and cfg["flags"]["yellow"]):
                 flags.append("hazard")
             damage = self.damage.update(now, info, s.rpm, s.on_pit_road, cfg["damage"])
+            self._plan_stints(s.session_time, s.session_time_remain, s.on_pit_road)
             progress = self.progress.update(
                 now, race, s.lap, s.session_time_remain, s.session_laps_remain, self._race_total,
                 self.gaps.class_position or self.gaps.position or 0, self._grid, s.on_pit_road, self.flags.checkered, cfg["progress"])
@@ -277,6 +307,7 @@ class LiveSession:
             self.setups.on_car_state(info)
             if info:
                 self._race_total = info.get("time_total"), info.get("laps_total")
+                self.race_length = info.get("race_time_total") or self.race_length
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
@@ -398,6 +429,8 @@ class LiveSession:
                 "reference": reference if ref is not None else None,
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
+                "stints": self.stints.view,
+                "race_length": self.race_length,
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),

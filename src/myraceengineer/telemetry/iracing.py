@@ -28,6 +28,7 @@ class IRacingSource:
         self._last_tick: int | None = None
         self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
         self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
+        self.idle = None  # setzt feed(): der Stintplan läuft auch, wenn ein Teamkollege fährt
         self._rivals_due = 0.0
         self.last_loop = 0.0  # Lebenszeichen für die Selbstprüfung, auch ohne Messpunkte in der Garage
 
@@ -88,6 +89,8 @@ class IRacingSource:
             self._last_tick = tick
             if fresh and self.rivals is not None and int(tick) % 2 == 0:  # 30 pro Sekunde reichen
                 self._feed_rivals()
+            if fresh and not ir["IsOnTrack"] and self.idle is not None and int(tick) % 60 == 0:  # 1 pro Sekunde
+                self._feed_idle()
             if fresh and ir["IsOnTrack"]:
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
@@ -193,6 +196,16 @@ class IRacingSource:
             })
         return rows
 
+    def _feed_idle(self) -> None:
+        """Teamkollege fährt: Rennzeit und Boxengasse des eigenen Autos für den Stintplan."""
+        info = self.briefing_info()
+        if not info or info.get("time") is None:
+            return
+        player = (self._ir["DriverInfo"] or {}).get("DriverCarIdx")
+        pit = _safe(lambda: self._ir["CarIdxOnPitRoad"][player]) if player is not None else False
+        self.idle({"session_time": info["time"], "remain": _remaining(self._ir["SessionTimeRemain"], 1e6),
+                   "time_total": info["time_total"], "laps_total": info["laps_total"], "race_time_total": info["race_time_total"], "on_pit_road": bool(pit)})
+
     def briefing_info(self) -> dict | None:
         """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
 
@@ -235,6 +248,8 @@ class IRacingSource:
             "class_size": sum(1 for d in drivers if d.get("CarClassID") == my_class) or None,
             "fuel_level": _opt_float(ir["FuelLevel"]),
             "laps_total": _session_laps(session.get("SessionLaps")),
+            "race_time_total": next((_session_seconds(s.get("SessionTime")) for s in sessions
+                                     if "race" in str(s.get("SessionType", "")).lower()), None),
             "time_total": _session_seconds(session.get("SessionTime")),
             "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
             "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),

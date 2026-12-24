@@ -236,7 +236,8 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
-        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress")}
+        self.session.watch_cfg = {**{k: settings[k] for k in ("spotter", "flags", "damage", "progress")},
+                                  "stints": settings["stints"] if settings["features"]["stints"] else None}
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],

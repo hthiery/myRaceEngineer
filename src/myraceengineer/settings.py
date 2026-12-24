@@ -141,8 +141,20 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+DEFAULTS["stints"] = {  # siehe stints.py
+    "race_minutes": 0,  # nur für die Vorschau vor dem Rennen; 0 = Länge aus iRacing
+    "start_time": "",  # Rennstart als HH:MM, für Uhrzeiten in der Vorschau
+    "drivers": [],  # Reihenfolge, der erste startet
+    "me": "",  # mein Name in dieser Liste
+    "stint_minutes": 45,
+    "change_minutes": [],  # feste Zeitpunkte statt gleich langer Stints
+    "window_laps": 2,
+    "mandatory_stops": 0,
+}
+
 # Zusatzfunktionen, die sich auf der Seite "Funktionen" ein- und ausschalten lassen (Texte: feat.<name> in i18n.js)
 EXTRA_FEATURES: dict[str, bool] = {
+    "stints": False,  # Fahrerwechsel und Pflichtstopps planen, siehe stints.py
 }
 
 # Hauptschalter je Funktion. Bei Ansagearten gilt er vor der Auswahl je Modus, die dabei erhalten bleibt.
@@ -280,6 +292,21 @@ def validate(data: dict, base: dict | None = None) -> dict:
         if not isinstance(values, list) or len(values) > 12:
             raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
+    st = result["stints"]
+    if not isinstance(st["drivers"], list) or len(st["drivers"]) > 16 or not all(isinstance(d, str) and len(d) <= 60 for d in st["drivers"]):
+        raise SettingsError("stints.drivers: höchstens 16 Namen")
+    st["drivers"] = [" ".join(d.split()) for d in st["drivers"] if d.strip()]
+    if not isinstance(st["me"], str) or len(st["me"]) > 60:
+        raise SettingsError("stints.me: höchstens 60 Zeichen")
+    if not isinstance(st["start_time"], str) or (st["start_time"] and not re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", st["start_time"])):
+        raise SettingsError("stints.start_time: Uhrzeit wie 20:00")
+    for key, low, high in (("race_minutes", 0, 2880), ("stint_minutes", 0, 600), ("window_laps", 0, 20), ("mandatory_stops", 0, 30)):
+        if not isinstance(st[key], int) or isinstance(st[key], bool) or not low <= st[key] <= high:
+            raise SettingsError(f"stints.{key}: ganze Zahl von {low} bis {high}")
+    if not isinstance(st["change_minutes"], list) or len(st["change_minutes"]) > 30 or not all(
+            isinstance(m, (int, float)) and 0 < m <= 2880 for m in st["change_minutes"]):
+        raise SettingsError("stints.change_minutes: Minuten von 1 bis 2880")
 
     dc = result["discord"]
     for key in ("enabled", "display"):
