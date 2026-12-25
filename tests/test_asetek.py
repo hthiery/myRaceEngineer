@@ -137,10 +137,34 @@ def test_repeated_when_getting_into_the_car(runtime, monkeypatch):
     assert count() == 2
 
 
-@pytest.mark.parametrize("changes, words", [({"loaded": "GT3"}, None), ({"announce": False, "loaded": "F1"}, None),
+@pytest.mark.parametrize("changes, words", [({"loaded": "GT3"}, None), ({"loaded": "F1", "kinds": ["laps"]}, None),
                                             ({"enabled": False}, None), ({}, "Preset GT3")])
 def test_silent_unless_needed(runtime, changes, words):
+    changes = dict(changes)
+    if kinds := changes.pop("kinds", None):
+        runtime.store.update({"callouts": {m: kinds for m in ("training", "qualifying", "race", "coaching")}})
     runtime.store.update({"asetek": {"enabled": True, "presets": {"gt": "GT3"}, **changes}})
     runtime.demo.start(scenario="battle")
     wait_for(lambda: runtime.snapshot().get("connected"))
     assert any("Preset" in x or "Setting" in x for x in runtime.said) == bool(words) and (not words or any(words in x for x in runtime.said))
+
+
+def test_waits_for_the_mode_until_the_session_type_is_known(runtime):
+    """Automatik: Solange die Sessionart fehlt, gälte Training; angesagt wird erst im richtigen Modus."""
+    from dataclasses import replace
+
+    from myraceengineer.telemetry.simulated import SimulatedSource
+
+    wrong = {"asetek": {"enabled": True, "presets": {"gt": "GT3"}, "loaded": "F1"}}
+    for chosen, expected in (("race", 1), ("training", 0)):
+        runtime.store.update({**wrong, "callouts": {m: ["asetek"] if m == chosen else [] for m in ("training", "race")}})
+        source, runtime.said[:] = SimulatedSource(laps=1, realtime=False), []
+        info = replace(source.session_info(), session_type=None)
+        source.session_info = lambda info=info: info
+        _, ctl = runtime.begin(source)
+        ctl.announce_preset()
+        assert not any("Setting" in x for x in runtime.said)
+        ctl.set_session_type("Race")
+        assert sum("Setting" in x for x in runtime.said) == expected
+        ctl.set_session_type("Practice")
+        runtime.end()

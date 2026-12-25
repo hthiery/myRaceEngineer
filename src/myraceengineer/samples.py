@@ -96,6 +96,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_minutes": _progress("minutes", n=10), "prog_laps": _progress("laps", n=3), "prog_half": _progress("half", minutes=15, laps=None),
     "prog_gained": _progress("gained", n=1, position=5), "prog_lost": _progress("lost", n=2, position=7),
     "prog_summary": _progress("summary", position=5, gained=3),
+    "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
+    "as_needed": lambda e: e.announce_preset("GT3", ""),
     "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
     "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
     "fr_best": lambda e: e.announce_friend_times([("Max", 87.9), ("Eva", 88.4)], own=88.1),
@@ -121,7 +123,7 @@ KINDS = {
     "flags": ("flag_green", "flag_yellow_at", "flag_hazard", "flag_yellow", "flag_clear", "flag_blue", "flag_debris", "flag_black", "flag_white", "flag_checkered"),
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
-    "discord": ("dc_joined", "dc_left"),
+    "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }
 

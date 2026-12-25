@@ -86,9 +86,27 @@ def _callouts_section(raw: dict) -> None:
     raw.get("mode", {}).pop("callouts_version", None)
 
 
+def _asetek(raw: dict) -> None:
+    """Die Ansage zum Preset war ein Schalter für alle Modi und ist jetzt je Modus wählbar."""
+    section = raw.get("asetek", {})
+    wanted = section.pop("announce", True) is not False
+    chosen = raw.setdefault("callouts", {})
+    if wanted:
+        for kinds in chosen.values():
+            if isinstance(kinds, list) and "asetek" not in kinds:
+                kinds.append("asetek")
+        return
+    around = ["weather", "spotter", "flags", "damage"]
+    for mode, kinds in {"training": ["sectors", "laps", "incidents", "gaps", *around, "discord", "friends", "rejoin"],
+                        "qualifying": ["sectors", "laps", "incidents", "gaps", *around, "friends", "rejoin"],
+                        "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", *around, "progress", "friends", "rejoin"],
+                        "coaching": ["laps", "incidents", "gaps", *around, "discord", "friends", "rejoin"]}.items():
+        chosen.setdefault(mode, kinds)  # sonst gälte der Standard, und die Ansage wäre wieder an
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek)
 VERSION = len(STEPS)
 
 

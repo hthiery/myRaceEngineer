@@ -40,7 +40,7 @@ from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin"})
+                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek"})
 
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1
@@ -933,8 +933,10 @@ class RaceEngineer:
 
     def announce_preset(self, preset: str, loaded: str) -> None:
         """Lenkrad-Preset passt nicht zum Auto (loaded leer = noch nie bestätigt), siehe asetek.py."""
+        if "asetek" not in self.callouts:
+            return
         text = self._t["as_mismatch" if loaded else "as_needed"].format(preset=preset, loaded=loaded)
-        self._say(text, PRIO_LAP, "info", ttl=30)
+        self._say(text, PRIO_LAP, "asetek", ttl=30)
 
     def announce_mode(self, mode: str) -> None:
         self._say(self._t[f"mode_{mode}"], PRIO_LAP, "info")

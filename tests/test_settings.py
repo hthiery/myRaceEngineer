@@ -264,9 +264,9 @@ def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"voice": {"callouts": ["laps", "gaps"]}, "mode": {"callouts_version": 8}}), encoding="utf-8")
     store = SettingsStore(path)
-    assert callouts_for("qualifying", store.get()) == ["laps", "gaps"]  # galt dort bisher
+    assert callouts_for("qualifying", store.get()) == ["laps", "gaps", "asetek"]  # galt dort bisher
     store.update({"callouts": {"qualifying": ["laps", "corners"]}})
-    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps"]
+    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek"]
     assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
 
 
@@ -295,7 +295,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -308,7 +308,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
 
     ctl.set_session_type("Race")
     assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                                                         "spotter", "flags", "damage", "progress", "friends", "rejoin"}
+                                                         "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
     assert ctl.status()["mode"] == "race"
@@ -318,7 +318,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert spoken[-1].startswith("Trainingsmodus")
 
     store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
-    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"} and live.external is not None
+    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"} and live.external is not None
     assert spoken[-1].startswith("Coaching")
     engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
     store.update({"mode": {"active": "training"}})

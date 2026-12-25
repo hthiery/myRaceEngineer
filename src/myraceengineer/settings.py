@@ -25,7 +25,7 @@ MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek")
 MODES = ("auto", "training", "qualifying", "race", "coaching")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -47,13 +47,13 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
     },
     "callouts": {  # welche Ansagen in welchem Modus kommen
-        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
-        "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin"],
+        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"],
+        "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek"],
         # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
         "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "friends", "rejoin"],
+                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek"],
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
-        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
+        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"],
     },
     "voice": {
         "enabled": True,
@@ -153,7 +153,6 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
 
 DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
     "enabled": False,
-    "announce": True,  # beim Start der Session ansagen, wenn das Preset nicht passt
     "presets": dict.fromkeys(asetek.KINDS, ""),  # Fahrzeugart -> Name des Presets in RaceHub
     "cars": {},  # Autoname -> Preset, geht vor
     "loaded": "",  # zuletzt vom Fahrer als geladen bestätigt
@@ -241,9 +240,8 @@ def _asetek(a: dict) -> dict:
             raise SettingsError(f"Asetek, {what}: Text mit höchstens {top} Zeichen erwartet")
         return value.strip()
 
-    for key in ("enabled", "announce"):
-        if not isinstance(a[key], bool):
-            raise SettingsError(f"asetek.{key}: true/false erwartet")
+    if not isinstance(a["enabled"], bool):
+        raise SettingsError("asetek.enabled: true/false erwartet")
     if not isinstance(a["presets"], dict) or not a["presets"].keys() <= set(asetek.KINDS):
         raise SettingsError("asetek.presets: unbekannte Fahrzeugart")
     if not isinstance(a["cars"], dict) or len(a["cars"]) > asetek.MAX_CARS:

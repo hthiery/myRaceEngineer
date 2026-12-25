@@ -27,7 +27,8 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
     path = write(tmp_path, V9)
     before = path.read_bytes()
     data = SettingsStore(path).get()
-    assert data["callouts"] == {"training": ["laps", "gaps"], "qualifying": ["laps"], "race": ["fuel", "pit"], "coaching": []}
+    assert data["callouts"] == {"training": ["laps", "gaps", "asetek"], "qualifying": ["laps", "asetek"], "race": ["fuel", "pit", "asetek"],
+                                "coaching": ["asetek"]}
     assert data["mode"] == {"active": "race"} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert list(saved)[0] == "version" and saved.pop("version") == VERSION and saved == data  # gleich umgestellt gespeichert
@@ -40,7 +41,9 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
 @pytest.mark.parametrize("version", range(VERSION))
 def test_every_old_version_becomes_valid(tmp_path, version):
     old = {"voice": {"callouts": ["laps"]}, "mode": {"race_callouts": ["laps"], "coaching_callouts": ["laps"]}}
-    if version:
+    if version >= 10:  # seitdem stehen die Ansagen zusammen
+        old = {"version": version, "mode": {}, "callouts": {"training": ["laps"], "race": ["laps"], "coaching": ["laps"]}}
+    elif version:
         old["mode"]["callouts_version"] = version
     assert file_version(old) == version and migrate(old) == version
     assert validate(old)["callouts"]["race"] and "version" not in old and "callouts_version" not in old["mode"]
@@ -111,3 +114,15 @@ def test_steps_and_kinds():
     assert VERSION == len(STEPS) >= 10
     assert set(DEFAULTS["callouts"]) == {"training", "qualifying", "race", "coaching"}
     assert all(set(kinds) <= set(CALLOUT_KINDS) for kinds in DEFAULTS["callouts"].values())
+
+
+def test_preset_callout_becomes_a_choice_per_mode():
+    old = {"version": 10, "asetek": {"enabled": True}, "callouts": {"training": ["laps"], "race": []}}
+    migrate(old)
+    new = validate(old)["callouts"]
+    assert new["training"] == ["laps", "asetek"] and new["race"] == ["asetek"] and "asetek" in new["coaching"]
+    off = {"version": 10, "asetek": {"announce": False}, "callouts": {"training": ["laps"]}}
+    migrate(off)
+    assert "announce" not in off["asetek"]
+    new = validate(off)["callouts"]
+    assert new["training"] == ["laps"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
