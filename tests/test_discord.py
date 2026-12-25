@@ -111,6 +111,10 @@ def grants(monkeypatch, *results):
     return calls
 
 
+def event(kind, uid, name):
+    return {"kind": kind, "name": name, "id": uid, "names": [name, name.lower()]}
+
+
 def collect(client, count, seconds=3):
     events, end = [], time.monotonic() + seconds
     while len(events) < count and time.monotonic() < end:
@@ -133,8 +137,8 @@ def test_login_once_then_follow_the_channel(fake, access, monkeypatch):
     fake.event("VOICE_STATE_UPDATE", state("3", "Änne", self_mute=True))
     fake.event("SPEAKING_STOP", {"user_id": "3"})
     fake.event("VOICE_STATE_DELETE", state("2", "Max"))
-    assert collect(client, 4) == [{"kind": "joined", "name": "Änne"}, {"kind": "speaking", "name": "Änne"},
-                                  {"kind": "silent", "name": "Änne"}, {"kind": "left", "name": "Max"}]
+    assert collect(client, 4) == [event("joined", "3", "Änne"), {"kind": "speaking", "name": "Änne"},
+                                  {"kind": "silent", "name": "Änne"}, event("left", "2", "Max")]
     assert client.members["3"]["muted"] and "2" not in client.members
 
     fake.channel = {"id": "11", "name": "Team", "voice_states": [state("1", "Ich")]}
@@ -235,7 +239,8 @@ def test_link_follows_the_settings(fake, tmp_path, monkeypatch):
         assert link.status()["channel"] == "Boxenfunk" and [m["me"] for m in link.status()["members"]] == [True, False]
         fake.event("VOICE_STATE_CREATE", state("3", "Eva"))
         wait_for(lambda: said)
-        assert said == [[{"kind": "joined", "name": "Eva"}]]
+        assert said == [[event("joined", "3", "Eva")]]
+        assert link.people() == [{"id": "3", "name": "Eva"}, {"id": "2", "name": "Max"}]
         fake.conn.shutdown(socket.SHUT_RDWR)  # Discord wird beendet und wieder gestartet
         wait_for(lambda: link.status()["state"] != "ok")
         wait_for(lambda: link.status()["state"] == "ok")
@@ -292,7 +297,7 @@ def test_settings_names_and_api(tmp_path):
                  tmp_path / "sessions", tmp_path / "voices")
     try:
         server = rt.open_dashboard("127.0.0.1", 0)
-        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off"}
+        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off", "people": [], "avatars": {}}
         assert rt.snapshot()["discord"] == {"state": "off"}
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None

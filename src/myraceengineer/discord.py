@@ -23,6 +23,9 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer.avatars import Avatars
+from myraceengineer.friends import learn_discord
+
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 SCOPES = ("rpc", "rpc.voice.read")
 HANDSHAKE, FRAME, CLOSE, PING, PONG = range(5)
@@ -174,7 +177,7 @@ class Client:
     def __init__(self, client_id: str, cancelled: Callable[[], bool] = lambda: False) -> None:
         self.client_id = client_id
         self.channel: dict | None = None  # {"id", "name"}
-        self.members: dict[str, dict] = {}  # Benutzer-ID -> {"name", "speaking", "muted"}
+        self.members: dict[str, dict] = {}  # Benutzer-ID -> {"name", "names", "avatar" (Kennung oder None), "speaking", "muted"}
         self.user_id: str | None = None
         self._cancelled = cancelled
         self._pipe = open_pipe()
@@ -250,10 +253,11 @@ class Client:
         if event in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"):
             user, known = data["user"]["id"], self.members.get(data["user"]["id"])
             self.members[user] = {**_member(data), "speaking": bool(known and known["speaking"])}
-            return [] if known or user == self.user_id else [{"kind": "joined", "name": self.members[user]["name"]}]
+            return [] if known or user == self.user_id else [_event("joined", user, self.members[user])]
         if event == "VOICE_STATE_DELETE":
-            gone = self.members.pop(data["user"]["id"], None)
-            return [{"kind": "left", "name": gone["name"]}] if gone and data["user"]["id"] != self.user_id else []
+            user = data["user"]["id"]
+            gone = self.members.pop(user, None)
+            return [_event("left", user, gone)] if gone and user != self.user_id else []
         if event in ("SPEAKING_START", "SPEAKING_STOP"):
             member, speaking = self.members.get(data["user_id"]), event == "SPEAKING_START"
             if member and member["speaking"] != speaking:
@@ -327,8 +331,13 @@ class Client:
 
 def _member(state: dict) -> dict:
     user, voice = state["user"], state.get("voice_state") or {}
-    return {"name": state.get("nick") or user.get("global_name") or user.get("username") or "?", "speaking": False,
+    names = [n for n in (state.get("nick"), user.get("global_name"), user.get("username")) if n]
+    return {"name": names[0] if names else "?", "names": names, "avatar": user.get("avatar"), "speaking": False,
             "muted": any(voice.get(k) for k in ("mute", "self_mute", "deaf", "self_deaf"))}
+
+
+def _event(kind: str, uid: str, member: dict) -> dict:
+    return {"kind": kind, "name": member["name"], "id": uid, "names": member["names"]}
 
 
 # --- Zugang --------------------------------------------------------------------------
@@ -405,6 +414,9 @@ class DiscordLink:
         self._changed, self._closed = threading.Event(), False
         self._may_ask = False  # Discord drängt sich nur nach einem Klick in den Vordergrund, nicht beim Start
         self._status: dict = {"state": "off"}
+        self._people: dict[str, dict] = {}  # wer seit dem Start im Sprachkanal war: ID -> Person, nur im Speicher
+        self.avatars = Avatars(path.parent / "discord-avatars" if path else None)
+        self.avatars.keep(self._friend_ids(store.get()))
         self._thread: threading.Thread | None = None
         store.subscribe(self._on_settings)
         if store.get()["discord"]["enabled"]:
@@ -412,6 +424,28 @@ class DiscordLink:
 
     def status(self) -> dict:
         return self._status
+
+    def people(self) -> list[dict]:
+        """Vorschläge für die Freundesliste."""
+        return sorted(({"id": uid, "name": m["name"]} for uid, m in list(self._people.items())), key=lambda p: p["name"].casefold())
+
+    def _meet(self, client: Client) -> None:
+        """Personen im Kanal merken und in der Freundesliste fehlende IDs nachtragen."""
+        others = {uid: m for uid, m in client.members.items() if uid != client.user_id}
+        self._people.update(others)
+        known = self._store.get()["friends"]["list"]
+        new = learn_discord(known, {uid: m["names"] for uid, m in others.items()})
+        if new != known:
+            try:
+                self._store.update({"friends": {"list": new}})
+            except (OSError, ValueError) as exc:
+                print(f"Freundesliste nicht ergänzt: {exc}")
+        ids = self._friend_ids(self._store.get())
+        self.avatars.want({uid: m["avatar"] for uid, m in self._people.items() if uid in ids})
+
+    @staticmethod
+    def _friend_ids(settings: dict) -> set[str]:
+        return {f["discord_id"] for f in settings["friends"]["list"] if f["discord_id"]}
 
     def reconnect(self) -> None:
         """Von Hand neu verbinden; Discord darf dabei um Zustimmung fragen."""
@@ -427,6 +461,8 @@ class DiscordLink:
             self._thread.join(3)
 
     def _on_settings(self, old: dict, new: dict) -> None:
+        if old["friends"] != new["friends"]:
+            self.avatars.keep(self._friend_ids(new))
         keys = ("enabled", "client_id", "client_secret")
         before, after = old["discord"], new["discord"]
         if any(before[k] != after[k] for k in keys):
@@ -446,7 +482,8 @@ class DiscordLink:
         channel = client.channel if client else None
         self._status = {
             "state": state, "message": message, "channel": channel["name"] if channel else None, "in_channel": channel is not None,
-            "members": [dict(m, me=uid == client.user_id) for uid, m in client.members.items()] if client else []}
+            "members": [{**{k: v for k, v in m.items() if k != "names"}, "avatar": self.avatars.url(uid), "me": uid == client.user_id}
+                        for uid, m in client.members.items()] if client else []}
 
     def _ask(self) -> bool:
         allowed, self._may_ask = self._may_ask, False
@@ -495,6 +532,7 @@ class DiscordLink:
             client.watch()
             while not self._changed.is_set():
                 self._set("ok", client=client)
+                self._meet(client)
                 events = [e for e in client.poll(0.25) if e["kind"] in ("joined", "left")]
                 if events:
                     self._set("ok", client=client)

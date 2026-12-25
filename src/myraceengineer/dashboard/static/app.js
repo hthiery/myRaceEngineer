@@ -1109,12 +1109,15 @@ function renderDiscord(d) {
   document.getElementById("dc-channel").textContent = discordChannel(d);
   document.getElementById("dc-members").replaceChildren(...d.members.map((m) => {
     const state = m.speaking ? t("dc.speaking") : m.muted ? t("dc.muted") : "";
-    const li = el("li", { class: m.speaking ? "is-speaking" : m.muted ? "is-muted" : "", title: state, text: m.name });
+    const li = el("li", { class: m.speaking ? "is-speaking" : m.muted ? "is-muted" : "", title: state }, m.avatar ? avatarImg(m.avatar) : null);
+    li.append(m.name);
     if (m.muted) li.insertAdjacentHTML("beforeend", '<svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg>');
     if (state) li.append(el("span", { class: "sr-only", text: ` ${state}` }));
     return li;
   }));
 }
+/** Profilbild eines Freundes; der Name steht immer daneben. */
+function avatarImg(src) { return el("img", { class: "dc-avatar", src, alt: "", width: 24, height: 24, onerror: (e) => { e.target.hidden = true; } }); }
 function discordChannel(d) { return !d.in_channel ? t("dc.none") : d.channel || t("dc.call"); }
 
 function renderLive() {
@@ -1600,6 +1603,37 @@ const friendCallouts = () => calloutsVersion() >= 7;
 const calloutsVersion = () => (settingsUI.data.settings.callouts ? Infinity : settingsUI.data.settings.mode.callouts_version);
 const calloutsOf = (st) => st.callouts ?? { training: st.voice.callouts, qualifying: st.mode.qualifying_callouts, race: st.mode.race_callouts, coaching: st.mode.coaching_callouts };
 
+/** Ein älterer Server kennt die Zuordnung zu Discord noch nicht und würde sie ablehnen. */
+const friendDiscord = () => !!settingsUI.discordPeople || (settingsUI.data.settings.friends?.list ?? []).some((f) => "discord" in f);
+
+/** Wer seit dem Start im Sprachkanal war, als Vorschläge; bei einem eindeutigen Namen ist auch die ID bekannt. */
+async function loadDiscordPeople() {
+  const d = await getJSON("/api/discord").catch(() => null);
+  if (!d?.people) return;
+  settingsUI.discordPeople = d.people;
+  settingsUI.discordAvatars = d.avatars ?? {};
+  document.querySelectorAll(".friend-row").forEach(showAvatar);
+  const names = [...new Set(d.people.map((p) => p.name))], list = document.getElementById("fr-discord");
+  if (list.dataset.key !== names.join("\n")) {
+    list.dataset.key = names.join("\n");
+    list.replaceChildren(...names.map((value) => el("option", { value })));
+  }
+  for (const input of document.querySelectorAll('[data-friend="discord"]')) input.disabled = false;
+}
+
+function discordId(name) {
+  const hits = (settingsUI.discordPeople ?? []).filter((p) => p.name === name.trim());
+  return hits.length === 1 ? hits[0].id : "";  // sonst trägt die Anwendung sie später nach
+}
+
+/** Profilbild vor dem Discord-Namen; es kommt erst, wenn der Freund gespeichert ist. */
+function showAvatar(row) {
+  const box = row.querySelector(".fr-avatar"), src = settingsUI.discordAvatars?.[row.dataset.discordId] ?? "";
+  if (box.dataset.src === src) return;
+  box.dataset.src = src;
+  box.replaceChildren(...(src ? [avatarImg(src)] : []));
+}
+
 function friendRow(friend = {}) {
   const input = (key, label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "data-friend": key, "aria-label": t(label), ...attrs });
   const nickname = input("nickname", "fr.nickname", { maxlength: 30, value: friend.nickname || "" });
@@ -1621,6 +1655,8 @@ function friendRow(friend = {}) {
     el("td", {}, input("id", "fr.id", { maxlength: 10, inputmode: "numeric", class: "num", placeholder: t("fr.idAuto"), value: friend.iracing_id || "",
       onchange: () => { delete row.dataset.autoId; linkFriend(row, true); } })),
     el("td", { class: "fr-g61 muted" }),
+    el("td", {}, el("div", { class: "fr-discord" }, [el("span", { class: "fr-avatar" }), input("discord", "fr.discord", { maxlength: 60, list: "fr-discord", value: friend.discord || "", disabled: !friendDiscord(),
+      title: t("fr.discordHint"), onchange: (e) => { row.dataset.discordId = discordId(e.target.value); showAvatar(row); } })])),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "callouts", "aria-label": t("fr.callouts"), checked: friend.callouts !== false,
       disabled: !friendCallouts() }))),
@@ -1628,6 +1664,8 @@ function friendRow(friend = {}) {
       text: "×", onclick: remove })),
   ]);
   row.dataset.g61 = friend.garage61 || "";
+  row.dataset.discordId = friend.discord_id || "";
+  showAvatar(row);
   linkFriend(row);
   return row;
 }
@@ -1698,7 +1736,7 @@ function fillFriends(friends) {
   document.getElementById("set-tab-friends").hidden = !friends;  // ein älterer Server kennt sie noch nicht
   document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map((f) => friendRow(f)));
   renderFriendsEmpty();
-  if (friends) loadG61Drivers();
+  if (friends) { loadG61Drivers(); loadDiscordPeople(); }
 }
 
 function collectFriends() {
@@ -1706,10 +1744,12 @@ function collectFriends() {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
     return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()),
       garage61: row.dataset.g61, team: input("team").checked,
+      ...(friendDiscord() ? { discord: input("discord").value.trim(), discord_id: row.dataset.discordId } : {}),
       ...(friendCallouts() ? { callouts: input("callouts").checked } : {}) };
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 
+setInterval(() => { if (panelShown("set-panel-friends")) loadDiscordPeople(); }, 3000);
 document.getElementById("fr-add").addEventListener("click", () => {
   const row = friendRow();
   document.getElementById("fr-list").append(row);

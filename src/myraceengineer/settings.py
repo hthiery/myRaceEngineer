@@ -159,7 +159,7 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
-    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "team", "callouts" (Ansagen): gehört zu deinem Team}
+    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "discord" (Name), "discord_id" ("" = unbekannt), "team", "callouts" (Ansagen): gehört zu deinem Team}
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
@@ -207,11 +207,11 @@ def _friends(entries) -> list[dict]:
         raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
     result, seen = [], set()
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}:
-            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, team und callouts erwartet")
+        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}:
+            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, discord, discord_id, team und callouts erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
-        nickname = entry.get("nickname", "")
-        for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME)):
+        nickname, discord = entry.get("nickname", ""), entry.get("discord", "")
+        for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME), ("Discord-Name", discord, MAX_FRIEND_NAME)):
             if not isinstance(text, str) or len(text) > limit or not text.isprintable():
                 raise SettingsError(f"Freunde: {label} mit höchstens {limit} druckbaren Zeichen erwartet")
         if not isinstance(team, bool):
@@ -222,6 +222,9 @@ def _friends(entries) -> list[dict]:
         slug = entry.get("garage61", "")
         if not isinstance(slug, str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", slug):
             raise SettingsError("Freunde: ungültige Garage61-Kennung")
+        discord_id = entry.get("discord_id", "")
+        if not isinstance(discord_id, str) or not re.fullmatch(r"[0-9]{0,20}", discord_id):
+            raise SettingsError("Freunde: ungültige Discord-ID")
         name, uid = " ".join(name.split()), _int(entry.get("iracing_id", 0), f"Freunde: iRacing-ID von {name or '?'}", 0, 10**9)
         if not name and not uid:
             raise SettingsError(f"Freunde: iRacing-Name oder iRacing-ID fehlt{f' bei {nickname}' if nickname else ''}")
@@ -230,7 +233,7 @@ def _friends(entries) -> list[dict]:
             raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
         seen.add(key)
         result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid,
-                       "garage61": slug, "team": team, "callouts": callouts})
+                       "garage61": slug, "discord": " ".join(discord.split()), "discord_id": discord_id if discord.strip() else "", "team": team, "callouts": callouts})
     return result
 
 

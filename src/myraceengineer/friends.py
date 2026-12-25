@@ -1,7 +1,7 @@
 """Freundesliste: Fahrer aus iRacing wiedererkennen.
 
-Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}. Die ID ist eindeutig und bleibt
-bei einer Umbenennung gleich; ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und
+Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}. Die ID ist eindeutig und bleibt
+bei einer Umbenennung gleich; ohne sie (0) zählt der volle Name. Dasselbe gilt für Discord. Hier wird nichts gespeichert und
 nichts angesagt; was es über Freunde zu sagen gibt, findet friendwatch.py.
 """
 
@@ -37,7 +37,7 @@ def add(friends: list[dict], driver: dict) -> list[dict]:
     if find(friends, driver) is not None:
         return friends
     return [*friends, {"nickname": "", "iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver),
-                         "garage61": "", "team": False, "callouts": True}]
+                         "garage61": "", "discord": "", "discord_id": "", "team": False, "callouts": True}]
 
 
 def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:
@@ -52,4 +52,23 @@ def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:
         uid = ids.pop() if len(ids) == 1 else 0
         result.append({**f, "iracing_id": 0 if uid in taken else uid})
         taken.add(uid)
+    return result
+
+
+def find_discord(friends: list[dict], uid: str, names: list[str]) -> dict | None:
+    """Der Eintrag zu einer Person in Discord; names: Servername, Anzeigename und Benutzername."""
+    by_id = next((f for f in friends if uid and f["discord_id"] == uid), None)
+    keys = {_key(n) for n in names if n}
+    return by_id or next((f for f in friends if f["discord"] and not f["discord_id"] and _key(f["discord"]) in keys), None)
+
+
+def learn_discord(friends: list[dict], people: dict[str, list[str]]) -> list[dict]:
+    """Fehlende Discord-IDs nachtragen, wenn der eingetragene Name eindeutig ist; people: ID -> Namen."""
+    result, taken = [], {f["discord_id"] for f in friends if f["discord_id"]}
+    for f in friends:
+        ids = [uid for uid, names in people.items() if _key(f["discord"]) in {_key(n) for n in names if n}] if f["discord"] else []
+        if not f["discord_id"] and len(ids) == 1 and ids[0] not in taken:
+            f = {**f, "discord_id": ids[0]}
+            taken.add(ids[0])
+        result.append(f)
     return result

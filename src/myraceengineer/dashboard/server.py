@@ -248,7 +248,7 @@ class DashboardServer:
                 if parts == ["settings"]:
                     return self._settings_view()
                 if parts == ["discord"]:
-                    return self.discord.status() if self.discord is not None else {"state": "off"}
+                    return {**self.discord.status(), "people": self.discord.people(), "avatars": self.discord.avatars.urls()} if self.discord is not None else {"state": "off"}
                 if parts == ["iracing"]:
                     access = self.live_access() if self.live_access is not None else None
                     return iracing_check.check(access[0] if access else None, available=self.live_access is not None)
@@ -549,6 +549,11 @@ class DashboardServer:
                 if url.path.startswith("/api/"):
                     self._api("GET", url)
                     return
+                if url.path.startswith("/avatars/"):
+                    image = server.discord.avatars.image(url.path.removeprefix("/avatars/")) if server.discord is not None else None
+                    if image is not None:
+                        self._send(HTTPStatus.OK, image, "image/png", cache="private, max-age=86400")
+                        return
                 name = STATIC_FILES.get(url.path)
                 if name is None:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})

@@ -7,8 +7,9 @@ from myraceengineer.settings import SettingsError, SettingsStore, validate
 from test_rivals import call, live_setup
 
 
-def friend(name="", uid=0, team=False, nickname="", garage61="", callouts=True):
-    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team, "callouts": callouts}
+def friend(name="", uid=0, team=False, nickname="", garage61="", callouts=True, discord="", discord_id=""):
+    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team, "callouts": callouts,
+            "discord": discord, "discord_id": discord_id}
 
 
 def driver(name, uid, idx=1):
@@ -45,7 +46,8 @@ def test_learn_fills_in_what_is_certain():
     "Ana", [7], [{"name": "Ana"}], [friend()], [friend("x" * 61)], [friend("A\nB")], [friend("Ana", -1)], [friend("Ana", None)],
     [friend("Ana", True)], [friend("Ana", team=1)], [friend("Ana"), friend("ana ")], [friend("Ana", 5), friend("Ben", 5)],
     [friend(f"F{i}") for i in range(61)], [friend("Ana", nickname="x" * 31)], [friend("Ana", nickname=7)], [friend(nickname="Ani")],
-    [friend("Ana", garage61="../me")], [friend("Ana", garage61=None)], [friend("Ana", callouts="ja")],
+    [friend("Ana", garage61="../me")], [friend("Ana", garage61=None)], [friend("Ana", callouts="ja")], [friend("Ana", discord=7)], [friend("Ana", discord="x" * 61)],
+    [friend("Ana", discord="a", discord_id=5)], [friend("Ana", discord="a", discord_id="12x")],
 ])
 def test_settings_reject(bad):
     with pytest.raises(SettingsError):
@@ -91,3 +93,68 @@ def test_api_marks_and_adds(tmp_path):
         assert call(srv, "/api/rivals/friend", {"idx": None})[0] == 400
     finally:
         srv.stop()
+
+
+def test_discord_people_are_found_by_id_or_any_of_their_names():
+    ana, ben = friend("Ana", discord="AnaRacing", discord_id="5"), friend("Ben", discord="benni")
+    assert friends.find_discord([ana, ben], "5", ["Neuer Name"]) is ana
+    assert friends.find_discord([ana, ben], "9", ["[TSR] Ben", "Ben B.", "Benni"]) is ben
+    assert friends.find_discord([ana, ben], "6", ["AnaRacing"]) is None  # gleicher Name, andere Person
+    assert friends.find_discord([friend("Cem")], "", [""]) is None
+
+
+def test_discord_ids_are_learned_if_unambiguous():
+    known = [friend("Ana", discord="ana"), friend("Ben", discord="ben"), friend("Cem"), friend("Dan", discord="dan", discord_id="4")]
+    people = {"1": ["Ana", "ana_r"], "2": ["Ben"], "3": ["ben"], "4": ["Anders"], "5": ["dan"]}
+    learned = friends.learn_discord(known, people)
+    assert [f["discord_id"] for f in learned] == ["1", "", "", "4"]
+    assert friends.learn_discord(learned, people) == learned and friends.learn_discord(known, {}) == known
+    twice = [friend("Ana", discord="ana"), friend("Ana B", discord="ana_r")]
+    assert [f["discord_id"] for f in friends.learn_discord(twice, people)] == ["1", ""]
+
+
+def test_id_without_a_discord_name_is_dropped():
+    [f] = validate({"friends": {"list": [friend("Ana", discord=" ", discord_id="5")]}})["friends"]["list"]
+    assert f["discord"] == f["discord_id"] == ""
+    [f] = validate({"friends": {"list": [{"iracing_name": "Ana"}]}})["friends"]["list"]  # Datei von früher
+    assert f["discord"] == f["discord_id"] == ""
+
+
+def voice(uid, nick, username):
+    return {"user": {"id": uid, "username": username, "global_name": None}, "nick": nick, "voice_state": {}}
+
+
+def test_discord_joins_are_announced_with_the_nickname(tmp_path):
+    from myraceengineer import discord
+    from myraceengineer.garage61 import Garage61Service
+    from myraceengineer.runtime import Runtime
+    from myraceengineer.voice.speaker import NullSpeaker
+
+    store, heard = SettingsStore(tmp_path / "settings.json"), []
+    store.update({"friends": {"list": [friend("Ana Muster", nickname="Ani", discord="ana_r"), friend("Ben Beispiel", discord="benni")]}})
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "sessions", tmp_path / "voices")
+    try:
+        client = discord.Client.__new__(discord.Client)  # ohne Verbindung
+        client.channel, client.members, client.user_id = {"id": "1", "name": "Box"}, {}, "0"
+        engineer = type("E", (), {"on_discord": lambda self, events: heard.extend((e["kind"], e["name"]) for e in events)})()
+        rt._live = (None, type("C", (), {"engineer": engineer})())
+
+        def happens(event, data):
+            events = client._handle({"evt": event, "data": data})
+            rt.discord._set("ok", client=client)
+            rt.discord._meet(client)
+            rt._on_discord(events)
+
+        happens("VOICE_STATE_CREATE", voice("0", "Ich", "ich"))
+        happens("VOICE_STATE_CREATE", voice("1", "[TSR] Ana | 44", "ana_r"))
+        assert store.get()["friends"]["list"][0]["discord_id"] == "1"  # ab jetzt zählt die ID
+        happens("VOICE_STATE_CREATE", voice("2", "Benni", "bb"))
+        happens("VOICE_STATE_CREATE", voice("3", "Fremd", "fremd"))
+        happens("VOICE_STATE_UPDATE", voice("1", "Umbenannt", "anders"))
+        happens("VOICE_STATE_DELETE", voice("1", "Umbenannt", "anders"))
+        assert heard == [("joined", "Ani"), ("joined", "Ben"), ("joined", "Fremd"), ("left", "Ani")]
+        assert rt.discord.people() == [{"id": "2", "name": "Benni"}, {"id": "3", "name": "Fremd"}, {"id": "1", "name": "Umbenannt"}]
+        assert all(m.keys() == {"name", "avatar", "speaking", "muted", "me"} for m in rt.discord.status()["members"])
+    finally:
+        rt._live = None
+        rt.close()

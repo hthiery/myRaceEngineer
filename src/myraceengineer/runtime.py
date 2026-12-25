@@ -15,6 +15,7 @@ from myraceengineer.devtools import DevServer, DevTools
 from myraceengineer.discord import DiscordLink
 from myraceengineer.engineer import address
 from myraceengineer.feed import feed, make_engineer
+from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
@@ -124,7 +125,10 @@ class Runtime:
     def _on_discord(self, events: list[dict]) -> None:
         controller = self.controller
         if controller is not None:  # ohne Session spricht niemand
-            controller.engineer.on_discord(events)
+            known = self.store.get()["friends"]["list"]
+            friends = [find_discord(known, e.get("id", ""), e.get("names") or [e["name"]]) for e in events]
+            controller.engineer.on_discord([{"kind": e["kind"], "name": short_name(f) or e["name"] if f else e["name"]}
+                                            for e, f in zip(events, friends)])
 
     @property
     def on_air(self) -> bool:
