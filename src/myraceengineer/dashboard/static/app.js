@@ -1081,9 +1081,9 @@ function renderOnAir(on) {
   document.getElementById("on-air").classList.toggle("is-on", !!on);
 }
 
-/** Hinweis auf die Funkstille in der Kopfzeile, auf jeder Seite. */
+/** Hinweis auf die Funkstille in der Kopfzeile, auf jeder Seite; auch in der Box, solange noch keine Telemetrie kommt. */
 function renderQuiet(s) {
-  document.getElementById("quiet-now").hidden = !(s?.connected && s.quiet);
+  document.getElementById("quiet-now").hidden = !s?.quiet;
 }
 /** Außerhalb der Live-Ansicht läuft der Datenstrom nicht. */
 async function checkQuiet() {
