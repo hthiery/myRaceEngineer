@@ -13,8 +13,8 @@
     <div class="brand"><span data-i18n="app.title">myRaceEngineer</span> <small id="app-version"></small></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
-      <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span></button>
-      <button class="tab" role="tab" data-view="setup"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span data-i18n="nav.setup">Setup</span></button>
+      <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
+      <button class="tab" role="tab" data-view="setup"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span data-i18n="nav.setup">Setup</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
     </nav>
     <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
       <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
@@ -179,6 +179,7 @@
 
     <!-- Setup-Ansicht -->
     <section id="view-setup" class="view" hidden>
+      <p class="wip-note" data-i18n="wip.note"></p>
       <div id="setup-empty" class="notice" role="status" hidden></div>
       <div id="setup-content" class="view" hidden>
         <div class="filters">
@@ -209,6 +210,7 @@
 
     <!-- Analyse-Ansicht -->
     <section id="view-analysis" class="view" hidden>
+      <p class="wip-note" data-i18n="wip.note"></p>
       <div class="filters">
         <label><span data-i18n="analysis.session"></span>
           <select id="session-select"></select>
