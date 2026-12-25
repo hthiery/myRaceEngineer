@@ -80,6 +80,25 @@ def test_one_bad_value_does_not_cost_the_rest(tmp_path, capsys):
     assert copy.read_bytes() == before
 
 
+def test_unknown_callout_kind_does_not_cost_the_selection(tmp_path, capsys):
+    path = write(tmp_path, {"version": VERSION, "callouts": {"training": ["laps"], "race": ["fuel", "neu", 7, "laps"], "anders": ["laps"]}})
+    data = SettingsStore(path).get()["callouts"]
+    assert data == {**DEFAULTS["callouts"], "training": ["laps"], "race": ["laps", "fuel"]}
+    out = capsys.readouterr().out
+    assert "callouts.race: neu, callouts.race: 7, callouts.anders ungültig" in out
+    assert len(SettingsStore(path).backups()) == 1  # beim nächsten Start ist nichts mehr zu melden
+    assert SettingsStore(path).get()["callouts"] == data and not capsys.readouterr().out
+
+
+def test_unknown_field_of_a_friend_does_not_cost_the_list(tmp_path, capsys):
+    friends = [{"iracing_name": "Ada Beispiel", "nickname": "Ada", "neu": "x"}, {"iracing_name": "Bo Muster", "neu": "y"}]
+    path = write(tmp_path, {"version": VERSION, "friends": {"list": friends}})
+    data = SettingsStore(path).get()["friends"]["list"]
+    assert [(f["iracing_name"], f["nickname"]) for f in data] == [("Ada Beispiel", "Ada"), ("Bo Muster", "")]
+    out = capsys.readouterr().out
+    assert "friends.list: neu ungültig" in out and "Beispiel" not in out
+
+
 def test_values_that_only_work_together_survive_a_bad_neighbour(tmp_path):
     path = write(tmp_path, {"version": VERSION, "garage61": {"drivers": "team", "team": "mein-team", "lap_id": "abc", "lap_time": 88.5,
                                                               "reference": "quatsch"}})
