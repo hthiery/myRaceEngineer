@@ -268,7 +268,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -281,7 +281,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
 
     ctl.set_session_type("Race")
     assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                                                         "spotter", "flags", "damage", "progress", "friends"}
+                                                         "spotter", "flags", "damage", "progress", "friends", "rejoin"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
     assert ctl.status()["mode"] == "race"
@@ -291,7 +291,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert spoken[-1].startswith("Trainingsmodus")
 
     store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
-    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"} and live.external is not None
+    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"} and live.external is not None
     assert spoken[-1].startswith("Coaching")
     engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
     store.update({"mode": {"active": "training"}})

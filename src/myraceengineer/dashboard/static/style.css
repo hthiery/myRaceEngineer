@@ -556,7 +556,8 @@ main:has(#view-live:not([hidden])) { max-width: none; }
 .live-hero > .is-off { visibility: hidden; }
 #pit-main { font: 700 64px/1.1 "Barlow Condensed", Barlow, system-ui, sans-serif; white-space: nowrap; }
 #pit-main small { margin-left: 10px; font: 400 18px Barlow, system-ui, sans-serif; color: var(--text-secondary); }
-#pit-limit.error-text { font-weight: 700; }
+#pit-limit.error-text, #pit-state.error-text { font-weight: 700; }
+#pit-state.is-clear { color: var(--good); font-weight: 700; }
 .gap-line { position: relative; height: 38px; margin: 6px 0; }
 .gap-line::before { content: ""; position: absolute; inset: 18px 0 auto; height: 2px; background: var(--grid); }
 /* Mitte des Zeichens: direkt neben dir (--way 0) bis ganz außen (1) */

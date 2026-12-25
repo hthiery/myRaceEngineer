@@ -37,6 +37,10 @@ def _pit(kind: str, **values) -> Callable[[RaceEngineer], None]:
     return lambda e: e.on_pit([{"kind": kind, **values}])
 
 
+def _rejoin(role: str | None, gap: float = 2.0, more: int = 0) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_rejoin([{"kind": "car", "gap": gap, "role": role, "name": "Tim Keller", "position": 6, "more": more}])
+
+
 def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
     def car(name: str, gap: float, trend: float, position: int) -> dict:
         return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
@@ -74,6 +78,11 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "pit_stall": _pit("stall", metres=180), "pit_stall_mark": _pit("stall_mark", metres=50),
     "pit_repair": _pit("repair", seconds=40), "pit_go": _pit("go"), "pit_exit": _pit("exit", position=8, short=0),
     "pit_limiter_off": _pit("limiter_off"),
+    "rejoin_clear": lambda e: e.on_rejoin([{"kind": "clear", "again": False}]),
+    "rejoin_again": lambda e: e.on_rejoin([{"kind": "clear", "again": True}]),
+    "rejoin_car": _rejoin(None), "rejoin_beside": _rejoin(None, 0.2, 2), "rejoin_rival": _rejoin("rival", more=1),
+    "rejoin_lapping": _rejoin("lapping"), "rejoin_lapped": _rejoin("lapped"), "rejoin_class": _rejoin("class"),
+    "rejoin_class_slow": _rejoin("class_slow"),
     **{f"spot_{k}": (lambda e, k=k: e.on_spotter([k])) for k in ("left", "right", "both", "left2", "clear", "still_left")},
     **{f"flag_{k}": (lambda e, k=k: e.on_flags([k]))
        for k in ("green", "yellow", "clear", "white", "checkered", "red", "debris", "black", "furled", "repair", "dq")},
@@ -105,6 +114,7 @@ KINDS = {
     "incidents": ("incident", "limit", "penalty"), "contact": ("contact_hit", "contact_own"), "gaps": ("gaps", "close_behind"),
     "traffic": ("leader", "lapping", "faster_class", "lapped", "slower_class"),
     "pit": ("pit_window", "pit_next", "pit_box", "pit_approach", "pit_speeding", "pit_stall", "pit_repair", "pit_go", "pit_exit"),
+    "rejoin": ("rejoin_clear", "rejoin_car", "rejoin_rival", "rejoin_lapping", "rejoin_lapped", "rejoin_class", "rejoin_again"),
     "briefing": ("briefing",), "weather": ("rain_start", "wrong_dry", "rain_stop", "wrong_wet"),
     "spotter": ("spot_left", "spot_right", "spot_both", "spot_still_left", "spot_clear"),
     "flags": ("flag_green", "flag_yellow_at", "flag_hazard", "flag_yellow", "flag_clear", "flag_blue", "flag_debris", "flag_black", "flag_white", "flag_checkered"),

@@ -40,7 +40,7 @@ from myraceengineer.voice.speaker import Speaker
 from myraceengineer.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord", "friends"})
+                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin"})
 
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1
@@ -58,6 +58,8 @@ PRIO_SPOTTER = 6
 PRIO_FLAG = 5
 PRIO_DAMAGE = 4
 PRIO_PROGRESS = 2
+PRIO_REJOIN = 5  # vor dem Boxenstopp: gleich bist du auf der Strecke
+REJOIN_TTL_S = 3.0  # s
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
 RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
@@ -296,6 +298,18 @@ _TEXT = {
         "pit_stall_mark": "{m} Meter.",
         "pit_go": "Fertig, los!",
         "pit_position": "Du bist auf P{p}.",
+        "rejoin_clear": "Ausfahrt frei.",
+        "rejoin_clear_again": "Jetzt frei.",
+        "rejoin_car": "Achtung, Auto kommt, {gap}.",
+        "rejoin_beside": "Achtung, Auto direkt neben der Ausfahrt!",
+        "rejoin_rival": "{name}, hinter dir platziert.",
+        "rejoin_rival_p": "{name}, hinter dir platziert, P{p}.",
+        "rejoin_lapping": "Überrundet dich, vorbeilassen.",
+        "rejoin_lapped": "Ist überrundet, nicht dein Gegner.",
+        "rejoin_class": "Schnellere Klasse, nicht dein Gegner.",
+        "rejoin_class_slow": "Langsamere Klasse, nicht dein Gegner.",
+        "rejoin_more_1": "Dahinter noch eins.",
+        "rejoin_more": "Dahinter noch {n}.",
         "fuel_ok": "Reicht bis ins Ziel.",
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
@@ -524,6 +538,18 @@ _TEXT = {
         "pit_stall_mark": "{m} metres.",
         "pit_go": "Done, go go go!",
         "pit_position": "You are P{p}.",
+        "rejoin_clear": "Pit exit clear.",
+        "rejoin_clear_again": "Clear now.",
+        "rejoin_car": "Careful, car coming, {gap}.",
+        "rejoin_beside": "Careful, car right at the pit exit!",
+        "rejoin_rival": "{name}, placed behind you.",
+        "rejoin_rival_p": "{name}, placed behind you, P{p}.",
+        "rejoin_lapping": "Lapping you, let it through.",
+        "rejoin_lapped": "A lap down, not your rival.",
+        "rejoin_class": "Faster class, not your rival.",
+        "rejoin_class_slow": "Slower class, not your rival.",
+        "rejoin_more_1": "One more behind it.",
+        "rejoin_more": "{n} more behind it.",
         "fuel_ok": "Enough to the finish.",
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
@@ -1567,6 +1593,23 @@ class RaceEngineer:
                     parts.append(t["pit_rejoin"].format(p=e["position"]))
             if parts:
                 self._say(" ".join(parts), PRIO_PIT, "pit")
+
+    def on_rejoin(self, events: list[dict]) -> None:
+        """Boxenausfahrt frei oder wer kommt, siehe rejoin.RejoinWatcher. Veraltetes wird nicht mehr gesprochen."""
+        if "rejoin" not in self.callouts:
+            return
+        t = self._t
+        for e in events:
+            if e["kind"] == "clear":
+                parts = [t["rejoin_clear_again" if e["again"] else "rejoin_clear"]]
+            else:
+                parts = [t["rejoin_beside"] if e["gap"] < 0.5 else t["rejoin_car"].format(gap=speak_amount(e["gap"], self.lang))]
+                if e["role"]:  # nur im Rennen
+                    key = "rejoin_rival_p" if e["role"] == "rival" and e["position"] else f"rejoin_{e['role']}"
+                    parts.append(t[key].format(name=spoken_name(e["name"]), p=e["position"]))
+                if e["more"]:
+                    parts.append(t["rejoin_more_1"] if e["more"] == 1 else t["rejoin_more"].format(n=e["more"]))
+            self._say(" ".join(parts), PRIO_REJOIN, "rejoin", ttl=REJOIN_TTL_S)
 
     def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:
         t = self._t

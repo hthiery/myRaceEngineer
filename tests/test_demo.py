@@ -214,7 +214,8 @@ def run_scenario(name, source=None, seed=1):
 
 
 EXPECTED = {
-    "pit": (["Box diese Runde. ", "Boxengasse", "100 Meter.", "50 Meter.", "Fertig, los!", "Du bist auf P"], {"box"}),
+    "pit": (["Box diese Runde. ", "Boxengasse", "100 Meter.", "50 Meter.", "Fertig, los!", "Achtung, Auto kommt, ", "Du bist auf P"], {"box"}),
+    "pit_exit": (["Boxengasse", "Fertig, los!", "Achtung, Auto kommt, ", "Ausfahrt frei."], set()),
     "crash": (["Kontakt", "Boxengasse", "Reparatur, 25 Sekunden.", "Fertig, los!"], set()),
     "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),
     "traffic": (["Blaue Flagge", "Schnellere Klasse"], {"leader", "faster_class"}),
@@ -240,6 +241,19 @@ def test_scenarios_show_what_they_promise(name, recorded, recordings):
     found = [next((i for i, t in enumerate(said) if t.startswith(x)), None) for x in texts]
     assert None not in found and found == sorted(found), said
     assert kinds <= band
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("recorded", [False, True])
+def test_pit_exit_demo_shows_every_case_once(recorded, seed, recordings):
+    source = None
+    if recorded:
+        store = recordings[0]
+        source = ReplaySource.from_store(store, recorded_tracks(store)[0]["id"], realtime=False, seed=seed, scenario=SCENARIOS["pit_exit"])
+    said, _ = run_scenario("pit_exit", source, seed)
+    calls = [t for t in said if t.startswith(("Achtung, Auto", "Ausfahrt frei", "Jetzt frei"))]
+    ends = ["Neumann, hinter dir platziert, P", "Ausfahrt frei.", "Überrundet dich, vorbeilassen."]
+    assert len(calls) == len(ends) and all(x in c for x, c in zip(ends, calls)), said
 
 
 @pytest.mark.parametrize("recorded", [False, True])

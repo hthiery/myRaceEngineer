@@ -28,6 +28,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
+- Boxenausfahrt (auch im Training): frei oder Auto kommt; im Rennen auch, ob es hinter dir platziert ist, dich überrundet oder nicht dein Gegner ist
 - Boxenstopp: wann, wie viel tanken, ungefähre Position danach; in der Boxengasse Meter bis zum Standplatz, Tempolimit, Limiter und Reparaturzeit
 - Incidents: Grund, Punktestand und Abstand zur Strafe oder Disqualifikation, auch mit eigener Ligaregel
 - Wetter und Reifenwahl: Urteil am Start, Warnung bei falschen Reifen, Hinweise bei Regen und Abtrocknen
@@ -55,7 +56,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
-- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
+- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
 ## Stand
@@ -141,6 +142,7 @@ src/myraceengineer/
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
     pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
+    rejoin.py               Boxenausfahrt: Strecke frei oder wer kommt
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung (Dienst, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?

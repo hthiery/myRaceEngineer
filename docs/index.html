@@ -189,13 +189,13 @@ pip install -e ".[dev]"</code></pre>
       <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
         <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Startaufstellung mit Start-Briefing, stehendem Start bei Grün, knappem Sprit und einem Regenschauer.
         Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.<br>
-        Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start, Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter, Flaggen, Motorwarnung und Schaden, die letzten Runden bis ins Ziel. Sie laufen auf jeder Strecke.<br>
+        Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start (bei der Ausfahrt kommt ein Gegner), drei Boxenausfahrten hintereinander (ein Gegner, der hinter dir platziert ist, freie Strecke, der Führende überrundet dich), Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter, Flaggen, Motorwarnung und Schaden, die letzten Runden bis ins Ziel. Sie laufen auf jeder Strecke.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
       <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
         <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, the grid with the start briefing, a standing start on green, tight fuel and a rain shower.
         Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.<br>
-        Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 5 minutes: a fuel stop right after the start, a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter, flags, engine warning and damage, the last laps to the finish. They run on every track.<br>
+        Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 5 minutes: a fuel stop right after the start, three pit exits in a row (a rival placed behind you, a clear track, the leader lapping you), a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter, flags, engine warning and damage, the last laps to the finish. They run on every track.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
         valid laps (up to 8 in turn, timing slightly varied); opponents, fuel and incidents are made up.</p>
 
@@ -491,6 +491,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
               Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
               <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
+            <tr><td><code>rejoin</code></td><td>Boxenausfahrt, etwa 6 Sekunden bevor du auf die Strecke kommst: frei oder ein Auto, das höchstens 5 Sekunden nach dir dort ist,
+              und „Jetzt frei“, wenn es vorbei ist. <b>Im Rennen</b> auch, ob es hinter dir platziert ist, dich überrundet, überrundet ist oder in einer anderen Klasse fährt.
+              Dasselbe steht in der Anzeige der Boxengasse. Die Ausfahrt ist bekannt, sobald du oder ein anderer einmal hinausgefahren ist; vorher kommt die Ansage erst am
+              Ende der Boxengasse. Die Zeiten sind geschätzt: Schau trotzdem in den Spiegel. Stehende Autos melden die Flaggen.</td>
+              <td>„Achtung, Auto kommt, 2 Sekunden. Keller, hinter dir platziert, P6.“</td></tr>
             <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du mit dem Auto in der <b>Startaufstellung</b> stehst,
               nicht in der Box und nicht mehr in der Einführungsrunde: Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
               Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
@@ -589,6 +594,11 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
               fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time and “Done, go go go!”.</td>
               <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
+            <tr><td><code>rejoin</code></td><td>Pit exit, about 6 seconds before you join the track: clear, or a car that gets there at most 5 seconds after you,
+              and “Clear now” once it has passed. <b>In races</b> also whether it is placed behind you, lapping you, a lap down or in another class.
+              The pit lane display shows the same. The exit is known once you or someone else has driven out; before that the callout only comes at the
+              end of the pit lane. The times are estimates, so still check your mirrors. Stationary cars are reported by the flags.</td>
+              <td>“Careful, car coming, 2 seconds. Keller, placed behind you, P6.”</td></tr>
             <tr><td><code>briefing</code></td><td>Once per race session as soon as your car is standing on the <b>grid</b>,
               not in the pits and no longer on the parade lap: starting position (from qualifying, in multiclass also within your class), fuel on board and
               how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and

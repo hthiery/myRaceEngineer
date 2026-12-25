@@ -17,6 +17,7 @@ from myraceengineer.hazard import HazardWatcher
 from myraceengineer.pit import PitWatcher
 from myraceengineer.progress import ProgressWatcher
 from myraceengineer.recorder import SessionRecorder
+from myraceengineer.rejoin import RejoinWatcher
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
@@ -24,6 +25,7 @@ from myraceengineer.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
+REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
 
@@ -61,6 +63,9 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.rejoin = RejoinWatcher()
+        self._pit_info: dict | None = None
+        self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
@@ -193,6 +198,7 @@ class LiveSession:
         with self._lock:
             lap_time = self._gap_lap_time()
             events = self.gaps.update(cars, player_idx, lap_time)
+            self._check_rejoin(cars, player_idx, lap_time)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
                 self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
@@ -203,6 +209,22 @@ class LiveSession:
                     self.engineer.on_traffic(events["traffic"])
                     self._watch_friends(cars, player_idx, lap_time)
                 self._announce_ranking(events["line"])
+
+    def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
+        """Boxenausfahrt: Strecke frei oder wer kommt."""
+        s, info = self._last, self._pit_info
+        if s is None or info is None:
+            return
+        race, ref = self.gaps.race if self.race is None else self.race, self.reference
+        exit_pct = self.pit.exit_pct if self.pit.exit_pct is not None else info.get("exit_pct")
+        events = self.rejoin.update(s, info, cars, player_idx, lap_time, exit_pct, race, ref.time_at if ref else None)
+        if self.engineer is None or self.progress.finished:
+            return
+        self.engineer.on_rejoin(events)
+        if events:
+            self._rejoined = s.session_time
+        spoken = "rejoin" in self.engineer.callouts and 0 <= s.session_time - self._rejoined < REJOIN_QUIET_S
+        self.gaps.told = self.rejoin.told if spoken else set()
 
     def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         if self._last is None:
@@ -220,7 +242,7 @@ class LiveSession:
         with self._lock:
             if info is None or self._last is None:
                 return
-            info = {**info, "length": self.info.track_length_m if self.info else None}
+            info = self._pit_info = {**info, "length": self.info.track_length_m if self.info else None}
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
             if self.engineer is not None:
                 self.engineer.on_pit(events)
@@ -321,7 +343,7 @@ class LiveSession:
         """Rundenzeit zum Umrechnen von Runden in Sekunden; vor der ersten Runde geschätzt."""
         if self.best is not None:
             return self.best.lap_time
-        if self.last_lap is not None and self.last_lap.lap_time:
+        if self.last_lap is not None and self.last_lap.lap_time and not self.last_lap.pit:  # mit Boxenstopp viel zu lang
             return self.last_lap.lap_time
         s = self._last
         elapsed = self.detector.elapsed(s) if s else None
@@ -417,7 +439,7 @@ class LiveSession:
                 "fuel": self.fuel.status(s),
                 "gaps": self.gaps.status(),
                 "traffic": self.gaps.traffic(),
-                "pit": self.pit.view,
+                "pit": self.pit.view and {**self.pit.view, "rejoin": self.rejoin.view},
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
                 "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
                 "delta_trace": [list(p) for p in self._delta_trace],

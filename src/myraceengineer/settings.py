@@ -22,7 +22,7 @@ MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin")
 MODES = ("auto", "training", "coaching", "race")
 MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -48,7 +48,7 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
+        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -71,11 +71,11 @@ DEFAULTS: dict = {
     "mode": {
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends"],
+        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "friends"],
-        "callouts_version": 7,  # Stand der Ansagearten, siehe _migrate()
+                          "spotter", "flags", "damage", "progress", "friends", "rejoin"],
+        "callouts_version": 8,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -454,7 +454,12 @@ def _migrate(raw) -> None:
             kinds = raw.get(section, {}).get(key)
             if isinstance(kinds, list) and "friends" not in kinds:
                 kinds.append("friends")
-        raw.setdefault("mode", {})["callouts_version"] = 7
+    if version in (0, 1, 2, 3, 4, 5, 6, 7):
+        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
+            kinds = raw.get(section, {}).get(key)
+            if isinstance(kinds, list) and "rejoin" not in kinds:
+                kinds.append("rejoin")
+        raw.setdefault("mode", {})["callouts_version"] = 8
 
 
 class SettingsStore:

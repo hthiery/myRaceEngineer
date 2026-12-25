@@ -80,6 +80,7 @@ class Traffic:
 class GapTracker:
     def __init__(self) -> None:
         self.traffic_gap = TRAFFIC_GAP  # s, 0 = aus
+        self.told: set[int] = set()  # Autos, die schon bei der Boxenausfahrt angesagt wurden
         self._traffic: dict[str, Traffic | None] | None = None
         self._traffic_seen: dict[tuple[int, str], int] = {}
         self._traffic_said: set[tuple[int, str]] = set()
@@ -190,7 +191,8 @@ class GapTracker:
             # in der Boxengasse nur anzeigen; wer bei der Ausfahrt noch nah ist, wird dann angesagt
             if nearest is not None and not me.on_pit_road and (nearest.idx, nearest.kind) not in self._traffic_said:
                 self._traffic_said.add((nearest.idx, nearest.kind))
-                new.append((side, nearest))
+                if nearest.idx not in self.told:
+                    new.append((side, nearest))
         self._traffic = traffic
         return new
 

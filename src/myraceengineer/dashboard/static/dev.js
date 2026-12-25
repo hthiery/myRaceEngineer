@@ -17,6 +17,7 @@ const CALLOUTS = {
     fr_gone: "Weg", fr_back: "Wieder da", fr_up: "Platz gewonnen", fr_down: "Platz verloren" },
   "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
   "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an" },
+  "Boxenausfahrt": { rejoin_clear: "Frei", rejoin_again: "Jetzt frei", rejoin_car: "Auto kommt", rejoin_beside: "Auto daneben", rejoin_rival: "Hinter dir platziert", rejoin_lapping: "Überrundet dich", rejoin_lapped: "Überrundeter", rejoin_class: "Schnellere Klasse", rejoin_class_slow: "Langsamere Klasse" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
@@ -29,14 +30,15 @@ const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x
   ["pit", null, "Am Rundenende zur Box"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
-  ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"]];
+  ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"],
+  ["car", "rejoin", "Gegner bei der nächsten Boxenausfahrt"]];
 
 // Icons aus icons.svg; sonst heißt das Icon wie die Meldung
 const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres",
   flag_yellow: "flag", flag_debris: "flag", flag_blue: "flag", flag_green: "flag", flag_white: "flag", flag_checkered: "checkered",
   flag_red: "flag", flag_black: "flag", flag_furled: "flag", flag_repair: "damage", flag_dq: "dq", car_repair: "damage", car_repair_opt: "damage",
   car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
-const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Incidents und Strafen": "line-incidents",
+const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Boxenausfahrt": "line-pit", "Incidents und Strafen": "line-incidents",
   "Kontakte": "contact", "Start und Wetter": "line-weather",
   "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Discord": "discord", "Freunde": "friends" };
 const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage", storage: "delete" };
@@ -99,7 +101,7 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`),
-  event === "weather" ? (value === "wet" ? "rain" : "sun") : event === "car" ? (value === "leader" ? "lapped" : value) : SIM_ICONS[event]));
+  event === "weather" ? (value === "wet" ? "rain" : "sun") : event === "car" ? ({ leader: "lapped", rejoin: "line-pit" }[value] ?? value) : SIM_ICONS[event]));
 $("dev-demo").addEventListener("click", () => post("/api/demo", { running: !demoRunning, scenario: $("dev-scenario").value }, demoRunning ? "Demo gestoppt" : "Demo gestartet"));
 
 const STORAGE = {

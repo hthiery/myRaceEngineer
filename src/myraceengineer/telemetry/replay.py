@@ -168,7 +168,7 @@ class ReplaySource(SimulatedSource):
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
             ))
             self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed
-            if end is not None and t >= end:
+            if self._over(t, end):
                 break
             t += dt
             elapsed += dt * speed / free  # in der Boxengasse langsamer als aufgezeichnet

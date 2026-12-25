@@ -370,7 +370,10 @@ function renderPit(pit) {
   setText("pit-me", t("live.you"));
   document.getElementById("pit-me").style.setProperty("--way", pit.way);
   document.getElementById("pit-stall").style.setProperty("--way", pit.box);
-  setText("pit-state", pit.phase !== "stall" ? "" : t(pit.service ? "pit.service" : pit.serviced ? "pit.done" : "pit.waiting"));
+  const exit = pit.phase === "exit" ? pit.rejoin : null;  // ein älterer Server prüft die Ausfahrt noch nicht
+  setText("pit-state", exit ? (exit.clear ? t("pit.clear") : `${t(exit.role ? `pit.${exit.role}` : "pit.car")} ${fmtNumber(exit.gap, 1)} s`)
+    : pit.phase !== "stall" ? "" : t(pit.service ? "pit.service" : pit.serviced ? "pit.done" : "pit.waiting"));
+  setClass("pit-state", exit ? (exit.clear ? "is-clear" : "error-text") : "");
   setText("pit-limiter", pit.limiter == null ? "" : t(pit.limiter ? "pit.limiterOn" : "pit.limiterOff"));
 }
 
@@ -1509,6 +1512,7 @@ function fillSettings() {
   document.getElementById("set-contact-play").disabled = !canTest;
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
+  for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(settingsUI.data.settings.mode.callouts_version >= 8);
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
