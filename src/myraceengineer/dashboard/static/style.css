@@ -291,17 +291,23 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 /* Fünf Zustände bis zur Telemetrie; was zum Zustand nicht passt, entfällt */
 .stage-bar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .stage-bar[hidden] { display: none; }
-.stage-bar li { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 4px solid var(--border); font-size: 17px; color: var(--text-secondary); }
-.stage-bar b { flex: none; width: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; background: var(--border); font-size: 14px; }
+.stage-bar li {
+  display: flex; align-items: center; gap: 12px; padding: 16px 14px; border-radius: 10px; border: 2px solid var(--border);
+  background: var(--surface-1); font-size: 20px; line-height: 1.2; font-weight: 600; color: var(--text-secondary);
+}
+.stage-bar b { flex: none; width: 1.7em; line-height: 1.7em; text-align: center; border-radius: 50%; background: var(--border); }
 .stage-bar .done { border-color: var(--good); color: var(--text-primary); }
-.stage-bar .done b { background: none; color: var(--good); font-size: 17px; }
-.stage-bar .now { border-color: var(--ref); color: var(--text-primary); font-weight: 600; }
-.stage-bar .now b { background: var(--ref); color: #1b1b1b; }
-#live-stage:not([hidden]) + #live-waiting { margin-top: 10px; }
+.stage-bar .done b { background: var(--good); color: var(--surface-1); }
+.stage-bar .now { border-color: var(--ref); background: var(--ref); color: #1b1b1b; box-shadow: 0 0 18px color-mix(in srgb, var(--ref) 45%, transparent); }
+.stage-bar .now b { background: #1b1b1b; color: var(--ref); }
+.stage-bar:has(+ #live-waiting[hidden]) li { padding-block: 6px; font-size: 18px; }  /* über den Live-Werten ist weniger Platz */
+#live-stage:not([hidden]) + #live-waiting { margin-top: 14px; }
 #view-live[data-stage="2"] #demo-offer, #start-session:not([hidden]) ~ .start-status #start-ir { display: none; }
 #view-live[data-stage="3"] .live-top { opacity: .5; }  /* ausgestiegen: Abstände und Delta sind nicht mehr aktuell */
 @media (max-width: 700px) {
-  .stage-bar li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; }
+  .stage-bar { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .stage-bar li, .stage-bar:has(+ #live-waiting[hidden]) li { padding: 6px 12px; font-size: 17px; }
+  .stage-bar .now { padding-block: 12px; font-size: 20px; }
 }
 .error-text { color: var(--bad); }
 .good-text { color: var(--good); }
