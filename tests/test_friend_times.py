@@ -83,6 +83,6 @@ def test_race_starts_while_loading(fake):
 def test_quiet_without_need_or_result(fake):
     assert not Start(fake, "Practice", [friend("Ohne Konto")]).asked()
     assert not Start(fake, "Practice", garage61={"token": ""}).asked()
-    assert not Start(fake, "Practice", voice={"callouts": ["laps"]}).asked()
+    assert not Start(fake, "Practice", callouts={"training": ["laps"]}).asked()
     assert Start(fake, "Practice", [friend("Neu", garage61="unbekannt")]).times() == []
     assert Start(fake, "Practice", car="Unbekannt").times() == []  # ein Fehler stört nicht

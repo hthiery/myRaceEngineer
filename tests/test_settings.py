@@ -25,7 +25,7 @@ def test_validate_defaults_and_partial():
 @pytest.mark.parametrize("bad", [
     {"voice": {"rate": 99}},
     {"voice": {"lang": "fr"}},
-    {"voice": {"callouts": ["sectors", "jokes"]}},
+    {"callouts": {"training": ["sectors", "jokes"]}},
     {"voice": {"name": "Hedda'; rm"}},
     {"voice": {"driver": "Max\nBox"}},
     {"voice": {"driver": "x" * 31}},
@@ -251,13 +251,13 @@ def test_effective_mode(active, session, expected):
 
 
 def test_mode_validation():
-    assert validate({"mode": {"race_callouts": ["laps", "sectors", "laps"]}})["mode"]["race_callouts"] == ["sectors", "laps"]
+    assert validate({"callouts": {"race": ["laps", "sectors", "laps"]}})["callouts"]["race"] == ["sectors", "laps"]
     # Ältere Einstellungen mit Kurven-Tipps im Training bleiben lesbar
-    assert validate({"voice": {"callouts": ["laps", "corners"]}})["voice"]["callouts"] == ["laps"]
-    assert validate({"mode": {"coaching_callouts": ["fuel", "corners"]}})["mode"]["coaching_callouts"] == ["fuel"]
-    for bad in ({"active": "quatsch"}, {"coaching_callouts": ["quatsch"]}, {"qualifying_callouts": ["quatsch"]}):
+    assert validate({"callouts": {"training": ["laps", "corners"]}})["callouts"]["training"] == ["laps"]
+    assert validate({"callouts": {"coaching": ["fuel", "corners"]}})["callouts"]["coaching"] == ["fuel"]
+    for bad in ({"mode": {"active": "quatsch"}}, {"callouts": {"coaching": ["quatsch"]}}, {"callouts": {"qualifying": "laps"}}, {"callouts": {"quatsch": []}}):
         with pytest.raises(SettingsError):
-            validate({"mode": bad})
+            validate(bad)
 
 
 def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp_path):
@@ -265,7 +265,7 @@ def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp
     path.write_text(json.dumps({"voice": {"callouts": ["laps", "gaps"]}, "mode": {"callouts_version": 8}}), encoding="utf-8")
     store = SettingsStore(path)
     assert callouts_for("qualifying", store.get()) == ["laps", "gaps"]  # galt dort bisher
-    store.update({"mode": {"qualifying_callouts": ["laps", "corners"]}})
+    store.update({"callouts": {"qualifying": ["laps", "corners"]}})
     assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps"]
     assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
 
@@ -278,7 +278,7 @@ def test_auto_follows_the_weekend(tmp_path):
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
     ctl.set_session_type("Lone Qualify")
-    assert ctl.mode == "qualifying" and engineer.callouts == set(store.get()["mode"]["qualifying_callouts"])
+    assert ctl.mode == "qualifying" and engineer.callouts == set(store.get()["callouts"]["qualifying"])
     assert spoken[-1].startswith("Qualifying")
     ctl.set_session_type("Race")
     assert ctl.mode == "race"

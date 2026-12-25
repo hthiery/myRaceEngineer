@@ -232,7 +232,9 @@ def test_stored_data_can_be_deleted_kind_by_kind(tmp_path):
         assert (tmp_path / "app.log").read_text() == "" and store.get()["garage61"]["lap_id"] == ""
         assert store.get()["voice"]["driver"] == "Ada"
 
+        (tmp_path / "settings.v9.json").write_text("{}")
         assert call(url + "api/delete", {"kind": "settings", "confirm": True})[0] == 200
+        assert store.backups() == []
         assert store.get()["voice"]["driver"] == "" and store.get()["garage61"]["token"] == ""
         assert store.get()["app"]["developer"] and rt.dev_server is not None
     finally:

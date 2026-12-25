@@ -139,6 +139,7 @@ src/myraceengineer/
     feed.py                 Verarbeitungsschleife Telemetrie -> Session
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
+    migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
     pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse

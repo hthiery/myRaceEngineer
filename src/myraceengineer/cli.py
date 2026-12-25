@@ -65,7 +65,7 @@ def _load_settings(args: argparse.Namespace) -> SettingsStore:
         if getattr(args, attr, None) is not None:
             overrides["voice"][key] = getattr(args, attr)
     if getattr(args, "callouts", None) is not None:
-        overrides["voice"]["callouts"] = sorted(_parse_callouts(args.callouts))
+        overrides["callouts"] = {"training": sorted(_parse_callouts(args.callouts))}
     if getattr(args, "sectors", None) is not None:
         overrides["engineer"]["sectors"] = args.sectors
     if getattr(args, "mode", None) is not None:

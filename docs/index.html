@@ -651,7 +651,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Entwickler:</b> schaltet eine eigene Webseite ein, auf dem nächsten Port nach dem Dashboard (meist <code>8766</code>). Sie zeigt den Zustand der Anwendung, den letzten Messpunkt, Ansagen und Protokoll und löst zum Testen Meldungen im Warnband, Ansagen und Ereignisse in der Demo aus. Unter „Gespeicherte Daten“ löschst du einzeln Aufzeichnungen, importierte Runden, den Garage61-Zwischenspeicher, das Protokoll oder die Einstellungen. Sie ist nur auf dem Rechner selbst erreichbar; in echte Sessions greift sie nicht ein.</li>
         </ul>
         <p>Gespeichert wird in <code>data/settings.json</code> (änderbar mit <code>--config</code>). Optionen auf der Kommandozeile
-          (z. B. <code>--voice</code>, <code>--sectors 5</code>) gelten nur für diesen Lauf und überschreiben die Datei nicht.</p>
+          (z. B. <code>--voice</code>, <code>--sectors 5</code>) gelten nur für diesen Lauf und überschreiben die Datei nicht.
+          Oben in der Datei steht ihre <code>version</code>: Ändert sich mit einem Update der Aufbau, stellt die App die Datei beim Start um und hebt die alte daneben auf (z. B. <code>settings.v9.json</code>).
+          Ein ungültiger Wert wird durch den Standard ersetzt, alles andere bleibt; das Original liegt dann als <code>settings.defekt-…json</code> daneben.</p>
         <p><b>Sicherheit:</b> Änderungen werden nur als JSON vom Dashboard selbst angenommen (Schutz gegen fremde Webseiten).
           Mit <code>--host 0.0.0.0</code> kann aber jedes Gerät im Netzwerk die Einstellungen ändern. Garage61-Token und Discord-Secret liegen im
           Klartext in der Einstellungsdatei (das Discord-Token daneben in <code>discord.json</code>) und werden nie vollständig an den Browser geschickt.</p>
@@ -673,7 +675,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Developer:</b> turns on a separate website on the next port after the dashboard (usually <code>8766</code>). It shows the state of the app, the latest sample, callouts and log, and triggers warning band messages, callouts and demo events for testing. Under “Gespeicherte Daten” you can delete recordings, imported laps, the Garage 61 cache, the log or the settings, each separately. It is only reachable on the computer itself and never interferes with real sessions.</li>
         </ul>
         <p>Settings are stored in <code>data/settings.json</code> (change with <code>--config</code>). Command-line options
-          (e.g. <code>--voice</code>, <code>--sectors 5</code>) apply to that run only and do not overwrite the file.</p>
+          (e.g. <code>--voice</code>, <code>--sectors 5</code>) apply to that run only and do not overwrite the file.
+          The file starts with its <code>version</code>: if an update changes the layout, the app converts the file at startup and keeps the old one next to it (e.g. <code>settings.v9.json</code>).
+          An invalid value is replaced by its default and everything else stays; the original is then kept as <code>settings.defekt-…json</code>.</p>
         <p><b>Security:</b> changes are only accepted as JSON from the dashboard itself (protection against other websites).
           With <code>--host 0.0.0.0</code>, however, any device on the network can change settings. The Garage61 token and the Discord secret are stored in
           plain text in the settings file (the Discord token next to it in <code>discord.json</code>) and are never sent to the browser in full.</p>

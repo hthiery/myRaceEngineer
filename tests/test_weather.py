@@ -67,7 +67,7 @@ def controller(callouts=None):
     said = []
     store = SettingsStore(None)
     if callouts is not None:
-        store.update({"mode": {"race_callouts": callouts}})
+        store.update({"callouts": {"race": callouts}})
     info = SimulatedSource(session_type="Race").session_info()
     eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
     ctl = LiveController(store, LiveSession(info=info, engineer=eng), eng, info,
@@ -131,10 +131,10 @@ def test_stored_settings_get_the_new_callout_once(tmp_path):
     path = tmp_path / "settings.json"
     path.write_text(json.dumps({"voice": {"callouts": ["laps"]}, "mode": {"race_callouts": ["fuel"]}}))
     store = SettingsStore(path)
-    assert store.get()["voice"]["callouts"] == ["laps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"]
-    assert store.get()["mode"]["race_callouts"] == ["fuel", "traffic", "pit", "weather", "spotter", "flags", "damage", "progress", "friends", "rejoin"]
-    store.update({"mode": {"race_callouts": ["fuel"]}})  # abgewählt bleibt abgewählt
-    assert SettingsStore(path).get()["mode"]["race_callouts"] == ["fuel"]
+    assert store.get()["callouts"]["training"] == ["laps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"]
+    assert store.get()["callouts"]["race"] == ["fuel", "traffic", "pit", "weather", "spotter", "flags", "damage", "progress", "friends", "rejoin"]
+    store.update({"callouts": {"race": ["fuel"]}})  # abgewählt bleibt abgewählt
+    assert SettingsStore(path).get()["callouts"]["race"] == ["fuel"]
 
 
 def test_dashboard_gets_weather_and_verdict():

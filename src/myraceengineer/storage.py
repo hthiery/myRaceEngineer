@@ -28,7 +28,7 @@ def _files(runtime, kind: str) -> list[Path]:
     elif kind == "log":
         found = [config.parent / name for name in ("app.log", "app.log.1")] if config else []
     else:
-        found = [config] if config else []
+        found = [config, *runtime.store.backups()] if config else []
     return [p for p in found if p.exists() and not p.is_symlink()]
 
 
@@ -51,6 +51,8 @@ def delete(runtime, kind: str) -> None:
         fresh = copy.deepcopy(DEFAULTS)
         fresh["app"]["developer"] = True  # sonst verschwände die Seite, auf der man gerade ist
         runtime.store.update(fresh)
+        for path in runtime.store.backups():  # darin stehen dieselben Zugangsdaten
+            path.unlink()
         return
     for path in _files(runtime, kind):
         if path.name == "app.log":

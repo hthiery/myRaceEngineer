@@ -90,7 +90,7 @@ def drive(style, value, lang="de", times=1):
     store, src = SettingsStore(None), SimulatedSource(realtime=False, seed=1)
     store.update({"voice": {"lang": lang, "varied": False}})
     if style is not None:
-        store.update({"voice": {"callouts": ["incidents", "contact"]}, "engineer": {"contact_comments": style}})
+        store.update({"callouts": {"training": ["incidents", "contact"]}, "engineer": {"contact_comments": style}})
     info = src.session_info()
     eng = make_engineer(store.get(), info)
     live = LiveSession(info=info, engineer=eng)
@@ -135,11 +135,11 @@ def test_old_switch_becomes_a_callout(tmp_path, old, modes, tone):
     settings = SettingsStore(path).get()
     assert [m for m in ("training", "coaching", "race") if "contact" in callouts_for(m, settings)] == modes
     assert settings["engineer"]["contact_comments"] == tone
-    assert "laps" in settings["mode"]["race_callouts"] and "weather" not in settings["mode"]["race_callouts"]
-    assert "sectors" in settings["voice"]["callouts"]
+    assert "laps" in settings["callouts"]["race"] and "weather" not in settings["callouts"]["race"]
+    assert "sectors" in settings["callouts"]["training"]
     store = SettingsStore(path)  # später abgewählt bleibt abgewählt
-    store.update({"mode": {"race_callouts": ["laps"]}})
-    assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps"]
+    store.update({"callouts": {"race": ["laps"]}})
+    assert SettingsStore(path).get()["callouts"]["race"] == ["laps"]
 
 
 def test_own_texts(monkeypatch):

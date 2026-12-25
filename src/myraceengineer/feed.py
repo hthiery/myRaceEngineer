@@ -19,7 +19,7 @@ def make_engineer(settings: dict, info: SessionInfo) -> RaceEngineer:
         NullSpeaker(),
         lang=settings["voice"]["lang"],
         sectors=settings["engineer"]["sectors"],
-        callouts=frozenset(settings["voice"]["callouts"]),
+        callouts=frozenset(settings["callouts"]["training"]),
         track_length_m=info.track_length_m,
         track=info.track,
         min_corner_loss=settings["engineer"]["min_corner_loss"],

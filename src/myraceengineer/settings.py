@@ -5,7 +5,9 @@ from __future__ import annotations
 import copy
 import json
 import re
+import shutil
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.damage import OPTIONS as DAMAGE_OPTIONS
 from myraceengineer.flags import OPTIONS as FLAG_OPTIONS
+from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 
 MAX_CONTACT_TEXTS = 20
@@ -39,7 +42,19 @@ def effective_mode(active: str, session_type: str | None) -> str:
     kind = (session_type or "").lower()  # "Practice", "Lone Qualify", "Open Qualify", "Race", ...
     return "race" if "race" in kind else "qualifying" if "qual" in kind else "training"
 
-DEFAULTS: dict = {
+DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.py
+    "mode": {
+        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
+    },
+    "callouts": {  # welche Ansagen in welchem Modus kommen
+        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
+        "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin"],
+        # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
+        "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
+                 "spotter", "flags", "damage", "progress", "friends", "rejoin"],
+        # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
+        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
+    },
     "voice": {
         "enabled": True,
         "driver": "",  # so spricht der Renningenieur dich an; leer = ohne Namen
@@ -49,7 +64,6 @@ DEFAULTS: dict = {
         "volume": 100,
         "radio": True,  # Funkeffekt, nur bei Piper-Stimmen
         "varied": True,  # Ansagen abwechselnd formulieren
-        "callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],  # Ansagen im Training; Kurven-Tipps gibt es im Coaching
     },
     "engineer": {
         "sectors": 3,
@@ -68,16 +82,6 @@ DEFAULTS: dict = {
         "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
         "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
         "penalty_kind": "drive_through",  # oder "stop_go"
-    },
-    "mode": {
-        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
-        "qualifying_callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin"],
-        # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
-        "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
-        # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
-        "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "friends", "rejoin"],
-        "callouts_version": 9,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -164,13 +168,7 @@ SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 def callouts_for(mode: str, settings: dict) -> list[str]:
     """Ansagen im jeweiligen Modus. Tipps zur Referenz gehören zum Coaching."""
-    if mode == "race":
-        return settings["mode"]["race_callouts"]
-    if mode == "qualifying":
-        return settings["mode"]["qualifying_callouts"]
-    if mode == "coaching":
-        return [*settings["mode"]["coaching_callouts"], "corners"]
-    return settings["voice"]["callouts"]
+    return [*settings["callouts"][mode], *(["corners"] if mode == "coaching" else [])]
 
 
 def public_view(settings: dict) -> dict:
@@ -296,9 +294,12 @@ def validate(data: dict, base: dict | None = None) -> dict:
     v["driver"] = " ".join(v["driver"].split())
     v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
     v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
-    if not isinstance(v["callouts"], list) or any(c not in CALLOUT_KINDS for c in v["callouts"]):
-        raise SettingsError(f"voice.callouts: Liste aus {', '.join(CALLOUT_KINDS)}")
-    v["callouts"] = [c for c in CALLOUT_KINDS if c in v["callouts"] and c != "corners"]  # sortiert, ohne Doppelte
+
+    for mode, kinds in result["callouts"].items():
+        if not isinstance(kinds, list) or any(c not in CALLOUT_KINDS for c in kinds):
+            raise SettingsError(f"callouts.{mode}: Liste aus {', '.join(CALLOUT_KINDS)}")
+        # sortiert, ohne Doppelte; Kurven-Tipps sind im Coaching immer an, in Training und Qualifying gibt es sie nicht
+        result["callouts"][mode] = [c for c in CALLOUT_KINDS if c in kinds and (c != "corners" or mode == "race")]
 
     for key in DEFAULTS["app"]:
         if not isinstance(result["app"][key], bool):
@@ -381,14 +382,6 @@ def validate(data: dict, base: dict | None = None) -> dict:
     m = result["mode"]
     if m["active"] not in MODES:
         raise SettingsError(f"mode.active: {', '.join(MODES)}")
-    for key in ("qualifying_callouts", "race_callouts", "coaching_callouts"):
-        if not isinstance(m[key], list) or any(c not in CALLOUT_KINDS for c in m[key]):
-            raise SettingsError(f"mode.{key}: Liste aus {', '.join(CALLOUT_KINDS)}")
-        m[key] = [c for c in CALLOUT_KINDS if c in m[key]]
-    m["coaching_callouts"] = [c for c in m["coaching_callouts"] if c != "corners"]  # sind dort immer an
-    m["qualifying_callouts"] = [c for c in m["qualifying_callouts"] if c != "corners"]  # wie im Training
-
-    m["callouts_version"] = _int(m["callouts_version"], "mode.callouts_version", 0, 1000)
 
     g = result["garage61"]
     if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
@@ -415,60 +408,48 @@ def validate(data: dict, base: dict | None = None) -> dict:
     return result
 
 
-def _migrate(raw) -> None:
-    """Ansagen, die es beim Speichern noch nicht gab, sind sonst abgewählt statt neu."""
-    if not isinstance(raw, dict) or any(not isinstance(v, dict) for v in raw.values()):
-        return  # lehnt validate() ab
-    version = raw.get("mode", {}).get("callouts_version", 0)
-    if version == 0:
-        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
-            kinds = raw.get(section, {}).get(key)
-            if isinstance(kinds, list) and "weather" not in kinds:
-                kinds.append("weather")
-    if version in (0, 1):
-        kinds = raw.setdefault("mode", {}).get("race_callouts")
-        if isinstance(kinds, list) and "traffic" not in kinds:
-            kinds.append("traffic")
-    if version in (0, 1, 2):  # früher ein gemeinsamer Schalter für alle Modi
-        engineer = raw.get("engineer", {})
-        if engineer.get("contact_comments") in ("dry", "strong"):
-            for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
-                kinds = raw.setdefault(section, {}).setdefault(key, list(DEFAULTS[section][key]))
-                if isinstance(kinds, list) and "contact" not in kinds:
-                    kinds.append("contact")
-        elif engineer.get("contact_comments") == "off":
-            engineer["contact_comments"] = "dry"
-    if version in (0, 1, 2, 3):
-        mode = raw.setdefault("mode", {})
-        kinds = mode.get("race_callouts")
-        if isinstance(kinds, list) and "pit" not in kinds:
-            kinds.append("pit")
-    if version in (0, 1, 2, 3, 4):
-        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
-            kinds = raw.get(section, {}).get(key)
-            if isinstance(kinds, list):
-                new = ["spotter", "flags", "damage"] + ["progress"] * (key == "race_callouts")
-                kinds += [k for k in new if k not in kinds]
-    if version in (0, 1, 2, 3, 4, 5):  # im Rennen ab Werk aus
-        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts")):
-            kinds = raw.get(section, {}).get(key)
-            if isinstance(kinds, list) and "discord" not in kinds:
-                kinds.append("discord")
-    if version in (0, 1, 2, 3, 4, 5, 6):  # ohne eingetragene Freunde bleibt es still
-        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
-            kinds = raw.get(section, {}).get(key)
-            if isinstance(kinds, list) and "friends" not in kinds:
-                kinds.append("friends")
-    if version in (0, 1, 2, 3, 4, 5, 6, 7):
-        for section, key in (("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")):
-            kinds = raw.get(section, {}).get(key)
-            if isinstance(kinds, list) and "rejoin" not in kinds:
-                kinds.append("rejoin")
-    if version in (0, 1, 2, 3, 4, 5, 6, 7, 8):  # im Qualifying galt bisher die Auswahl fürs Training
-        mode, kinds = raw.setdefault("mode", {}), raw.get("voice", {}).get("callouts")
-        if isinstance(kinds, list):
-            mode.setdefault("qualifying_callouts", list(kinds))
-        mode["callouts_version"] = 9
+def _salvage(raw: dict) -> tuple[dict, list[str]]:
+    """Alles Gültige aus einer Datei übernehmen; der Rest bekommt Standardwerte und wird genannt."""
+    result, bad = copy.deepcopy(DEFAULTS), []
+
+    def fits(section: str, values: dict) -> dict | None:
+        try:
+            return validate({section: values}, result)
+        except (SettingsError, TypeError, AttributeError):  # völlig andere Art von Wert
+            return None
+
+    for section, values in raw.items():
+        if (new := fits(section, values)) is not None:
+            result = new
+            continue
+        if section not in DEFAULTS or not isinstance(values, dict):
+            bad.append(section)
+            continue
+        # meist stört genau ein Wert; manche gelten nur zusammen (etwa Runde und Rundenzeit), daher erst weglassen, dann einzeln
+        single = next((k for k in values if fits(section, {x: y for x, y in values.items() if x != k}) is not None), None)
+        if single is not None:
+            result = fits(section, {x: y for x, y in values.items() if x != single})
+            bad.append(f"{section}.{single}")
+            continue
+        good: dict = {}
+        for key, value in values.items():
+            if fits(section, {**good, key: value}) is not None:
+                good[key] = value
+            else:
+                bad.append(f"{section}.{key}")
+        result = fits(section, good) or result
+    return result, bad
+
+
+def _to_json(value, indent: str = "") -> str:
+    """Wie json.dumps mit Einrückung, aber einfache Listen stehen in einer Zeile."""
+    inner = indent + "  "
+    if isinstance(value, dict) and value:
+        lines = (f"{inner}{json.dumps(k, ensure_ascii=False)}: {_to_json(v, inner)}" for k, v in value.items())
+        return "{\n" + ",\n".join(lines) + f"\n{indent}}}"
+    if isinstance(value, list) and any(isinstance(x, (dict, list)) for x in value):
+        return "[\n" + ",\n".join(inner + _to_json(x, inner) for x in value) + f"\n{indent}]"
+    return json.dumps(value, ensure_ascii=False)
 
 
 class SettingsStore:
@@ -484,12 +465,43 @@ class SettingsStore:
         if self.path is None or not self.path.is_file():
             return copy.deepcopy(DEFAULTS)
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-            _migrate(raw)
-            return validate(raw)
-        except (OSError, json.JSONDecodeError, SettingsError) as exc:
-            print(f"Einstellungen in {self.path} ungültig ({exc}) – verwende Standardwerte.")
+            raw = json.loads(self.path.read_text(encoding="utf-8-sig"))
+            if not isinstance(raw, dict):
+                raise ValueError("kein JSON-Objekt")
+        except (OSError, ValueError) as exc:
+            print(f"Einstellungen in {self.path} nicht lesbar ({exc}) – verwende Standardwerte.{self._backup('defekt')}")
             return copy.deepcopy(DEFAULTS)
+        version = migrate(raw)
+        data, bad = _salvage(raw)
+        if bad:
+            newer = f" (die Datei stammt aus einer neueren Version der App: {version} statt {VERSION})" if version > VERSION else ""
+            print(f"Einstellungen in {self.path}: {', '.join(bad)} ungültig oder unbekannt{newer} – dafür gelten Standardwerte."
+                  f"{self._backup('defekt')}")
+        if version < VERSION:
+            print(f"Einstellungen von Version {version} auf {VERSION} umgestellt.{self._backup(f'v{version}')}")
+        if bad or version < VERSION:
+            try:
+                self._save(data)
+            except OSError as exc:
+                print(f"Einstellungen nicht gespeichert: {exc}")
+        return data
+
+    def _backup(self, label: str) -> str:
+        """Die Datei, wie sie ist, daneben kopieren, bevor sie überschrieben wird; liefert den Satz fürs Protokoll."""
+        stamp = f"-{time.strftime('%Y%m%d-%H%M%S')}" if label == "defekt" else ""
+        copy_to = self.path.with_name(f"{self.path.stem}.{label}{stamp}{self.path.suffix}")
+        try:
+            shutil.copy2(self.path, copy_to)
+        except OSError as exc:
+            return f" Sicherungskopie nicht möglich: {exc}"
+        return f" Sicherungskopie: {copy_to.name}"
+
+    def backups(self) -> list[Path]:
+        """Sicherungskopien aus _backup(); sie enthalten dieselben Zugangsdaten wie die Datei."""
+        if self.path is None:
+            return []
+        own = re.compile(rf"{re.escape(self.path.stem)}\.(v\d+|defekt-\d{{8}}-\d{{6}}){re.escape(self.path.suffix)}")
+        return [p for p in sorted(self.path.parent.glob(f"{self.path.stem}.*")) if own.fullmatch(p.name)]
 
     def get(self) -> dict:
         with self._lock:
@@ -520,5 +532,5 @@ class SettingsStore:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.write_text(_to_json({"version": VERSION, **data}) + "\n", encoding="utf-8")
         tmp.replace(self.path)

@@ -1468,10 +1468,8 @@ function fillSettings() {
   field("voice.driver").value = st.voice.driver || "";
   field("voice.varied").checked = st.voice.varied !== false;
   field("voice.radio").checked = !!st.voice.radio;
-  form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
-  form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
-  form.querySelectorAll('input[name="mode.qualifying_callouts"]').forEach((cb) => { cb.checked = (st.mode.qualifying_callouts || st.voice.callouts).includes(cb.value); });
-  form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
+  for (const [mode, kinds] of Object.entries(calloutsOf(st)))
+    form.querySelectorAll(`input[name="callouts.${mode}"]`).forEach((cb) => { cb.checked = (kinds || []).includes(cb.value); });
   for (const [key, value] of Object.entries(st.alerts ?? {})) {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
@@ -1514,8 +1512,8 @@ function fillSettings() {
   document.getElementById("set-contact-play").disabled = !canTest;
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
-  for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(settingsUI.data.settings.mode.callouts_version >= 8);
-  if (!st.mode.qualifying_callouts) for (const input of form.querySelectorAll('input[name="mode.qualifying_callouts"]')) input.disabled = true;  // älterer Server
+  for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(calloutsVersion() >= 8);
+  if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
@@ -1548,7 +1546,10 @@ function fillTeams(current) {
 
 // Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
 /** Ein älterer Server kennt die Ansagen zu Freunden noch nicht und würde sie ablehnen. */
-const friendCallouts = () => settingsUI.data.settings.mode.callouts_version >= 7;
+const friendCallouts = () => calloutsVersion() >= 7;
+/** Ein älterer Server hat die Ansagen in "voice" und "mode" statt in "callouts". */
+const calloutsVersion = () => (settingsUI.data.settings.callouts ? Infinity : settingsUI.data.settings.mode.callouts_version);
+const calloutsOf = (st) => st.callouts ?? { training: st.voice.callouts, qualifying: st.mode.qualifying_callouts, race: st.mode.race_callouts, coaching: st.mode.coaching_callouts };
 
 function friendRow(friend = {}) {
   const input = (key, label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "data-friend": key, "aria-label": t(label), ...attrs });
@@ -1673,6 +1674,9 @@ function updateOutputs() {
 }
 
 function collectSettings() {
+  const newer = !!settingsUI.data.settings.callouts;
+  const chosen = Object.fromEntries(["training", "qualifying", "race", "coaching"].map((mode) =>
+    [mode, [...form.querySelectorAll(`input[name="callouts.${mode}"]:checked`)].map((cb) => cb.value)]));
   const payload = {
     voice: {
       enabled: field("voice.enabled").checked,
@@ -1684,14 +1688,10 @@ function collectSettings() {
       ...("varied" in settingsUI.data.settings.voice
         ? { varied: field("voice.varied").checked, radio: field("voice.radio").checked } : {}),
       ...("driver" in settingsUI.data.settings.voice ? { driver: field("voice.driver").value.trim() } : {}),
-      callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
+      ...(newer ? {} : { callouts: chosen.training }),
     },
-    mode: {
-      ...(settingsUI.data.settings.mode.qualifying_callouts
-        ? { qualifying_callouts: [...form.querySelectorAll('input[name="mode.qualifying_callouts"]:checked')].map((cb) => cb.value) } : {}),
-      coaching_callouts: [...form.querySelectorAll('input[name="mode.coaching_callouts"]:checked')].map((cb) => cb.value),
-      race_callouts: [...form.querySelectorAll('input[name="mode.race_callouts"]:checked')].map((cb) => cb.value),
-    },
+    ...(newer ? { callouts: chosen } : { mode: { race_callouts: chosen.race, coaching_callouts: chosen.coaching,
+      ...(settingsUI.data.settings.mode.qualifying_callouts ? { qualifying_callouts: chosen.qualifying } : {}) } }),
     engineer: {
       min_corner_loss: Number(field("engineer.min_corner_loss").value),
       corner_timing: field("engineer.corner_timing").value,
@@ -2194,7 +2194,7 @@ async function loadMode() {
   useKeys(data);
   if (!data) return;
   modeUI.setting = data.settings.mode.active;
-  modeSwitch.querySelector("[data-mode=qualifying]").hidden = !data.settings.mode.qualifying_callouts;  // älterer Server
+  modeSwitch.querySelector("[data-mode=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
   renderMode();
 }
 

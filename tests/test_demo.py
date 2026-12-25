@@ -198,7 +198,7 @@ def run_scenario(name, source=None, seed=1):
     scenario = SCENARIOS[name]
     source = source or SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=seed)
     store, said, band = SettingsStore(None), [], set()
-    store.update({"mode": {"race_callouts": [*store.get()["mode"]["race_callouts"], "contact"]}})
+    store.update({"callouts": {"race": [*store.get()["callouts"]["race"], "contact"]}})
     info = source.session_info()
     engineer = make_engineer(store.get(), info)
     live, history = LiveSession(info=info, engineer=engineer), _PracticeHistory(source)

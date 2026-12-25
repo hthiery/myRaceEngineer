@@ -106,8 +106,8 @@ def test_settings(tmp_path):
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"mode": {"race_callouts": ["laps"], "callouts_version": 1}}))
     store = SettingsStore(path)
-    assert store.get()["mode"]["race_callouts"] == ["laps", "traffic", "pit", "spotter", "flags", "damage", "progress", "friends", "rejoin"]
-    store.update({"mode": {"race_callouts": ["laps"]}, "engineer": {"traffic_gap": 0}})
-    assert SettingsStore(path).get()["mode"]["race_callouts"] == ["laps"]  # abgewählt bleibt abgewählt
+    assert store.get()["callouts"]["race"] == ["laps", "traffic", "pit", "spotter", "flags", "damage", "progress", "friends", "rejoin"]
+    store.update({"callouts": {"race": ["laps"]}, "engineer": {"traffic_gap": 0}})
+    assert SettingsStore(path).get()["callouts"]["race"] == ["laps"]  # abgewählt bleibt abgewählt
     with pytest.raises(SettingsError):
         validate({"engineer": {"traffic_gap": 11}})
