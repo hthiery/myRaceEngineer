@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
+from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
@@ -207,7 +208,7 @@ class LiveSession:
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
                     self.engineer.on_traffic(events["traffic"])
-                    self._watch_friends(cars, player_idx, lap_time)
+                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events["pit_in"]))
                 self._announce_ranking(events["line"])
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
@@ -226,7 +227,16 @@ class LiveSession:
         spoken = "rejoin" in self.engineer.callouts and 0 <= s.session_time - self._rejoined < REJOIN_QUIET_S
         self.gaps.told = self.rejoin.told if spoken else set()
 
-    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
+    def _neighbour_pits(self, pit_in: list[tuple[str, CarState]]) -> set[int]:
+        """Vorder- oder Hintermann fährt an die Box; liefert die Autos, die damit angesagt sind."""
+        events = []
+        for side, car in pit_in:
+            friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
+            events.append({"side": side, "name": car.name, "nickname": friends.short_name(friend, car.name) if friend else ""})
+        return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
+
+    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int]) -> None:
+        """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist."""
         if self._last is None:
             return
         race = self.gaps.race if self.race is None else self.race
@@ -235,7 +245,7 @@ class LiveSession:
             timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
             places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
             events = [{**e, "position": places.get(e["idx"], 0)} if e["kind"] == "lap" else e for e in events]
-        self.engineer.on_friends(events)
+        self.engineer.on_friends([e for e in events if e["kind"] != "pit_in" or e["idx"] not in told])
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""

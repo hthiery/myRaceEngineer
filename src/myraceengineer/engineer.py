@@ -183,6 +183,10 @@ _TEXT = {
         "traffic_slower_class": "Langsamere Klasse voraus, {gap}.",
         "close_behind_race": "Achtung, hinten dran, {gap}.",
         "close_behind": "Auto direkt hinter dir.",
+        "pit_in_ahead": "{name} vor dir fährt an die Box.",
+        "pit_in_behind": "{name} hinter dir fährt an die Box.",
+        "pit_in_ahead_nn": "Dein Vordermann fährt an die Box.",
+        "pit_in_behind_nn": "Dein Hintermann fährt an die Box.",
         "brief_grid": "Startplatz {p} von {n}.",
         "brief_grid_class": "Startplatz {p}, in der Klasse {cp} von {cn}.",
         "brief_fuel": "Getankt {l} Liter",
@@ -434,6 +438,10 @@ _TEXT = {
         "traffic_slower_class": "Slower class ahead, {gap}.",
         "close_behind_race": "Heads up, car right behind, {gap}.",
         "close_behind": "Car right behind you.",
+        "pit_in_ahead": "{name} ahead of you is pitting.",
+        "pit_in_behind": "{name} behind you is pitting.",
+        "pit_in_ahead_nn": "The car ahead of you is pitting.",
+        "pit_in_behind_nn": "The car behind you is pitting.",
         "brief_grid": "Starting P{p} of {n}.",
         "brief_grid_class": "Starting P{p}, P{cp} of {cn} in class.",
         "brief_fuel": "Fuel on board {l} litres",
@@ -624,6 +632,8 @@ _VARIANTS = {
         "rank_ahead": ["{name} ist vor dir, {amount} schneller.", "Auf {name} vor dir fehlen {amount}."],
         "rank_behind": ["{name} ist hinter dir, {amount} langsamer.", "Dahinter {name}, {amount} langsamer."],
         "close_behind": ["Achtung, direkt hinter dir.", "Hinten dicht dran."],
+        "pit_in_ahead": ["Vordermann {name} geht an die Box.", "{name} vor dir biegt in die Box ab."],
+        "pit_in_behind": ["Hintermann {name} geht an die Box.", "{name} hinter dir biegt in die Box ab."],
         "close_behind_race": ["Dicht hinter dir, {gap}.", "Druck von hinten, {gap}."],
         "fuel_laps": ["Sprit reicht für {laps} Runden.", "Im Tank sind noch {laps} Runden."],
         "fuel_low": ["Sprit wird knapp, nur noch {laps} Runden."],
@@ -665,6 +675,8 @@ _VARIANTS = {
         "rank_ahead": ["{name} is ahead of you, {amount} faster.", "Next ahead is {name}, {amount} faster."],
         "rank_behind": ["{name} is behind you, {amount} slower.", "Next behind is {name}, {amount} slower."],
         "close_behind": ["Heads up, car right behind.", "Car close behind."],
+        "pit_in_ahead": ["{name}, the car ahead, is pitting.", "{name} ahead is heading for the pits."],
+        "pit_in_behind": ["{name}, the car behind, is pitting.", "{name} behind is heading for the pits."],
         "close_behind_race": ["Car close behind, {gap}.", "Pressure from behind, {gap}."],
         "fuel_laps": ["Fuel is good for {laps} laps.", "{laps} laps of fuel left."],
         "fuel_low": ["Fuel is getting low, only {laps} laps left."],
@@ -1488,6 +1500,17 @@ class RaceEngineer:
                   for key in ("ahead", "behind") if status.get(key)]
         if len(parts) > 1 or (parts and not status.get("position")):
             self._say(" ".join(parts), PRIO_GAP, "gap")
+
+    def on_neighbour_pit(self, events: list[dict]) -> bool:
+        """Im Rennen: Vorder- oder Hintermann fährt an die Box; {"side", "name", "nickname"} (leer = kein Freund). True = angesagt."""
+        if "gaps" not in self.callouts or not events:
+            return False
+        parts = []
+        for e in events:
+            name = sayable_name(e["nickname"]) or spoken_name(e["name"])
+            parts.append(self._t[f"pit_in_{e['side']}" + ("" if name else "_nn")].format(name=name))
+        self._say(" ".join(parts), PRIO_GAP, "gap", ttl=15)
+        return True
 
     def on_traffic(self, events: list) -> None:
         """Autos außerhalb des Positionskampfs, siehe gaps.Traffic; von hinten ist es dringender."""

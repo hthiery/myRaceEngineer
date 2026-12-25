@@ -52,6 +52,10 @@ def _progress(kind: str, **values) -> Callable[[RaceEngineer], None]:
     return lambda e: e.on_progress([{"kind": kind, **values}], 88.3, 0)
 
 
+def _neighbour_pit(side: str) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_neighbour_pit([{"side": side, "name": "Tim Keller", "nickname": ""}])
+
+
 def _friend(kind: str, **values) -> Callable[[RaceEngineer], None]:
     return lambda e: e.on_friends([{"kind": kind, "name": "Max", "idx": 1, **values}])
 
@@ -65,6 +69,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "leader": _traffic("behind", "leader"), "lapping": _traffic("behind", "lapping"),
     "faster_class": _traffic("behind", "faster_class"), "lapped": _traffic("ahead", "lapped"),
     "slower_class": _traffic("ahead", "slower_class"),
+    "pit_in_ahead": _neighbour_pit("ahead"), "pit_in_behind": _neighbour_pit("behind"),
     "gaps": _gaps(line=True), "close_behind": _gaps(close_behind=Gap(6, "6", "Tim Keller", 0.6, 0, None, 6)),
     "incident": _incident(3, 4), "limit": _incident(17, 18), "penalty": _incident(18, 20),
     "contact_hit_dry": _contact("hit", 1, "dry"),
@@ -114,7 +119,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
 # Ansageart aus den Einstellungen -> ihre Beispiele; bei "contact" kommt der Ton dazu
 KINDS = {
     "sectors": ("sector",), "laps": ("lap",), "corners": ("corner",), "fuel": ("fuel",),
-    "incidents": ("incident", "limit", "penalty"), "contact": ("contact_hit", "contact_own"), "gaps": ("gaps", "close_behind"),
+    "incidents": ("incident", "limit", "penalty"), "contact": ("contact_hit", "contact_own"), "gaps": ("gaps", "close_behind", "pit_in_ahead", "pit_in_behind"),
     "traffic": ("leader", "lapping", "faster_class", "lapped", "slower_class"),
     "pit": ("pit_window", "pit_next", "pit_box", "pit_entry_mark", "pit_approach", "pit_speeding", "pit_stall", "pit_repair", "pit_service", "pit_soon", "pit_go", "pit_limiter_off", "pit_limiter_late", "pit_exit"),
     "rejoin": ("rejoin_clear", "rejoin_car", "rejoin_rival", "rejoin_lapping", "rejoin_lapped", "rejoin_class", "rejoin_again"),

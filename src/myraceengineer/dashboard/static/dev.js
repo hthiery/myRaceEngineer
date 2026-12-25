@@ -16,7 +16,7 @@ const CALLOUTS = {
   "Discord": { dc_joined: "Jemand kommt", dc_left: "Jemand geht" },
   "Freunde": { fr_best: "Bestzeiten beim Start", fr_here: "In der Session", fr_lap: "Runde", fr_lap_best: "Bestzeit", fr_pit_in: "An der Box", fr_pit_out: "Aus der Box", fr_off: "Neben der Strecke",
     fr_gone: "Weg", fr_back: "Wieder da", fr_up: "Platz gewonnen", fr_down: "Platz verloren" },
-  "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
+  "Abstände und Verkehr": { gaps: "Abstände", close_behind: "Hinten dran", pit_in_ahead: "Vordermann an die Box", pit_in_behind: "Hintermann an die Box", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
   "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_entry_mark: "Einfahrt in 500 Metern", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_service: "Standzeit", pit_soon: "Gleich fertig", pit_soon_optional: "Gleich fertig, Rest freiwillig", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an", pit_limiter_late: "Limiter zu spät aus" },
   "Boxenausfahrt": { rejoin_clear: "Frei", rejoin_again: "Jetzt frei", rejoin_car: "Auto kommt", rejoin_beside: "Auto daneben", rejoin_rival: "Hinter dir platziert", rejoin_lapping: "Überrundet dich", rejoin_lapped: "Überrundeter", rejoin_class: "Schnellere Klasse", rejoin_class_slow: "Langsamere Klasse" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
@@ -32,7 +32,8 @@ const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"],
-  ["car", "rejoin", "Gegner bei der nächsten Boxenausfahrt"]];
+  ["car", "rejoin", "Gegner bei der nächsten Boxenausfahrt"],
+  ["car", "pit_ahead", "Vordermann an die Box"], ["car", "pit_behind", "Hintermann an die Box"]];
 
 // Icons aus icons.svg; sonst heißt das Icon wie die Meldung
 const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres",
