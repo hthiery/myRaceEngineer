@@ -27,7 +27,7 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
-  POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/drivers                      Fahrer der eigenen Garage61-Teams mit iRacing-Name und ID

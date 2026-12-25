@@ -23,7 +23,7 @@ const CALLOUTS = {
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
-const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?" };
+const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],

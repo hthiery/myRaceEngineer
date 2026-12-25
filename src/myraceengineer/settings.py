@@ -76,6 +76,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
+        "quiet_button": "",  # ebenso: Funkstille an und aus
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
         "contact_texts": [],  # eigene Texte, wenn dich jemand getroffen hat; {nummer} und {name} = der andere

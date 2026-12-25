@@ -136,6 +136,7 @@ class _QueueSpeaker:
         self.max_age = max_age
         self._queue: queue.PriorityQueue[_Item] = queue.PriorityQueue()
         self._counter = 0
+        self._cut = (0, 0)  # drop_below(): bis zu dieser Nummer verwerfen, was weniger wichtig ist
         self._closed = False
         self.spoken = 0
         self.dropped = 0
@@ -150,6 +151,10 @@ class _QueueSpeaker:
         self._counter += 1
         clean = (UPSET_MARK if upset else "") + " ".join(text.split())
         self._queue.put(_Item((-priority, self._counter), clean, time.monotonic(), ttl))
+
+    def drop_below(self, priority: int) -> None:
+        """Was schon wartet und weniger wichtig ist, nicht mehr sprechen; die laufende Ansage redet aus."""
+        self._cut = (self._counter, priority)
 
     @property
     def broken(self) -> bool:
@@ -167,8 +172,10 @@ class _QueueSpeaker:
             if self._closed:
                 self._queue.task_done()
                 break
-            if time.monotonic() - item.created > (self.max_age if item.ttl is None else item.ttl):
-                self.dropped += 1  # veraltet
+            number, least = self._cut
+            cut = item.sort_key[1] <= number and -item.sort_key[0] < least
+            if cut or time.monotonic() - item.created > (self.max_age if item.ttl is None else item.ttl):
+                self.dropped += 1  # veraltet oder seit der Funkstille unerwünscht
                 self._queue.task_done()
                 continue
             self._speaking = time.monotonic()
