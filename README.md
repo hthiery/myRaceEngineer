@@ -29,7 +29,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
 - Boxenausfahrt (auch im Training): frei oder Auto kommt; im Rennen auch, ob es hinter dir platziert ist, dich überrundet oder nicht dein Gegner ist
-- Boxenstopp: wann, wie viel tanken, ungefähre Position danach; in der Boxengasse Meter bis zum Standplatz, Tempolimit, Limiter und Reparaturzeit
+- Boxenstopp: wann, wie viel tanken, ungefähre Position danach; in der Boxengasse Meter bis zum Standplatz, Tempolimit, Limiter, Reparaturzeit, geschätzte Standzeit und „Gleich fertig“
 - Incidents: Grund, Punktestand und Abstand zur Strafe oder Disqualifikation, auch mit eigener Ligaregel
 - Wetter und Reifenwahl: Urteil am Start, Warnung bei falschen Reifen, Hinweise bei Regen und Abtrocknen
 
@@ -142,6 +142,7 @@ src/myraceengineer/
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
     pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
+    stopclock.py            Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
     rejoin.py               Boxenausfahrt: Strecke frei oder wer kommt
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung (Dienst, Simulator, Session, Telemetrie)

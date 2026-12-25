@@ -12,6 +12,7 @@ from statistics import median
 
 from myraceengineer.fuel import MARGIN_LAPS
 from myraceengineer.gaps import CarState
+from myraceengineer.stopclock import StopClock
 from myraceengineer.telemetry.models import TelemetrySample
 
 RESERVE_LAPS = 0.2  # so viel muss für eine weitere Runde über die Runde hinaus im Tank sein
@@ -24,6 +25,10 @@ FIRST_MARK_M = 150  # ab dieser Entfernung kommt schon bei der Einfahrt eine Ans
 LANE_GUESS_M = 150.0  # von der Box bis Ein- und Ausfahrt, solange die Stellen unbekannt sind
 JUMP = 0.01  # Rundenanteil: ein weiterer Sprung ist Abschleppen, keine Fahrt
 LEAD_S = 0.7  # s, so viel früher ansagen: bis die Zahl ausgesprochen ist, bist du schon weiter
+TELL_AFTER_S = 2.5  # s: so lange misst die Uhr, bevor die Standzeit angesagt wird
+TELL_MIN_S = 7.0  # kürzere Standzeiten lohnen keine Ansage
+TELL_AGAIN_S = 8.0  # s länger als gesagt: noch einmal ansagen, etwa weil du mehr Sprit bestellt hast
+SOON_S = 4.0  # s vor dem Ende: "Gleich fertig"
 STOP_RANGE = (8.0, 120.0)  # s in der Boxengasse: kürzer ist kein Stopp, länger eine Reparatur
 
 
@@ -52,6 +57,11 @@ class PitWatcher:
         self._approached = self._limiter_told = self._exit_told = True
         self._speeding_at = -math.inf
         self._service = False
+        self._clock = StopClock()
+        self._working = 0.0  # Sitzungszeit, seit der gearbeitet wird
+        self._ready_at: float | None = None  # angesagtes Ende der Arbeiten
+        self._soon_told = False
+        self._left_s: float | None = None  # geschätzte Sekunden bis dahin
         self._told_lap: int | None = None  # "Box diese Runde" gesagt
         self._reminded = self._next_told = False
         self._window: bool | None = None
@@ -115,9 +125,10 @@ class PitWatcher:
         """Mehrmals pro Sekunde; liefert, was der Renningenieur sagen soll."""
         now = s.session_time
         if now < max(self._entered, self._left, self._speeding_at):  # neue Session
-            kept = self.losses, self._lane_ends, self._own_ends, self._own_stall
+            kept = self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock
             self.__init__()
-            self.losses, self._lane_ends, self._own_ends, self._own_stall = kept
+            self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock = kept
+            self._clock.stop()
         if self._was_on_road is not None and self._pct is not None and self._was_on_road != s.on_pit_road:
             self._learn_end("in" if s.on_pit_road else "out", self._pct, s.lap_dist_pct, own=True)
         self._pct = s.lap_dist_pct
@@ -158,12 +169,18 @@ class PitWatcher:
 
         service = bool(info.get("service") and info.get("in_stall"))
         if service and not self._service:
+            self._working, self._ready_at, self._soon_told = now, None, False
             if (info.get("repair") or 0) >= 1:
                 events.append({"kind": "repair", "seconds": math.ceil(info["repair"])})
+                self._ready_at = now + info["repair"]
             if (info.get("repair_opt") or 0) >= 1:
                 events.append({"kind": "repair_opt", "seconds": math.ceil(info["repair_opt"])})
         elif self._service and not service and info.get("in_stall"):
             events.append({"kind": "go"})
+        events += self._stop_time(now, info, s.fuel_level) if service else []
+        if not service:
+            self._clock.stop()
+            self._left_s = None
         self._service = service
 
         if not on_road and not self._exit_told and now - self._left >= SETTLE_S:
@@ -175,6 +192,19 @@ class PitWatcher:
                 short = 0 if left >= goal else math.ceil(fuel["to_add"])
             events.append({"kind": "exit", "position": self.position(0.0), "short": short})
         return events
+
+    def _stop_time(self, now: float, info: dict, level: float | None) -> list[dict]:
+        """Geschätzte Standzeit und der Hinweis kurz vor ihrem Ende."""
+        self._left_s = left = self._clock.update(now, info, level)
+        if left is None or now - self._working < TELL_AFTER_S:
+            return []
+        if left >= TELL_MIN_S and (self._ready_at is None or now + left > self._ready_at + TELL_AGAIN_S):
+            self._ready_at, self._soon_told = now + left, False
+            return [{"kind": "service", "seconds": round(left)}]
+        if left <= SOON_S and self._ready_at is not None and not self._soon_told:
+            self._soon_told = True
+            return [{"kind": "soon_optional" if (info.get("repair_opt") or 0) > left + 1 else "soon"}]
+        return []
 
     def _learn_end(self, end: str, before: float, now: float, own: bool) -> None:
         """Ein- oder Ausfahrt der Boxengasse, wie sie du oder ein anderer gerade passiert hat."""
@@ -247,6 +277,7 @@ class PitWatcher:
             "limiter": info.get("limiter"),
             "service": bool(here and info.get("service")),
             "serviced": self._serviced,
+            "remaining": None if self._left_s is None else math.ceil(self._left_s),
             "repair": math.ceil((info.get("repair") or 0) + (info.get("repair_opt") or 0)),
         }
         return events

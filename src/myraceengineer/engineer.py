@@ -58,6 +58,7 @@ PRIO_SPOTTER = 6
 PRIO_FLAG = 5
 PRIO_DAMAGE = 4
 PRIO_PROGRESS = 2
+PIT_SOON_TTL_S = 2.5  # danach steht die Ampel schon auf Grün
 PRIO_REJOIN = 5  # vor dem Boxenstopp: gleich bist du auf der Strecke
 REJOIN_TTL_S = 3.0  # s
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
@@ -296,6 +297,9 @@ _TEXT = {
         "pit_repair_opt": "Freiwillige Reparatur, {n} Sekunden.",
         "pit_stall": "Noch {m} Meter bis zu deinem Platz.",
         "pit_stall_mark": "{m} Meter.",
+        "pit_service": "Noch etwa {n} Sekunden.",
+        "pit_soon": "Gleich fertig.",
+        "pit_soon_optional": "Gleich kannst du los, nur die freiwillige Reparatur läuft noch.",
         "pit_go": "Fertig, los!",
         "pit_position": "Du bist auf P{p}.",
         "rejoin_clear": "Ausfahrt frei.",
@@ -536,6 +540,9 @@ _TEXT = {
         "pit_repair_opt": "Optional repairs, {n} seconds.",
         "pit_stall": "{m} metres to your stall.",
         "pit_stall_mark": "{m} metres.",
+        "pit_service": "About {n} seconds to go.",
+        "pit_soon": "Almost done.",
+        "pit_soon_optional": "You can go in a moment, only optional repairs are left.",
         "pit_go": "Done, go go go!",
         "pit_position": "You are P{p}.",
         "rejoin_clear": "Pit exit clear.",
@@ -1592,7 +1599,7 @@ class RaceEngineer:
                 if e["position"]:
                     parts.append(t["pit_rejoin"].format(p=e["position"]))
             if parts:
-                self._say(" ".join(parts), PRIO_PIT, "pit")
+                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if kind.startswith("soon") else None)
 
     def on_rejoin(self, events: list[dict]) -> None:
         """Boxenausfahrt frei oder wer kommt, siehe rejoin.RejoinWatcher. Veraltetes wird nicht mehr gesprochen."""

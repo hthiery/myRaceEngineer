@@ -489,7 +489,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td><code>pit</code></td><td>Boxenstopp. <b>Im Rennen:</b> ab wann ein Stopp bis ins Ziel reicht, eine Runde vorher und in der letzten möglichen
               Runde die Box mit Spritmenge und ungefährer Position danach, nach dem Stopp Platz und Reichweite. Die Position kommt erst, wenn im Rennen jemand
               gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
-              Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
+              Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit,
+              geschätzte Standzeit („Noch etwa 22 Sekunden.“), knapp 4 Sekunden vorher „Gleich fertig.“ und am Ende „Fertig, los!“. Die Schätzung misst Tankrate und Reifenwechsel
+              während des Stopps; bestellst du mehr nach, kommt eine neue Ansage. Freiwillige Reparaturen zählen nicht mit.</td>
               <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
             <tr><td><code>rejoin</code></td><td>Boxenausfahrt, etwa 6 Sekunden bevor du auf die Strecke kommst: frei oder ein Auto, das höchstens 5 Sekunden nach dir dort ist,
               und „Jetzt frei“, wenn es vorbei ist. <b>Im Rennen</b> auch, ob es hinter dir platziert ist, dich überrundet, überrundet ist oder in einer anderen Klasse fährt.
@@ -592,7 +594,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td><code>pit</code></td><td>Pit stop. <b>In races:</b> when one stop is enough to finish, one lap ahead and on the last possible lap the call to
               box with the fuel amount and the approximate position afterwards, after the stop your position and range. The position needs at least one observed stop in
               the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
-              fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time and “Done, go go go!”.</td>
+              fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time,
+              the estimated stop time (“About 22 seconds to go.”), “Almost done.” just under 4 seconds before the end and “Done, go go go!”. The estimate measures fuel rate and tyre
+              changes during the stop; if you order more, there is a new callout. Optional repairs are not included.</td>
               <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
             <tr><td><code>rejoin</code></td><td>Pit exit, about 6 seconds before you join the track: clear, or a car that gets there at most 5 seconds after you,
               and “Clear now” once it has passed. <b>In races</b> also whether it is placed behind you, lapping you, a lap down or in another class.

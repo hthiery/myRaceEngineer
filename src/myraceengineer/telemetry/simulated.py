@@ -40,6 +40,7 @@ PIT_NEAR, PIT_IN, PIT_STALL, PIT_OUT = 0.92, 0.95, 0.995, 0.04
 PIT_LIMIT = 80 / 3.6  # m/s
 PIT_BRAKE = 25.0  # m/s², so bremst du vor der Einfahrt
 PIT_FLOW, PIT_BASE_S, PIT_TANK = 2.7, 3.0, 100.0  # l/s, s ohne Tanken, l
+PIT_PUMP_S, PIT_END_S = 0.8, 0.5  # s bis zum Beginn des Tankens und danach bis zur Freigabe, wie in iRacing
 REJOIN_GAP_S = 3.5  # s: so viel später als du ist das Auto an der Ausfahrt
 EXIT_END_S = 12.0  # s nach der letzten Boxenausfahrt endet der Ablauf mit exits
 PIT_STAY_S = 38.0  # so lange sind die Gegner in der Boxengasse
@@ -233,7 +234,8 @@ class SimulatedSource:
         self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
         self._pit_speed = 0.0
         self._pit_until = 0.0
-        self._pit_fuel = 0.0
+        self._pit_fuel = self._pit_add = 0.0  # s noch zu tanken; l bestellt
+        self._pit_pump_at = 0.0
         self._repair_until = 0.0
         self._report = (-1.0, 0)  # (bis wann, Grund nach irsdk_IncidentFlags) eines ausgelösten Incidents
         orng = random.Random(None if seed is None else seed + 2000)
@@ -314,11 +316,12 @@ class SimulatedSource:
         if self._pit == "in" and pct >= PIT_STALL:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
-            self._pit_until, self._pit_fuel = t + max(PIT_BASE_S + add / PIT_FLOW, self._repair), add / PIT_FLOW
+            self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
+            self._pit_add, self._pit_pump_at = add, t + PIT_PUMP_S
             self._repair_until, self._repair = t + self._repair, 0.0
         if self._pit == "stall":
             if t < self._pit_until + 1.0:  # Reaktionszeit nach dem Ende der Arbeiten
-                pumped = min(dt, self._pit_fuel)
+                pumped = min(dt, self._pit_fuel) if t >= self._pit_pump_at else 0.0
                 self._pit_fuel -= pumped
                 return 0.0, fuel + pumped * PIT_FLOW
             if self._damage in ("repair", "repair_opt"):
@@ -353,6 +356,7 @@ class SimulatedSource:
     def pit_info(self) -> dict:
         return {"limit": PIT_LIMIT, "limiter": None, "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
+                "work": 0x10 if self._pit_fuel > 0 else 0, "fuel_add": self._pit_add,  # irsdk_PitSvFlags: nur tanken
                 "stall_pct": PIT_STALL, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 

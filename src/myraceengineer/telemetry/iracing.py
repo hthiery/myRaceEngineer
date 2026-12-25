@@ -280,6 +280,8 @@ class IRacingSource:
             "service": bool(_safe(lambda: ir["PitstopActive"])),
             "stall_pct": _opt_float(driver_info.get("DriverPitTrkPct")),
             "tank": tank * (share or 1.0) if tank else None,
+            "work": _to_int(_safe(lambda: ir["PitSvFlags"])),  # irsdk_PitSvFlags: was noch zu tun ist
+            "fuel_add": _opt_float(_safe(lambda: ir["PitSvFuel"])),  # l, die getankt werden sollen
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
             "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),
         }

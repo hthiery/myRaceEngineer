@@ -362,6 +362,7 @@ function renderPit(pit) {
   if (!pit) return;
   const big = (id, value, label) => document.getElementById(id).replaceChildren(value, el("small", { text: label }));
   if (pit.distance != null) big("pit-main", `${fmtNumber(pit.distance)} m`, t(pit.phase === "exit" ? "pit.toExit" : "pit.toStall"));
+  else if (pit.phase === "stall" && pit.remaining) big("pit-main", `${fmtNumber(pit.remaining)} s`, t("pit.remaining"));  // fehlt bei einem älteren Server
   else if (pit.phase === "stall" && pit.repair) big("pit-main", `${fmtNumber(pit.repair)} s`, t("pit.repair"));
   else big("pit-main", t(`pit.${pit.phase}`), "");
   setText("pit-limit", pit.limit ? `${fmtNumber(pit.limit)} ${t("pit.limit")}` : "");
