@@ -98,7 +98,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_summary": _progress("summary", position=5, gained=3),
     "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
     "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
-    "fr_best": lambda e: e.announce_friend_times([("Max", 87.9), ("Eva", 88.4)]),
+    "fr_best": lambda e: e.announce_friend_times([("Max", 87.9), ("Eva", 88.4)], own=88.1),
     "fr_here": _friend("here"), "fr_lap": _friend("lap", time=88.7, best=False, position=4, gap=3.2, laps=0),
     "fr_lap_best": _friend("lap", time=87.9, best=True, position=3, gap=None, laps=0),
     "fr_pit_in": _friend("pit_in"), "fr_pit_out": _friend("pit_out"), "fr_off": _friend("off"), "fr_gone": _friend("gone"),

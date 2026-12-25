@@ -79,6 +79,14 @@ def test_only_on_track(make_source):
     assert [round(s.session_time * HZ) for s in source.samples()] == list(range(51, 101))
 
 
+def test_idle_once_a_second_while_not_in_the_car(make_source):
+    source, _, clock = make_source(300, on_track=lambda tick: tick > 180)
+    calls = []
+    source.idle = lambda: calls.append(clock.now)
+    list(source.samples())
+    assert len(calls) == 3 and max(calls) <= 3.0
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux")
 def test_no_connection_attempt_outside_windows():
     from myraceengineer.cli import main

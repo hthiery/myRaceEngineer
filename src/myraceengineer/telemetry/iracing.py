@@ -29,6 +29,8 @@ class IRacingSource:
         self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
         self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
         self._rivals_due = 0.0
+        self.idle = None  # Funktion; einmal pro Sekunde aufgerufen, solange man nicht im Auto sitzt
+        self._idle_due = 0.0
         self.last_loop = 0.0  # Lebenszeichen für die Selbstprüfung, auch ohne Messpunkte in der Garage
 
     def connect(self) -> bool:
@@ -110,6 +112,9 @@ class IRacingSource:
                     off_track=_off_track(ir["PlayerTrackSurface"]),
                     incident_report=_to_int(ir["PlayerIncidents"]),
                 )
+            elif fresh and self.idle is not None and self.last_loop >= self._idle_due:
+                self._idle_due = self.last_loop + 1.0
+                self.idle()
             ir.unfreeze_var_buffer_latest()
             if not fresh:
                 time.sleep(self.IDLE_SLEEP)

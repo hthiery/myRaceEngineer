@@ -255,6 +255,7 @@ _TEXT = {
         "dc_someone": "Jemand",
         "fr_best": "Bestzeit mit diesem Auto von {name}: {time}.",
         "fr_best_n": "Bestzeiten deiner Freunde mit diesem Auto:",
+        "own_best": "Deine Bestzeit mit diesem Auto: {time}.", "own_best_too": "Deine Bestzeit: {time}.",
         "fr_here": "{names} ist in der Session.",
         "fr_here_n": "{names} sind in der Session.",
         "fr_lap": "{name} fährt {time}.",
@@ -499,6 +500,7 @@ _TEXT = {
         "dc_someone": "Someone",
         "fr_best": "Best lap in this car by {name}: {time}.",
         "fr_best_n": "Your friends' best laps in this car:",
+        "own_best": "Your best lap in this car: {time}.", "own_best_too": "Your best lap: {time}.",
         "fr_here": "{names} is in the session.",
         "fr_here_n": "{names} are in the session.",
         "fr_lap": "{name} did a {time}.",
@@ -1531,16 +1533,20 @@ class RaceEngineer:
     def _listed(self, names: list[str]) -> str:
         return ", ".join(names[:-1]) + self._t["dc_and"] + names[-1] if len(names) > 1 else names[0]
 
-    def announce_friend_times(self, times: list[tuple[str, float]]) -> None:
-        """Bestzeiten der Freunde (Name, Sekunden), die schnellste zuerst."""
-        if "friends" not in self.callouts or not times:
-            return
+    def announce_friend_times(self, times: list[tuple[str, float]], own: float | None = None) -> None:
+        """Bestzeiten der Freunde (Name, Sekunden), die schnellste zuerst, danach die eigene; ohne Freunde nur diese."""
         t = self._t
+        if "friends" not in self.callouts or not times:
+            if own is not None and "laps" in self.callouts:
+                self._say(t["own_best"].format(time=speak_lap_time(own, self.lang)), PRIO_FRIENDS, "laps", ttl=30)
+            return
         said = [(sayable_name(name) or t["dc_someone"], speak_lap_time(s, self.lang)) for name, s in times[:MAX_FRIEND_TIMES]]
         if len(said) == 1:
             text = t["fr_best"].format(name=said[0][0], time=said[0][1])
         else:
             text = " ".join([t["fr_best_n"], *(f"{name} {time}." for name, time in said)])
+        if own is not None:
+            text += " " + t["own_best_too"].format(time=speak_lap_time(own, self.lang))
         self._say(text, PRIO_FRIENDS, "friends", ttl=30)
 
     def on_friends(self, events: list[dict]) -> None:

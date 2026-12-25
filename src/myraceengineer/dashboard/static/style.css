@@ -269,6 +269,13 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   & main { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding-block: 20px; }
   & #view-live { margin-block: auto; }
 }
+.start-weather { margin: 0; color: var(--text-secondary); }
+.start-weather .icon { margin-right: 6px; }
+#start-session { font-size: 17px; }
+#start-bests { max-height: max(200px, calc(100vh - 560px)); overflow-y: auto; }  /* viele Freunde: die Liste scrollt in sich */
+#start-session h2 { font-size: 21px; }
+#start-session table { font-size: 18px; }
+.best-times td:first-child, .best-times th:first-child { text-align: left; }
 .start-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .start-cards .card[hidden] { display: none; }

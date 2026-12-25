@@ -58,6 +58,11 @@
         <code>mre live --dashboard</code>
       </div>
       <div id="live-waiting" class="start-cards" hidden>
+        <section id="start-session" class="card" aria-labelledby="start-session-title" hidden>
+          <h2 id="start-session-title"></h2>
+          <p id="start-weather" class="start-weather" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span></span></p>
+          <div id="start-bests"></div>
+        </section>
         <div class="start-status">
           <section class="card" aria-labelledby="start-iracing">
             <h2 id="start-iracing">iRacing</h2>
@@ -171,7 +176,7 @@
             </details>
           </section>
           <section>
-            <div class="live-caption"><h2 data-i18n="analysis.laps"></h2></div>
+            <div class="live-caption"><h2 id="live-laps-title" data-i18n="analysis.laps"></h2></div>
             <div id="live-laps"></div>
           </section>
           <div class="live-lists">

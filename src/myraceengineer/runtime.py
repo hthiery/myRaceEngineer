@@ -210,6 +210,7 @@ class Runtime:
         elif settings["voice"]["enabled"]:
             engineer.greet()
         controller.announce_preset()
+        controller.announce_bests()
         return self._live
 
     def feed(self, source) -> Iterator[tuple[TelemetrySample, Lap | None]]:

@@ -528,15 +528,55 @@ function fmtRemain(s) {
   return t("live.remainTime").replace("{n}", h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`);
 }
 
-function renderWeather(w) {
+/** Wetter als Satz und das passende Zeichen. */
+function weatherText(w) {
   const parts = [];
   if (w?.rain) parts.push(t("weather.rain"));
   if (w?.wetness) parts.push(t("weather.track").replace("{state}", t(`weather.wet${w.wetness}`)));
   if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp, 0)).replace("{a}", fmtNumber(w.air_temp, 0)));
-  setText("live-weather", parts.join(", "));
-  const row = document.getElementById("live-weather-row");
-  row.hidden = !parts.length;
-  row.querySelector("use").setAttribute("href", w?.rain ? "/icons.svg#i-rain" : w?.wetness >= 3 ? "/icons.svg#i-wet" : "/icons.svg#i-sun");
+  return [parts.join(", "), w?.rain ? "/icons.svg#i-rain" : w?.wetness >= 3 ? "/icons.svg#i-wet" : "/icons.svg#i-sun"];
+}
+
+function renderWeather(w) {
+  const [text, icon] = weatherText(w), row = document.getElementById("live-weather-row");
+  setText("live-weather", text);
+  row.hidden = !text;
+  row.querySelector("use").setAttribute("href", icon);
+}
+
+/** Eigene Allzeit-Bestzeit und die der Freunde (Garage61) mit diesem Auto auf dieser Strecke, die schnellste zuerst. */
+function bestTimes(s) {
+  const own = s.alltime_best;
+  return [...(own ? [{ name: t("best.me"), lap_time: own.lap_time, me: true, started: own.started }] : []), ...(s.friend_times || [])]
+    .sort((a, b) => a.lap_time - b.lap_time);
+}
+
+function renderBestTimes(container, rows) {
+  const own = rows.find((r) => r.me);
+  container.replaceChildren(el("table", { class: "best-times" }, [
+    el("thead", {}, el("tr", {}, [el("th", { text: t("best.driver") }), el("th", { text: t("table.time") }), el("th", { text: own ? t("best.gap") : "" })])),
+    el("tbody", {}, rows.map((r) => el("tr", { class: r.me ? "row-me" : "" }, [
+      el("td", { text: r.me && r.started ? `${r.name} (${new Date(r.started).toLocaleDateString(getLang())})` : r.name }),
+      el("td", { class: "time", text: fmtTime(r.lap_time) }),
+      el("td", { class: "time", text: own && !r.me ? fmtDelta(r.lap_time - own.lap_time) : "" })]))),
+  ]));
+}
+
+/** Startseite: Die Session steht, aber du sitzt noch nicht im Auto. */
+function renderStartSession(s) {
+  const card = document.getElementById("start-session");
+  card.hidden = !s.available || s.connected || !s.track || !!s.demo?.running;
+  if (card.hidden) return;
+  setText("start-session-title", [s.track, s.car].filter(Boolean).join(", "));
+  const [text, icon] = weatherText(s.weather), row = document.getElementById("start-weather");
+  row.hidden = !text;
+  row.querySelector("use").setAttribute("href", icon);
+  row.querySelector("span").textContent = text;
+  const rows = bestTimes(s), key = JSON.stringify([getLang(), rows]), box = document.getElementById("start-bests");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (rows.length) renderBestTimes(box, rows);
+  else box.replaceChildren(el("p", { class: "muted", text: t("best.none") }));
 }
 
 /** Warnband: höchstens eine Meldung. Im Rennen bleibt sein Platz frei, sonst spränge die Seite bei jeder. */
@@ -1094,6 +1134,7 @@ function renderLive() {
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
+  renderStartSession(s);
   renderPresetWarning(s.connected ? s.asetek : null);
   renderDiscord(s.available && s.connected ? s.discord : null);  // die Startseite hat eine eigene Karte
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
@@ -1151,10 +1192,14 @@ function renderLive() {
       ])));
   }
 
-  const key = `${getLang()}|${s.laps.length}|${s.sector_cuts}`;
+  // Bis zur ersten Rundenzeit wäre die Tabelle leer: solange stehen dort die Bestzeiten
+  const bests = s.laps.some((l) => l.lap_time != null) ? [] : bestTimes(s);
+  const key = `${getLang()}|${s.laps.length}|${s.sector_cuts}|${JSON.stringify(bests)}`;
   if (key !== live.lapsKey) {
     live.lapsKey = key;
-    renderLapTable(document.getElementById("live-laps"), s);
+    setText("live-laps-title", t(bests.length ? "best.title" : "analysis.laps"));
+    if (bests.length) renderBestTimes(document.getElementById("live-laps"), bests);
+    else renderLapTable(document.getElementById("live-laps"), s);
   }
 }
 
