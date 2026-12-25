@@ -232,6 +232,8 @@ class IRacingSource:
             "session_num": num,
             "session_type": session.get("SessionType"),
             "state": _to_int(ir["SessionState"]),
+            "speed": _opt_float(_safe(lambda: ir["Speed"])),
+            "on_pit_road": bool(_safe(lambda: ir["OnPitRoad"])),
             "grid_position": grid,
             "grid_class_position": grid_class,
             "field_size": len(drivers) or None,

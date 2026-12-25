@@ -43,6 +43,8 @@ class LiveController:
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
         self.session_type = info.session_type
+        if self.session_type is not None:  # sonst fehlt beim Einstieg direkt ins Rennen das Grün
+            session.race = briefing.is_race(self.session_type)
         self.mode = effective_mode(store.get()["mode"]["active"], self.session_type)
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None

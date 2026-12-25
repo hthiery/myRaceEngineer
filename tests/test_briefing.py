@@ -20,6 +20,14 @@ RAW = {"session_num": 2, "session_type": "Race", "state": 2, "grid_position": 7,
        "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.6, "air_temp": 19.2}
 
 
+def test_watcher_only_while_standing_on_the_grid():
+    w = briefing.BriefingWatcher()
+    assert not w.check({**RAW, "on_pit_road": True, "speed": 0.0})  # in der Box
+    assert not w.check({**RAW, "state": 3, "speed": 30.0})  # Einführungsrunde
+    assert not w.check({**RAW, "state": 4, "speed": 0.0})  # Rennen läuft
+    assert w.check({**RAW, "on_pit_road": False, "speed": 0.0})
+
+
 def test_watcher_once_per_race_session_on_grid():
     w = briefing.BriefingWatcher()
     assert not w.check({**RAW, "session_type": "Practice"})

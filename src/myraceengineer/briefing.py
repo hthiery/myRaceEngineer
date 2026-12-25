@@ -18,10 +18,17 @@ STATE_WARMUP = 2
 STATE_PARADE = 3
 STATE_RACING = 4
 GRID_STATES = frozenset({STATE_GET_IN_CAR, STATE_WARMUP, STATE_PARADE})
+STANDING_MAX = 1.0  # m/s; schneller heißt: die Einführungsrunde läuft schon
 
 
 def is_race(session_type: str | None) -> bool:
     return "race" in (session_type or "").lower()
+
+
+def on_grid(raw: dict) -> bool:
+    """Steht das Auto vor dem Rennstart im Grid? Nicht in der Box und nicht mehr in der Einführungsrunde."""
+    return (is_race(raw.get("session_type")) and raw.get("state") in GRID_STATES and not raw.get("on_pit_road")
+            and (raw.get("speed") or 0.0) <= STANDING_MAX)
 
 
 class BriefingWatcher:
@@ -31,7 +38,7 @@ class BriefingWatcher:
         self._done: set = set()
 
     def check(self, raw: dict | None) -> bool:
-        if not raw or not is_race(raw.get("session_type")) or raw.get("state") not in GRID_STATES:
+        if not raw or not on_grid(raw):
             return False
         key = raw.get("session_num")
         if key in self._done:

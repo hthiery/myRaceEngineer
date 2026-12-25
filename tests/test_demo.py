@@ -242,6 +242,41 @@ def test_scenarios_show_what_they_promise(name, recorded, recordings):
     assert kinds <= band
 
 
+@pytest.mark.parametrize("recorded", [False, True])
+def test_full_race_begins_on_the_grid(recorded, recordings):
+    if recorded:
+        store = recordings[0]
+        source = ReplaySource.from_store(store, recorded_tracks(store)[0]["id"], realtime=False, seed=3)
+    else:
+        source = SimulatedSource(**RACE, realtime=False, seed=1)
+    green, said, race_time = source.GRID_SECONDS, [], RACE["race_seconds"]
+    settings, info = SettingsStore(None), source.session_info()
+    engineer = make_engineer(settings.get(), info)
+    live, history = LiveSession(info=info, engineer=engineer), _PracticeHistory(source)
+    ctl = LiveController(settings, live, engineer, info,
+                         lambda v: CallbackSpeaker(lambda t, _: said.append((source._state[0], t))), history=history)
+    ctl.start()
+    grid = None
+    for s, _ in feed(source, live, ctl):
+        cars, _ = source.cars() if s.session_time < green + 30 and round(s.session_time * 60) % 30 == 0 else (None, 0)
+        if s.session_time < green:
+            assert s.speed == 0 and s.lap == 0 and s.session_time_remain == race_time
+            if cars:
+                here = {c.idx: c.lap + c.pct for c in cars}
+                assert grid in (None, here) and max(here.values()) < 1  # alle stehen, keiner über der Linie
+                grid = here
+        elif cars:  # Start: alle fahren los, keiner fährt rückwärts
+            assert all(c.lap + c.pct >= grid[c.idx] - 1e-6 for c in cars if c.idx in grid)
+        if s.session_time > green + 30:
+            break
+    ctl.close()
+    assert s.lap == 1 and s.speed > 10 and all(c.lap + c.pct > grid[c.idx] + 0.1 for c in source.cars()[0] if c.idx in grid)
+    assert ["Startplatz" in t for at, t in said if at < green] == [True]  # im Grid nur das Briefing
+    starts = [at for at, t in said if t == "Grün, los!"]
+    assert len(starts) == 1 and green <= starts[0] < green + 0.5
+    assert not any("Startplatz" in t for at, t in said if at >= green)
+
+
 def test_crash_is_always_someone_elses_fault():
     scenario = replace(SCENARIOS["crash"], laps=1, events=SCENARIOS["crash"].events[:1])
     for seed in range(12):

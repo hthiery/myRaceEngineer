@@ -7,7 +7,7 @@ declared_wet (Regenreifen freigegeben), tyre ("dry", "wet" oder None = unbekannt
 
 from __future__ import annotations
 
-from myraceengineer.briefing import GRID_STATES, is_race
+from myraceengineer.briefing import on_grid
 
 # irsdk_TrackWetness: 1 trocken, 2 fast trocken, 3 leicht feucht, 4 leicht nass, 5 nass, 6 sehr nass, 7 extrem nass
 DRY_MAX = 2  # bis hier gehören Trockenreifen drauf
@@ -110,7 +110,7 @@ class WeatherWatcher:
                 self._changed[change] = now
                 events.append(change)
 
-        if not self._grid_done and is_race(raw.get("session_type")) and raw.get("state") in GRID_STATES:
+        if not self._grid_done and on_grid(raw):
             found = verdict(w)  # am Start sofort, ohne abzuwarten
             if found is not None:
                 self._grid_done = True

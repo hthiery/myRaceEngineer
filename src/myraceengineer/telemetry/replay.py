@@ -17,7 +17,7 @@ from dataclasses import replace
 from myraceengineer.analysis import SessionStore
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.telemetry.simulated import RACE_EVENTS, SIM_LAP_TIME, Scenario, SimulatedSource
+from myraceengineer.telemetry.simulated import LAUNCH_S, RACE_EVENTS, SIM_LAP_TIME, Scenario, SimulatedSource
 
 MAX_LAPS = 8  # so viele der schnellsten Runden wechseln sich ab
 MAX_SLOWER = 1.05  # langsamere Runden (Verkehr, Fehler) fahren nicht mit
@@ -127,13 +127,14 @@ class ReplaySource(SimulatedSource):
 
     def samples(self) -> Iterator[TelemetrySample]:
         dt = self._dt
-        t = elapsed = 0.0
-        lap, incidents, fuel = 1, 0, self._fuel
+        elapsed, incidents, fuel = 0.0, 0, self._fuel
+        t, lap, start = self._first
         trace, stretch = self._next_trace(None)
-        if self._start_pct:
-            i = next(i for i, s in enumerate(trace.samples) if s.lap_dist_pct >= self._start_pct)
+        if start:
+            i = next(i for i, s in enumerate(trace.samples) if s.lap_dist_pct >= start)
             elapsed = trace.times[i] * stretch
-        incident_at = self._next_incident()
+            self._first = self._state = (t, lap, trace.samples[i].lap_dist_pct)  # genau auf dem Messpunkt
+        incident_at = None if self._start_at else self._next_incident()  # nicht schon im Grid
         pending: list | None = None  # [Ticks bis zu den Punkten, (Punkte, Meldung, neben der Strecke)]
         next_wall = time.perf_counter()
         end: float | None = None
@@ -151,21 +152,29 @@ class ReplaySource(SimulatedSource):
                     incidents += pending[1][0]
                     pending = None
             free = max(1.0, v["speed"] / stretch)
-            speed, fuel = self._pit_step(t, pct, free, fuel, dt)
+            standing, launch = t < self._start_at, self._launch(t)
+            speed = free
+            if not standing:
+                speed, fuel = self._pit_step(t, pct, free, fuel, dt)
+            speed *= launch
+            if launch < 1.0:  # aus dem Stand: Vollgas, vorher auf der Bremse
+                v.update(throttle=0.0 if standing else 1.0, brake=1.0 if standing else 0.0, lat_accel=0.0,
+                         long_accel=0.0 if standing else free / LAUNCH_S)
             yield self._bumped(TelemetrySample(
                 session_time=t, lap=lap, lap_dist_pct=pct, speed=speed if speed < free else v["speed"] / stretch,
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
-                session_time_remain=max(0.0, self._race_seconds - t) if self._race_seconds else None,
+                session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
             ))
-            self._state, self._fuel_now = (t, lap, pct), fuel
+            self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed
             if end is not None and t >= end:
                 break
             t += dt
             elapsed += dt * speed / free  # in der Boxengasse langsamer als aufgezeichnet
             lap_time = trace.lap_time * stretch
-            fuel = max(0.0, fuel - self._per_lap * dt / lap_time)
+            if not standing:
+                fuel = max(0.0, fuel - self._per_lap * dt / lap_time)
             incidents, fuel = self._apply_injected(incidents, fuel)
             if elapsed >= lap_time:
                 elapsed -= lap_time

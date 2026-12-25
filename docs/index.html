@@ -187,13 +187,13 @@ pip install -e ".[dev]"</code></pre>
         few laps the session also appears under <b>Analysis</b>. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 
       <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
-        <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Start-Briefing, knappem Sprit und einem Regenschauer.
+        <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Startaufstellung mit Start-Briefing, stehendem Start bei Grün, knappem Sprit und einem Regenschauer.
         Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.<br>
         Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start, Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter, Flaggen, Motorwarnung und Schaden, die letzten Runden bis ins Ziel. Sie laufen auf jeder Strecke.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
       <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
-        <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, a start briefing, tight fuel and a rain shower.
+        <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, the grid with the start briefing, a standing start on green, tight fuel and a rain shower.
         Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.<br>
         Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 5 minutes: a fuel stop right after the start, a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter, flags, engine warning and damage, the last laps to the finish. They run on every track.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
@@ -491,8 +491,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
               Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit und „Fertig, los!“.</td>
               <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
-            <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du in der <b>Startaufstellung</b> stehst (iRacing-Zustand
-              „ins Auto steigen“, „Aufwärmen“ oder „Einführungsrunde“): Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
+            <tr><td><code>briefing</code></td><td>Einmal pro Rennsession, sobald du mit dem Auto in der <b>Startaufstellung</b> stehst,
+              nicht in der Box und nicht mehr in der Einführungsrunde: Startplatz (aus dem Qualifying, bei Mehrklassen auch in der
               Klasse), getankter Sprit und wie weit er reicht, Renndauer, fehlende Liter bis ins Ziel, Bremsbalance, Traktionskontrolle,
               ABS (soweit das Auto sie hat) sowie Strecken- und Lufttemperatur. Verbrauch und Rundenzeit stammen aus dem Training
               derselben Aufzeichnung, sonst aus früheren Sessions mit diesem Auto auf dieser Strecke. In der Live-Ansicht steht das
@@ -589,8 +589,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
               fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time and “Done, go go go!”.</td>
               <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
-            <tr><td><code>briefing</code></td><td>Once per race session as soon as you are on the <b>grid</b> (iRacing state “get in car”,
-              “warmup” or “parade laps”): starting position (from qualifying, in multiclass also within your class), fuel on board and
+            <tr><td><code>briefing</code></td><td>Once per race session as soon as your car is standing on the <b>grid</b>,
+              not in the pits and no longer on the parade lap: starting position (from qualifying, in multiclass also within your class), fuel on board and
               how far it goes, race length, litres missing to the finish, brake bias, traction control, ABS (if the car has them) and
               track and air temperature. Consumption and lap time come from practice in the same recording, otherwise from earlier
               sessions with this car on this track. The live view shows the briefing as a card with a “Say it again” button.</td>
