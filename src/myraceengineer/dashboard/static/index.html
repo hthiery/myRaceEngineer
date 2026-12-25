@@ -56,11 +56,23 @@
         <code>mre live --dashboard</code>
       </div>
       <div id="live-waiting" class="start-cards" hidden>
-        <section class="card" aria-labelledby="start-iracing">
-          <h2 id="start-iracing">iRacing</h2>
-          <div class="notice" role="status" data-ir-status></div>
-          <ol class="check-steps" data-ir-steps hidden></ol>
-        </section>
+        <div class="start-status">
+          <section class="card" aria-labelledby="start-iracing">
+            <h2 id="start-iracing">iRacing</h2>
+            <div class="notice" role="status" data-ir-status></div>
+            <ol class="check-steps" data-ir-steps hidden></ol>
+          </section>
+          <section class="card" aria-labelledby="start-garage61" hidden>
+            <h2 id="start-garage61">Garage61</h2>
+            <div id="start-g61-status" class="notice" role="status"></div>
+            <a class="link" href="#settings/garage61" data-i18n="start.settings"></a>
+          </section>
+          <section class="card" aria-labelledby="start-discord" hidden>
+            <h2 id="start-discord">Discord</h2>
+            <div id="start-dc-status" class="notice" role="status"></div>
+            <a class="link" href="#settings/discord" data-i18n="start.settings"></a>
+          </section>
+        </div>
         <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
           <h2 id="start-demo" data-i18n="demo.title"></h2>
           <div class="demo-offer">

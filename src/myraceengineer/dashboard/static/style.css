@@ -240,8 +240,10 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 [data-ir-status]:empty { display: none; }
 .start-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .start-cards[hidden] { display: none; }
-.start-cards > .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.start-cards > .card[hidden] { display: none; }
+.start-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
+.start-cards .card[hidden] { display: none; }
+.start-cards .notice { overflow-wrap: anywhere; }
 .start-cards h2 { margin: 0; }
 .check-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--text-secondary); }
 .check-steps[hidden] { display: none; }

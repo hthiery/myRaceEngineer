@@ -1074,7 +1074,7 @@ function renderLive() {
   document.getElementById("live-unavailable").hidden = s.available;
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
   waiting.hidden = !s.available || s.connected;
-  if (wasHidden && !waiting.hidden) loadIracing();
+  if (wasHidden && !waiting.hidden) loadStart();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
   const offer = document.getElementById("demo-offer");
@@ -1085,7 +1085,7 @@ function renderLive() {
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
-  renderDiscord(s.available ? s.discord : null);
+  renderDiscord(s.available && s.connected ? s.discord : null);  // die Startseite hat eine eigene Karte
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (!s.available || !s.connected) return;
 
@@ -1769,6 +1769,9 @@ async function loadDiscord() {
   if (!settingsUI.data?.settings.discord) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
   const d = await getJSON("/api/discord").catch(() => null);
   if (!d) return;
+  showDiscord(box, d);
+}
+function showDiscord(box, d) {
   box.className = `notice ${d.state === "ok" ? "notice-ok" : ["error", "denied", "login"].includes(d.state) ? "notice-error" : ""}`;
   const people = d.in_channel ? `: ${d.members.map((m) => m.name).join(", ")}` : "";
   const text = [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
@@ -1799,6 +1802,30 @@ async function loadIracing() {
 }
 const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || startShown()) loadIracing(); }, 2000);
+
+/** Startseite: Garage61 und Discord. Eine Karte ohne Antwort (ältere Anwendung) bleibt verborgen. */
+async function loadStartDiscord() {
+  const box = document.getElementById("start-dc-status");
+  const d = await getJSON("/api/discord").catch(() => null);
+  if (d?.state) showDiscord(box, d);
+  box.parentElement.hidden = !d?.state;
+}
+async function loadStartG61() {  // der Server fragt Garage61 höchstens alle 5 Minuten
+  const box = document.getElementById("start-g61-status");
+  const st = await getJSON("/api/garage61/status").catch(() => null);
+  box.parentElement.hidden = !st;
+  if (!st) return;
+  box.className = `notice ${!st.configured ? "" : st.ok && st.driving_data ? "notice-ok" : "notice-error"}`;
+  box.textContent = !st.configured ? t("start.g61None") : !st.ok ? st.error
+    : `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`;
+}
+setInterval(() => { if (startShown()) loadStartDiscord(); }, 2000);
+setInterval(() => { if (startShown()) loadStartG61(); }, 60000);
+function loadStart() {
+  loadIracing();
+  loadStartDiscord();
+  loadStartG61();
+}
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
