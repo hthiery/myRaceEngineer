@@ -1072,7 +1072,9 @@ function renderLive() {
   const s = live.last;
   if (!s) return;
   document.getElementById("live-unavailable").hidden = s.available;
-  document.getElementById("live-waiting").hidden = !s.available || s.connected;
+  const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
+  waiting.hidden = !s.available || s.connected;
+  if (wasHidden && !waiting.hidden) loadIracing();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
   const offer = document.getElementById("demo-offer");
@@ -1775,17 +1777,28 @@ async function loadDiscord() {
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
 
-/** iRacing braucht keine Einstellungen: nur zeigen, ob die Verbindung steht. */
+/** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Startseite und Einstellungen zeigen dasselbe. */
 async function loadIracing() {
-  const s = await getJSON("/api/live").catch(() => null);
-  if (!s || !settingsUI.data) return;
-  const box = document.getElementById("ir-status");
-  const state = s.demo?.running ? "demo" : s.connected ? "ok" : settingsUI.data.iracing === false ? "unsupported" : "waiting";
-  box.className = `notice ${state === "ok" ? "notice-ok" : ""}`;
-  const text = [t(`ir.${state}`), state === "ok" ? [s.track, s.car].filter(Boolean).join(", ") : ""].filter(Boolean).join(" ");
-  if (box.textContent !== text) box.textContent = text;
+  const c = await getJSON("/api/iracing").catch(() => null);
+  const state = c?.state || "restart";  // Anwendung antwortet nicht oder ist älter als diese Seite
+  const connected = state === "driving" || state === "garage";
+  const text = [connected ? `${t("ir.ok")} ${[c.track, c.car].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
+  for (const box of document.querySelectorAll("[data-ir-status]")) {
+    box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
+    if (box.textContent !== text) box.textContent = text;
+  }
+  const steps = c?.steps, key = JSON.stringify([steps, document.documentElement.lang]);
+  for (const list of document.querySelectorAll("[data-ir-steps]")) {
+    list.hidden = !steps;
+    if (!steps || list.dataset.key === key) continue;
+    list.dataset.key = key;
+    list.replaceChildren(...Object.entries(steps).map(([name, done]) => el("li", { class: done ? "done" : "" }, [
+      el("span", { class: "mark", role: "img", "aria-label": t(done ? "ir.done" : "ir.open"), text: done ? "✓" : "–" }),
+      el("span", { text: t(`ir.step_${name}`) })])));
+  }
 }
-setInterval(() => { if (panelShown("set-panel-iracing")) loadIracing(); }, 2000);
+const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
+setInterval(() => { if (panelShown("set-panel-iracing") || startShown()) loadIracing(); }, 2000);
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;

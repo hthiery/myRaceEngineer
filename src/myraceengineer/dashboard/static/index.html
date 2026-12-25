@@ -55,16 +55,23 @@
         <span data-i18n="live.unavailable"></span>
         <code>mre live --dashboard</code>
       </div>
-      <div id="live-waiting" class="notice" hidden>
-        <span data-i18n="live.waiting"></span>
-        <div id="demo-offer" class="demo-offer" hidden>
-          <label class="small" for="demo-track" data-i18n="demo.track"></label>
-          <select id="demo-track"></select>
-          <label class="small" for="demo-scenario" data-i18n="demo.scenario"></label>
-          <select id="demo-scenario"></select>
-          <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
-          <span class="small" data-i18n="demo.hint"></span>
-        </div>
+      <div id="live-waiting" class="start-cards" hidden>
+        <section class="card" aria-labelledby="start-iracing">
+          <h2 id="start-iracing">iRacing</h2>
+          <div class="notice" role="status" data-ir-status></div>
+          <ol class="check-steps" data-ir-steps hidden></ol>
+        </section>
+        <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
+          <h2 id="start-demo" data-i18n="demo.title"></h2>
+          <div class="demo-offer">
+            <label class="small" for="demo-track" data-i18n="demo.track"></label>
+            <select id="demo-track"></select>
+            <label class="small" for="demo-scenario" data-i18n="demo.scenario"></label>
+            <select id="demo-scenario"></select>
+            <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
+            <span class="small" data-i18n="demo.hint"></span>
+          </div>
+        </section>
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
         <span id="demo-running"></span>
@@ -739,7 +746,8 @@
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
-            <div id="ir-status" class="notice" role="status"></div>
+            <div class="notice" role="status" data-ir-status></div>
+            <ol class="check-steps" data-ir-steps hidden></ol>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-garage61" aria-labelledby="set-tab-garage61" data-integration-panel="garage61">
             <legend><h2>Garage61</h2></legend>

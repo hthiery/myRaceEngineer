@@ -230,13 +230,25 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn-quiet { border-color: transparent; color: var(--text-secondary); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }
-.demo-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+.demo-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 #imp-driver, #demo-track { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
 #g61-card h3 { font-size: 14px; margin: 20px 0 8px; }
 #g61-card .notice { margin: 12px 0; }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 16px; }
 .notice-error { border-style: solid; border-color: var(--bad); color: var(--text-primary); }
 .notice-ok { border-style: solid; border-color: var(--good); color: var(--text-primary); }
+[data-ir-status]:empty { display: none; }
+.start-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.start-cards[hidden] { display: none; }
+.start-cards > .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.start-cards > .card[hidden] { display: none; }
+.start-cards h2 { margin: 0; }
+.check-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--text-secondary); }
+.check-steps[hidden] { display: none; }
+.check-steps li { display: flex; gap: 10px; }
+.check-steps .mark { width: 1em; text-align: center; font-weight: 700; }
+.check-steps .done { color: var(--text-primary); }
+.check-steps .done .mark { color: var(--good); }
 .error-text { color: var(--bad); }
 .good-text { color: var(--good); }
 .small { font-size: 12px; }

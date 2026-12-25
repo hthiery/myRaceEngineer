@@ -22,6 +22,7 @@ API:
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
+  GET  /api/iracing                               Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
@@ -51,7 +52,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from myraceengineer import friends
+from myraceengineer import friends, iracing_check
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailable
 from myraceengineer.discord import DiscordLink
@@ -246,6 +247,9 @@ class DashboardServer:
                     return self._settings_view()
                 if parts == ["discord"]:
                     return self.discord.status() if self.discord is not None else {"state": "off"}
+                if parts == ["iracing"]:
+                    access = self.live_access() if self.live_access is not None else None
+                    return iracing_check.check(access[0] if access else None, available=self.live_access is not None)
                 if parts == ["voices"]:
                     return self._voices()
                 if parts == ["imports"]:

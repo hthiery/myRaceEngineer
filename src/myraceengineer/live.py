@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
@@ -76,6 +77,7 @@ class LiveSession:
         self._splits: list[float | None] = []  # Zeit an den Sektorgrenzen der laufenden Runde
         self._split_from: tuple[float, float] | None = None  # letzter Punkt (Anteil der Runde, Zeit)
         self._last: TelemetrySample | None = None
+        self.last_seen: float | None = None  # time.monotonic() des letzten Messpunkts
         self.sample_count = 0
         self._lock = threading.Lock()
 
@@ -94,6 +96,7 @@ class LiveSession:
 
     def process(self, s: TelemetrySample) -> Lap | None:
         self.sample_count += 1
+        self.last_seen = time.monotonic()
         finished = self.detector.feed(s)
         with self._lock:
             if finished is not None:
