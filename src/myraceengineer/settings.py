@@ -9,6 +9,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer import asetek
 from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.damage import OPTIONS as DAMAGE_OPTIONS
@@ -144,6 +145,14 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
+    "enabled": False,
+    "announce": True,  # beim Start der Session ansagen, wenn das Preset nicht passt
+    "presets": dict.fromkeys(asetek.KINDS, ""),  # Fahrzeugart -> Name des Presets in RaceHub
+    "cars": {},  # Autoname -> Preset, geht vor
+    "loaded": "",  # zuletzt vom Fahrer als geladen bestätigt
+}
+
 DEFAULTS["friends"] = {  # siehe friends.py
     "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "team", "callouts" (Ansagen): gehört zu deinem Team}
 }
@@ -222,6 +231,25 @@ def _friends(entries) -> list[dict]:
         result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid,
                        "garage61": slug, "team": team, "callouts": callouts})
     return result
+
+
+def _asetek(a: dict) -> dict:
+    def name(value, what: str, top: int = asetek.MAX_NAME) -> str:
+        if not isinstance(value, str) or len(value.strip()) > top or not value.isprintable():
+            raise SettingsError(f"Asetek, {what}: Text mit höchstens {top} Zeichen erwartet")
+        return value.strip()
+
+    for key in ("enabled", "announce"):
+        if not isinstance(a[key], bool):
+            raise SettingsError(f"asetek.{key}: true/false erwartet")
+    if not isinstance(a["presets"], dict) or not a["presets"].keys() <= set(asetek.KINDS):
+        raise SettingsError("asetek.presets: unbekannte Fahrzeugart")
+    if not isinstance(a["cars"], dict) or len(a["cars"]) > asetek.MAX_CARS:
+        raise SettingsError(f"asetek.cars: höchstens {asetek.MAX_CARS} Autos")
+    cars = {name(car, "Auto", 80): name(preset, "Preset") for car, preset in a["cars"].items()}
+    return {**a, "loaded": name(a["loaded"], "geladenes Preset"),
+            "presets": {kind: name(a["presets"].get(kind, ""), "Preset") for kind in asetek.KINDS},
+            "cars": {car: preset for car, preset in cars.items() if car and preset}}
 
 
 def validate(data: dict, base: dict | None = None) -> dict:
@@ -306,6 +334,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
         result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
 
     result["friends"]["list"] = _friends(result["friends"]["list"])
+
+    result["asetek"] = _asetek(result["asetek"])
 
     dc = result["discord"]
     for key in ("enabled", "display"):

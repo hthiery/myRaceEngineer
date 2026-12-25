@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from myraceengineer import alerts, briefing, friends, penalties
+from myraceengineer import alerts, asetek, briefing, friends, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
@@ -87,6 +87,13 @@ class LiveController:
         traffic, fuel = self.session.alert_inputs()
         return alerts.choose(cfg, race, self._incident_alert.current(), traffic, self.weather, fuel, *self.session.watch_alerts())
 
+    def announce_preset(self) -> None:
+        """Zu Beginn der Session: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
+        cfg = self.store.get()["asetek"]
+        check = asetek.judge(cfg, self.info.car)
+        if check and cfg["announce"] and check["state"] in ("mismatch", "unconfirmed"):
+            self.engineer.announce_preset(check["preset"], check["loaded"])
+
     def status(self) -> dict:
         alert_cfg, race = self.store.get()["alerts"], briefing.is_race(self.session_type)
         return {
@@ -101,6 +108,7 @@ class LiveController:
             "incident_limit": self.engineer.incident_status(),
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
+            "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
         }
 
     # --- Start-Briefing ----------------------------------------------------------------

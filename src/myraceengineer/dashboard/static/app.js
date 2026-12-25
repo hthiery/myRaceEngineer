@@ -1092,6 +1092,7 @@ function renderLive() {
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
+  renderPresetWarning(s.connected ? s.asetek : null);
   renderDiscord(s.available && s.connected ? s.discord : null);  // die Startseite hat eine eigene Karte
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (!s.available || !s.connected) return;
@@ -1518,6 +1519,7 @@ function fillSettings() {
   document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
   loadDiscord();
   fillFriends(st.friends);
+  fillAsetek(st.asetek);
   field("app.developer").checked = !!st.app.developer;
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -1716,6 +1718,7 @@ function collectSettings() {
       team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
     },
   };
+  if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
@@ -1808,6 +1811,82 @@ async function loadIracing() {
       el("span", { text: t(`ir.step_${name}`) })])));
   }
 }
+/** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. Startseite und Einstellungen zeigen dasselbe. */
+const asText = (key, c) => t(key).replace("{preset}", () => c.preset).replace("{loaded}", () => c.loaded).replace("{car}", () => c.car);
+async function loadAsetek() {
+  renderAsetek(await getJSON("/api/asetek").catch(() => null));
+}
+function renderAsetek(a) {
+  const card = document.getElementById("start-as");
+  card.hidden = !a || !(a.enabled || a.racehub || a.wheelbase);  // ohne Asetek-Gerät stört die Karte nur
+  const check = a?.check;
+  const missing = a?.enabled ? [a.wheelbase === false && t("as.noWheelbase"), a.racehub === false && t("as.noRacehub")].filter(Boolean) : [];
+  const text = !a ? t("dc.restart") : !a.enabled ? t("dc.off") : [asText(`as.${check.state}`, check), ...missing].join(" ");
+  for (const box of document.querySelectorAll("[data-as-status]")) {
+    box.className = `notice ${!a?.enabled ? "" : check.state === "mismatch" || missing.length ? "notice-error" : check.state === "ok" ? "notice-ok" : ""}`;
+    if (box.textContent !== text) box.textContent = text;
+  }
+  const key = JSON.stringify([a?.names, a?.loaded, getLang()]);
+  for (const label of document.querySelectorAll("[data-as-loaded]")) {
+    label.hidden = !a?.enabled || !a.names.length;
+    const select = label.querySelector("select");
+    if (!a || select.dataset.key === key) continue;
+    select.dataset.key = key;
+    select.replaceChildren(...["", ...a.names].map((value) => el("option", { value, text: value || t("as.unknown") })));
+    select.value = a.loaded;
+  }
+}
+async function confirmPreset(loaded) {
+  const a = await sendJSON("/api/asetek", "POST", { loaded }).catch(() => null);
+  if (a) renderAsetek(a);
+}
+for (const select of document.querySelectorAll("[data-as-select]")) select.addEventListener("change", () => confirmPreset(select.value));
+document.querySelector("#live-asetek button").addEventListener("click", () => {
+  const c = live.last?.asetek;
+  if (c) confirmPreset(c.preset);
+});
+/** Hinweis über der Live-Ansicht, bis das passende Preset bestätigt ist. */
+function renderPresetWarning(c) {
+  const box = document.getElementById("live-asetek");
+  box.hidden = !["mismatch", "unconfirmed"].includes(c?.state);
+  if (box.hidden) return;
+  const [text, button] = box.children;
+  for (const [node, key] of [[text, `as.${c.state}`], [button, "as.confirm"]]) {
+    const value = asText(key, c);
+    if (node.textContent !== value) node.textContent = value;
+  }
+}
+function carRow(car = "", preset = "") {
+  const input = (label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "aria-label": t(label), placeholder: t(label), ...attrs });
+  const row = el("div", { class: "as-car" }, [
+    input("as.car", { value: car, maxlength: 80, list: "as-car-names" }), input("as.preset", { value: preset, maxlength: 40, list: "as-names" }),
+    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${car}`, onclick: () => row.remove() })]);
+  return row;
+}
+document.getElementById("as-add").addEventListener("click", () => {
+  const row = carRow();
+  document.getElementById("as-cars").append(row);
+  row.querySelector("input").focus();
+});
+const AS_KINDS = ["formula", "gt", "prototype", "cup", "oval"];
+function fillAsetek(a) {
+  for (const input of document.querySelectorAll("#set-panel-asetek :is(input, button, select)")) input.disabled = !a;  // ältere App läuft noch
+  field("asetek.enabled").checked = !!a?.enabled;
+  field("asetek.announce").checked = a?.announce !== false;
+  for (const kind of AS_KINDS) field(`asetek.presets.${kind}`).value = a?.presets[kind] ?? "";
+  document.getElementById("as-cars").replaceChildren(...Object.entries(a?.cars ?? {}).map(([car, preset]) => carRow(car, preset)));
+  document.getElementById("as-names").replaceChildren(...[...new Set([...Object.values(a?.presets ?? {}), ...Object.values(a?.cars ?? {})])].filter(Boolean)
+    .map((value) => el("option", { value })));
+  getJSON("/api/sessions").catch(() => []).then((list) => document.getElementById("as-car-names").replaceChildren(
+    ...[...new Set(list.map((s) => s.car).filter(Boolean))].map((value) => el("option", { value }))));
+  loadAsetek();
+}
+function collectAsetek() {
+  return { enabled: field("asetek.enabled").checked, announce: field("asetek.announce").checked,
+    presets: Object.fromEntries(AS_KINDS.map((kind) => [kind, field(`asetek.presets.${kind}`).value.trim()])),
+    cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
+      .filter(([car, preset]) => car && preset)) };
+}
 const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || startShown()) loadIracing(); }, 2000);
 
@@ -1828,11 +1907,13 @@ async function loadStartG61() {  // der Server fragt Garage61 höchstens alle 5 
     : `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`;
 }
 setInterval(() => { if (startShown()) loadStartDiscord(); }, 2000);
+setInterval(() => { if (panelShown("set-panel-asetek") || startShown()) loadAsetek(); }, 2000);
 setInterval(() => { if (startShown()) loadStartG61(); }, 60000);
 function loadStart() {
   loadIracing();
   loadStartDiscord();
   loadStartG61();
+  loadAsetek();
 }
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;

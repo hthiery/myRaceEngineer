@@ -242,6 +242,8 @@ _TEXT = {
         "prog_minutes_1": "Noch eine Minute.",
         "prog_laps": "Noch {n} Runden.",
         "prog_laps_1": "Letzte Runde.",
+        "as_mismatch": "Achtung, Lenkrad steht noch auf {loaded}. Für dieses Auto brauchst du {preset}.",
+        "as_needed": "Für dieses Auto brauchst du am Lenkrad das Preset {preset}.",
         "dc_joined": "{names} ist im Sprachkanal.",
         "dc_joined_n": "{names} sind im Sprachkanal.",
         "dc_left": "{names} hat den Sprachkanal verlassen.",
@@ -468,6 +470,8 @@ _TEXT = {
         "prog_minutes_1": "One minute to go.",
         "prog_laps": "{n} laps to go.",
         "prog_laps_1": "Last lap.",
+        "as_mismatch": "Careful, the wheel is still on {loaded}. This car needs {preset}.",
+        "as_needed": "This car needs the wheel preset {preset}.",
         "dc_joined": "{names} joined the voice channel.",
         "dc_joined_n": "{names} joined the voice channel.",
         "dc_left": "{names} left the voice channel.",
@@ -889,6 +893,11 @@ class RaceEngineer:
 
     def announce(self, text: str) -> None:
         self._say(text, PRIO_LAP, "info")
+
+    def announce_preset(self, preset: str, loaded: str) -> None:
+        """Lenkrad-Preset passt nicht zum Auto (loaded leer = noch nie bestätigt), siehe asetek.py."""
+        text = self._t["as_mismatch" if loaded else "as_needed"].format(preset=preset, loaded=loaded)
+        self._say(text, PRIO_LAP, "info", ttl=30)
 
     def announce_mode(self, mode: str) -> None:
         self._say(self._t[f"mode_{mode}"], PRIO_LAP, "info")

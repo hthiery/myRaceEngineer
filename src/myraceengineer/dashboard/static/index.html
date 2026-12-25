@@ -73,6 +73,12 @@
             <div id="start-dc-status" class="notice" role="status"></div>
             <a class="link" href="#settings/discord" data-i18n="start.settings"></a>
           </section>
+          <section id="start-as" class="card" aria-labelledby="start-asetek" hidden>
+            <h2 id="start-asetek">Asetek</h2>
+            <div class="notice" role="status" data-as-status></div>
+            <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
+            <a class="link" href="#settings/asetek" data-i18n="start.settings"></a>
+          </section>
         </div>
         <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
           <h2 id="start-demo" data-i18n="demo.title"></h2>
@@ -91,6 +97,7 @@
         <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
+      <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
       <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
       <div id="live-content" hidden>
         <div class="live-info">
@@ -756,6 +763,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-iracing" aria-controls="set-panel-iracing" data-integration-tab="iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span>iRacing</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span>Garage61</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-integration-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span>Asetek</span></button>
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
@@ -808,6 +816,40 @@
               <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
             </div>
             <div id="dc-status" class="notice" role="status"></div>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-asetek" aria-labelledby="set-tab-asetek" data-integration-panel="asetek">
+            <legend><h2>Asetek RaceHub</h2><span class="tip"><button type="button" aria-labelledby="tip-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-asetek"><span data-i18n="as.intro"></span> <span data-i18n="as.limit"></span></span></span></legend>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="asetek.enabled"> <span data-i18n="as.enabled"></span></label>
+              <label class="check"><input type="checkbox" name="asetek.announce"> <span data-i18n="as.announce"></span></label>
+            </div>
+            <p class="muted small" data-i18n="as.presetsHelp"></p>
+            <div class="form-grid as-kinds">
+              <label><span data-i18n="as.kind_formula"></span>
+                <input type="text" name="asetek.presets.formula" maxlength="40" autocomplete="off" spellcheck="false" list="as-names">
+              </label>
+              <label><span data-i18n="as.kind_gt"></span>
+                <input type="text" name="asetek.presets.gt" maxlength="40" autocomplete="off" spellcheck="false" list="as-names">
+              </label>
+              <label><span data-i18n="as.kind_prototype"></span>
+                <input type="text" name="asetek.presets.prototype" maxlength="40" autocomplete="off" spellcheck="false" list="as-names">
+              </label>
+              <label><span data-i18n="as.kind_cup"></span>
+                <input type="text" name="asetek.presets.cup" maxlength="40" autocomplete="off" spellcheck="false" list="as-names">
+              </label>
+              <label><span data-i18n="as.kind_oval"></span>
+                <input type="text" name="asetek.presets.oval" maxlength="40" autocomplete="off" spellcheck="false" list="as-names">
+              </label>
+            </div>
+            <div class="as-cars">
+              <span class="small muted" data-i18n="as.carsHelp"></span>
+              <div id="as-cars"></div>
+              <button type="button" id="as-add" class="btn" data-i18n="as.add"></button>
+            </div>
+            <datalist id="as-names"></datalist>
+            <datalist id="as-car-names"></datalist>
+            <div class="notice" role="status" data-as-status></div>
+            <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
           </fieldset>
         </fieldset>
 

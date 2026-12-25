@@ -609,6 +609,14 @@ main:has(#view-live:not([hidden])) { max-width: none; }
 }
 .live-caption .text-btn { margin: -10px 0; }
 
+.live-asetek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 6px 12px; border: 1px solid var(--hue-amber); border-radius: 8px; background: color-mix(in srgb, var(--hue-amber) 18%, transparent); }
+.live-asetek[hidden], .as-loaded[hidden] { display: none; }
+.as-loaded { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.as-kinds { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.as-cars { display: grid; justify-items: start; gap: 8px; }
+#as-cars { display: grid; gap: 6px; width: 100%; max-width: 640px; max-height: max(110px, calc(100vh - 620px)); overflow-y: auto; }
+#as-cars:empty { display: none; }
+.as-car { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 28px; gap: 8px; align-items: center; }
 .live-discord { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; line-height: 1.4; }
 .live-discord[hidden] { display: none; }
 .live-discord b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -628,7 +636,7 @@ main:has(#view-live:not([hidden])) { max-width: none; }
   #view-live .demo-banner .btn { padding: 2px 12px; }
   #live-warning { flex: none; }
   #live-content { --gap: clamp(8px, 1.3vh, 14px); --pad: clamp(6px, 1.3vh, 16px) 16px; flex: 1 1 0; min-height: 0; }
-  .live-info, .live-discord { flex: none; }
+  .live-info, .live-discord, .live-asetek { flex: none; }
   .live-top { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .live-side { order: 0; display: flex !important; flex-direction: column; }
   .live-side > section { flex: 1 1 auto; }

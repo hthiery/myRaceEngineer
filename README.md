@@ -50,7 +50,8 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
 - Ansagen zu Freunden: Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61 und Discord
+- Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
+- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
@@ -142,6 +143,7 @@ src/myraceengineer/
     pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung (Dienst, Simulator, Session, Telemetrie)
+    asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite

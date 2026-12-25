@@ -191,6 +191,7 @@ class DemoRunner:
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
                                         _NoGarage61(), history=history)
             controller.start()
+            controller.announce_preset()
             run.live = (session, controller)
             print("\nSimulationsdemo gestartet")
             for _ in feed(source, session, controller):

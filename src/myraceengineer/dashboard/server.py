@@ -23,6 +23,8 @@ API:
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
   GET  /api/iracing                               Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie
+  GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
+                                                  POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"}
@@ -52,7 +54,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from myraceengineer import friends, iracing_check
+from myraceengineer import asetek, friends, iracing_check
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, SessionStore, compare
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoRunner, DemoUnavailable
 from myraceengineer.discord import DiscordLink
@@ -250,6 +252,8 @@ class DashboardServer:
                 if parts == ["iracing"]:
                     access = self.live_access() if self.live_access is not None else None
                     return iracing_check.check(access[0] if access else None, available=self.live_access is not None)
+                if parts == ["asetek"]:
+                    return self._asetek()
                 if parts == ["voices"]:
                     return self._voices()
                 if parts == ["imports"]:
@@ -286,6 +290,13 @@ class DashboardServer:
                 else:
                     self.voice_test(text)
                 return {"ok": True}
+            if method == "POST" and parts == ["asetek"]:
+                if self.settings is None:
+                    raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
+                if not isinstance(body, dict) or body.keys() != {"loaded"}:
+                    raise _ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: loaded")
+                self.settings.update({"asetek": body})
+                return self._asetek()
             if method == "POST" and parts == ["discord"]:
                 if self.discord is None:
                     raise _ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
@@ -356,6 +367,12 @@ class DashboardServer:
         if method != "GET" and parts in (["settings"], ["voice-test"], ["briefing"], ["demo"], ["next-corner"], ["button"], ["button", "learn"]):
             raise _ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
         raise _ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+
+    def _asetek(self) -> dict:
+        if self.settings is None:
+            raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
+        live = self.live_snapshot() if self.live_snapshot is not None else {}
+        return asetek.status(self.settings.get()["asetek"], live.get("car") if live.get("connected") else None)
 
     def _live(self) -> dict:
         if self.live_snapshot is None:
