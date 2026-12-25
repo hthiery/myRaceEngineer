@@ -14,7 +14,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from myraceengineer import devlog, watchdog
+from myraceengineer import devlog, folders, watchdog
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import MODES
 from myraceengineer.tray import Item, make_tray
@@ -48,14 +48,6 @@ _TEXT = {
         "lan": "Share on the network (no password)", "browser": "Open dashboard on start", "quit": "Quit",
     },
 }
-
-
-def home_dir() -> Path:
-    """Ordner mit data/: der aktuelle, sonst der des Quellcodes, sonst ein eigener im Benutzerordner."""
-    source = Path(__file__).resolve().parents[2]
-    if (Path.cwd() / "data").is_dir():
-        return Path.cwd()
-    return source if (source / "pyproject.toml").is_file() else Path.home() / "myRaceEngineer"
 
 
 class App:
@@ -279,27 +271,26 @@ def _already_running(port: int) -> bool:
 
 
 def _log_to_file(path: Path) -> None:
-    """Ohne Konsole (pythonw) gehen Meldungen in data/app.log."""
+    """Ohne Konsole (pythonw) gehen Meldungen in die Protokolldatei."""
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = "a" if path.is_file() and path.stat().st_size < LOG_MAX else "w"
     sys.stdout = sys.stderr = path.open(mode, encoding="utf-8", errors="replace", buffering=1)
 
 
 def run(args: argparse.Namespace) -> int:
-    data = home_dir() / "data"
-    args.config = args.config or str(data / "settings.json")
-    args.data_dir = args.data_dir or str(data / "sessions")
-    log = Path(args.config).parent / "app.log"
-    if watchdog.start_reason() is None:
+    supervised = watchdog.start_reason() is not None
+    if not supervised:
         if _already_running(args.port):  # zweiter Start: nur das Dashboard zeigen
             print("myRaceEngineer läuft schon")
             if not args.no_browser:
                 webbrowser.open(f"http://127.0.0.1:{args.port}/#live")
             return 0
-        if not args.no_watchdog:
-            return _supervise(args, log)
+    found = folders.resolve(args.config or None, args.data_dir or None)  # erst jetzt: dabei können Daten umziehen
+    args.config, args.data_dir = str(found.settings), str(found.sessions)
+    if not supervised and not args.no_watchdog:
+        return _supervise(args, found.log)
     if sys.stdout is None:
-        _log_to_file(log)
+        _log_to_file(found.log)
     with devlog.captured():
         return _run(args)
 

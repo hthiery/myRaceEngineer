@@ -72,7 +72,7 @@ Ohne iRacing: in der Live-Ansicht **Demo starten**. Mit iRacing verbindet sich d
 **Wenn etwas nicht geht**
 - *Repository not found:* Einladung fehlt oder du bist mit einem anderen GitHub-Konto angemeldet.
 - *Keine Stimme:* `.venv\Scripts\mre voices` zeigt, was gefunden wird, `.venv\Scripts\mre say Test` spricht.
-- *Alles andere:* Meldungen stehen in `data/app.log`.
+- *Alles andere:* Meldungen stehen in `data/app.log` (ohne Projektordner installiert: `%LOCALAPPDATA%\myRaceEngineer\app.log`, unter Linux `~/.local/state/myraceengineer/app.log`).
 
 ## Teil 2: Für Claude Code
 

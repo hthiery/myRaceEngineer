@@ -6,8 +6,8 @@ import argparse
 import sys
 import time
 import webbrowser
-from pathlib import Path
 
+from myraceengineer import folders
 from myraceengineer.controller import LiveController
 from myraceengineer.engineer import ALL_CALLOUTS
 from myraceengineer.garage61 import Garage61Service
@@ -55,9 +55,16 @@ def _make_source(args: argparse.Namespace) -> TelemetrySource:
         raise SystemExit(f"{exc} – ohne iRacing: mre live --sim") from None
 
 
+def _folders(args: argparse.Namespace) -> folders.Folders:
+    """Ordner dieses Aufrufs, einmal bestimmt."""
+    if getattr(args, "folders", None) is None:
+        args.folders = folders.resolve(getattr(args, "config", None) or None, getattr(args, "data_dir", None) or None)
+    return args.folders
+
+
 def _load_settings(args: argparse.Namespace) -> SettingsStore:
     """Einstellungen aus der Datei laden; Kommandozeilen-Optionen gelten nur für diesen Lauf."""
-    store = SettingsStore(Path(args.config) if args.config else None)
+    store = SettingsStore(_folders(args).settings)
     overrides: dict = {"voice": {}, "engineer": {}, "mode": {}}
     if getattr(args, "voice", None) is not None:
         overrides["voice"]["enabled"] = args.voice
@@ -82,23 +89,18 @@ def _load_settings(args: argparse.Namespace) -> SettingsStore:
 def _speaker_factory(args: argparse.Namespace):
     kind = getattr(args, "speaker", None) or "auto"
     return lambda v: make_speaker(kind, lang=v["lang"], voice=v["name"], rate=v["rate"], volume=v["volume"],
-                                  radio=v["radio"], piper_dir=_voices_dir(args))
-
-
-def _voices_dir(args: argparse.Namespace) -> Path:
-    """Ordner mit Piper-Stimmen, neben der Einstellungsdatei."""
-    return Path(getattr(args, "config", None) or _CONFIG).parent / "voices"
+                                  radio=v["radio"], piper_dir=_folders(args).voices)
 
 
 def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service:
-    cache = Path(args.config).parent / "garage61" if args.config else None
-    imports = ImportStore(Path(args.data_dir).parent / "imports")
-    return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=cache, imports=imports)
+    found = _folders(args)
+    return Garage61Service(lambda: store.get()["garage61"]["token"], cache_dir=found.garage61, imports=ImportStore(found.imports))
 
 
 def make_runtime(args: argparse.Namespace, store: SettingsStore) -> Runtime:
-    return Runtime(store, _speaker_factory(args), _garage61(store, args), Path(args.data_dir), _voices_dir(args),
-                   record=not getattr(args, "no_record", False))
+    found = _folders(args)
+    return Runtime(store, _speaker_factory(args), _garage61(store, args), found.sessions, found.voices,
+                   record=not getattr(args, "no_record", False), log=found.log)
 
 
 def _print_dashboard_urls(server) -> None:
@@ -194,7 +196,7 @@ def _parse_callouts(value: str) -> frozenset[str]:
 
 
 def run_voices(args: argparse.Namespace) -> int:
-    voices = list_voices(_voices_dir(args))
+    voices = list_voices(_folders(args).voices)
     if not voices:
         print("Keine Stimmen gefunden.")
         return 1
@@ -205,7 +207,7 @@ def run_voices(args: argparse.Namespace) -> int:
 
 def run_say(args: argparse.Namespace) -> int:
     speaker = make_speaker(args.speaker, lang=args.voice_lang, voice=args.voice_name, rate=args.voice_rate,
-                           piper_dir=_voices_dir(args))
+                           piper_dir=_folders(args).voices)
     speaker.say(" ".join(args.text))
     if hasattr(speaker, "wait_idle"):
         speaker.wait_idle()
@@ -230,8 +232,8 @@ def run_dashboard(args: argparse.Namespace) -> int:
     from myraceengineer.dashboard import DashboardServer
 
     server = DashboardServer(
-        Path(args.data_dir), host=args.host, port=args.port, settings=store, garage61=_garage61(store, args),
-        voices=lambda: list_voices(_voices_dir(args)), voice_test=voice_tester(store, _speaker_factory(args)))
+        _folders(args).sessions, host=args.host, port=args.port, settings=store, garage61=_garage61(store, args),
+        voices=lambda: list_voices(_folders(args).voices), voice_test=voice_tester(store, _speaker_factory(args)))
     _print_dashboard_urls(server)
     print("Beenden mit Strg+C")
     if not args.no_browser:
@@ -246,8 +248,7 @@ def run_dashboard(args: argparse.Namespace) -> int:
     return 0
 
 
-_CONFIG = "data/settings.json"
-_CONFIG_HELP = "Einstellungsdatei (wird von der Einstellungsseite geschrieben)"
+_CONFIG_HELP = "Einstellungsdatei (wird von der Einstellungsseite geschrieben; Standard: Datenordner)"
 
 _HOST_HELP = (
     "Adresse des Dashboards: 127.0.0.1 = nur dieser Rechner (Standard), "
@@ -280,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--sim-opponents", type=int, default=0, help="(Simulator) Anzahl Gegner auf der Strecke")
     live.add_argument("--sim-rain", action="store_true", help="(Simulator) nach zwei Minuten ein Regenschauer")
     live.add_argument("--no-record", action="store_true", help="nichts auf die Festplatte schreiben")
-    live.add_argument("--data-dir", default="data/sessions", help="Zielordner für Aufzeichnungen")
+    live.add_argument("--data-dir", default=None, help="Zielordner für Aufzeichnungen (Standard: Datenordner)")
     live.add_argument("--sectors", type=int, default=None,
                       help="Anzahl gleich langer Sektoren, falls iRacing keine meldet (Standard: Einstellungen, sonst 3)")
     live.add_argument("--dashboard", action="store_true", help="Web-Dashboard mit Live-Ansicht starten")
@@ -293,7 +294,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--callouts", default=None,
         help="Welche Ansagen, im Training, kommagetrennt: sectors, laps, fuel, incidents, gaps, weather (Standard: Einstellungen)",
     )
-    live.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
+    live.add_argument("--config", default=None, help=_CONFIG_HELP)
     live.add_argument(
         "--mode", choices=MODES, default=None,
         help="Training (Zeiten), Qualifying, Rennen (wenige Ansagen) oder Coaching (Kurven-Tipps zur Referenz); auto = nach iRacing-Sessionart",
@@ -310,11 +311,11 @@ def build_parser() -> argparse.ArgumentParser:
     say.set_defaults(func=run_say)
 
     dash = sub.add_parser("dashboard", help="Web-Dashboard für gespeicherte Sessions")
-    dash.add_argument("--data-dir", default="data/sessions", help="Ordner mit Aufzeichnungen")
+    dash.add_argument("--data-dir", default=None, help="Ordner mit Aufzeichnungen (Standard: Datenordner)")
     dash.add_argument("--port", type=int, default=8765, help="Port des Dashboards")
     dash.add_argument("--host", default="127.0.0.1", help=_HOST_HELP)
     dash.add_argument("--no-browser", action="store_true", help="Browser nicht automatisch öffnen")
-    dash.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
+    dash.add_argument("--config", default=None, help=_CONFIG_HELP)
     dash.set_defaults(func=run_dashboard)
     return parser
 

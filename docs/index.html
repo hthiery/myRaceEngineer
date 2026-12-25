@@ -246,6 +246,25 @@ pip install -e ".[dev]"</code></pre>
       <p lang="en">Start it without a console window with <code>.venv\Scripts\pythonw.exe -m myraceengineer</code>; messages then go to
         <code>data/app.log</code>. A second start only opens the dashboard. Options: <code>--port</code>, <code>--no-browser</code>,
         <code>--data-dir</code>, <code>--config</code>. On Linux the application runs without an icon until <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+      <h3 id="folders"><span lang="de">Datenordner</span><span lang="en">Data folder</span></h3>
+      <p lang="de">Wo Einstellungen und Daten liegen, hängt davon ab, wie die App gestartet wird. In dieser Anleitung steht dafür kurz <code>data/</code>.</p>
+      <p lang="en">Where settings and data live depends on how the app is started. This guide simply calls that place <code>data/</code>.</p>
+      <table>
+        <thead><tr><th lang="de">Start</th><th lang="en">Started</th><th lang="de">Ordner</th><th lang="en">Folder</th></tr></thead>
+        <tbody>
+          <tr><td lang="de">Aus dem Projektordner</td><td lang="en">From the project folder</td><td lang="de"><code>data/</code> im Projekt</td><td lang="en"><code>data/</code> in the project</td></tr>
+          <tr><td lang="de">Installiert, Windows</td><td lang="en">Installed, Windows</td><td lang="de"><code>%LOCALAPPDATA%\myRaceEngineer</code></td><td lang="en"><code>%LOCALAPPDATA%\myRaceEngineer</code></td></tr>
+          <tr><td lang="de">Installiert, Linux</td><td lang="en">Installed, Linux</td>
+            <td lang="de"><code>~/.config/myraceengineer</code> (Einstellungen), <code>~/.local/share/myraceengineer</code> (Aufzeichnungen, Importe, Stimmen), <code>~/.local/state/myraceengineer</code> (Protokoll), <code>~/.cache/myraceengineer</code> (Garage61); gesetzte <code>XDG_…_HOME</code> gelten</td>
+            <td lang="en"><code>~/.config/myraceengineer</code> (settings), <code>~/.local/share/myraceengineer</code> (recordings, imports, voices), <code>~/.local/state/myraceengineer</code> (log), <code>~/.cache/myraceengineer</code> (Garage61); <code>XDG_…_HOME</code> variables are respected</td></tr>
+        </tbody>
+      </table>
+      <p lang="de">Gibt es im aktuellen Verzeichnis ein <code>data/</code> mit eigenen Daten, wird das benutzt. <code>--config</code> und <code>--data-dir</code> gehen immer vor;
+        mit <code>--config</code> liegt alles andere neben dieser Datei. Daten aus dem früheren Ordner <code>myRaceEngineer/data</code> im Benutzerverzeichnis ziehen beim ersten Start um.
+        Klappt das nicht, bleiben sie dort und werden dort weiter benutzt.</p>
+      <p lang="en">If the current directory has a <code>data/</code> folder with your data, that one is used. <code>--config</code> and <code>--data-dir</code> always win;
+        with <code>--config</code> everything else sits next to that file. Data from the former <code>myRaceEngineer/data</code> folder in your home directory is moved at the first start.
+        If that fails, it stays there and keeps being used from there.</p>
       <h3><code>mre live</code></h3>
       <p lang="de">Liest Live-Telemetrie, zeigt eine Statuszeile in der Konsole und zeichnet Runden auf.</p>
       <p lang="en">Reads live telemetry, shows a status line in the console and records laps.</p>

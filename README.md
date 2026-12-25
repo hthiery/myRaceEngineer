@@ -53,7 +53,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
 - Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
-- Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `data/settings.json`
+- Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
 - Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
@@ -108,7 +108,15 @@ Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importi
 
 Die vollständige Dokumentation (Deutsch/Englisch) liegt in [docs/index.html](docs/index.html).
 
-Aufzeichnungen landen in `data/sessions/<datum>_<strecke>/`.
+### Datenordner
+
+| Start | Einstellungen und Daten |
+|---|---|
+| aus dem Projektordner (Entwicklung) | `data/` im Projekt |
+| installiert, Windows | `%LOCALAPPDATA%\myRaceEngineer` |
+| installiert, Linux | `~/.config/myraceengineer` (Einstellungen), `~/.local/share/myraceengineer` (Aufzeichnungen, Importe, Stimmen), `~/.local/state/myraceengineer` (Protokoll), `~/.cache/myraceengineer` (Garage61) |
+
+Ein `data/` mit eigenen Daten im aktuellen Verzeichnis geht vor, `--config` und `--data-dir` gelten vor allem anderen. Daten aus dem früheren `~/myRaceEngineer/data` ziehen beim ersten Start um. Aufzeichnungen landen in `sessions/<datum>_<strecke>/`.
 
 ## Tests
 
@@ -139,6 +147,7 @@ src/myraceengineer/
     feed.py                 Verarbeitungsschleife Telemetrie -> Session
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
+    folders.py              Wo Einstellungen und Daten liegen (Windows, Linux, Entwicklung)
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)

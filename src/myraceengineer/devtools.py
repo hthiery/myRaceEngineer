@@ -92,6 +92,7 @@ class DevTools:
                 "Prozess": os.getpid(), "Läuft seit (s)": round(time.time() - STARTED), "Speicher (MB)": _memory_mb(),
                 "Dashboard": rt.server.url if rt.server else None, "Offene Live-Ansichten": rt.server.streams if rt.server else 0,
                 "Aufzeichnungen": str(rt.data_dir), "Einstellungen": str(rt.store.path) if rt.store.path else None,
+                "Protokolldatei": str(rt.log) if rt.log else None,
                 "Lenkradknöpfe": rt.buttons is not None,
                 "Wächter": {None: "an" if rt.health else "aus", "crash": "an, Neustart nach Absturz", "hang": "an, Neustart nach Hänger"}[rt.restarted],
                 "Threads": ", ".join(sorted(t.name for t in threading.enumerate())),

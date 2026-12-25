@@ -55,9 +55,10 @@ class Runtime:
     """Hält alles, was über einzelne Sessions hinweg lebt. Eine Session läuft von begin() bis end()."""
 
     def __init__(self, store: SettingsStore, factory: SpeakerFactory, garage61: Garage61Service,
-                 data_dir: Path, voices_dir: Path, record: bool = True) -> None:
+                 data_dir: Path, voices_dir: Path, record: bool = True, log: Path | None = None) -> None:
         self.store, self.factory, self.garage61 = store, factory, garage61
         self.data_dir, self.voices_dir, self.record = Path(data_dir), Path(voices_dir), record
+        self.log = Path(log) if log else store.path.parent / "app.log" if store.path else None
         self.demo = DemoRunner(store, factory, sessions=SessionStore(self.data_dir))
         self.server = None
         self.dev = DevTools(self)

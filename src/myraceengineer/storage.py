@@ -26,7 +26,7 @@ def _files(runtime, kind: str) -> list[Path]:
         cache = runtime.garage61.cache_dir
         found = list(cache.glob("*.csv")) if cache else []
     elif kind == "log":
-        found = [config.parent / name for name in ("app.log", "app.log.1")] if config else []
+        found = [runtime.log, runtime.log.with_name(f"{runtime.log.name}.1")] if runtime.log else []
     else:
         found = [config, *runtime.store.backups()] if config else []
     return [p for p in found if p.exists() and not p.is_symlink()]
@@ -55,7 +55,7 @@ def delete(runtime, kind: str) -> None:
             path.unlink()
         return
     for path in _files(runtime, kind):
-        if path.name == "app.log":
+        if path == runtime.log:
             path.write_text("", encoding="utf-8")  # wird weiter beschrieben
         elif path.is_dir():
             shutil.rmtree(path)
