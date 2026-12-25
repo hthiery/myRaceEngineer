@@ -532,7 +532,7 @@ function renderWeather(w) {
   const parts = [];
   if (w?.rain) parts.push(t("weather.rain"));
   if (w?.wetness) parts.push(t("weather.track").replace("{state}", t(`weather.wet${w.wetness}`)));
-  if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp)).replace("{a}", fmtNumber(w.air_temp)));
+  if (w?.track_temp != null) parts.push(t("weather.temps").replace("{t}", fmtNumber(w.track_temp, 0)).replace("{a}", fmtNumber(w.air_temp, 0)));
   setText("live-weather", parts.join(", "));
   const row = document.getElementById("live-weather-row");
   row.hidden = !parts.length;
@@ -1056,8 +1056,6 @@ function renderFast() {
   if (here) { here.hidden = s.pct == null; here.style.left = `${(s.pct ?? 0) * 100}%`; }
   setText("live-lap", s.lap ?? "");
   setText("live-elapsed", fmtTime(s.elapsed));
-  setText("live-speed", fmtNumber(s.speed_kmh, 0));
-  setText("live-gear", s.gear === 0 ? "N" : s.gear === -1 ? "R" : (s.gear ?? "—"));
 }
 
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
