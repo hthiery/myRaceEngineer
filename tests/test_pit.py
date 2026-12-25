@@ -12,9 +12,12 @@ from myraceengineer.controller import LiveController
 from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.live import LiveSession
 from myraceengineer.pit import PitWatcher, stage
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.pitlanes import PitLanes
+from myraceengineer.runtime import Runtime
 from myraceengineer.settings import DEFAULTS, SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
-from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 
 BASE = next(SimulatedSource().samples())
 LANE = {"limit": 20.0, "limiter": None, "approaching": False, "in_stall": False, "service": False, "tank": 60.0,
@@ -110,7 +113,7 @@ def test_pit_lane():
     p, f = PitWatcher(), fuel(1.0, 1.5)
     assert p.update(sample(100, pct=0.9), LANE, f, False) == []
     near = {**LANE, "approaching": True}
-    assert p.update(sample(101, pct=0.93), near, f, False) == [{"kind": "approach", "limit": 72}]
+    assert p.update(sample(101, pct=0.93), near, f, False) == [{"kind": "approach", "limit": 72, "metres": None}]
     assert p.update(sample(102, pct=0.94), near, f, False) == []
     inside = dict(on_pit_road=True, pct=0.96)
     assert p.update(sample(103, speed=25.0, **inside), LANE, f, False) == [{"kind": "speeding", "limit": 72}]
@@ -124,6 +127,10 @@ def test_pit_lane():
     assert p.update(sample(165, lap=6, pct=0.04), out, f, False) == []
     assert kinds(p.update(sample(167, lap=6, pct=0.05), out, f, False)) == ["limiter_off"]
     assert p.update(sample(170, lap=6, pct=0.07), out, f, False) == []
+    assert kinds(p.update(sample(171.2, lap=6, pct=0.08), out, f, False)) == ["limiter_off"]  # immer noch an
+    [late] = p.update(sample(172, lap=6, pct=0.09), {**out, "limiter": False}, f, False)
+    assert late == {"kind": "limiter_late", "seconds": 7.0}
+    assert p.update(sample(173, lap=6, pct=0.1), {**out, "limiter": True}, f, False) == []  # hat nichts mehr mit der Ausfahrt zu tun
 
 
 def test_after_the_stop_position_and_fuel():
@@ -316,3 +323,110 @@ def test_own_stall_is_remembered_if_iracing_does_not_report_it():
     p, info = PitWatcher(), {**LANE, "length": 5000.0}
     out = drive(p, [(0.98, 0.0, True, True), (0.99, 20.0, False, False)], info)
     assert out[1][1]["phase"] == "exit" and out[1][1]["way"] > out[1][1]["box"]
+
+
+def approach(p, speed=50.0, near_from=None, start=0.80, fuel_now=None, race=False, called=False, info=LANE, end=0.965):
+    """Anfahrt mit festem Tempo auf 5000 m; die Boxengasse beginnt bei 0.96. Liefert (Art, Meter, wirklich noch)."""
+    out, t, pct = [], 1000.0, start
+    while pct < end:
+        near = near_from is not None and pct >= near_from
+        s = sample(t, pct=pct, speed=speed)
+        for e in p.update(s, {**info, "length": 5000.0, "approaching": near}, fuel_now, race, called):
+            out.append((e["kind"], e.get("metres"), round((0.96 - pct) * 5000 - speed * 0.7)))
+        t, pct = t + 0.2, pct + 0.2 * speed / 5000
+    return out
+
+
+def known(own=True):
+    p = PitWatcher()
+    p.lane_ends = {"in": {"pct": 0.96, "own": own}}
+    return p
+
+
+def test_distance_to_the_pit_entry():
+    assert approach(known()) == []  # wer nur vorbeifährt, hört nichts
+    said = approach(known(), near_from=0.92)
+    assert [x[:2] for x in said] == [("approach", 160)]  # für mehr ist bei diesem Tempo keine Zeit
+    said = approach(known(), speed=20.0, near_from=0.90)
+    assert [x[:2] for x in said] == [("approach", 290), ("entry_mark", 100)] and abs(said[1][2] - 100) < 10
+    for reason in ({"called": True}, {"fuel_now": {**fuel(0.2, 9), "laps_to_go": None}}):
+        said = approach(known(), **reason)
+        assert [x[:2] for x in said] == [("entry_mark", 500), ("entry_mark", 100)]
+        assert all(abs(metres - real) <= 10 for _, metres, real in said)
+    said = approach(known(), called=True, near_from=0.94)  # die Zufahrt beginnt gleich nach "in 100 Metern"
+    assert [x[:2] for x in said] == [("entry_mark", 500), ("entry_mark", 100), ("approach", None)]
+    assert approach(known(), fuel_now=fuel(0.9, 0.5)) == []  # reicht ins Ziel
+    assert [x[:2] for x in approach(PitWatcher(), near_from=0.92)] == [("approach", None)]  # Einfahrt noch unbekannt
+    assert approach(PitWatcher(), called=True) == []
+
+
+def test_the_reminder_to_box_comes_with_the_distance():
+    said = approach(known(), start=0.3, fuel_now=fuel(1.0, 10), race=True)
+    assert [x[:2] for x in said if x[0] != "window"] == [("box", None), ("box_again", 500), ("entry_mark", 100)]
+    said = approach(PitWatcher(), start=0.3, fuel_now=fuel(1.0, 10), race=True)
+    assert [x[:2] for x in said if x[0] != "window"] == [("box", None), ("box_again", None)]
+
+
+def test_limiter_in_time_is_not_mentioned_and_an_unknown_one_neither():
+    for states in ((True, False, False), (None, None, None), (False, False, False)):
+        p = PitWatcher()
+        p.update(sample(100, on_pit_road=True), LANE, None, False)
+        said = [p.update(sample(101 + dt, pct=0.01), {**LANE, "limiter": on}, None, False)
+                for dt, on in zip((0.0, 0.8, 3.0), states)]
+        assert said == [[], [], []]
+
+
+def test_limiter_reminders_end():
+    p = PitWatcher()
+    p.update(sample(100, on_pit_road=True), LANE, None, False)
+    said = [e for i in range(200) for e in p.update(sample(101 + i / 5, pct=0.01), {**LANE, "limiter": True}, None, False)]
+    assert kinds(said) == ["limiter_off"] * 3
+    assert p.update(sample(145, pct=0.01), {**LANE, "limiter": False}, None, False) == []
+
+
+@pytest.mark.parametrize("lang, texts", [
+    ("de", ["Einfahrt in 500 Metern.", "Boxengasse in 180 Metern, Limit 72.", "Boxengasse, Limit 72.", "Jetzt rein in die Box! Noch 500 Meter.",
+            "Limiter 2,3 Sekunden zu spät ausgeschaltet."]),
+    ("en", ["Pit entry in 500 metres.", "Pit lane in 180 metres, limit 72.", "Pit lane, limit 72.", "Box now, box now! 500 metres to go.",
+            "Limiter off 2.3 seconds late."])])
+def test_entry_and_limiter_texts(lang, texts):
+    said = []
+    e = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang, callouts={"pit"})
+    e.configure(varied=False)
+    e.on_pit([{"kind": "entry_mark", "metres": 500}, {"kind": "approach", "limit": 72, "metres": 180}, {"kind": "approach", "limit": 72, "metres": None},
+              {"kind": "box_again", "metres": 500}, {"kind": "limiter_late", "seconds": 2.3}])
+    assert said == texts
+
+
+def test_pit_lane_is_remembered_per_track(tmp_path):
+    lanes = PitLanes(tmp_path / "sessions")
+    assert lanes.get("Monza") == {}
+    p = known()
+    p.on_cars(0, [car(1, 5.93, 1)], 0, 100.0)  # was andere fahren, ist ungenauer und ändert das eigene nicht
+    p.on_cars(1, [car(1, 5.935, 1, pit=True)], 0, 100.0)
+    lanes.put("Monza", p.lane_ends)
+    lanes.put("Spa", {"out": {"pct": 0.02, "own": False}})
+    again = PitWatcher()
+    again.lane_ends = lanes.get("Monza")
+    assert again.entry_pct == 0.96 and again.lane_ends == p.lane_ends and lanes.get("Spa")["out"]["own"] is False
+    for broken in ("{", "[]", '{"Monza": 3}', '{"Monza": {"in": {"pct": "x"}, "out": 5}}'):
+        lanes.path.write_text(broken, encoding="utf-8")
+        assert lanes.get("Monza") == {}
+
+
+def test_runtime_keeps_the_pit_lane_for_the_next_session(tmp_path):
+    def runtime(record=True):
+        return Runtime(SettingsStore(None), lambda v: NullSpeaker(), Garage61Service(lambda: "", cache_dir=tmp_path / "g"),
+                       tmp_path / "sessions", tmp_path / "voices", record=record)
+    r, source = runtime(), SimulatedSource(laps=2, realtime=False, seed=1)
+    source.inject("pit", None)
+    r.begin(source)
+    for _ in r.feed(source):
+        pass
+    r.end()
+    r.close()
+    r = runtime(record=False)
+    live, _ = r.begin(SimulatedSource(laps=1, realtime=False))
+    assert live.pit.entry_pct == pytest.approx(0.95, abs=0.003) and live.pit.exit_pct == pytest.approx(0.04, abs=0.003)
+    r.end()
+    r.close()

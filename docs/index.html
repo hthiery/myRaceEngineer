@@ -511,10 +511,10 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               <td>„Für die Wheelbase wurde das falsche Setting für das Fahrzeug geladen. Bitte anpassen.“</td></tr>
             <tr><td><code>pit</code></td><td>Boxenstopp. <b>Im Rennen:</b> ab wann ein Stopp bis ins Ziel reicht, eine Runde vorher und in der letzten möglichen
               Runde die Box mit Spritmenge und ungefährer Position danach, nach dem Stopp Platz und Reichweite. Die Position kommt erst, wenn im Rennen jemand
-              gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Tempolimit vor der Einfahrt,
-              Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), vergessener Limiter, Reparaturzeit,
+              gestoppt hat; sie rechnet mit dessen Zeitverlust und nimmt an, dass alle anderen weiterfahren. <b>In jeder Session:</b> Meter bis zur Boxeneinfahrt und Tempolimit, sobald du auf die Zufahrt fährst (dann bei 100 und 50, wenn Zeit dafür ist),
+              Warnung bei zu hohem Tempo, Meter bis zu deinem Platz (bei der Einfahrt, bei 100 und 50; ungefähr), nach der Ausfahrt „Limiter aus!“, wenn er nach 1 Sekunde noch an ist, und wie spät du ihn ausgeschaltet hast, Reparaturzeit,
               geschätzte Standzeit („Noch etwa 22 Sekunden.“), knapp 4 Sekunden vorher „Gleich fertig.“ und am Ende „Fertig, los!“. Die Schätzung misst Tankrate und Reifenwechsel
-              während des Stopps; bestellst du mehr nach, kommt eine neue Ansage. Freiwillige Reparaturen zählen nicht mit.</td>
+              während des Stopps; bestellst du mehr nach, kommt eine neue Ansage. Freiwillige Reparaturen zählen nicht mit. <b>Musst du an die Box</b> (Boxenstopp fällig, Sprit reicht nicht für die nächste Runde, schwarze oder Reparaturflagge), kommt schon 500 m vorher eine Ansage. iRacing meldet nicht, wo die Einfahrt ist: Die App lernt sie, sobald du oder ein anderer hineinfährt, und merkt sie sich je Strecke für die nächsten Sessions. Bis dahin fehlen die Meter.</td>
               <td>„Box diese Runde. 42 Liter tanken. Danach etwa P8.“</td></tr>
             <tr><td><code>rejoin</code></td><td>Boxenausfahrt, etwa 6 Sekunden bevor du auf die Strecke kommst: frei oder ein Auto, das höchstens 5 Sekunden nach dir dort ist,
               und „Jetzt frei“, wenn es vorbei ist. <b>Im Rennen</b> auch, ob es hinter dir platziert ist, dich überrundet, überrundet ist oder in einer anderen Klasse fährt.
@@ -620,10 +620,10 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               <td>“The wrong setting for this car is loaded on the wheelbase. Please change it.”</td></tr>
             <tr><td><code>pit</code></td><td>Pit stop. <b>In races:</b> when one stop is enough to finish, one lap ahead and on the last possible lap the call to
               box with the fuel amount and the approximate position afterwards, after the stop your position and range. The position needs at least one observed stop in
-              the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> speed limit before the pit entry, a warning when too
-              fast, metres to your stall (at the entry, at 100 and 50; approximate), a forgotten limiter, repair time,
+              the race; it uses that time loss and assumes everyone else keeps going. <b>In every session:</b> metres to the pit entry and the speed limit once you turn onto the approach (then at 100 and 50 if there is time), a warning when too
+              fast, metres to your stall (at the entry, at 100 and 50; approximate), after the exit “Limiter off!” if it is still on after 1 second, and how late you switched it off, repair time,
               the estimated stop time (“About 22 seconds to go.”), “Almost done.” just under 4 seconds before the end and “Done, go go go!”. The estimate measures fuel rate and tyre
-              changes during the stop; if you order more, there is a new callout. Optional repairs are not included.</td>
+              changes during the stop; if you order more, there is a new callout. Optional repairs are not included. <b>If you have to pit</b> (stop due, not enough fuel for another lap, black or repair flag), the first callout comes 500 m before the entry. iRacing does not report where the entry is: the app learns it once you or someone else drives in and remembers it per track for later sessions. Until then there are no metres.</td>
               <td>“Box this lap. Take 42 litres. You should come out around P8.”</td></tr>
             <tr><td><code>rejoin</code></td><td>Pit exit, about 6 seconds before you join the track: clear, or a car that gets there at most 5 seconds after you,
               and “Clear now” once it has passed. <b>In races</b> also whether it is placed behind you, lapping you, a lap down or in another class.

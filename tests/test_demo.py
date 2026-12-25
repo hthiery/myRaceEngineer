@@ -214,7 +214,7 @@ def run_scenario(name, source=None, seed=1):
 
 
 EXPECTED = {
-    "pit": (["Box diese Runde. ", "Boxengasse", "100 Meter.", "50 Meter.", "Noch etwa ", "Gleich fertig.", "Fertig, los!", "Achtung, Auto kommt, ", "Du bist auf P"], {"box"}),
+    "pit": (["Box diese Runde. ", "Einfahrt in 500 Metern.", "Boxengasse", "100 Meter.", "50 Meter.", "Noch etwa ", "Gleich fertig.", "Fertig, los!", "Achtung, Auto kommt, ", "Limiter aus!", "Du bist auf P", "Limiter 2,"], {"box"}),
     "pit_exit": (["Boxengasse", "Fertig, los!", "Achtung, Auto kommt, ", "Ausfahrt frei."], set()),
     "crash": (["Kontakt", "Boxengasse", "Reparatur, 25 Sekunden.", "Fertig, los!"], set()),
     "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),

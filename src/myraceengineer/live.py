@@ -243,7 +243,9 @@ class LiveSession:
             if info is None or self._last is None:
                 return
             info = self._pit_info = {**info, "length": self.info.track_length_m if self.info else None}
-            events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race)
+            flag = (self.flags.alert(self.watch_cfg["flags"]) or {}).get("kind")
+            events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race,
+                                     called=flag in ("flag_black", "flag_repair"))
             if self.engineer is not None:
                 self.engineer.on_pit(events)
 

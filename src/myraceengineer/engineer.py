@@ -205,8 +205,11 @@ _TEXT = {
         "weather_damp_up": "Die Strecke wird feucht, Regenreifen könnten bald nötig sein.",
         "weather_damp_down": "Die Strecke trocknet ab, Trockenreifen könnten bald schneller sein.",
         "pit_approach": "Boxengasse, Limit {v}.",
+        "pit_approach_m": "Boxengasse in {m} Metern, Limit {v}.",
+        "pit_entry_mark": "Einfahrt in {m} Metern.",
         "pit_speeding": "Zu schnell! Limit {v}!",
         "pit_limiter_off": "Limiter aus!",
+        "pit_limiter_late": "Limiter {late} zu spät ausgeschaltet.",
         "spot_left": "Links!",
         "spot_right": "Rechts!",
         "spot_both": "Drei nebeneinander, du in der Mitte!",
@@ -291,6 +294,7 @@ _TEXT = {
         "pit_next": "Nächste Runde Box.",
         "pit_box": "Box diese Runde.",
         "pit_box_again": "Jetzt rein in die Box!",
+        "pit_box_again_m": "Jetzt rein in die Box! Noch {m} Meter.",
         "pit_litres": "{l} Liter tanken.",
         "pit_full": "Volltanken.",
         "pit_rejoin": "Danach etwa P{p}.",
@@ -450,8 +454,11 @@ _TEXT = {
         "weather_damp_up": "The track is getting damp, wet tyres may be needed soon.",
         "weather_damp_down": "The track is drying, dry tyres may soon be faster.",
         "pit_approach": "Pit lane, limit {v}.",
+        "pit_approach_m": "Pit lane in {m} metres, limit {v}.",
+        "pit_entry_mark": "Pit entry in {m} metres.",
         "pit_speeding": "Too fast! Limit {v}!",
         "pit_limiter_off": "Limiter off!",
+        "pit_limiter_late": "Limiter off {late} late.",
         "spot_left": "Car left!",
         "spot_right": "Car right!",
         "spot_both": "Three wide, you're in the middle!",
@@ -536,6 +543,7 @@ _TEXT = {
         "pit_next": "Box next lap.",
         "pit_box": "Box this lap.",
         "pit_box_again": "Box now, box now!",
+        "pit_box_again_m": "Box now, box now! {m} metres to go.",
         "pit_litres": "Take {l} litres.",
         "pit_full": "Fill it up.",
         "pit_rejoin": "You should come out around P{p}.",
@@ -1603,13 +1611,15 @@ class RaceEngineer:
                 if e["short"] is not None:
                     parts.append(t["fuel_short"].format(l=e["short"]) if e["short"] else t["fuel_ok"])
             else:
-                parts = [t[f"pit_{kind}"].format(v=e.get("limit"), n=e.get("seconds"), m=e.get("metres"))]
+                key = f"pit_{kind}_m" if kind in ("approach", "box_again") and e.get("metres") else f"pit_{kind}"
+                late = speak_amount(e["seconds"], self.lang) if kind == "limiter_late" else None
+                parts = [t[key].format(v=e.get("limit"), n=e.get("seconds"), m=e.get("metres"), late=late)]
             if kind == "box":
                 parts.append(t["pit_full"] if e["full"] else t["pit_litres"].format(l=e["litres"]))
                 if e["position"]:
                     parts.append(t["pit_rejoin"].format(p=e["position"]))
             if parts:
-                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if kind.startswith("soon") else None)
+                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if kind.startswith("soon") or kind in ("entry_mark", "limiter_off") else None)
 
     def on_rejoin(self, events: list[dict]) -> None:
         """Boxenausfahrt frei oder wer kommt, siehe rejoin.RejoinWatcher. Veraltetes wird nicht mehr gesprochen."""

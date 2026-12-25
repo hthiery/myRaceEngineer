@@ -18,6 +18,7 @@ from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
+from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -201,6 +202,7 @@ class Runtime:
         # kann über die Einstellungen jederzeit eingeschaltet werden.
         engineer = make_engineer(settings, info)
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+        session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
         controller = LiveController(self.store, session, engineer, info, self.factory, self.garage61,
                                     history=SessionStore(self.data_dir))
         controller.start()
@@ -218,9 +220,14 @@ class Runtime:
 
     def end(self) -> None:
         """Session vorbei: Stimme schließen, die Demo ist wieder möglich."""
-        live, self._live, self.info = self._live, None, None
+        live, info, self._live, self.info = self._live, self.info, None, None
         if live is not None:
             live[1].close()
+            if self.record and info is not None:
+                try:
+                    PitLanes(self.data_dir).put(info.track, live[0].pit.lane_ends)
+                except OSError as exc:  # beim nächsten Mal wird sie eben neu gelernt
+                    print(f"Boxengasse nicht gemerkt: {exc}")
         self.demo.unblock()
 
     def close(self) -> None:

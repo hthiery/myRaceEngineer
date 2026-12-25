@@ -20,6 +20,13 @@ REMIND_PCT = 0.85  # ab hier noch einmal an die Box erinnern
 SPEED_TOLERANCE = 0.6  # m/s über dem Limit
 REPEAT_S = 5.0  # s zwischen zwei Warnungen vor zu hohem Tempo
 SETTLE_S = 1.5  # s nach der Boxenausfahrt
+ENTRY_MARKS = (500, 100, 50)  # m bis zur Boxeneinfahrt, die angesagt werden; die erste nur, wenn du an die Box musst
+ENTRY_MIN_M = 60  # näher dran lohnt bei der Anfahrt keine Zahl mehr
+ENTRY_PAUSE_S = 3.0  # s zwischen zwei Ansagen zur Einfahrt, sonst reden sie ineinander
+LIMITER_S = 1.0  # s nach der Ausfahrt: ab hier ist der Limiter zu spät dran
+LIMITER_AGAIN_S = 4.0  # s, dann noch einmal
+LIMITER_TIMES = 3  # so oft höchstens
+LIMITER_MAX_S = 30.0  # danach fährst du wohl absichtlich so, etwa mit einem Schaden
 STALL_MARKS = (100, 50)  # m bis zum Standplatz, die angesagt werden
 FIRST_MARK_M = 150  # ab dieser Entfernung kommt schon bei der Einfahrt eine Ansage
 LANE_GUESS_M = 150.0  # von der Box bis Ein- und Ausfahrt, solange die Stellen unbekannt sind
@@ -54,7 +61,11 @@ class PitWatcher:
         self._was_on_road: bool | None = None
         self._entered = self._left = -math.inf
         self._fuel_in: float | None = None
-        self._approached = self._limiter_told = self._exit_told = True
+        self._approached = self._exit_told = True
+        self._limiter_left = 0  # so oft darf noch an den Limiter erinnert werden
+        self._limiter_at: float | None = None  # letzte Erinnerung nach dieser Ausfahrt
+        self._entry_marks: list[int] = []  # noch nicht angesagte Entfernungen bis zur Einfahrt
+        self._entry_said = -math.inf
         self._speeding_at = -math.inf
         self._service = False
         self._clock = StopClock()
@@ -85,6 +96,16 @@ class PitWatcher:
     def exit_pct(self) -> float | None:
         """Rundenanteil der Boxenausfahrt; bekannt, sobald du oder ein anderer einmal hinausgefahren ist."""
         return self._lane_ends.get("out")
+
+    @property
+    def lane_ends(self) -> dict[str, dict]:
+        """Was über Ein- und Ausfahrt bekannt ist, zum Merken für die nächste Session (siehe pitlanes.py)."""
+        return {end: {"pct": round(pct, 5), "own": end in self._own_ends} for end, pct in self._lane_ends.items()}
+
+    @lane_ends.setter
+    def lane_ends(self, known: dict[str, dict]) -> None:
+        self._lane_ends = {end: e["pct"] for end, e in known.items()}
+        self._own_ends = {end for end, e in known.items() if e["own"]}
 
     def on_cars(self, now: float, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         self._me = next((c for c in cars if c.idx == player_idx), None)
@@ -121,8 +142,9 @@ class PitWatcher:
 
     # --- Ablauf ------------------------------------------------------------------------
 
-    def update(self, s: TelemetrySample, info: dict, fuel: dict | None, race: bool) -> list[dict]:
-        """Mehrmals pro Sekunde; liefert, was der Renningenieur sagen soll."""
+    def update(self, s: TelemetrySample, info: dict, fuel: dict | None, race: bool,
+               called: bool = False) -> list[dict]:
+        """Mehrmals pro Sekunde; liefert, was der Renningenieur sagen soll. called: eine Flagge ruft dich an die Box."""
         now = s.session_time
         if now < max(self._entered, self._left, self._speeding_at):  # neue Session
             kept = self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock
@@ -132,14 +154,48 @@ class PitWatcher:
         if self._was_on_road is not None and self._pct is not None and self._was_on_road != s.on_pit_road:
             self._learn_end("in" if s.on_pit_road else "out", self._pct, s.lap_dist_pct, own=True)
         self._pct = s.lap_dist_pct
-        events = self._lane(now, s, info, fuel, race)
+        ahead = self._to_entry(s, info)
+        events = self._lane(now, s, info, fuel, race, ahead)
         events += self._stall(s, info)
         self.due = None
         if race and not s.on_pit_road:
-            events += self._strategy(s, info.get("tank"), fuel)
+            events += self._strategy(s, info.get("tank"), fuel, ahead)
+        if any(e["kind"] in ("approach", "box", "box_again") for e in events):
+            self._entry_said = now
+        elif not s.on_pit_road:
+            events += self._entry(now, s, ahead, bool(info.get("approaching")),
+                                  called or self.due is not None or self._last_drops(s, fuel))
         return events
 
-    def _lane(self, now: float, s: TelemetrySample, info: dict, fuel: dict | None, race: bool) -> list[dict]:
+    @staticmethod
+    def _last_drops(s: TelemetrySample, fuel: dict | None) -> bool:
+        """Der Sprit reicht nicht mehr für die nächste Runde, und das Ziel ist noch nicht in Reichweite."""
+        left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
+        return left is not None and left - (1.0 - s.lap_dist_pct) < RESERVE_LAPS and (goal is None or left < goal)
+
+    def _to_entry(self, s: TelemetrySample, info: dict) -> float | None:
+        """Meter bis zur Boxeneinfahrt, gemessen entlang der Strecke; None, wenn sie unbekannt oder schon vorbei ist."""
+        entry, length = self._lane_ends.get("in", info.get("entry_pct")), info.get("length")
+        if entry is None or not length or s.on_pit_road:
+            return None
+        ahead = (entry - s.lap_dist_pct) % 1.0
+        return ahead * length if ahead < 0.5 else None
+
+    def _entry(self, now: float, s: TelemetrySample, ahead: float | None, approaching: bool, wanted: bool) -> list[dict]:
+        """Countdown bis zur Einfahrt: auf der Zufahrt immer, davor nur, wenn du an die Box musst."""
+        if ahead is None or ahead > 1.5 * ENTRY_MARKS[0]:
+            self._entry_marks = list(ENTRY_MARKS)
+            return []
+        reached = [m for m in self._entry_marks if ahead - s.speed * LEAD_S <= m]
+        self._entry_marks = [m for m in self._entry_marks if m not in reached]
+        if (not reached or not (wanted or approaching) or now - self._left <= 20  # hinter der Ausfahrt gilt dieselbe Zone
+                or ahead < 0.7 * min(reached) or now - self._entry_said < ENTRY_PAUSE_S):
+            return []
+        self._entry_said = now
+        return [{"kind": "entry_mark", "metres": min(reached)}]
+
+    def _lane(self, now: float, s: TelemetrySample, info: dict, fuel: dict | None, race: bool,
+              ahead: float | None) -> list[dict]:
         events: list[dict] = []
         limit = info.get("limit")
         kmh = round(limit * 3.6) if limit else None
@@ -149,23 +205,23 @@ class PitWatcher:
             self._entered, self._fuel_in = now, s.fuel_level
         elif before and not on_road:
             self._left = now
-            self._limiter_told = False
+            self._limiter_left, self._limiter_at = LIMITER_TIMES, None
             self._exit_told = not race or now - self._entered < STOP_RANGE[0]
             self._told_lap, self._reminded, self._next_told = None, False, False
 
         if info.get("approaching") and not on_road:
             if not self._approached and now - self._left > 20 and kmh:  # hinter der Ausfahrt gilt dieselbe Zone
-                events.append({"kind": "approach", "limit": kmh})
+                # kurz nach der letzten Entfernung reicht das Limit
+                metres = (None if ahead is None or now - self._entry_said < ENTRY_PAUSE_S else
+                          round((ahead - s.speed * LEAD_S) / 10) * 10)
+                events.append({"kind": "approach", "limit": kmh, "metres": metres if metres and metres >= ENTRY_MIN_M else None})
             self._approached = True
         elif not on_road:
             self._approached = False
         if on_road and limit and s.speed > limit + SPEED_TOLERANCE and now - self._speeding_at >= REPEAT_S:
             self._speeding_at = now
             events.append({"kind": "speeding", "limit": kmh})
-        if not on_road and not self._limiter_told and now - self._left >= SETTLE_S:
-            self._limiter_told = True
-            if info.get("limiter"):
-                events.append({"kind": "limiter_off"})
+        events += self._limiter(now, on_road, info.get("limiter"))
 
         service = bool(info.get("service") and info.get("in_stall"))
         if service and not self._service:
@@ -192,6 +248,19 @@ class PitWatcher:
                 short = 0 if left >= goal else math.ceil(fuel["to_add"])
             events.append({"kind": "exit", "position": self.position(0.0), "short": short})
         return events
+
+    def _limiter(self, now: float, on_road: bool, limiter: bool | None) -> list[dict]:
+        """Nach der Ausfahrt noch eingeschaltet: erinnern, und danach sagen, wie spät er ausging."""
+        late = now - self._left
+        if on_road or late < LIMITER_S or not self._limiter_left and self._limiter_at is None:
+            return []
+        if not limiter:
+            told, self._limiter_left, self._limiter_at = self._limiter_at, 0, None
+            return [] if told is None or limiter is None or late > LIMITER_MAX_S else [{"kind": "limiter_late", "seconds": late}]
+        if self._limiter_left and (self._limiter_at is None or now - self._limiter_at >= LIMITER_AGAIN_S):
+            self._limiter_left, self._limiter_at = self._limiter_left - 1, now
+            return [{"kind": "limiter_off"}]
+        return []
 
     def _stop_time(self, now: float, info: dict, level: float | None) -> list[dict]:
         """Geschätzte Standzeit und der Hinweis kurz vor ihrem Ende."""
@@ -282,7 +351,7 @@ class PitWatcher:
         }
         return events
 
-    def _strategy(self, s: TelemetrySample, tank: float | None, fuel: dict | None) -> list[dict]:
+    def _strategy(self, s: TelemetrySample, tank: float | None, fuel: dict | None, ahead: float | None) -> list[dict]:
         events: list[dict] = []
         now_stage = stage(fuel, s.lap_dist_pct)
         if self._told_lap == s.lap and (fuel or {}).get("laps_left") is not None and fuel["laps_left"] < (fuel["laps_to_go"] or 0):
@@ -296,9 +365,11 @@ class PitWatcher:
             if self._told_lap != s.lap:
                 self._told_lap, self._reminded = s.lap, s.lap_dist_pct > REMIND_PCT - 0.3
                 events.append({"kind": "box", **self.due})
-            elif s.lap_dist_pct >= REMIND_PCT and not self._reminded:
+            elif not self._reminded and (s.lap_dist_pct >= REMIND_PCT if ahead is None else
+                                         ahead - s.speed * LEAD_S <= ENTRY_MARKS[0]):
                 self._reminded = True
-                events.append({"kind": "box_again"})
+                metres = None if ahead is None else round((ahead - s.speed * LEAD_S) / 50) * 50
+                events.append({"kind": "box_again", "metres": metres or None})
         elif now_stage == "next" and not self._next_told:
             self._next_told = True
             events.append({"kind": "next"})

@@ -72,6 +72,7 @@ class Scenario:
     pit_stops: bool = False
     traffic: bool = False
     spacing: float = 0.012  # Abstand der Gegner in Runden; größer = weniger Platzwechsel
+    limiter_late: float = 0.0  # s nach der Boxenausfahrt, erst dann geht der Limiter aus
     exits: tuple[str, ...] = ()  # jede Runde ein Boxenstopp, bei der Ausfahrt kommt: siehe EXIT_CARS, "clear" = niemand
 
     @property
@@ -82,7 +83,7 @@ class Scenario:
     def source_args(self, lap_time: float, per_lap: float) -> dict:
         return {"laps": self.laps, "race_seconds": (self.race_laps - self.start_pct - 0.4) * lap_time,
                 "fuel": self.fuel_laps * per_lap, "start_pct": self.start_pct, "events": self.events,
-                "repair": self.repair, "exits": self.exits, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
+                "repair": self.repair, "limiter_late": self.limiter_late, "exits": self.exits, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
                 "finish": self.finish, "spacing": self.spacing, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
                 "opponents": 9, "session_type": "Race"}
 
@@ -93,8 +94,8 @@ EXIT_CARS = {"rival": (0, SIM_LAP_TIME, 0, "Max Neumann"), "leader": (1, SIM_LAP
 
 SCENARIOS = {
     # kurz vor Ende der Runde, der Tank ist fast leer: sofort an die Box
-    # und bei der Ausfahrt kommt ein Gegner, der hinter dir platziert ist
-    "pit": Scenario(laps=2, race_laps=16, fuel_laps=1.3, start_pct=0.7, pit_stops=True, events=((1.0, "car", "rejoin"),)),
+    # und bei der Ausfahrt kommt ein Gegner, der hinter dir platziert ist; der Limiter geht zu spät aus
+    "pit": Scenario(laps=2, race_laps=16, fuel_laps=1.3, start_pct=0.7, pit_stops=True, limiter_late=2.4, events=((1.0, "car", "rejoin"),)),
     # drei Ausfahrten hintereinander: Gegner hinter dir platziert, frei, der Führende überrundet dich
     "pit_exit": Scenario(laps=5, race_laps=10, fuel_laps=11.5, start_pct=0.85,
                          exits=("rival", "clear", "leader")),
@@ -190,6 +191,7 @@ class SimulatedSource:
         race_before: float = 0.0,
         spacing: float = 0.012,
         exits: tuple[str, ...] = (),
+        limiter_late: float = 0.0,
     ) -> None:
         """fuel: Liter im Tank zu Beginn (Verbrauch ~2,6 l pro Runde).
         race_seconds: Session-Dauer; liefert dann die Restzeit wie iRacing.
@@ -204,6 +206,7 @@ class SimulatedSource:
         Linie, nach GRID_SECONDS kommt Grün. Renndauer, events und rain zählen erst ab da.
         finish: im Rennen endet die letzte Runde mit der Zielflagge. race_before: s, die vor dem Start schon gefahren sind.
         exits: für jede Runde ein Boxenstopp und wer bei der Ausfahrt kommt (EXIT_CARS oder "clear"); danach ist Schluss.
+        limiter_late: s nach der Boxenausfahrt, bis der Limiter ausgeht; so lange bleibst du langsam.
         rain: ein Schauer nach RAIN; gefahren wird durchgehend auf Trockenreifen.
         """
         self._laps = laps
@@ -230,6 +233,7 @@ class SimulatedSource:
         self._rejoin_car = False  # beim nächsten Boxenstopp kommt eins, wenn du hinausfährst
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
+        self._limiter_late, self._limiter_until = limiter_late, 0.0
         self._pit_wanted = False  # von der Entwickler-Seite
         self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
         self._pit_speed = 0.0
@@ -309,7 +313,7 @@ class SimulatedSource:
         """Fahrt durch die Boxengasse: liefert das erlaubte Tempo und den Sprit; sonst beides unverändert."""
         if self._pit is None:
             if not PIT_NEAR <= pct < PIT_IN or not (self._pit_wanted or self._exits or self._out_of_fuel(t, pct, fuel)):
-                return speed, fuel
+                return min(speed, PIT_LIMIT * 0.98) if t < self._limiter_until else speed, fuel
             self._pit, self._pit_wanted, self._pit_speed = "near", False, speed
         if self._pit == "near" and pct >= PIT_IN:
             self._pit = "in"
@@ -335,7 +339,7 @@ class SimulatedSource:
                 until = way * (self.session_info().track_length_m or self.TRACK_LENGTH_M) / (PIT_LIMIT * 0.98)
                 self._add_car(self._state[1] + pct + way + laps_up, t + until + REJOIN_GAP_S, lap_time, class_id, name)
         if self._pit == "out" and PIT_OUT <= pct < 0.5:
-            self._pit = None
+            self._pit, self._limiter_until = None, t + self._limiter_late
             if self._quit_at is not None and not self._exits:
                 self._quit_at = min(self._quit_at, t + EXIT_END_S)
             return speed, fuel
@@ -354,10 +358,11 @@ class SimulatedSource:
                 and fuel - (1 - pct) * self.fuel_per_lap < 1.2 * self.fuel_per_lap)
 
     def pit_info(self) -> dict:
-        return {"limit": PIT_LIMIT, "limiter": None, "approaching": self._pit == "near", "in_stall": self._pit == "stall",
+        return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
+                "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
                 "work": 0x10 if self._pit_fuel > 0 else 0, "fuel_add": self._pit_add,  # irsdk_PitSvFlags: nur tanken
-                "stall_pct": PIT_STALL, "exit_pct": PIT_OUT,
+                "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 
     def track_info(self) -> dict:
