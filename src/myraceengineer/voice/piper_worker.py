@@ -153,7 +153,9 @@ def main(argv: list[str]) -> int:
         text = line.removeprefix(UPSET_MARK).strip()
         if text:
             try:
-                play(render(text, upset=upset))
+                data = render(text, upset=upset)
+                print("PLAY", flush=True, file=out)
+                play(data)
             except (RuntimeError, OSError, subprocess.SubprocessError):  # kein Ausgabegerät: diese Ansage entfällt
                 pass
         print("DONE", flush=True, file=out)

@@ -105,7 +105,7 @@ while ($true) {
   if ($line -eq $null) { break }
   $upset = $line.StartsWith("`tUPSET`t")
   if ($upset) { $line = $line.Substring(7); $s.Rate = [Math]::Min(10, __RATE__ + 2) }
-  if ($line.Length -gt 0) { $s.Speak($line) }
+  if ($line.Length -gt 0) { [Console]::Out.WriteLine('PLAY'); [Console]::Out.Flush(); $s.Speak($line) }
   if ($upset) { $s.Rate = __RATE__ }
   [Console]::Out.WriteLine('DONE')
   [Console]::Out.Flush()
@@ -140,6 +140,7 @@ class _QueueSpeaker:
         self.spoken = 0
         self.dropped = 0
         self._speaking: float | None = None  # seit wann die laufende Ansage gesprochen wird
+        self.on_air = False  # gerade ist etwas zu hören (die Rechenzeit davor zählt nicht)
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
@@ -178,6 +179,7 @@ class _QueueSpeaker:
                 break
             finally:
                 self._speaking = None
+                self.on_air = False
                 self._queue.task_done()
 
     def wait_idle(self, timeout: float = 30.0) -> bool:
@@ -189,7 +191,7 @@ class _QueueSpeaker:
 
 
 class _ProcessSpeaker(_QueueSpeaker):
-    """Spricht über einen Hintergrundprozess: eine Zeile je Ansage, Antwort DONE, am Anfang READY."""
+    """Spricht über einen Hintergrundprozess: eine Zeile je Ansage, Antwort PLAY (ab jetzt hörbar) und DONE, am Anfang READY."""
 
     def __init__(
         self,
@@ -253,6 +255,8 @@ class _ProcessSpeaker(_QueueSpeaker):
             line = raw.decode("utf-8", errors="replace").lstrip("\ufeff").strip()
             if line.startswith(prefix):
                 return line
+            if line == "PLAY":
+                self.on_air = True
 
 
 class WindowsSpeaker(_ProcessSpeaker):
@@ -324,6 +328,7 @@ class EspeakSpeaker(_QueueSpeaker):
                 return
             self._proc = subprocess.Popen(self._upset_command if text.startswith(UPSET_MARK) else self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL)
+        self.on_air = True
         self._proc.communicate(spoken(text.removeprefix(UPSET_MARK), self._lang).encode("utf-8"))
 
     def close(self) -> None:

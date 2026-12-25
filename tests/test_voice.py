@@ -116,6 +116,36 @@ def test_abort_also_stops_the_player(tmp_path):
     assert not s._thread.is_alive()
 
 
+def test_on_air_only_while_something_is_audible(tmp_path):
+    """Berechnen zählt nicht: erst PLAY schaltet die Funk-Anzeige ein, DONE wieder aus."""
+    gate = tmp_path / "gate"
+    script = ("import sys, time, pathlib\n"
+              "gate = pathlib.Path(sys.argv[1])\n"
+              "def wait(n):\n"
+              "    while not gate.with_suffix(n).exists(): time.sleep(0.01)\n"
+              "print('READY x', flush=True)\n"
+              "sys.stdin.readline(); wait('.play'); print('PLAY', flush=True)\n"
+              "wait('.done'); print('DONE', flush=True); sys.stdin.readline()\n")
+
+    def until(state):
+        end = time.monotonic() + 5
+        while s.on_air is not state and time.monotonic() < end:
+            time.sleep(0.01)
+        return s.on_air is state
+
+    s = speaker._ProcessSpeaker([sys.executable, "-c", script, str(gate)])
+    try:
+        s.say("Box, box")
+        time.sleep(0.2)
+        assert s._speaking is not None and not s.on_air
+        gate.with_suffix(".play").touch()
+        assert until(True)
+        gate.with_suffix(".done").touch()
+        assert until(False) and s.wait_idle(5)
+    finally:
+        s.abort()
+
+
 def test_pronunciation():
     assert spoken("1 Zehntel, 1 Sekunde, 1,3 Sekunden, 2,1 Meter, Runde 1.", "de") == (
         "ein Zehntel, eine Sekunde, 1,3 Sekunden, 2,1 Meter, Runde 1.")

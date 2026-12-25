@@ -1003,6 +1003,7 @@ function showLive(s) {
   const joined = s.connected && !live.last?.connected;
   live.last = s;
   renderSides(s.connected ? s.side : null);
+  renderOnAir(s.connected && s.on_air);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
@@ -1030,10 +1031,16 @@ function renderSides(side) {
   }
 }
 
+/** Funk-Anzeige in der Kopfzeile, solange eine Ansage zu hören ist. */
+function renderOnAir(on) {
+  document.getElementById("on-air").classList.toggle("is-on", !!on);
+}
+
 function renderFast() {
   live.frame = 0;
   const s = live.last;
   renderSides(s?.connected ? s.side : null);
+  renderOnAir(s?.connected && s.on_air);
   if (!s?.connected) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
@@ -1344,6 +1351,7 @@ async function dropStream() {
   if (live.active) live.timer = setTimeout(openStream, appDown ? 1000 : 250);
 }
 function closeStream() {
+  renderOnAir(false);
   live.stream?.close();
   live.stream = null;
   clearTimeout(live.timer);

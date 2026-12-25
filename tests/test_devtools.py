@@ -237,3 +237,13 @@ def test_stored_data_can_be_deleted_kind_by_kind(tmp_path):
         assert store.get()["app"]["developer"] and rt.dev_server is not None
     finally:
         rt.close()
+
+
+def test_on_air_reaches_the_live_view(runtime):
+    assert runtime.fast_snapshot() == {} and runtime.snapshot()["on_air"] is False
+    runtime.store.update({"voice": {"enabled": True}})
+    runtime.demo.start(scenario="battle")
+    wait_for(lambda: runtime.fast_snapshot())
+    assert runtime.fast_snapshot()["on_air"] is False  # nicht jede Sprachausgabe kennt den Wert
+    runtime.controller.speaker.on_air = True
+    assert runtime.fast_snapshot()["on_air"] is runtime.snapshot()["on_air"] is True

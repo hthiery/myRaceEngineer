@@ -116,7 +116,7 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
-        return self.dev.apply({**state, "demo": self.demo.status(), "restarted": self.restarted,
+        return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
     def _on_discord(self, events: list[dict]) -> None:
@@ -124,9 +124,15 @@ class Runtime:
         if controller is not None:  # ohne Session spricht niemand
             controller.engineer.on_discord(events)
 
+    @property
+    def on_air(self) -> bool:
+        """Gerade ist eine Ansage zu hören."""
+        return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False))
+
     def fast_snapshot(self) -> dict:
         live = self._live
-        return (live[0] if live is not None else self.demo).fast_snapshot()
+        fast = (live[0] if live is not None else self.demo).fast_snapshot()
+        return {**fast, "on_air": self.on_air} if fast else fast
 
     def _bindings(self) -> dict[str, str]:
         engineer = self.store.get()["engineer"]
