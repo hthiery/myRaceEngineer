@@ -154,6 +154,9 @@ def test_recorded_through_feed(tmp_path):
     session = LiveSession(rec, info=src.session_info())
 
     class Controller:
+        def on_enter_car(self):
+            pass
+
         def on_briefing_info(self, info): pass
         def set_session_type(self, kind): pass
 

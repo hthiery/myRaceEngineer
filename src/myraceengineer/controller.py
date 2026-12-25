@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties
@@ -19,6 +20,9 @@ from myraceengineer.weather import VERDICTS, WeatherWatcher
 SpeakerFactory = Callable[[dict], Speaker]
 
 _VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume", "radio")
+
+
+PRESET_AGAIN_S = 20.0  # s: so bald nach der letzten Ansage zum Preset kommt keine weitere
 
 
 class LiveController:
@@ -55,6 +59,7 @@ class LiveController:
         self._friends_loading = False
         self._friends_told = self._own_told = False  # Bestzeiten: je einmal pro Session
         self._greeted = False
+        self._preset_said = float("-inf")
         self.friend_times: list[dict] | None = None  # für die Seite: Name, Zeit, angesagt; die schnellste zuerst
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
@@ -98,11 +103,17 @@ class LiveController:
         self._tell_bests(self.store.get())
 
     def announce_preset(self) -> None:
-        """Zu Beginn der Session: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
+        """Zu Beginn der Session und beim Einsteigen: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
         cfg = self.store.get()["asetek"]
         check = asetek.judge(cfg, self.info.car)
         if check and cfg["announce"] and check["state"] in ("mismatch", "unconfirmed"):
+            self._preset_said = time.monotonic()
             self.engineer.announce_preset(check["preset"], check["loaded"])
+
+    def on_enter_car(self) -> None:
+        """Der Fahrer ist eingestiegen; wer direkt mit der Session startet, hört die Ansage nicht doppelt."""
+        if time.monotonic() - self._preset_said >= PRESET_AGAIN_S:
+            self.announce_preset()
 
     def status(self) -> dict:
         alert_cfg, race = self.store.get()["alerts"], briefing.is_race(self.session_type)

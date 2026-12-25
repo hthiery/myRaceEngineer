@@ -372,7 +372,7 @@ class DashboardServer:
         if self.settings is None:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
         live = self.live_snapshot() if self.live_snapshot is not None else {}
-        return asetek.status(self.settings.get()["asetek"], live.get("car") if live.get("connected") else None)
+        return asetek.status(self.settings.get()["asetek"], live.get("car"))  # das Auto steht fest, sobald die Session steht, auch vor dem Einsteigen
 
     def _live(self) -> dict:
         if self.live_snapshot is None:

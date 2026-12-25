@@ -84,12 +84,57 @@ def test_warning_until_confirmed(runtime):
     assert b'"state": "idle"' in call(server.url + "api/asetek")[1]
     runtime.demo.start(scenario="battle")
     wait_for(lambda: runtime.snapshot().get("connected"))
-    assert "Achtung, Lenkrad steht noch auf F1. Für dieses Auto brauchst du GT3." in runtime.said
+    assert "Für die Wheelbase wurde das falsche Setting für das Fahrzeug geladen. Bitte anpassen." in runtime.said
     assert runtime.snapshot()["asetek"]["state"] == "mismatch"
     assert call(server.url + "api/asetek", {"loaded": 5})[0] == 400 == call(server.url + "api/asetek", {"enabled": False})[0]
     status, body = call(server.url + "api/asetek", {"loaded": "GT3"})
     assert status == 200 and b'"state": "ok"' in body
     assert runtime.snapshot()["asetek"]["state"] == "ok" and runtime.store.get()["asetek"]["presets"]["formula"] == "F1"
+
+
+def test_checked_before_getting_into_the_car(runtime):
+    """Die Session steht, Messpunkte gibt es noch nicht."""
+    from myraceengineer.telemetry.simulated import SimulatedSource
+
+    runtime.store.update({"asetek": {"enabled": True, "presets": {"gt": "GT3"}, "loaded": "F1"}})
+    server = runtime.open_dashboard("127.0.0.1", 0)
+    runtime.begin(SimulatedSource(laps=1, realtime=False))
+    assert not runtime.snapshot()["connected"]
+    assert b'"state": "mismatch"' in call(server.url + "api/asetek")[1]
+    runtime.end()
+    assert b'"state": "idle"' in call(server.url + "api/asetek")[1]
+
+
+def test_repeated_when_getting_into_the_car(runtime, monkeypatch):
+    from types import SimpleNamespace
+
+    from myraceengineer import controller, feed
+    from myraceengineer.telemetry.simulated import SimulatedSource
+
+    clock = [1000.0]
+    fake_time = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr(controller, "time", fake_time)
+    monkeypatch.setattr(feed, "time", fake_time)
+    runtime.store.update({"asetek": {"enabled": True, "presets": {"gt": "GT3"}, "loaded": "F1"}})
+    source = SimulatedSource(laps=1, realtime=False)
+    runtime.begin(source)
+    count = lambda: sum("falsche Setting" in x for x in runtime.said)  # noqa: E731
+    stream = runtime.feed(source)
+
+    def drive(pause):
+        clock[0] += pause
+        next(stream)
+        for _ in range(5):
+            clock[0] += 1 / 60
+            next(stream)
+
+    drive(1.0)
+    assert count() == 1  # gleich eingestiegen: nicht doppelt
+    drive(60.0)
+    assert count() == 2  # wieder eingestiegen, passt immer noch nicht
+    runtime.store.update({"asetek": {"loaded": "GT3"}})
+    drive(60.0)
+    assert count() == 2
 
 
 @pytest.mark.parametrize("changes, words", [({"loaded": "GT3"}, None), ({"announce": False, "loaded": "F1"}, None),
@@ -98,4 +143,4 @@ def test_silent_unless_needed(runtime, changes, words):
     runtime.store.update({"asetek": {"enabled": True, "presets": {"gt": "GT3"}, **changes}})
     runtime.demo.start(scenario="battle")
     wait_for(lambda: runtime.snapshot().get("connected"))
-    assert any("GT3" in x for x in runtime.said) == bool(words) and (not words or any(words in x for x in runtime.said))
+    assert any("Preset" in x or "Setting" in x for x in runtime.said) == bool(words) and (not words or any(words in x for x in runtime.said))

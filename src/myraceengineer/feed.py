@@ -28,6 +28,9 @@ def make_engineer(settings: dict, info: SessionInfo) -> RaceEngineer:
     )
 
 
+ENTER_S = 3.0  # s ohne Messpunkt: der Fahrer war nicht im Auto
+
+
 def feed(source, session: LiveSession, controller: LiveController) -> Iterator[tuple[TelemetrySample, Lap | None]]:
     """Alle Samples der Quelle verarbeiten; liefert je Sample auch die gerade beendete Runde (oder None)."""
     session_type_fn = getattr(source, "current_session_type", None)
@@ -43,7 +46,12 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
         source.idle = lambda: controller.on_garage(briefing_fn())
     last_session_check = time.monotonic()
     last_cars = last_briefing = last_setup = last_pit = last_track = -1e9
+    last_sample = float("-inf")
     for s in source.samples():
+        now = time.monotonic()
+        if now - last_sample > ENTER_S:
+            controller.on_enter_car()
+        last_sample = now
         finished = session.process(s)
         if cars_fn is not None and abs(s.session_time - last_cars) >= 0.25:  # 4× pro Sekunde reicht
             last_cars = s.session_time
