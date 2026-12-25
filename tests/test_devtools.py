@@ -1,4 +1,5 @@
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -205,7 +206,11 @@ def test_stored_data_can_be_deleted_kind_by_kind(tmp_path):
     outside = tmp_path / "woanders"
     outside.mkdir()
     (outside / "session.json").write_text("{}")
-    (tmp_path / "sessions/link").symlink_to(outside)
+    try:
+        (tmp_path / "sessions/link").symlink_to(outside)
+    except OSError:
+        if os.name != "nt":  # Windows erlaubt Verknüpfungen nur mit Sonderrecht; der Rest wird trotzdem geprüft
+            raise
     left = lambda: {n for n in files if (tmp_path / n).exists()}  # noqa: E731
     try:
         rt.open_dashboard("127.0.0.1", 0)
