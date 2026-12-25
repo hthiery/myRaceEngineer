@@ -520,13 +520,6 @@
                   <td><label><input type="checkbox" name="callouts.coaching" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-discord" data-i18n="set.calloutDiscord"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="discord" aria-labelledby="co-discord co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="discord" aria-labelledby="co-discord co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="discord" aria-labelledby="co-discord co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
-                </tr>
-                <tr>
                   <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
                   <td><label><input type="checkbox" name="callouts.training" value="friends" aria-labelledby="co-friends co-training"></label></td>
                   <td><label><input type="checkbox" name="callouts.qualifying" value="friends" aria-labelledby="co-friends co-qualifying"></label></td>
@@ -537,9 +530,46 @@
             </table>
           </div>
           </section>
+          <section class="card set-integrations">
+          <div class="table-wrap">
+            <table class="callout-table">
+              <thead><tr>
+                <th scope="col"><h2 data-i18n="set.tabIntegrations"></h2></th>
+                <th scope="col" data-i18n="mode.training"></th>
+                <th scope="col" data-i18n="mode.qualifying"></th>
+                <th scope="col" data-i18n="mode.race"></th>
+                <th scope="col" data-i18n="mode.coaching"></th>
+              </tr></thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-discord" data-i18n="set.calloutDiscord"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button> <a class="link small" data-integration-off="discord" href="#settings/discord" data-i18n="set.integrationOff" hidden></a></th>
+                  <td><label><input type="checkbox" name="callouts.training" value="discord" aria-labelledby="co-discord co-training"></label></td>
+                  <td><label><input type="checkbox" name="callouts.qualifying" value="discord" aria-labelledby="co-discord co-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="callouts.race" value="discord" aria-labelledby="co-discord co-race"></label></td>
+                  <td><label><input type="checkbox" name="callouts.coaching" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span id="co-asetek" data-i18n="set.calloutAsetek"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button> <a class="link small" data-integration-off="asetek" href="#settings/asetek" data-i18n="set.integrationOff" hidden></a></th>
+                  <td><label><input type="checkbox" name="callouts.training" value="asetek" aria-labelledby="co-asetek co-training"></label></td>
+                  <td><label><input type="checkbox" name="callouts.qualifying" value="asetek" aria-labelledby="co-asetek co-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="callouts.race" value="asetek" aria-labelledby="co-asetek co-race"></label></td>
+                  <td><label><input type="checkbox" name="callouts.coaching" value="asetek" aria-labelledby="co-asetek co-coaching"></label></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          </section>
           </div>
           <section class="card set-corners">
-          <div class="tip-head"><h2 data-i18n="set.tabCorners"></h2><span class="tip"><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span></div>
+          <div class="tip-head"><h2 data-i18n="set.tabCorners"></h2><span class="tip"><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span>
+            <div class="field-group">
+              <div class="field-group" id="set-g61-lap" hidden>
+                <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
+                <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
+              </div>
+              <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
+            </div>
+          </div>
           <div class="form-grid">
             <label><span data-i18n="set.minCornerLoss"></span>
               <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
@@ -570,13 +600,6 @@
                 <option value="garage61" data-i18n="set.refG61"></option>
               </select>
             </label>
-          </div>
-          <div class="field-group">
-            <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
-            <div class="field-group" id="set-g61-lap" hidden>
-              <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
-              <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
-            </div>
           </div>
           </section>
         </fieldset>
@@ -852,7 +875,6 @@
             <legend><h2>Asetek RaceHub</h2><span class="tip"><button type="button" aria-labelledby="tip-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-asetek"><span data-i18n="as.intro"></span> <span data-i18n="as.limit"></span></span></span></legend>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="asetek.enabled"> <span data-i18n="as.enabled"></span></label>
-              <label class="check"><input type="checkbox" name="asetek.announce"> <span data-i18n="as.announce"></span></label>
             </div>
             <p class="muted small" data-i18n="as.presetsHelp"></p>
             <div class="form-grid as-kinds">

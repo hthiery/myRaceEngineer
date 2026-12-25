@@ -1557,6 +1557,10 @@ function fillSettings() {
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
   for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(calloutsVersion() >= 8);
   if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server
+  const perMode = st.asetek && !("announce" in st.asetek);  // bei einem älteren Server gilt noch ein Schalter für alle Modi
+  for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;
+  if (!perMode) document.querySelector("[data-callout=asetek]").disabled = true;
+  for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
@@ -1924,7 +1928,6 @@ const AS_KINDS = ["formula", "gt", "prototype", "cup", "oval"];
 function fillAsetek(a) {
   for (const input of document.querySelectorAll("#set-panel-asetek :is(input, button, select)")) input.disabled = !a;  // ältere App läuft noch
   field("asetek.enabled").checked = !!a?.enabled;
-  field("asetek.announce").checked = a?.announce !== false;
   for (const kind of AS_KINDS) field(`asetek.presets.${kind}`).value = a?.presets[kind] ?? "";
   document.getElementById("as-cars").replaceChildren(...Object.entries(a?.cars ?? {}).map(([car, preset]) => carRow(car, preset)));
   document.getElementById("as-names").replaceChildren(...[...new Set([...Object.values(a?.presets ?? {}), ...Object.values(a?.cars ?? {})])].filter(Boolean)
@@ -1934,7 +1937,7 @@ function fillAsetek(a) {
   loadAsetek();
 }
 function collectAsetek() {
-  return { enabled: field("asetek.enabled").checked, announce: field("asetek.announce").checked,
+  return { enabled: field("asetek.enabled").checked,
     presets: Object.fromEntries(AS_KINDS.map((kind) => [kind, field(`asetek.presets.${kind}`).value.trim()])),
     cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
       .filter(([car, preset]) => car && preset)) };

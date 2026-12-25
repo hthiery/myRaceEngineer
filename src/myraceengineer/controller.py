@@ -60,6 +60,7 @@ class LiveController:
         self._friends_told = self._own_told = False  # Bestzeiten: je einmal pro Session
         self._greeted = False
         self._preset_said = float("-inf")
+        self._preset_waits = False  # Sessionart noch unbekannt, damit auch der Modus
         self.friend_times: list[dict] | None = None  # für die Seite: Name, Zeit, angesagt; die schnellste zuerst
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
@@ -104,9 +105,10 @@ class LiveController:
 
     def announce_preset(self) -> None:
         """Zu Beginn der Session und beim Einsteigen: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
-        cfg = self.store.get()["asetek"]
-        check = asetek.judge(cfg, self.info.car)
-        if check and cfg["announce"] and check["state"] in ("mismatch", "unconfirmed"):
+        settings = self.store.get()
+        self._preset_waits = self.session_type is None and settings["mode"]["active"] == "auto"
+        check = asetek.judge(settings["asetek"], self.info.car)
+        if not self._preset_waits and check and check["state"] in ("mismatch", "unconfirmed"):
             self._preset_said = time.monotonic()
             self.engineer.announce_preset(check["preset"], check["loaded"])
 
@@ -210,6 +212,8 @@ class LiveController:
         self.session_type = session_type
         self.session.race = briefing.is_race(session_type)
         self._update_mode(self.store.get())
+        if self._preset_waits:
+            self.announce_preset()
 
     def on_garage(self, raw: dict | None) -> None:
         """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter für die Seite, ohne Ansagen."""
