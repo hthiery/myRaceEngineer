@@ -1847,7 +1847,9 @@ setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000)
 
 /** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Startseite und Einstellungen zeigen dasselbe. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];
-/** Die vier Stufen über der Live-Ansicht, bis Telemetrie kommt; #view-live[data-stage] steuert, was dazu passt. */
+const IR_STATES = ["waiting", ...IR_STEPS];
+/** Die Zustände über der Live-Ansicht, bis Telemetrie kommt; hervorgehoben ist der jetzige.
+ *  #view-live[data-stage] (Zahl der erreichten Schritte) steuert, was dazu passt. */
 function renderStage() {
   const s = live.last, bar = document.getElementById("live-stage");
   const stage = s?.available && !s.demo?.running ? live.stage : null;
@@ -1857,11 +1859,11 @@ function renderStage() {
   if (bar.hidden || bar.dataset.key === key) return;
   bar.dataset.key = key;
   bar.setAttribute("aria-label", t("ir.stages"));
-  bar.replaceChildren(...IR_STEPS.map((name, i) => {
-    const li = el("li", { class: i < stage ? "done" : i === stage ? "next" : "" }, [
+  bar.replaceChildren(...IR_STATES.map((name, i) => {
+    const li = el("li", { class: i < stage ? "done" : i === stage ? "now" : "" }, [
       el("b", { "aria-hidden": "true", text: i < stage ? "✓" : String(i + 1) }),
-      el("span", { text: t(i === stage ? `ir.wait_${name}` : `ir.step_${name}`) }),
-      el("span", { class: "sr-only", text: ` ${t(i < stage ? "ir.done" : "ir.open")}` })]);
+      el("span", { text: t(`ir.step_${name}`) }),
+      i !== stage && el("span", { class: "sr-only", text: ` ${t(i < stage ? "ir.done" : "ir.open")}` })].filter(Boolean));
     if (i === stage) li.setAttribute("aria-current", "step");
     return li;
   }));
@@ -1872,7 +1874,7 @@ async function loadIracing() {
   const connected = state === "driving" || state === "garage";
   const text = [connected ? `${t("ir.ok")} ${[c.track, c.car].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
   for (const box of document.querySelectorAll("[data-ir-status]")) {
-    box.className = `notice ${connected ? "notice-ok" : ["service", "library", "closed"].includes(state) ? "notice-error" : ""}`;
+    box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
   const steps = c?.steps;
