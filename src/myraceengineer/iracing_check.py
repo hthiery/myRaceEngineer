@@ -1,4 +1,4 @@
-"""Prüfung der iRacing-Anbindung: wie weit sind Dienst, Simulator, Session und Telemetrie?"""
+"""Prüfung der iRacing-Anbindung in vier Stufen: iRacing läuft, Simulator läuft, Session verbunden, Telemetrie kommt."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ import sys
 import time
 import urllib.request
 
+from myraceengineer.asetek import _processes
+
 STATUS_URL = "http://127.0.0.1:32034/get_sim_status?object=simStatus"  # Hilfsdienst von iRacing, nur auf diesem Rechner
 TIMEOUT = 1.0
 DRIVING_S = 2.0  # s: ist der letzte Messpunkt älter, sitzt der Fahrer nicht im Auto
-STEPS = ("service", "sim", "session", "driving")
+STEPS = ("iracing", "sim", "session", "driving")
 
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # nie über einen Proxy
 
@@ -21,6 +23,14 @@ def sim_running() -> bool | None:
         with _direct.open(STATUS_URL, timeout=TIMEOUT) as answer:
             return b"running:1" in answer.read(4096)
     except (OSError, ValueError):
+        return None
+
+
+def ui_running() -> bool | None:
+    """Ist iRacing geöffnet? Der Dienst läuft auch ohne; None, wenn sich die Programme nicht auflisten lassen."""
+    try:
+        return any(name.lower() == "iracingui.exe" for name in _processes())
+    except (OSError, AttributeError):
         return None
 
 
@@ -42,6 +52,8 @@ def check(live=None, available: bool = True) -> dict:
     if running is None:
         return {"state": "service", "steps": _steps(0)}
     if not running:
+        if ui_running() is False:
+            return {"state": "closed", "steps": _steps(0)}
         return {"state": "off", "steps": _steps(1)}
     return {"state": "loading" if available else "nolive", "steps": _steps(2)}
 

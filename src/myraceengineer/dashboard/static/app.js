@@ -1138,6 +1138,8 @@ function renderLive() {
   renderPresetWarning(s.connected ? s.asetek : null);
   renderDiscord(s.available && s.connected ? s.discord : null);  // die Startseite hat eine eigene Karte
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
+  if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
+  renderStage();
   if (!s.available || !s.connected) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
@@ -1844,23 +1846,46 @@ const panelShown = (id) => !document.hidden && !form.hidden && document.getEleme
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
 
 /** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Startseite und Einstellungen zeigen dasselbe. */
+const IR_STEPS = ["iracing", "sim", "session", "driving"];
+/** Die vier Stufen über der Live-Ansicht, bis Telemetrie kommt; #view-live[data-stage] steuert, was dazu passt. */
+function renderStage() {
+  const s = live.last, bar = document.getElementById("live-stage");
+  const stage = s?.available && !s.demo?.running ? live.stage : null;
+  document.getElementById("view-live").dataset.stage = stage ?? "";
+  bar.hidden = stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3);  // eine der Antworten ist veraltet
+  const key = `${getLang()}|${stage}`;
+  if (bar.hidden || bar.dataset.key === key) return;
+  bar.dataset.key = key;
+  bar.setAttribute("aria-label", t("ir.stages"));
+  bar.replaceChildren(...IR_STEPS.map((name, i) => {
+    const li = el("li", { class: i < stage ? "done" : i === stage ? "next" : "" }, [
+      el("b", { "aria-hidden": "true", text: i < stage ? "✓" : String(i + 1) }),
+      el("span", { text: t(i === stage ? `ir.wait_${name}` : `ir.step_${name}`) }),
+      el("span", { class: "sr-only", text: ` ${t(i < stage ? "ir.done" : "ir.open")}` })]);
+    if (i === stage) li.setAttribute("aria-current", "step");
+    return li;
+  }));
+}
 async function loadIracing() {
   const c = await getJSON("/api/iracing").catch(() => null);
   const state = c?.state || "restart";  // Anwendung antwortet nicht oder ist älter als diese Seite
   const connected = state === "driving" || state === "garage";
   const text = [connected ? `${t("ir.ok")} ${[c.track, c.car].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
   for (const box of document.querySelectorAll("[data-ir-status]")) {
-    box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
+    box.className = `notice ${connected ? "notice-ok" : ["service", "library", "closed"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
-  const steps = c?.steps, key = JSON.stringify([steps, document.documentElement.lang]);
+  const steps = c?.steps;
+  live.stage = steps ? Object.values(steps).filter(Boolean).length : null;
+  renderStage();
+  const key = JSON.stringify([steps, document.documentElement.lang]);
   for (const list of document.querySelectorAll("[data-ir-steps]")) {
     list.hidden = !steps;
     if (!steps || list.dataset.key === key) continue;
     list.dataset.key = key;
-    list.replaceChildren(...Object.entries(steps).map(([name, done]) => el("li", { class: done ? "done" : "" }, [
+    list.replaceChildren(...Object.values(steps).map((done, i) => el("li", { class: done ? "done" : "" }, [
       el("span", { class: "mark", role: "img", "aria-label": t(done ? "ir.done" : "ir.open"), text: done ? "✓" : "–" }),
-      el("span", { text: t(`ir.step_${name}`) })])));
+      el("span", { text: t(`ir.step_${IR_STEPS[i]}`) })])));
   }
 }
 /** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. Startseite und Einstellungen zeigen dasselbe. */
@@ -1940,7 +1965,8 @@ function collectAsetek() {
       .filter(([car, preset]) => car && preset)) };
 }
 const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
-setInterval(() => { if (panelShown("set-panel-iracing") || startShown()) loadIracing(); }, 2000);
+const liveShown = () => !document.hidden && document.getElementById("view-live").offsetParent;
+setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIracing(); }, 2000);
 
 /** Startseite: Garage61 und Discord. Eine Karte ohne Antwort (ältere Anwendung) bleibt verborgen. */
 async function loadStartDiscord() {

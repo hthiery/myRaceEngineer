@@ -276,6 +276,7 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 #start-session h2 { font-size: 21px; }
 #start-session table { font-size: 18px; }
 .best-times td:first-child, .best-times th:first-child { text-align: left; }
+@media (max-width: 480px) { .best-times :is(th, td) { padding-inline: 4px; white-space: normal; } }
 .start-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .start-cards .card[hidden] { display: none; }
@@ -287,6 +288,21 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 .check-steps .mark { width: 1em; text-align: center; font-weight: 700; }
 .check-steps .done { color: var(--text-primary); }
 .check-steps .done .mark { color: var(--good); }
+/* Vier Stufen bis zur Telemetrie; was zur Stufe nicht passt, entfällt */
+.stage-bar { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.stage-bar[hidden] { display: none; }
+.stage-bar li { display: flex; align-items: center; gap: 10px; padding-top: 8px; border-top: 4px solid var(--border); font-size: 17px; color: var(--text-secondary); }
+.stage-bar b { flex: none; width: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; background: var(--border); font-size: 14px; }
+.stage-bar .done { border-color: var(--good); color: var(--text-primary); }
+.stage-bar .done b { background: none; color: var(--good); font-size: 17px; }
+.stage-bar .next { border-color: var(--ref); color: var(--text-primary); font-weight: 600; }
+.stage-bar .next b { background: var(--ref); color: #1b1b1b; }
+#live-stage:not([hidden]) + #live-waiting { margin-top: 10px; }
+#view-live[data-stage="2"] #demo-offer, #start-session:not([hidden]) ~ .start-status #start-ir { display: none; }
+#view-live[data-stage="3"] .live-top { opacity: .5; }  /* ausgestiegen: Abstände und Delta sind nicht mehr aktuell */
+@media (max-width: 700px) {
+  .stage-bar li { flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; }
+}
 .error-text { color: var(--bad); }
 .good-text { color: var(--good); }
 .small { font-size: 12px; }

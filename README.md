@@ -155,7 +155,7 @@ src/myraceengineer/
     stopclock.py            Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
     rejoin.py               Boxenausfahrt: Strecke frei oder wer kommt
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
-    iracing_check.py        Prüfung der iRacing-Anbindung (Dienst, Simulator, Session, Telemetrie)
+    iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
     storage.py              Gespeicherte Daten zählen und löschen

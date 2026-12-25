@@ -21,9 +21,21 @@ def windows(monkeypatch):
     (None, True, "service", 0), (False, True, "off", 1), (True, True, "loading", 2), (True, False, "nolive", 2)])
 def test_steps_without_a_session(windows, monkeypatch, running, available, state, done):
     monkeypatch.setattr(iracing_check, "sim_running", lambda: running)
+    monkeypatch.setattr(iracing_check, "_processes", lambda: ["iRacingService64.exe", "iRacingUI.exe"])
     result = check(None, available)
     assert result["state"] == state and list(result["steps"]) == list(STEPS)
     assert sum(result["steps"].values()) == done
+
+
+def test_iracing_closed_although_the_service_answers(windows, monkeypatch):
+    monkeypatch.setattr(iracing_check, "sim_running", lambda: False)
+    monkeypatch.setattr(iracing_check, "_processes", lambda: ["iRacingService64.exe"])
+    assert check()["state"] == "closed" and not any(check()["steps"].values())
+
+    def fail():
+        raise OSError
+    monkeypatch.setattr(iracing_check, "_processes", fail)
+    assert check()["state"] == "off"  # nicht feststellbar: nichts Falsches behaupten
 
 
 def test_session_in_the_garage_and_on_track(monkeypatch):
@@ -72,7 +84,7 @@ def test_every_state_and_step_has_a_text():
     from myraceengineer.dashboard import server
 
     text = (server.Path(server.__file__).parent / "static/i18n.js").read_text(encoding="utf-8")
-    keys = ["driving", "garage", "loading", "off", "service", "library", "nolive", "unsupported", "restart", *(f"step_{s}" for s in STEPS)]
+    keys = ["driving", "garage", "loading", "off", "closed", "stages", "service", "library", "nolive", "unsupported", "restart", *(f"{kind}_{s}" for s in STEPS for kind in ("step", "wait"))]
     assert [k for k in keys if text.count(f'"ir.{k}":') != 2] == []
 
 

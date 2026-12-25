@@ -57,17 +57,18 @@
         <span data-i18n="live.unavailable"></span>
         <code>mre live --dashboard</code>
       </div>
+      <ol id="live-stage" class="stage-bar" hidden></ol>
       <div id="live-waiting" class="start-cards" hidden>
         <section id="start-session" class="card" aria-labelledby="start-session-title" hidden>
           <h2 id="start-session-title"></h2>
           <p id="start-weather" class="start-weather" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span></span></p>
           <div id="start-bests"></div>
+          <p class="muted" data-i18n="ir.garage"></p>
         </section>
         <div class="start-status">
-          <section class="card" aria-labelledby="start-iracing">
+          <section id="start-ir" class="card" aria-labelledby="start-iracing">
             <h2 id="start-iracing">iRacing</h2>
             <div class="notice" role="status" data-ir-status></div>
-            <ol class="check-steps" data-ir-steps hidden></ol>
           </section>
           <section class="card" aria-labelledby="start-garage61" hidden>
             <h2 id="start-garage61">Garage61</h2>
