@@ -27,8 +27,8 @@ REPEAT_S = 0.5  # Prellen und Doppeldrücken ignorieren
 RESCAN_S = 5.0  # so oft wird ein fehlendes Gerät neu gesucht
 LEARN_S = 10.0
 
-# Ansage -> Einstellung unter "engineer"
-ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button"}
+# Ansage oder Befehl -> Einstellung unter "engineer"
+ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button", "quiet": "quiet_button"}
 
 KEYS = {
     **{0x70 + i: f"F{i + 1}" for i in range(24)},

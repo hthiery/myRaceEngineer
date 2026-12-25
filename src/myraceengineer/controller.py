@@ -124,6 +124,7 @@ class LiveController:
             "alert_slot": race and alerts.needs_slot(alert_cfg),  # Platz freihalten, damit nichts springt
             "voice_name": getattr(self.speaker, "voice_name", None),
             "reference_status": self.reference_status,
+            "quiet": self.engineer.quiet,
             "mode": self.mode,
             "mode_setting": self.store.get()["mode"]["active"],
             "session_type": self.session_type,
@@ -178,7 +179,9 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "ahead" oder "behind"."""
+        """Festgelegter Knopf: "corner", "ahead", "behind" oder "quiet"."""
+        if action == "quiet":
+            return self.session.toggle_quiet()
         return self.ask_next_corner() if action == "corner" else self.session.ask_neighbour(action)
 
     def _combo(self) -> dict:

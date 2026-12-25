@@ -334,6 +334,11 @@ class LiveSession:
         with self._lock:
             return self.engineer.ask_next_corner() if self.engineer is not None else ""
 
+    def toggle_quiet(self) -> str:
+        """Auf Knopfdruck: Funkstille an oder aus."""
+        with self._lock:
+            return self.engineer.toggle_quiet() if self.engineer is not None else ""
+
     def ask_neighbour(self, which: str) -> str:
         """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
         with self._lock:

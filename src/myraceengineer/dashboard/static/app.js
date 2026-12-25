@@ -123,9 +123,9 @@ setInterval(async () => {
   if (live.stream && Date.now() - live.heard > 6000) dropStream();
   if (document.hidden || live.stream || checking) return;
   checking = true;
-  await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => {});
+  await checkQuiet();
   checking = false;
-}, 2000);
+}, 1000);
 
 function sendJSON(url, method, payload) {
   return getJSON(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -1048,6 +1048,7 @@ function showLive(s) {
   live.last = s;
   renderSides(s.connected ? s.side : null);
   renderOnAir(s.connected && s.on_air);
+  renderQuiet(s);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
@@ -1079,6 +1080,19 @@ function renderSides(side) {
 function renderOnAir(on) {
   document.getElementById("on-air").classList.toggle("is-on", !!on);
 }
+
+/** Hinweis auf die Funkstille in der Kopfzeile, auf jeder Seite. */
+function renderQuiet(s) {
+  document.getElementById("quiet-now").hidden = !(s?.connected && s.quiet);
+}
+/** Außerhalb der Live-Ansicht läuft der Datenstrom nicht. */
+async function checkQuiet() {
+  renderQuiet(await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null));
+}
+document.getElementById("quiet-now").addEventListener("click", async () => {
+  await sendJSON("/api/button", "POST", { action: "quiet" }).catch(() => {});  // ohne Session ist sie ohnehin vorbei
+  await checkQuiet();
+});
 
 function renderFast() {
   live.frame = 0;
@@ -2115,7 +2129,7 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button" };
+const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button" };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {

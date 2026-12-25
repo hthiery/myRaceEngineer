@@ -96,12 +96,12 @@ def test_button_api(tmp_path):
         assert post("next-corner")[0] == 409
         threading.Timer(0.1, lambda: src.down.add("key:120")).start()
         status, view = post("button/learn")
-        assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": "", "quiet": ""}
         assert store.get()["engineer"]["ask_button"] == "key:120"
         src.down.clear()
         threading.Timer(0.1, lambda: src.down.add("key:120")).start()  # derselbe Knopf wandert zur neuen Ansage
         status, view = post("button/learn", b'{"action": "ahead"}')
-        assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": "", "quiet": ""}
         assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
         assert post("button", b'{"action": "ahead"}')[0] == 409  # keine Session
         watcher._on_press = lambda action: f"Ansage {action}"

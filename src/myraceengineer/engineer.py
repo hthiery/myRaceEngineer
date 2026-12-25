@@ -42,6 +42,9 @@ from myraceengineer.weather import RAIN_MIN, VERDICTS
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek"})
 
+# Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
+QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin"})
+
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1
 MAX_FRIEND_TIMES = 3  # so viele Bestzeiten nennt die Ansage beim Start
@@ -160,6 +163,8 @@ _TEXT = {
         "nobody_behind": "Hinter dir ist niemand.",
         "unseen_ahead": "Vor dir sehe ich niemanden.",
         "unseen_behind": "Hinter dir sehe ich niemanden.",
+        "quiet_on": "Funkstille.",
+        "quiet_off": "Ich bin wieder da.",
         "ask_no_time": "Dazu fehlt mir noch eine Rundenzeit von dir.",
         "rank_ahead": "Vor dir {name}, {amount} schneller.",
         "rank_behind": "Hinter dir {name}, {amount} langsamer.",
@@ -409,6 +414,8 @@ _TEXT = {
         "nobody_behind": "Nobody behind you.",
         "unseen_ahead": "I can't see anyone ahead.",
         "unseen_behind": "I can't see anyone behind.",
+        "quiet_on": "Radio silence.",
+        "quiet_off": "I'm back.",
         "ask_no_time": "I need a lap time from you first.",
         "rank_ahead": "Ahead of you {name}, {amount} faster.",
         "rank_behind": "Behind you {name}, {amount} slower.",
@@ -833,6 +840,7 @@ class RaceEngineer:
         self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
         self.history: deque[dict] = deque(maxlen=history)
+        self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
         self.brake_cue = None  # Klang am Bremspunkt der Referenz (voice/cue.py), nur im Coaching
         self.brake_lead = 0.3
         self._brake_ref: ReferenceLap | None = None  # Runde, zu der _brake_points gehört
@@ -1080,7 +1088,7 @@ class RaceEngineer:
         if wait > self.brake_cue.lead + self.brake_lead:
             return
         self._brake_done = point
-        if s.brake < CUE_BRAKING and s.speed_kmh >= CUE_MIN_SPEED * ref_speed:
+        if not self.quiet and s.brake < CUE_BRAKING and s.speed_kmh >= CUE_MIN_SPEED * ref_speed:
             self.brake_cue.play()
 
     def _judge_braking(self, pct: float, now: float, until_brake: float) -> None:
@@ -1359,7 +1367,7 @@ class RaceEngineer:
     def ask_next_corner(self) -> str:
         """Auf Knopfdruck: Tipp für die nächste Kurve, auch wenn sie nicht zu den schlimmsten gehört."""
         text = self._next_corner_text()
-        self._say(text, PRIO_LAP, "corner")
+        self._say(text, PRIO_LAP, "corner", answer=True)
         return text
 
     def _next_corner_text(self) -> str:
@@ -1666,7 +1674,7 @@ class RaceEngineer:
             text = t[f"unseen_{key}" if race and not (key == "ahead" and source["position"] == 1) else f"nobody_{key}"]
         if source is not None and source.get("position"):
             text = t["gap_pos"].format(p=source["position"]) + " " + text
-        self._say(text, PRIO_LAP, "gap")
+        self._say(text, PRIO_LAP, "gap", answer=True)
         return text
 
     def on_ranking(self, r: dict | None) -> bool:
@@ -1814,6 +1822,18 @@ class RaceEngineer:
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
 
-    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None) -> None:
+    def toggle_quiet(self) -> str:
+        """Funkstille an oder aus; gilt bis zum Ende der Session."""
+        self.quiet = not self.quiet
+        if self.quiet and (drop := getattr(self.speaker, "drop_below", None)):
+            drop(PRIO_PIT)  # was noch wartet, käme sonst danach
+        text = self._t["quiet_on" if self.quiet else "quiet_off"]
+        self._say(text, PRIO_PIT, "info", answer=True)
+        return text
+
+    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False) -> None:
+        """answer: vom Fahrer verlangt, kommt auch bei Funkstille."""
+        if self.quiet and not answer and kind not in QUIET_KINDS:
+            return
         self.history.append({"time": time.time(), "kind": kind, "text": text})
         self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))
