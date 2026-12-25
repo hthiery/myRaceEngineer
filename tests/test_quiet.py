@@ -37,6 +37,26 @@ def test_answers_still_come():
     assert said == answers and all(answers)
 
 
+def test_shown_before_telemetry_arrives(tmp_path):
+    from myraceengineer.garage61 import Garage61Service
+    from myraceengineer.runtime import Runtime
+    from myraceengineer.settings import SettingsStore
+    from myraceengineer.telemetry.simulated import SimulatedSource
+    from myraceengineer.voice.speaker import NullSpeaker
+
+    rt = Runtime(SettingsStore(None), lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "sessions", tmp_path / "voices", record=False)
+    source = SimulatedSource(laps=1, seed=1)
+    source.connect()
+    try:
+        assert not rt.snapshot().get("quiet")
+        rt.begin(source)
+        rt.press_button("quiet")
+        state = rt.snapshot()
+        assert state["quiet"] is True and not state["connected"]  # in der Box; die Seite richtet sich nur nach "quiet"
+    finally:
+        rt.close()
+
+
 def test_waiting_callouts_are_dropped():
     said, busy, go = [], threading.Event(), threading.Event()
 
