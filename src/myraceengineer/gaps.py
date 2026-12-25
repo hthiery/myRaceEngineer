@@ -10,7 +10,7 @@ genug für Ansagen; iRacing rechnet für die Zeitenliste ähnlich.
 
 Dazu im Rennen der Verkehr: Autos außerhalb des Positionskampfs, die auf der Strecke nah sind –
 hinten, wer dich überrundet oder in einer schnelleren Klasse fährt, vorne Überrundete und
-langsamere Klassen.
+langsamere Klassen. Und ob dein Vorder- oder Hintermann gerade in die Boxengasse fährt.
 """
 
 from __future__ import annotations
@@ -94,12 +94,14 @@ class GapTracker:
         self._at_line: dict[int, float] = {}
         self._trend: dict[int, float] = {}
         self._close_warned = False
+        self._in_pit: dict[int, bool] = {}  # Auto -> zuletzt in der Boxengasse
         self._last_player_lap: int | None = None
         self._first_lap: int | None = None
 
     def update(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> dict:
         """Neue Positionen aller Autos; liefert Ereignisse für den Renningenieur."""
-        events = {"close_behind": None, "line": False, "traffic": []}
+        events = {"close_behind": None, "line": False, "traffic": [], "pit_in": []}
+        was_in_pit, self._in_pit = self._in_pit, {c.idx: c.on_pit_road for c in cars if c.pct >= 0}
         me = next((c for c in cars if c.idx == player_idx), None)
         if me is None or not lap_time or me.pct < 0:
             self.ahead = self.behind = self._traffic = None
@@ -119,6 +121,10 @@ class GapTracker:
 
         self.ahead = self._gap(ahead, me, lap_time, ahead=True)
         self.behind = self._gap(behind, me, lap_time, ahead=False)
+
+        if self.race:  # Wechsel von der Strecke in die Boxengasse; wer schon drin war, als er Nachbar wurde, zählt nicht
+            events["pit_in"] = [(side, car) for side, car in (("ahead", ahead), ("behind", behind))
+                                if car is not None and car.on_pit_road and was_in_pit.get(car.idx) is False]
 
         # Trend: Änderung des Abstands seit der letzten eigenen Linienüberfahrt
         if self._last_player_lap is not None and me.lap > self._last_player_lap:

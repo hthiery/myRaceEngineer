@@ -1,5 +1,7 @@
 """Abstände zu Vorder- und Hintermann."""
 
+from dataclasses import replace
+
 import pytest
 
 from myraceengineer.engineer import RaceEngineer, spoken_name
@@ -65,6 +67,63 @@ def test_trend_and_close_behind_once():
     g.update([car(0, 3, 0.5, pos=1), car(1, 3, 0.47, pos=2)], 0, 100.0)  # wieder 3 s weg
     ev = g.update([car(0, 3, 0.6, pos=1), car(1, 3, 0.595, pos=2)], 0, 100.0)
     assert ev["close_behind"] is not None  # nach Entspannung erneut
+
+
+def pit_field(ahead=False, behind=False, third=False):
+    return [car(0, 3, 0.5, pos=3), replace(car(1, 3, 0.52, pos=2), on_pit_road=ahead), replace(car(2, 3, 0.48, pos=4), on_pit_road=behind),
+            replace(car(3, 3, 0.4, pos=5), on_pit_road=third)]
+
+
+def pit_in(tracker, cars):
+    return [(side, c.idx) for side, c in tracker.update(cars, 0, 100.0)["pit_in"]]
+
+
+def test_neighbour_enters_the_pits():
+    g = GapTracker()
+    assert pit_in(g, pit_field(behind=True)) == []  # stand schon in der Box, als die App dazukam
+    assert pit_in(g, pit_field()) == []
+    assert pit_in(g, pit_field(third=True)) == []  # kein direkter Gegner
+    assert pit_in(g, pit_field(ahead=True, third=True)) == [("ahead", 1)]
+    assert pit_in(g, pit_field(ahead=True, behind=True)) == [("behind", 2)]  # jeder nur einmal
+    # der Dritte wird Hintermann, während er schon in der Box ist
+    g = GapTracker()
+    pit_in(g, pit_field(third=True))
+    assert pit_in(g, [car(0, 3, 0.6, pos=3), replace(car(3, 3, 0.5, pos=4), on_pit_road=True)]) == []
+
+
+def test_neighbour_in_the_pits_counts_in_races_only():
+    g = GapTracker()
+    field = [car(0, 3, 0.5), car(1, 3, 0.52)]
+    g.update(field, 0, 100.0)
+    assert g.update([field[0], replace(field[1], on_pit_road=True)], 0, 100.0)["pit_in"] == []
+
+
+@pytest.mark.parametrize("lang, texts", [
+    ("de", ["Müller vor dir fährt an die Box.", "Dein Hintermann fährt an die Box.", "Maxi vor dir fährt an die Box."]),
+    ("en", ["Müller ahead of you is pitting.", "The car behind you is pitting.", "Maxi ahead of you is pitting."])])
+def test_neighbour_pit_callout(lang, texts):
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), lang=lang, callouts={"gaps"})
+    eng.configure(varied=False)
+    for side, name, nickname in (("ahead", "Max Müller2", ""), ("behind", "", ""), ("ahead", "Max Müller", "Maxi")):
+        assert eng.on_neighbour_pit([{"side": side, "name": name, "nickname": nickname}])
+    assert said == texts
+    eng.configure(callouts={"laps"})
+    assert not eng.on_neighbour_pit([{"side": "ahead", "name": "Max Müller", "nickname": ""}]) and len(said) == 3
+
+
+@pytest.mark.parametrize("kinds, text", [({"gaps", "friends"}, "Maxi vor dir fährt an die Box."), ({"friends"}, "Maxi ist an der Box.")])
+def test_a_friend_ahead_is_reported_once(kinds, text):
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda t, prio: said.append(t)), callouts=kinds)
+    eng.configure(varied=False)
+    live = LiveSession(engineer=eng)
+    live.friends = [{"nickname": "Maxi", "iracing_name": "Max Müller", "iracing_id": 0, "garage61": "", "team": False, "callouts": True}]
+    live.process(next(SimulatedSource(laps=1, realtime=False).samples()))
+    live._gap_lap_time = lambda: 100.0
+    for ahead in (False, True):
+        live.update_cars([replace(c, name="Max Müller") if c.idx == 1 else c for c in pit_field(ahead=ahead)], 0)
+    assert [t for t in said if "Box" in t] == [text]
 
 
 def test_engineer_gap_callouts():

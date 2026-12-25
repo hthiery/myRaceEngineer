@@ -59,6 +59,16 @@ _FLAG_BITS = {name: mask & -mask for name, mask, _ in FLAGS}
 ENGINE_BITS = {kind: mask for kind, mask, _, _ in WARNINGS}
 
 
+def _stop(t: float, begin: float, lap_time: float) -> tuple[float, bool]:
+    """Fahrzeit eines Gegners, der ab begin durch die Boxengasse fährt, und ob er gerade drin ist."""
+    normal = 0.08 * lap_time
+    if t <= begin:
+        return t, False
+    if t < begin + PIT_STAY_S:
+        return begin + (t - begin) * normal / PIT_STAY_S, True
+    return t - PIT_STAY_S + normal, False
+
+
 @dataclass(frozen=True)
 class Scenario:
     """Kurzer Ablauf für die Demo; Längen in Runden, damit er auf jeder Strecke passt."""
@@ -108,10 +118,11 @@ SCENARIOS = {
                         events=((25.0, "car", "leader"), (75.0, "car", "faster_class"))),
     "penalty": Scenario(laps=2, race_laps=10, fuel_laps=11.5,
                         events=((10.0, "incidents", 1), (30.0, "incidents", 4), (55.0, "incidents", 2), (95.0, "incidents", 4))),
-    # Zweikämpfe: mal links, mal rechts, mal beides
+    # Zweikämpfe: mal links, mal rechts, mal beides; danach fahren Vorder- und Hintermann an die Box
     "battle": Scenario(laps=1, race_laps=10, fuel_laps=11.5, start_pct=0.1, spacing=0.045,
                        events=((6.0, "beside", "left"), (13.0, "beside", "clear"), (20.0, "beside", "right"),
-                               (24.0, "beside", "both"), (28.0, "beside", "left"), (32.0, "beside", "clear"))),
+                               (24.0, "beside", "both"), (28.0, "beside", "left"), (32.0, "beside", "clear"),
+                               (42.0, "car", "pit_ahead"), (55.0, "car", "pit_behind"))),
     "flags": Scenario(laps=1, race_laps=10, fuel_laps=11.5, start_pct=0.05, spacing=0.045,
                       events=((6.0, "flag", "yellow"), (22.0, "flag", "blue"), (36.0, "flag", "debris"), (50.0, "flag", "black"))),
     "damage": Scenario(laps=2, race_laps=10, fuel_laps=11.5, start_pct=0.3, spacing=0.045, repair=20.0,
@@ -230,6 +241,7 @@ class SimulatedSource:
         self._spun: float | None = None  # Runde und Rundenanteil des Autos, das bei Gelb steht
         self._damage: str | None = None
         self._beside: str | None = None
+        self._sent_in: dict[int, float] = {}  # per Ereignis an die Box geschickt: Gegner -> seine Fahrzeit dabei
         self._rejoin_car = False  # beim nächsten Boxenstopp kommt eins, wenn du hinausfährst
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
@@ -279,7 +291,7 @@ class SimulatedSource:
     def inject(self, event: str, value: object) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
         "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt; "rejoin": beim nächsten Boxenstopp
-        kommt eins, wenn du hinausfährst, und ist hinter dir platziert) oder
+        kommt eins, wenn du hinausfährst, und ist hinter dir platziert; "pit_ahead", "pit_behind": Vorder- oder Hintermann fährt an die Box) oder
         "pit" (am Ende der Runde an die Box), "beside" ("left", "right", "both", "clear": wer neben dir fährt), "flag" (Name aus flags.FLAGS, für einige Sekunden),
         "damage" (Name aus damage.WARNINGS oder "none"), "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -293,6 +305,8 @@ class SimulatedSource:
             self._add_chaser(leader=value == "leader")
         elif event == "car" and value == "rejoin":
             self._rejoin_car = True
+        elif event == "car" and value in ("pit_ahead", "pit_behind"):
+            self._send_in(-1 if value == "pit_ahead" else 1)
         elif event == "contact" and value in ("behind", "ahead"):
             self._bump = [self._state[0] + BUMP_DELAY_S, 1 if value == "behind" else -1, False]
         elif event == "beside" and value in (*SIDES, "clear"):
@@ -587,16 +601,29 @@ class SimulatedSource:
         times = [lap_time * self._opponent_scale * (1 + 0.004 * math.sin(2.0 * n + phase)) for n in range(1, done + 1)]
         return {"last_lap": times[-1], "best_lap": min(times)}
 
+    def _send_in(self, places: int) -> None:
+        """Den Gegner so viele Plätze hinter dir (negativ: vor dir) an die Box schicken, falls es ihn gibt; jeden nur einmal."""
+        cars, _ = self.cars()
+        want = next(c for c in cars if c.idx == 0).class_position + places
+        idx = next((c.idx for c in cars if want > 0 and c.class_id == 0 and c.class_position == want), None)
+        if idx is not None and idx <= len(self._opponents) and idx not in self._sent_in:
+            start, lap_time, *_ = self._opponents[idx - 1]
+            self._sent_in[idx], _ = self._planned_stop(idx, start, self._driven_time(self._state[0]), lap_time * self._opponent_scale)
+
     def _rival_time(self, i: int, start: float, t: float, lap_time: float) -> tuple[float, bool]:
+        """Fahrzeit abzüglich der Boxenstopps und ob der Gegner gerade in der Boxengasse ist."""
+        driven, in_pit = self._planned_stop(i, start, t, lap_time)
+        begin = self._sent_in.get(i)
+        if begin is None:
+            return driven, in_pit
+        driven, sent = _stop(driven, begin, lap_time)
+        return driven, in_pit or sent
+
+    def _planned_stop(self, i: int, start: float, t: float, lap_time: float) -> tuple[float, bool]:
         """Fahrzeit abzüglich des Boxenstopps und ob der Gegner gerade in der Boxengasse ist."""
         if not self._pit_stops or self._start_pct or i not in RIVAL_STOPS:
             return t, False
-        begin, normal = (RIVAL_STOPS[i] - 0.04 - start) * lap_time, 0.08 * lap_time
-        if t <= begin:
-            return t, False
-        if t < begin + PIT_STAY_S:
-            return begin + (t - begin) * normal / PIT_STAY_S, True
-        return t - PIT_STAY_S + normal, False
+        return _stop(t, (RIVAL_STOPS[i] - 0.04 - start) * lap_time, lap_time)
 
     def _opponent_pct(self, time_frac: float) -> float:
         return _pct_at(time_frac)

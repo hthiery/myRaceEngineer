@@ -24,7 +24,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
-- Position und Abstände zu Vorder- und Hintermann in der Klasse
+- Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -183,7 +183,7 @@ src/myraceengineer/
     progress.py             Restzeit, Platzwechsel, Zusammenfassung
     alerts.py               Warnband der Live-Ansicht
     fuel.py                 Verbrauch, Reichweite, Bedarf
-    gaps.py                 Abstände und Verkehr
+    gaps.py                 Abstände und Verkehr, Nachbarn an der Box
     penalties.py            Incident-Grenzen
     weather.py              Regen, Streckennässe und Reifenwahl
     briefing.py             Start-Briefing
