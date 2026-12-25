@@ -1201,7 +1201,7 @@ function renderLiveRefs(s) {
   rows.sort((a, b) => a.time - b.time);
   document.getElementById("live-refs-title").textContent = t("live.refs").replace("{track}", s.track ?? "");
   document.getElementById("live-refs-hint").textContent =
-    t(!rows.length ? "live.refsNone" : s.mode === "race" ? "live.refsRace" : s.mode === "training" ? "live.refsTraining" : "live.refsHint");
+    t(!rows.length ? "live.refsNone" : s.mode === "race" ? "live.refsRace" : s.mode === "training" || s.mode === "qualifying" ? "live.refsTraining" : "live.refsHint");
   document.getElementById("live-refs-laps").replaceChildren(...(rows.length ? [el("div", { class: "table-wrap" }, [el("table", {}, [
     el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("table.time") }),
       el("th", { text: t("live.refsGap") }), el("th")])),
@@ -1470,6 +1470,7 @@ function fillSettings() {
   field("voice.radio").checked = !!st.voice.radio;
   form.querySelectorAll('input[name="voice.callouts"]').forEach((cb) => { cb.checked = st.voice.callouts.includes(cb.value); });
   form.querySelectorAll('input[name="mode.race_callouts"]').forEach((cb) => { cb.checked = st.mode.race_callouts.includes(cb.value); });
+  form.querySelectorAll('input[name="mode.qualifying_callouts"]').forEach((cb) => { cb.checked = (st.mode.qualifying_callouts || st.voice.callouts).includes(cb.value); });
   form.querySelectorAll('input[name="mode.coaching_callouts"]').forEach((cb) => { cb.checked = (st.mode.coaching_callouts || []).includes(cb.value); });
   for (const [key, value] of Object.entries(st.alerts ?? {})) {
     const input = field(`alerts.${key}`);
@@ -1514,6 +1515,7 @@ function fillSettings() {
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
   for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(settingsUI.data.settings.mode.callouts_version >= 8);
+  if (!st.mode.qualifying_callouts) for (const input of form.querySelectorAll('input[name="mode.qualifying_callouts"]')) input.disabled = true;  // älterer Server
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
@@ -1685,6 +1687,8 @@ function collectSettings() {
       callouts: [...form.querySelectorAll('input[name="voice.callouts"]:checked')].map((cb) => cb.value),
     },
     mode: {
+      ...(settingsUI.data.settings.mode.qualifying_callouts
+        ? { qualifying_callouts: [...form.querySelectorAll('input[name="mode.qualifying_callouts"]:checked')].map((cb) => cb.value) } : {}),
       coaching_callouts: [...form.querySelectorAll('input[name="mode.coaching_callouts"]:checked')].map((cb) => cb.value),
       race_callouts: [...form.querySelectorAll('input[name="mode.race_callouts"]:checked')].map((cb) => cb.value),
     },
@@ -2167,7 +2171,7 @@ document.getElementById("set-g61-clear").addEventListener("click", async () => {
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus-Umschalter (Training / Coaching / Rennen / Auto) --------------------------------
+// ---------- Modus-Umschalter (Training / Quali / Rennen / Coaching / Auto) --------------------------------
 
 const modeUI = { setting: null, effective: null };
 const modeSwitch = document.getElementById("mode-switch");
@@ -2190,6 +2194,7 @@ async function loadMode() {
   useKeys(data);
   if (!data) return;
   modeUI.setting = data.settings.mode.active;
+  modeSwitch.querySelector("[data-mode=qualifying]").hidden = !data.settings.mode.qualifying_callouts;  // älterer Server
   renderMode();
 }
 

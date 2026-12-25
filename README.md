@@ -16,7 +16,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kurven-Tipps vor der Kurve: Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
-- Drei Modi: Training, Coaching und Rennen, von Hand oder automatisch nach Sessionart
+- Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören

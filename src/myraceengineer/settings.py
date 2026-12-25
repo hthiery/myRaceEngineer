@@ -23,20 +23,21 @@ MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin")
-MODES = ("auto", "training", "coaching", "race")
-MODE_NAMES = {"training": "Training", "coaching": "Coaching", "race": "Rennen"}  # für die Konsole
+MODES = ("auto", "training", "qualifying", "race", "coaching")
+MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
 REFERENCES = ("own", "alltime", "garage61")
 
 
 def effective_mode(active: str, session_type: str | None) -> str:
-    """Tatsächlicher Modus: bei "auto" Rennen, wenn iRacing eine Rennsession meldet, sonst Training.
+    """Tatsächlicher Modus: bei "auto" Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training.
 
     Coaching wird immer von Hand gewählt.
     """
     if active != "auto":
         return active
-    return "race" if session_type and "race" in session_type.lower() else "training"
+    kind = (session_type or "").lower()  # "Practice", "Lone Qualify", "Open Qualify", "Race", ...
+    return "race" if "race" in kind else "qualifying" if "qual" in kind else "training"
 
 DEFAULTS: dict = {
     "voice": {
@@ -69,13 +70,14 @@ DEFAULTS: dict = {
         "penalty_kind": "drive_through",  # oder "stop_go"
     },
     "mode": {
-        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "coaching" oder "race"
+        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
+        "qualifying_callouts": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin"],
         # Coaching: Kurven-Tipps zur Referenz kommen immer, diese Ansagen zusätzlich
         "coaching_callouts": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin"],
         # Im Rennen nur diese Ansagen; Referenz ist immer die eigene Bestzeit (kein Garage61)
         "race_callouts": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "friends", "rejoin"],
-        "callouts_version": 8,  # Stand der Ansagearten, siehe _migrate()
+        "callouts_version": 9,  # Stand der Ansagearten, siehe _migrate()
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -164,6 +166,8 @@ def callouts_for(mode: str, settings: dict) -> list[str]:
     """Ansagen im jeweiligen Modus. Tipps zur Referenz gehören zum Coaching."""
     if mode == "race":
         return settings["mode"]["race_callouts"]
+    if mode == "qualifying":
+        return settings["mode"]["qualifying_callouts"]
     if mode == "coaching":
         return [*settings["mode"]["coaching_callouts"], "corners"]
     return settings["voice"]["callouts"]
@@ -377,11 +381,12 @@ def validate(data: dict, base: dict | None = None) -> dict:
     m = result["mode"]
     if m["active"] not in MODES:
         raise SettingsError(f"mode.active: {', '.join(MODES)}")
-    for key in ("race_callouts", "coaching_callouts"):
+    for key in ("qualifying_callouts", "race_callouts", "coaching_callouts"):
         if not isinstance(m[key], list) or any(c not in CALLOUT_KINDS for c in m[key]):
             raise SettingsError(f"mode.{key}: Liste aus {', '.join(CALLOUT_KINDS)}")
         m[key] = [c for c in CALLOUT_KINDS if c in m[key]]
     m["coaching_callouts"] = [c for c in m["coaching_callouts"] if c != "corners"]  # sind dort immer an
+    m["qualifying_callouts"] = [c for c in m["qualifying_callouts"] if c != "corners"]  # wie im Training
 
     m["callouts_version"] = _int(m["callouts_version"], "mode.callouts_version", 0, 1000)
 
@@ -459,7 +464,11 @@ def _migrate(raw) -> None:
             kinds = raw.get(section, {}).get(key)
             if isinstance(kinds, list) and "rejoin" not in kinds:
                 kinds.append("rejoin")
-        raw.setdefault("mode", {})["callouts_version"] = 8
+    if version in (0, 1, 2, 3, 4, 5, 6, 7, 8):  # im Qualifying galt bisher die Auswahl fürs Training
+        mode, kinds = raw.setdefault("mode", {}), raw.get("voice", {}).get("callouts")
+        if isinstance(kinds, list):
+            mode.setdefault("qualifying_callouts", list(kinds))
+        mode["callouts_version"] = 9
 
 
 class SettingsStore:

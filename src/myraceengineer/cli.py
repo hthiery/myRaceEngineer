@@ -296,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     live.add_argument("--config", default=_CONFIG, help=_CONFIG_HELP)
     live.add_argument(
         "--mode", choices=MODES, default=None,
-        help="Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); auto = nach iRacing-Sessionart",
+        help="Training (Zeiten), Qualifying, Rennen (wenige Ansagen) oder Coaching (Kurven-Tipps zur Referenz); auto = nach iRacing-Sessionart",
     )
     _add_voice_options(live, defaults=False)
     live.set_defaults(func=run_live)

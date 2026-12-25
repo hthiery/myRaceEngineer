@@ -93,7 +93,7 @@
       <li><a href="#dashboard">Dashboard</a></li>
       <li><a href="#voice"><span lang="de">Sprachansagen</span><span lang="en">Voice callouts</span></a></li>
       <li><a href="#settings"><span lang="de">Einstellungen</span><span lang="en">Settings</span></a></li>
-      <li><a href="#modes"><span lang="de">Training / Coaching / Rennen</span><span lang="en">Practice / coaching / race</span></a></li>
+      <li><a href="#modes"><span lang="de">Training / Quali / Rennen / Coaching</span><span lang="en">Practice / quali / race / coaching</span></a></li>
       <li><a href="#garage61">Garage 61</a></li>
       <li><a href="#concepts"><span lang="de">Funktionsweise</span><span lang="en">How it works</span></a></li>
       <li><a href="#data"><span lang="de">Datenformat</span><span lang="en">Data format</span></a></li>
@@ -262,7 +262,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--voice</code>, <code>--no-voice</code></td><td lang="de">Sprachansagen ein- oder ausschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn voice callouts on or off (see <a href="#voice">Voice callouts</a>)</td><td lang="de">Einstellung (an)</td><td lang="en">setting (on)</td></tr>
           <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>contact</code>, <code>gaps</code>, <code>weather</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>contact</code>, <code>gaps</code>, <code>weather</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
           <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
-          <tr><td><code>--mode auto|training|coaching|race</code></td><td lang="de">Training (Zeiten), Coaching (Kurven-Tipps zur Referenz) oder Rennen (wenige Ansagen); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
+          <tr><td><code>--mode auto|training|qualifying|race|coaching</code></td><td lang="de">Training (Zeiten), Qualifying, Rennen (wenige Ansagen) oder Coaching (Kurven-Tipps zur Referenz); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
           <tr><td><code>--config <span lang="de">DATEI</span><span lang="en">FILE</span></code></td><td lang="de">Einstellungsdatei (siehe <a href="#settings">Einstellungen</a>)</td><td lang="en">Settings file (see <a href="#settings">Settings</a>)</td><td><code>data/settings.json</code></td></tr>
           <tr><td><code>--voice-name NAME</code></td><td lang="de">Bestimmte Stimme, z. B. <code>Hedda</code> (sonst die erste passende zur Sprache)</td><td lang="en">Specific voice, e.g. <code>Zira</code> (otherwise the first one matching the language)</td><td>–</td></tr>
           <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
@@ -639,7 +639,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Läuft <code>mre live --dashboard</code>, wirkt <b>Speichern</b> sofort in der laufenden Session; sonst beim nächsten Start. <b>Speichern</b> gilt für alle Reiter zugleich. Erklärungen zu einer Kachel erscheinen, wenn du auf das „i“ neben der Überschrift zeigst.</p>
         <ul>
           <li><b>Stimme:</b> Sprachansagen ein/aus, dein Name, Sprache, Stimme, Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
-          <li><b>Ansagen:</b> Tabellen, welche Ansagen in Training, Coaching und Rennen kommen. Ein Klick auf den Namen spielt ein Beispiel, jeder weitere das nächste. Darunter „Kurven &amp; Referenz“: ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta.</li>
+          <li><b>Ansagen:</b> Tabellen, welche Ansagen in Training, Quali, Rennen und Coaching kommen. Ein Klick auf den Namen spielt ein Beispiel, jeder weitere das nächste. Darunter „Kurven &amp; Referenz“: ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta.</li>
           <li><b>Spotter, Flaggen &amp; Auto:</b> was Spotter, Flaggen, Schäden und Rennverlauf im Einzelnen melden.</li>
           <li><b>Kontakte &amp; Strafen:</b> Ton und eigene Texte nach Kontakten, eigene Strafgrenze.</li>
           <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
@@ -661,7 +661,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           While <code>mre live --dashboard</code> runs, <b>Save</b> applies immediately to the running session; otherwise at the next start. <b>Save</b> covers all tabs at once. Point at the “i” next to a heading to read about that card.</p>
         <ul>
           <li><b>Voice:</b> voice callouts on/off, your name, language, voice, rate, volume. <b>Test callout</b> speaks a short sentence.</li>
-          <li><b>Callouts:</b> tables of which callouts you get in practice, coaching and races. Click a name to hear an example, click again for the next one. Below, “Corners &amp; reference”: from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta.</li>
+          <li><b>Callouts:</b> tables of which callouts you get in practice, quali, races and coaching. Click a name to hear an example, click again for the next one. Below, “Corners &amp; reference”: from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta.</li>
           <li><b>Spotter, flags &amp; car:</b> what exactly spotter, flags, damage and race progress report.</li>
           <li><b>Contact &amp; penalties:</b> tone and your own texts after contact, your own penalty limit.</li>
           <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
@@ -682,18 +682,19 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
 
     <!-- ================================================================ -->
     <section id="modes">
-      <h2><span lang="de">Training / Coaching / Rennen</span><span lang="en">Practice / coaching / race</span></h2>
+      <h2><span lang="de">Training / Quali / Rennen / Coaching</span><span lang="en">Practice / quali / race / coaching</span></h2>
       <div lang="de">
-        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Coaching</b>, <b>Rennen</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
+        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Quali</b>, <b>Rennen</b>, <b>Coaching</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
           der Renningenieur bestätigt sie per Funk.</p>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
             <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände, Wetter), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
-            <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Qualifying</td><td>Spalte „Quali“ (Standard: wie Training, ohne Discord), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter)</td><td>immer eigene Bestzeit</td></tr>
-            <tr><td>Auto</td><td colspan="2">Rennen, wenn iRacing eine Rennsession meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
-              Training ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
+            <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Auto</td><td colspan="2">Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
+              Training über das Qualifying ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
         </table>
         <p><b>Signal am Bremspunkt:</b> Im Coaching sagt die Stimme vor jeder Bremszone „Jetzt“, sobald es eine Referenz gibt. Maßgeblich ist der
@@ -714,16 +715,17 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
       <div lang="en">
-        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Coaching</b>, <b>Race</b> and <b>Auto</b>. The switch applies
+        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Quali</b>, <b>Race</b>, <b>Coaching</b> and <b>Auto</b>. The switch applies
           immediately and the race engineer confirms it over the radio.</p>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
             <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps, weather), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
-            <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Qualifying</td><td>“Quali” column (default: like practice, without Discord), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather)</td><td>always your own best lap</td></tr>
-            <tr><td>Auto</td><td colspan="2">Race when iRacing reports a race session, otherwise practice. You always pick coaching yourself. When the weekend moves
-              from practice to the race, the app follows within about 2 seconds.</td></tr>
+            <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Auto</td><td colspan="2">Race or qualifying when iRacing reports such a session, otherwise practice. You always pick coaching yourself. When the weekend moves
+              from practice through qualifying to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>
         </table>
         <p><b>Brake point signal:</b> in coaching the voice says “Now” before every braking zone as soon as there is a reference. The reference's
@@ -1141,7 +1143,7 @@ python -m build</code></pre>
         <li class="status-done">Vergleich mit Referenzrunden aus Garage61</li>
         <li class="status-done">Einstellungsseite im Dashboard</li>
         <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
-        <li class="status-done">Umschaltbar: Training / Coaching / Rennen / automatisch</li>
+        <li class="status-done">Umschaltbar: Training / Quali / Rennen / Coaching / automatisch</li>
         <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
         <li class="status-done">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>

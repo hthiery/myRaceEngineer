@@ -318,6 +318,7 @@ _TEXT = {
         "fuel_short": "Bis ins Ziel fehlen {l} Liter.",
         "fuel_low": "Achtung, Sprit nur noch für {laps} Runden.",
         "mode_training": "Trainingsmodus. Ich sage dir deine Zeiten.",
+        "mode_qualifying": "Qualifying. Jetzt zählt die eine schnelle Runde.",
         "mode_coaching": "Coaching. Ich vergleiche dich mit der Referenz, Tipps kommen nach der nächsten vollen Runde.",
     },
     "en": {
@@ -561,6 +562,7 @@ _TEXT = {
         "fuel_short": "{l} litres short to the finish.",
         "fuel_low": "Warning, fuel for {laps} laps only.",
         "mode_training": "Practice mode. I'll give you your times.",
+        "mode_qualifying": "Qualifying mode. It is all about that one fast lap.",
         "mode_coaching": "Coaching. I'll compare you with the reference, tips follow after your next full lap.",
     },
 }

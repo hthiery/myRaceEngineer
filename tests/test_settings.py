@@ -8,7 +8,7 @@ from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.live import LiveSession
-from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, public_view, validate
+from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, callouts_for, public_view, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 
@@ -238,7 +238,9 @@ from myraceengineer.settings import effective_mode  # noqa: E402
 @pytest.mark.parametrize("active,session,expected", [
     ("auto", "Race", "race"),
     ("auto", "Practice", "training"),
-    ("auto", "Lone Qualify", "training"),
+    ("auto", "Lone Qualify", "qualifying"),
+    ("auto", "Open Qualify", "qualifying"),
+    ("qualifying", "Race", "qualifying"),
     ("auto", None, "training"),
     ("race", "Practice", "race"),
     ("training", "Race", "training"),
@@ -253,9 +255,34 @@ def test_mode_validation():
     # Ältere Einstellungen mit Kurven-Tipps im Training bleiben lesbar
     assert validate({"voice": {"callouts": ["laps", "corners"]}})["voice"]["callouts"] == ["laps"]
     assert validate({"mode": {"coaching_callouts": ["fuel", "corners"]}})["mode"]["coaching_callouts"] == ["fuel"]
-    for bad in ({"active": "qualifying"}, {"coaching_callouts": ["quatsch"]}):
+    for bad in ({"active": "quatsch"}, {"coaching_callouts": ["quatsch"]}, {"qualifying_callouts": ["quatsch"]}):
         with pytest.raises(SettingsError):
             validate({"mode": bad})
+
+
+def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"voice": {"callouts": ["laps", "gaps"]}, "mode": {"callouts_version": 8}}), encoding="utf-8")
+    store = SettingsStore(path)
+    assert callouts_for("qualifying", store.get()) == ["laps", "gaps"]  # galt dort bisher
+    store.update({"mode": {"qualifying_callouts": ["laps", "corners"]}})
+    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps"]
+    assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
+
+
+def test_auto_follows_the_weekend(tmp_path):
+    store, spoken, info = SettingsStore(None), [], SimulatedSource().session_info()
+    store.update({"voice": {"enabled": True}})
+    engineer = RaceEngineer(NullSpeaker())
+    ctl = LiveController(store, LiveSession(info=info, engineer=engineer), engineer, info,
+                         lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
+    ctl.start()
+    ctl.set_session_type("Lone Qualify")
+    assert ctl.mode == "qualifying" and engineer.callouts == set(store.get()["mode"]["qualifying_callouts"])
+    assert spoken[-1].startswith("Qualifying")
+    ctl.set_session_type("Race")
+    assert ctl.mode == "race"
+    ctl.close()
 
 
 def test_controller_switches_mode_on_session_change(tmp_path):
