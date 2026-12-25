@@ -29,6 +29,7 @@ _SPOKEN_DE = [
     (r"(?<![\d,.])1 (?=Runde\b|Sekunde\b|Minute\b)", "eine "),
     (r"\bIncident(?=s?\b)", "Inzident"),
     (r"\bCoaching\b", "Koutsching"),
+    (r"\bSession(?=s?\b)", "Seschen"),  # sonst „Sesjoon“
     (r"\bBestzeit", "Best-Zeit"),
     (r"\bSprit\b", "Spritt"),
     (r"\bFunkcheck\b", "Funktscheck"),
