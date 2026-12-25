@@ -202,13 +202,16 @@ def _float(value, name: str, lo: float, hi: float) -> float:
     return float(value)
 
 
+FRIEND_KEYS = {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}
+
+
 def _friends(entries) -> list[dict]:
     """Freundesliste prüfen; je Eintrag genügt der Name oder die ID."""
     if not isinstance(entries, list) or len(entries) > MAX_FRIENDS:
         raise SettingsError(f"Freunde: Liste mit höchstens {MAX_FRIENDS} Einträgen erwartet")
     result, seen = [], set()
     for entry in entries:
-        if not isinstance(entry, dict) or not entry.keys() <= {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}:
+        if not isinstance(entry, dict) or not entry.keys() <= FRIEND_KEYS:
             raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, discord, discord_id, team und callouts erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
         nickname, discord = entry.get("nickname", ""), entry.get("discord", "")
@@ -410,6 +413,22 @@ def validate(data: dict, base: dict | None = None) -> dict:
     return result
 
 
+def _drop_unknown(section: str, values: dict) -> tuple[dict, list[str]]:
+    """Unbekannte Ansagearten und Felder von Freunden weglassen, damit sie nicht die ganze Liste kosten."""
+    values, bad = dict(values), []
+    if section == "callouts":
+        for mode, kinds in values.items():
+            if mode in DEFAULTS["callouts"] and isinstance(kinds, list):
+                bad += [f"callouts.{mode}: {k}" for k in kinds if k not in CALLOUT_KINDS]
+                values[mode] = [k for k in kinds if k in CALLOUT_KINDS]
+    elif section == "friends" and isinstance(values.get("list"), list):
+        entries = values["list"]
+        unknown = {k for e in entries if isinstance(e, dict) for k in e if k not in FRIEND_KEYS}
+        bad += [f"friends.list: {k}" for k in sorted(unknown)]
+        values["list"] = [{k: v for k, v in e.items() if k in FRIEND_KEYS} if isinstance(e, dict) else e for e in entries]
+    return values, bad
+
+
 def _salvage(raw: dict) -> tuple[dict, list[str]]:
     """Alles Gültige aus einer Datei übernehmen; der Rest bekommt Standardwerte und wird genannt."""
     result, bad = copy.deepcopy(DEFAULTS), []
@@ -421,6 +440,9 @@ def _salvage(raw: dict) -> tuple[dict, list[str]]:
             return None
 
     for section, values in raw.items():
+        if isinstance(values, dict):
+            values, dropped = _drop_unknown(section, values)
+            bad += dropped
         if (new := fits(section, values)) is not None:
             result = new
             continue
