@@ -7,8 +7,9 @@ solange er gilt. Die Texte macht das Dashboard aus "kind".
 
 from __future__ import annotations
 
-# Situationen in der Reihenfolge ihres Vorrangs; jede lässt sich einzeln abschalten (Einstellungen "alerts")
+# Situationen in der Reihenfolge ihres Vorrangs; jede ist je Modus wählbar (Einstellungen "alerts")
 SITUATIONS = ("penalty", "flags", "lapped", "faster_class", "damage", "tyres", "fuel", "limit")
+RACE_ONLY = ("penalty", "lapped", "limit")  # gibt es nur im Rennen, daher in Training und Qualifying nicht wählbar
 LIMIT_S = 10.0
 MAX_SHOWN = 2  # so viele Meldungen haben im Band übereinander Platz
 _SITUATION = {"dq": "penalty", "penalty": "penalty", "leader": "lapped", "lapping": "lapped",
@@ -49,30 +50,31 @@ class IncidentAlert:
         return self._alert if self._alert is not None and self._now < self._until else None
 
 
-def needs_slot(cfg: dict) -> bool:
-    """Im Rennen den Platz des Bandes freihalten: es kann dort jederzeit kurz erscheinen."""
-    return any(cfg[k] for k in SITUATIONS if k != "tyres")
+def needs_slot(cfg: dict, mode: str) -> bool:
+    """Den Platz des Bandes freihalten, sobald in diesem Modus eine Meldung gewählt ist: es kann jederzeit erscheinen."""
+    return bool(cfg[mode])
 
 
-def choose(cfg: dict, race: bool, incident: dict | None, traffic: dict | None, weather: dict | None,
+def choose(cfg: dict, mode: str, incident: dict | None, traffic: dict | None, weather: dict | None,
            fuel: dict | None, flag: dict | None = None, damage: dict | None = None) -> list[dict]:
-    """Die wichtigsten eingeschalteten Meldungen, wichtigste zuerst. Außerhalb des Rennens nur Reifen, Flaggen und Schäden."""
+    """Die wichtigsten in diesem Modus gewählten Meldungen, wichtigste zuerst."""
+    shown = cfg[mode]
     found: dict[str, dict] = {}
     if weather and (weather.get("verdict") or "").startswith("wrong"):
         found["tyres"] = {"kind": weather["verdict"], "level": "yellow", "wetness": weather["wetness"]}
-    if race:
-        if incident is not None:
-            found[_SITUATION[incident["kind"]]] = incident
-        if traffic and traffic["behind"]:
-            found[_SITUATION[traffic["behind"]["kind"]]] = {**traffic["behind"], "level": "blue"}
-        left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
-        if (fuel or {}).get("box"):
-            found["fuel"] = {"kind": "box", "level": "yellow", **fuel["box"]}
-        elif left is not None and goal is not None and left < cfg["fuel_laps"] and left < goal:
-            found["fuel"] = {"kind": "fuel", "level": "yellow", "laps_left": left, "laps_to_go": goal}
+    if incident is not None:
+        found[_SITUATION[incident["kind"]]] = incident
+    if traffic and traffic["behind"]:
+        found[_SITUATION[traffic["behind"]["kind"]]] = {**traffic["behind"], "level": "blue"}
+    left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
+    if (fuel or {}).get("box"):
+        found["fuel"] = {"kind": "box", "level": "yellow", **fuel["box"]}
+    elif left is not None and left < cfg["fuel_laps"] and (left < goal if goal is not None else mode != "race"):
+        # ohne Ziel (Testfahrt ohne Zeitlimit) zählt nur die Reichweite; im Rennen ist es dann noch unbekannt
+        found["fuel"] = {"kind": "fuel", "level": "yellow", "laps_left": left, "laps_to_go": goal}
     # Blau steht schon da, wenn der Überrundende angezeigt wird
-    if flag is not None and not (flag["kind"] == "flag_blue" and "lapped" in found and cfg["lapped"]):
+    if flag is not None and not (flag["kind"] == "flag_blue" and "lapped" in found and "lapped" in shown):
         found["flags"] = flag
-    if damage is not None and not (damage["kind"] == "car_repair" and cfg["flags"] and (flag or {}).get("kind") == "flag_repair"):
+    if damage is not None and not (damage["kind"] == "car_repair" and "flags" in shown and (flag or {}).get("kind") == "flag_repair"):
         found["damage"] = damage
-    return [found[k] for k in SITUATIONS if cfg[k] and k in found][:MAX_SHOWN]
+    return [found[k] for k in SITUATIONS if k in shown and k in found][:MAX_SHOWN]

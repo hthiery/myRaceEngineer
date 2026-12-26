@@ -8,7 +8,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Live-Ansicht im Browser**
 - Alles auf einer Seite: Delta zur Referenz, Rundenzeiten, Sektoren, Abstände, Sprit, Incidents, Wetter
-- Warnband für das Wichtigste: Strafe, Flaggen, Überrundung, Schäden, falsche Reifen, knapper Sprit, Boxenstopp
+- Warnband für das Wichtigste: Strafe, Flaggen, Überrundung, Schäden, falsche Reifen, knapper Sprit, Boxenstopp; je Modus wählbar
 - Positionsanzeige mit deinen Nachbarn und Gegnern bis 10 Sekunden Abstand; andere Autos als Kreise; Balken am Rand, wenn jemand neben dir fährt
 - Oben und unten tauschbar, z. B. für einen Bildschirm über dem Lenkrad
 - Deutsch/Englisch, Hell/Dunkel

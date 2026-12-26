@@ -104,9 +104,21 @@ def _asetek(raw: dict) -> None:
         chosen.setdefault(mode, kinds)  # sonst gälte der Standard, und die Ansage wäre wieder an
 
 
+def _alert_modes(raw: dict) -> None:
+    """Jede Meldung des Warnbands war ein Schalter für alle Modi und ist jetzt je Modus wählbar."""
+    section = raw.get("alerts", {})
+    kinds = ["penalty", "flags", "lapped", "faster_class", "damage", "tyres", "fuel", "limit"]
+    switches = {k: section.pop(k) for k in kinds if k in section}
+    if all(on is not False for on in switches.values()):
+        return  # nichts abgeschaltet: es gilt der Standard
+    wanted = [k for k in kinds if switches.get(k) is not False]
+    for mode in ("training", "qualifying", "race", "coaching"):
+        section.setdefault(mode, [k for k in wanted if mode in ("race", "coaching") or k not in ("penalty", "lapped", "limit")])
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes)
 VERSION = len(STEPS)
 
 

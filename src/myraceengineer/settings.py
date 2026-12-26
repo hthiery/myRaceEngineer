@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from myraceengineer import asetek
-from myraceengineer.alerts import SITUATIONS
+from myraceengineer.alerts import RACE_ONLY, SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.files import write_text
 from myraceengineer.migrations import VERSION, migrate
@@ -115,7 +115,11 @@ DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
 }
 
 DEFAULTS["alerts"] = {  # Warnband der Live-Ansicht, siehe alerts.py
-    **dict.fromkeys(SITUATIONS, True),
+    # Meldungen je Modus; Strafen und Überrundungen gibt es nur im Rennen (im Coaching, wenn du eines damit fährst)
+    "training": [k for k in SITUATIONS if k not in RACE_ONLY],
+    "qualifying": [k for k in SITUATIONS if k not in RACE_ONLY],
+    "race": list(SITUATIONS),
+    "coaching": list(SITUATIONS),
     "penalty_s": 15,  # s, so lange steht eine Strafe da
     "fuel_laps": 2.5,  # Sprit für weniger Runden
     "limit_left": 5,  # so viele Incidents vor der Strafgrenze
@@ -311,7 +315,10 @@ def _check_display(d: dict) -> None:
 
 
 def _check_alerts(a: dict) -> None:
-    _bools(a, "alerts", SITUATIONS)
+    for mode in DEFAULTS["callouts"]:
+        if not isinstance(a[mode], list) or any(k not in SITUATIONS for k in a[mode]):
+            raise SettingsError(f"alerts.{mode}: Liste aus {', '.join(SITUATIONS)}")
+        a[mode] = [k for k in SITUATIONS if k in a[mode] and (k not in RACE_ONLY or mode in ("race", "coaching"))]
     a["penalty_s"] = _int(a["penalty_s"], "alerts.penalty_s", 3, 120)
     a["fuel_laps"] = round(_float(a["fuel_laps"], "alerts.fuel_laps", 0.5, 10.0), 1)
     a["limit_left"] = _int(a["limit_left"], "alerts.limit_left", 1, 50)
@@ -468,13 +475,14 @@ def validate(data: dict, base: dict | None = None) -> dict:
 
 
 def _drop_unknown(section: str, values: dict) -> tuple[dict, list[str]]:
-    """Unbekannte Ansagearten und Felder von Freunden weglassen, damit sie nicht die ganze Liste kosten."""
+    """Unbekannte Ansagearten, Meldungen und Felder von Freunden weglassen, damit sie nicht die ganze Liste kosten."""
     values, bad = dict(values), []
-    if section == "callouts":
+    if section in ("callouts", "alerts"):
+        known = CALLOUT_KINDS if section == "callouts" else SITUATIONS
         for mode, kinds in values.items():
             if mode in DEFAULTS["callouts"] and isinstance(kinds, list):
-                bad += [f"callouts.{mode}: {k}" for k in kinds if k not in CALLOUT_KINDS]
-                values[mode] = [k for k in kinds if k in CALLOUT_KINDS]
+                bad += [f"{section}.{mode}: {k}" for k in kinds if k not in known]
+                values[mode] = [k for k in kinds if k in known]
     elif section == "engineer" and isinstance(values.get("muted"), list):
         bad += [f"engineer.muted: {k}" for k in values["muted"] if k not in CALLOUT_KINDS]
         values["muted"] = [k for k in values["muted"] if k in CALLOUT_KINDS]

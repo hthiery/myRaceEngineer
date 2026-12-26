@@ -163,10 +163,10 @@ def test_band_order_and_no_duplicates():
     repair = {"kind": "car_repair", "level": "red", "value": None}
     traffic = {"behind": {"kind": "leader", "number": "1", "name": "A", "gap": 2.0}, "ahead": None}
     kinds = lambda *a: [x["kind"] for x in choose(cfg, *a)]  # noqa: E731
-    assert kinds(False, None, None, None, None, yellow, repair) == ["flag_yellow", "car_repair"]
-    assert kinds(True, None, traffic, None, None, blue, None) == ["leader"]
-    assert kinds(True, None, None, None, None, {"kind": "flag_repair", "level": "red"}, repair) == ["flag_repair"]
-    assert choose({**cfg, "flags": False, "damage": False}, True, None, None, None, None, yellow, repair) == []
+    assert kinds("training", None, None, None, None, yellow, repair) == ["flag_yellow", "car_repair"]
+    assert kinds("race", None, traffic, None, None, blue, None) == ["leader"]
+    assert kinds("race", None, None, None, None, {"kind": "flag_repair", "level": "red"}, repair) == ["flag_repair"]
+    assert choose({**cfg, "race": ["tyres"]}, "race", None, None, None, None, yellow, repair) == []
 
 
 def test_side_reaches_the_dashboard_and_can_be_switched_off():

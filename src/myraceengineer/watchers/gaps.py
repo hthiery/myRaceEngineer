@@ -185,7 +185,7 @@ class GapTracker:
 
     def _update_traffic(self, me: CarState, others: list[CarState], lap_time: float) -> list[tuple[str, Traffic]]:
         """Nächstes Auto je Seite, das nicht um deine Position fährt; liefert, was neu anzusagen ist."""
-        if not self.race or not self.traffic_gap:
+        if not self.traffic_gap:
             self._traffic = None
             return []
         traffic: dict[str, Traffic | None] = {"behind": None, "ahead": None}
@@ -193,6 +193,8 @@ class GapTracker:
         if me.lap > self._first_lap:  # nicht im Startgetümmel
             for c in others:
                 side, dist, kind = _traffic_kind(me, c)
+                if not self.race and kind != "faster_class":  # Runden und Plätze sagen dort nichts aus
+                    continue
                 if kind and not c.on_pit_road and dist * lap_time <= self.traffic_gap + TRAFFIC_RESET:
                     near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, dist * lap_time, kind)
         self._traffic_seen = {key: self._traffic_seen.get(key, 0) + 1 for key in near}
@@ -209,10 +211,14 @@ class GapTracker:
                 if nearest.idx not in self.told:
                     new.append((side, nearest))
         self._traffic = traffic
-        return new
+        return new if self.race else []
 
     def traffic(self) -> dict | None:
         """Verkehr hinten und vorne; None außerhalb des Rennens oder wenn abgeschaltet."""
+        return self.band_traffic() if self.race else None
+
+    def band_traffic(self) -> dict | None:
+        """Wie traffic(), außerhalb des Rennens nur die schnellere Klasse von hinten; fürs Warnband."""
         if self._traffic is None:
             return None
         return {side: t.as_dict() if t else None for side, t in self._traffic.items()}

@@ -729,49 +729,76 @@
           <div class="table-wrap">
             <table class="callout-table alert-table">
               <thead><tr>
-                <th scope="col" data-i18n="alertset.on"></th>
                 <th scope="col" data-i18n="alertset.situation"></th>
+                <th scope="col" id="alm-training" data-i18n="mode.training"></th>
+                <th scope="col" id="alm-qualifying" data-i18n="mode.qualifying"></th>
+                <th scope="col" id="alm-race" data-i18n="mode.race"></th>
+                <th scope="col" id="alm-coaching" data-i18n="mode.coaching"></th>
                 <th scope="col" data-i18n="alertset.when"></th>
               </tr></thead>
               <tbody>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.penalty" aria-labelledby="al-penalty"></label></td>
                   <th scope="row"><span class="alert-sample is-red"><svg aria-hidden="true"><use href="/icons.svg#i-penalty"></use></svg></span> <span id="al-penalty" data-i18n="alertset.penalty"></span></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="alerts.race" value="penalty" aria-labelledby="al-penalty alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="penalty" aria-labelledby="al-penalty alm-coaching"></label></td>
                   <td><label class="alert-when"><span data-i18n="alertset.seconds"></span> <input type="number" name="alerts.penalty_s" min="3" max="120" step="1" class="num"></label></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.flags" aria-labelledby="al-flags"></label></td>
                   <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg></span> <span id="al-flags" data-i18n="alertset.flags"></span></th>
+                  <td><label><input type="checkbox" name="alerts.training" value="flags" aria-labelledby="al-flags alm-training"></label></td>
+                  <td><label><input type="checkbox" name="alerts.qualifying" value="flags" aria-labelledby="al-flags alm-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="alerts.race" value="flags" aria-labelledby="al-flags alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="flags" aria-labelledby="al-flags alm-coaching"></label></td>
                   <td><span class="muted" data-i18n="alertset.optWhen"></span></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.lapped" aria-labelledby="al-lapped"></label></td>
                   <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="/icons.svg#i-lapped"></use></svg></span> <span id="al-lapped" data-i18n="alertset.lapped"></span></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="alerts.race" value="lapped" aria-labelledby="al-lapped alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="lapped" aria-labelledby="al-lapped alm-coaching"></label></td>
                   <td><span class="muted" data-i18n="alertset.gap"></span></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.faster_class" aria-labelledby="al-faster_class"></label></td>
                   <th scope="row"><span class="alert-sample is-blue"><svg aria-hidden="true"><use href="/icons.svg#i-faster_class"></use></svg></span> <span id="al-faster_class" data-i18n="alertset.faster_class"></span></th>
+                  <td><label><input type="checkbox" name="alerts.training" value="faster_class" aria-labelledby="al-faster_class alm-training"></label></td>
+                  <td><label><input type="checkbox" name="alerts.qualifying" value="faster_class" aria-labelledby="al-faster_class alm-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="alerts.race" value="faster_class" aria-labelledby="al-faster_class alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="faster_class" aria-labelledby="al-faster_class alm-coaching"></label></td>
                   <td><span class="muted" data-i18n="alertset.gap"></span></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.damage" aria-labelledby="al-damage"></label></td>
                   <th scope="row"><span class="alert-sample is-red"><svg aria-hidden="true"><use href="/icons.svg#i-engine"></use></svg></span> <span id="al-damage" data-i18n="alertset.damage"></span></th>
+                  <td><label><input type="checkbox" name="alerts.training" value="damage" aria-labelledby="al-damage alm-training"></label></td>
+                  <td><label><input type="checkbox" name="alerts.qualifying" value="damage" aria-labelledby="al-damage alm-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="alerts.race" value="damage" aria-labelledby="al-damage alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="damage" aria-labelledby="al-damage alm-coaching"></label></td>
                   <td><span class="muted" data-i18n="alertset.optWhen"></span></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.tyres" aria-labelledby="al-tyres"></label></td>
                   <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-tyres"></use></svg></span> <span id="al-tyres" data-i18n="alertset.tyres"></span></th>
+                  <td><label><input type="checkbox" name="alerts.training" value="tyres" aria-labelledby="al-tyres alm-training"></label></td>
+                  <td><label><input type="checkbox" name="alerts.qualifying" value="tyres" aria-labelledby="al-tyres alm-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="alerts.race" value="tyres" aria-labelledby="al-tyres alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="tyres" aria-labelledby="al-tyres alm-coaching"></label></td>
                   <td><span class="muted" data-i18n="alertset.tyresWhen"></span></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.fuel" aria-labelledby="al-fuel"></label></td>
                   <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-fuel"></use></svg></span> <span id="al-fuel" data-i18n="alertset.fuel"></span></th>
+                  <td><label><input type="checkbox" name="alerts.training" value="fuel" aria-labelledby="al-fuel alm-training"></label></td>
+                  <td><label><input type="checkbox" name="alerts.qualifying" value="fuel" aria-labelledby="al-fuel alm-qualifying"></label></td>
+                  <td><label><input type="checkbox" name="alerts.race" value="fuel" aria-labelledby="al-fuel alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="fuel" aria-labelledby="al-fuel alm-coaching"></label></td>
                   <td><label class="alert-when"><span data-i18n="alertset.laps"></span> <input type="number" name="alerts.fuel_laps" min="0.5" max="10" step="0.1" class="num"></label></td>
                 </tr>
                 <tr>
-                  <td><label><input type="checkbox" name="alerts.limit" aria-labelledby="al-limit"></label></td>
                   <th scope="row"><span class="alert-sample is-yellow"><svg aria-hidden="true"><use href="/icons.svg#i-limit"></use></svg></span> <span id="al-limit" data-i18n="alertset.limit"></span></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="alerts.race" value="limit" aria-labelledby="al-limit alm-race"></label></td>
+                  <td><label><input type="checkbox" name="alerts.coaching" value="limit" aria-labelledby="al-limit alm-coaching"></label></td>
                   <td><label class="alert-when"><span data-i18n="alertset.points"></span> <input type="number" name="alerts.limit_left" min="1" max="50" step="1" class="num"></label></td>
                 </tr>
               </tbody>

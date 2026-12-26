@@ -64,6 +64,9 @@ def test_short_glitch_first_lap_practice_and_off():
     assert run(car(1, 6.48, 1), times=2)[1] == []
     assert run(car(1, 2.48, 1), me=1.5)[1] == []
     assert run(car(1, 6.48, 0), pos=0)[0].traffic() is None
+    g, events = run(car(1, 9.48, 0, cls=1, est=90.0), pos=0)  # Training: nur die schnellere Klasse, nur im Warnband
+    assert events == [] and g.traffic() is None and g.band_traffic()["behind"]["kind"] == "faster_class"
+    assert run(car(1, 9.48, 0), pos=0)[0].band_traffic() == {"behind": None, "ahead": None}
     g = GapTracker()
     g.traffic_gap = 0
     assert run(car(1, 6.48, 1), tracker=g)[1] == [] and g.traffic() is None

@@ -94,9 +94,9 @@ class LiveController:
             cue.close()
         (getattr(speaker, "abort", speaker.close) if abort else speaker.close)()
 
-    def _alerts(self, cfg: dict, race: bool) -> list[dict]:
+    def _alerts(self, cfg: dict) -> list[dict]:
         traffic, fuel = self.session.alert_inputs()
-        return alerts.choose(cfg, race, self._incident_alert.current(), traffic, self.weather, fuel, *self.session.watch_alerts())
+        return alerts.choose(cfg, self.mode, self._incident_alert.current(), traffic, self.weather, fuel, *self.session.watch_alerts())
 
     def announce_bests(self) -> None:
         """Nach der Begrüßung: eigene Bestzeit; werden noch Zeiten der Freunde geladen, kommt sie mit ihnen."""
@@ -118,10 +118,10 @@ class LiveController:
             self.announce_preset()
 
     def status(self) -> dict:
-        alert_cfg, race = self.store.get()["alerts"], briefing.is_race(self.session_type)
+        alert_cfg = self.store.get()["alerts"]
         return {
-            "alerts": self._alerts(alert_cfg, race),
-            "alert_slot": race and alerts.needs_slot(alert_cfg),  # Platz freihalten, damit nichts springt
+            "alerts": self._alerts(alert_cfg),
+            "alert_slot": alerts.needs_slot(alert_cfg, self.mode),  # Platz freihalten, damit nichts springt
             "voice_name": getattr(self.speaker, "voice_name", None),
             "reference_status": self.reference_status,
             "quiet": self.engineer.quiet,

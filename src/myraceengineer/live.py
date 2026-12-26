@@ -411,7 +411,7 @@ class LiveSession:
             if self._last is not None and self._last.on_pit_road:
                 return None, None
             fuel = self.fuel.status(self._last)
-            return self.gaps.traffic(), {**fuel, "box": self.pit.due} if fuel else None
+            return self.gaps.band_traffic(), {**fuel, "box": self.pit.due} if fuel else None
 
     def watch_alerts(self) -> tuple[dict | None, dict | None]:
         """Flagge und Schaden fürs Warnband."""

@@ -518,7 +518,7 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .side-bar.is-right { right: 0; }
 .side-bar[hidden] { display: none; }
 .alert-sample.is-blue { background: #1d5fc4; color: #fff; }
-.settings .alert-table th, .settings .alert-table td { text-align: left; }
+.settings .alert-table :is(th, td):is(:first-child, :last-child) { text-align: left; }
 .settings .alert-when { display: flex; align-items: center; gap: 10px; }
 .settings .alert-when input { width: 80px; }
 /* Jeder Reiter soll ohne Scrollen auf den Bildschirm passen */

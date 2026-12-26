@@ -589,8 +589,7 @@ function renderStartSession(s) {
   else box.replaceChildren(el("p", { class: "muted", text: t("best.none") }));
 }
 
-/** Warnband: höchstens eine Meldung. Im Rennen bleibt sein Platz frei, sonst spränge die Seite bei jeder. */
-/** Bis zu zwei Meldungen, die wichtigere zuerst; slot = Platz auch ohne Meldung freihalten. */
+/** Warnband: bis zu zwei Meldungen, die wichtigere zuerst; slot = Platz auch ohne Meldung freihalten, sonst spränge die Seite. */
 function renderAlerts(alerts, slot) {
   const box = document.getElementById("live-warning");
   box.hidden = !alerts.length && !slot;
@@ -629,7 +628,7 @@ function alertText(a) {
     case "limit": return [t(a.left === 1 ? "alert.left1" : "alert.leftN").replace("{n}", a.left), t("alert.until").replace("{what}", t(`penalty.${a.penalty}`))];
     case "box": return [t("alert.box"), [a.full ? t("alert.boxFull") : t("alert.boxFuel").replace("{n}", a.litres),
       a.position ? t("alert.boxPos").replace("{p}", a.position) : null].filter(Boolean).join(", ")];
-    case "fuel": return [t("alert.fuel"), t("alert.fuelLaps").replace("{n}", fmtNumber(a.laps_left, 1)).replace("{m}", fmtNumber(a.laps_to_go, 1))];
+    case "fuel": return [t("alert.fuel"), t(a.laps_to_go == null ? "alert.fuelLeft" : "alert.fuelLaps").replace("{n}", fmtNumber(a.laps_left, 1)).replace("{m}", fmtNumber(a.laps_to_go, 1))];
     case "wrong_dry": case "wrong_wet":
       return [t("weather.wrongTitle"), t(`weather.${a.kind}`).replace("{state}", t(`weather.wet${a.wetness}`))];
     case "car_water": case "car_oil": return [t(`alert.${a.kind}`), a.value == null ? "" : `${fmtNumber(a.value, 0)} °C`];
@@ -1565,8 +1564,11 @@ function fillSettings() {
   for (const [mode, kinds] of Object.entries(calloutsOf(st)))
     form.querySelectorAll(`input[name="callouts.${mode}"]`).forEach((cb) => { cb.checked = (kinds || []).includes(cb.value); });
   for (const [key, value] of Object.entries(st.alerts ?? {})) {
-    const input = field(`alerts.${key}`);
-    if (input.type === "checkbox") input.checked = value; else input.value = value;
+    const boxes = [...form.querySelectorAll(`input[name="alerts.${key}"][type=checkbox]`)];
+    if (Array.isArray(value)) for (const cb of boxes) cb.checked = value.includes(cb.value);
+    else if (typeof value === "boolean") {  // älterer Server: ein Schalter je Meldung, er steht in der Spalte Rennen
+      for (const cb of form.querySelectorAll(`.alert-table input[value="${key}"]`)) { cb.checked = value; cb.disabled = cb.name !== "alerts.race"; }
+    } else field(`alerts.${key}`).value = value;
   }
   fillDisplay();
   for (const section of OPTION_SECTIONS) {
@@ -1888,10 +1890,10 @@ function collectSettings() {
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
     },
-    ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.keys(settingsUI.data.settings.alerts).map((key) => {
-      const input = field(`alerts.${key}`);
-      return [key, input.type === "checkbox" ? input.checked : Number(input.value)];
-    })) } : {}),
+    ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.entries(settingsUI.data.settings.alerts).map(([key, old]) => [key,
+      Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
+        : typeof old === "boolean" ? form.querySelector(`input[name="alerts.race"][value="${key}"]`).checked
+          : Number(field(`alerts.${key}`).value)])) } : {}),
     ...Object.fromEntries(OPTION_SECTIONS.filter((x) => x in settingsUI.data.settings).map((section) => [section,
       Object.fromEntries(Object.keys(settingsUI.data.settings[section]).map((key) => {
         const input = field(`${section}.${key}`);

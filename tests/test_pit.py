@@ -184,8 +184,8 @@ def test_fuel_callout_leaves_the_last_laps_to_the_box_call():
 
 def test_band_shows_the_box_instead_of_low_fuel():
     cfg, due = DEFAULTS["alerts"], {"litres": 42, "full": False, "position": 8}
-    assert choose(cfg, True, None, None, None, {**fuel(1.5, 9), "box": due}) == [{"kind": "box", "level": "yellow", **due}]
-    assert choose({**cfg, "fuel": False}, True, None, None, None, {**fuel(1.5, 9), "box": due}) == []
+    assert choose(cfg, "race", None, None, None, {**fuel(1.5, 9), "box": due}) == [{"kind": "box", "level": "yellow", **due}]
+    assert choose({**cfg, "race": ["tyres"]}, "race", None, None, None, {**fuel(1.5, 9), "box": due}) == []
 
 
 def test_no_pressure_from_behind_while_in_the_pits():

@@ -151,3 +151,14 @@ def test_preset_callout_becomes_a_choice_per_mode():
     assert "announce" not in off["asetek"]
     new = validate(off)["callouts"]
     assert new["training"] == ["laps"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
+
+
+def test_band_switches_become_a_choice_per_mode():
+    old = {"version": 11, "alerts": {"penalty": True, "flags": False, "fuel": True, "limit": False, "penalty_s": 20}}
+    migrate(old)
+    new = validate(old)["alerts"]
+    assert new["race"] == new["coaching"] == ["penalty", "lapped", "faster_class", "damage", "tyres", "fuel"]
+    assert new["training"] == new["qualifying"] == ["faster_class", "damage", "tyres", "fuel"] and new["penalty_s"] == 20
+    same = {"version": 11, "alerts": {"penalty": True, "fuel_laps": 2.0}}
+    migrate(same)
+    assert validate(same)["alerts"] == {**DEFAULTS["alerts"], "fuel_laps": 2.0}
