@@ -49,7 +49,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -65,6 +65,7 @@ from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 from myraceengineer.version import version
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
@@ -166,8 +167,7 @@ class DashboardServer:
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
         handler = self._make_handler()
-        self.httpd = ThreadingHTTPServer((host, port), handler)
-        self.httpd.daemon_threads = True
+        self.httpd = WebServer((host, port), handler)
         self._thread: threading.Thread | None = None
 
     @property
