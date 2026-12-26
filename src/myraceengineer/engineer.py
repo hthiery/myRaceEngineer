@@ -152,10 +152,12 @@ def _effort(time_s: list[float], brake: list[float], a: int, b: int) -> float:
 
 
 def address(text: str, driver: str, end: bool = False) -> str:
-    """Fahrer mit Namen ansprechen, vor dem Satz oder am Ende vor dem Satzzeichen; ohne Namen unverändert."""
+    """Fahrer mit Namen ansprechen, vor dem Satz oder am Ende vor dem Satzzeichen; ohne Namen unverändert.
+
+    Am Ende steht nach dem Komma ein geschütztes Leerzeichen: daran erkennt spoken() die Anrede und lässt die Sprechpause weg."""
     if not driver:
         return text
-    return f"{text[:-1]}, {driver}{text[-1]}" if end else f"{driver}, {text}"
+    return f"{text[:-1]},\u00a0{driver}{text[-1]}" if end else f"{driver}, {text}"
 
 
 def _reported_cause(flags: int) -> str | None:

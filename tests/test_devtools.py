@@ -305,7 +305,7 @@ def test_radio_check_varies_and_uses_the_name(runtime):
     voice_test = voice_tester(runtime.store, None, lambda: Voice())
     for _ in range(6):
         voice_test()
-    assert all(text.endswith(", Max.") for text in said)
+    assert all(text.endswith(",\u00a0Max.") for text in said)
     assert all(a != b for a, b in zip(said, said[1:]))
     runtime.store.update({"voice": {"driver": "", "varied": False}})
     voice_test()
