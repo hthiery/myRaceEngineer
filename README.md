@@ -29,7 +29,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
-- Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus
+- Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
 - Boxenausfahrt (auch im Training): frei oder Auto kommt; im Rennen auch, ob es hinter dir platziert ist, dich überrundet oder nicht dein Gegner ist

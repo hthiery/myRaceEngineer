@@ -19,7 +19,7 @@ from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
 from myraceengineer.watchers.fuel import FuelTracker
-from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.watchers.gaps import CarState, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
 from myraceengineer.watchers.progress import ProgressWatcher
@@ -213,7 +213,7 @@ class LiveSession:
                 self.engineer.contacts.on_cars(cars, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind)
-                    self.engineer.on_traffic(events.traffic)
+                    self.engineer.on_traffic(self._with_nicknames(events.traffic, cars))
                     self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
                 self._announce_ranking(events.line)
 
@@ -232,6 +232,15 @@ class LiveSession:
             self._rejoined = s.session_time
         spoken = "rejoin" in self.engineer.callouts and 0 <= s.session_time - self._rejoined < REJOIN_QUIET_S
         self.gaps.told = self.rejoin.told if spoken else set()
+
+    def _with_nicknames(self, traffic: list[tuple[str, Traffic]], cars: list[CarState]) -> list[tuple[str, Traffic]]:
+        """Freunde heißen in der Ansage so, wie sie in der Freundesliste stehen."""
+        result = []
+        for side, t in traffic:
+            car = next(c for c in cars if c.idx == t.idx)
+            friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
+            result.append((side, replace(t, nickname=friends.short_name(friend, car.name)) if friend else t))
+        return result
 
     def _neighbour_pits(self, pit_in: list[tuple[str, CarState]]) -> set[int]:
         """Vorder- oder Hintermann fährt an die Box; liefert die Autos, die damit angesagt sind."""

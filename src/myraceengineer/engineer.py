@@ -891,9 +891,15 @@ class RaceEngineer:
         """Autos außerhalb des Positionskampfs, siehe gaps.Traffic; von hinten ist es dringender."""
         if "traffic" not in self.callouts:
             return
+        t = self._t
         for side, car in events:
-            self._say(self._t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang)),
-                      PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
+            if car.kind == "lapped":  # wer es ist und wie weit zurück; nah ist er ohnehin
+                name = sayable_name(car.nickname) or spoken_name(car.name)
+                laps = t["traffic_laps_1"] if car.laps == 1 else t["traffic_laps"].format(n=car.laps)
+                text = t["traffic_lapped" + ("" if name else "_nn")].format(name=name, laps=laps)
+            else:
+                text = t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang))
+            self._say(text, PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
 
     def on_spotter(self, events: list[str]) -> None:
         """Wer neben dir fährt, siehe spotter.Spotter. Veraltetes wird nicht mehr gesprochen."""

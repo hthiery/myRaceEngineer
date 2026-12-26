@@ -31,7 +31,7 @@ from myraceengineer.watchers.gaps import Gap, Traffic
 
 
 def _traffic(side: str, kind: str) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_traffic([(side, Traffic(9, "9", "Kai Sommer", 2.1, kind))])
+    return lambda e: e.on_traffic([(side, Traffic(9, "9", "Kai Sommer", 2.1, kind, laps=2))])
 
 
 def _weather(event: str, wetness: int, rain: float) -> Callable[[RaceEngineer], None]:

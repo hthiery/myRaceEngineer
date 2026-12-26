@@ -72,6 +72,8 @@ class Traffic:
     name: str
     gap: float  # s
     kind: str  # hinten: "leader", "lapping", "faster_class"; vorne: "lapped", "slower_class"
+    laps: int = 0  # so viele Runden liegt ein Überrundeter zurück
+    nickname: str = ""  # leer = kein Freund
 
     def as_dict(self) -> dict:
         return {"number": self.number, "name": self.name, "gap": self.gap, "kind": self.kind}
@@ -196,7 +198,8 @@ class GapTracker:
                 if not self.race and kind != "faster_class":  # Runden und Plätze sagen dort nichts aus
                     continue
                 if kind and not c.on_pit_road and dist * lap_time <= self.traffic_gap + TRAFFIC_RESET:
-                    near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, dist * lap_time, kind)
+                    laps = round(me.progress - c.progress + dist) if kind == "lapped" else 0
+                    near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, dist * lap_time, kind, laps)
         self._traffic_seen = {key: self._traffic_seen.get(key, 0) + 1 for key in near}
         self._traffic_said &= near.keys()
         new = []

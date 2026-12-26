@@ -1,6 +1,7 @@
 """Verkehr im Rennen: Überrundende, Überrundete und andere Klassen."""
 
 import json
+import re
 
 import pytest
 
@@ -10,7 +11,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
-from myraceengineer.watchers.gaps import CarState, GapTracker
+from myraceengineer.watchers.gaps import CarState, GapTracker, Traffic
 
 LAP = 100.0
 
@@ -91,6 +92,37 @@ def test_callouts_and_switch():
         assert len(said) == 1
 
 
+@pytest.mark.parametrize("progress, me, laps", [
+    (4.52, 5.5, 1), (3.52, 5.5, 2), (1.51, 9.5, 8), (4.01, 5.99, 2), (4.99, 7.98, 3)])  # auch über die Linie hinweg
+def test_laps_down(progress, me, laps):
+    (_, t), = run(car(1, progress, 9), me=me)[1]
+    assert (t.kind, t.laps) == ("lapped", laps)
+
+
+def test_lapped_car_is_named_with_laps_down():
+    def say(lang, **kw):
+        said = []
+        eng = RaceEngineer(CallbackSpeaker(lambda t, prio: said.append(t)), lang=lang, callouts={"traffic"})
+        eng.on_traffic([("ahead", Traffic(1, "1", kw.pop("name", "Kai Sommer2"), 2.0, "lapped", **kw))])
+        return said[0]
+    assert say("de", laps=1) == "Überrundeter voraus: Sommer, eine Runde zurück."
+    assert say("de", laps=3, nickname="Kalle") == "Überrundeter voraus: Kalle, 3 Runden zurück."
+    assert say("de", laps=2, name="") == "Überrundeter voraus, 2 Runden zurück."
+    assert say("en", laps=1) == "Lapped car ahead: Sommer, one lap down."
+    assert say("en", laps=2) == "Lapped car ahead: Sommer, 2 laps down."
+
+
+def test_lapped_friend_gets_the_nickname():
+    said = []
+    live = LiveSession(engineer=RaceEngineer(CallbackSpeaker(lambda t, prio: said.append(t)), callouts={"traffic"}))
+    live.friends = [{"nickname": "Ani", "iracing_name": "F1", "iracing_id": 0, "garage61": "", "team": False, "callouts": True,
+                     "discord": "", "discord_id": ""}]
+    live._gap_lap_time = lambda: LAP
+    for me in (1.5, 5.5, 5.5, 5.5):
+        live.update_cars([car(0, me), car(1, 3.52, 9), car(2, 5.0, 8)], 0)
+    assert said == ["Überrundeter voraus: Ani, 2 Runden zurück."]
+
+
 def test_demo_race_shows_both():
     said = []
     eng = RaceEngineer(CallbackSpeaker(lambda t, prio: said.append(t)), callouts={"traffic"})
@@ -100,7 +132,7 @@ def test_demo_race_shows_both():
         live.process(s)
         if i % 3 == 0:
             live.update_cars(*src.cars())
-    kinds = [t.split(",")[0] for t in said]  # nach dem Boxenstopp begegnet man sich noch einmal
+    kinds = [re.split("[,:]", t)[0] for t in said]  # nach dem Boxenstopp begegnet man sich noch einmal
     assert kinds[:2] == ["Schnellere Klasse von hinten", "Überrundeter voraus"] and len(set(kinds)) == 2
     assert set(live.snapshot()["traffic"]) == {"behind", "ahead"}
 
