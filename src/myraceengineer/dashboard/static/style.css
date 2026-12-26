@@ -94,7 +94,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   position: sticky; top: 0; z-index: 5;
 }
 .brand { font-weight: 700; font-size: 16px; }
-/* oberer Teil des Logos, ohne die feine Linie darunter; ragt in den Rand der Kopfzeile, damit sie nicht höher wird */
+/* oberer Teil des Logos, ohne die feine Linie darunter. Es ist hell gezeichnet: im hellen Design steht es auf dunklem Grund. Ragt in den Rand der Kopfzeile, damit sie nicht höher wird */
 .brand { display: flex; align-items: center; gap: 6px; }
 .brand img { display: block; box-sizing: content-box; margin-block: -6px; padding: 1px 8px; border-radius: 8px; background: #10171d; }
 .brand small { margin-left: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
@@ -275,10 +275,6 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 [data-ir-status]:empty { display: none; }
 .start-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .start-cards[hidden] { display: none; }
-/* Logo über der Startseite. Es ist hell gezeichnet: im hellen Design steht es auf dunklem Grund, im dunklen fällt der nicht auf */
-#start-logo { display: block; width: auto; max-width: 100%; height: clamp(90px, 20vh, 200px); margin: 0 auto 18px; padding: 10px 24px; border-radius: 14px; background: #10171d; }
-#start-logo:has(~ #live-waiting[hidden]), #start-logo:has(~ #live-waiting > #start-session:not([hidden])) { display: none; }  /* mit Session zählt der Platz */
-@media (max-height: 640px), (max-width: 700px) { #start-logo { height: 90px; } }
 /* Ohne Session stehen die Karten in der Mitte; sind sie höher als der Bildschirm, beginnt die Seite wie gewohnt oben */
 body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   display: flex; flex-direction: column; min-height: 100dvh;
