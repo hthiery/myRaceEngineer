@@ -14,8 +14,6 @@ from myraceengineer import discord
 from myraceengineer.events import DiscordEvent
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
-pytestmark = pytest.mark.skipif(os.name == "nt", reason="Unix-Socket")
-
 
 def state(uid, name, **voice):
     return {"user": {"id": uid, "username": name.lower()}, "nick": name, "voice_state": voice}
@@ -81,6 +79,8 @@ class FakeDiscord:
 
 @pytest.fixture
 def fake(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("Unix-Socket")
     for key in ("TMPDIR", "TMP", "TEMP"):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
@@ -289,8 +289,8 @@ def test_settings_names_and_api(tmp_path):
     (tmp_path / "old.json").write_text(json.dumps({"voice": {"callouts": ["laps"]}, "mode": {
         "coaching_callouts": [], "race_callouts": ["laps"], "callouts_version": 5}}))
     old = SettingsStore(tmp_path / "old.json").get()
-    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek"]
-    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek"]
+    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session"]
+    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session"]
     assert [discord.sayable_name(n) for n in ("[TSR] Max Muster | 44", "xX_Eva_Xx", "🏁🏁", "O'Neil (Tim)")] == [
         "Max Muster", "xX Eva Xx", "", "O'Neil"]
 
