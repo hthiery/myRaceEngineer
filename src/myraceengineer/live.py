@@ -8,24 +8,24 @@ from dataclasses import replace
 
 from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
-from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
-from myraceengineer.flags import FlagWatcher
-from myraceengineer.friendwatch import FriendWatcher
-from myraceengineer.fuel import FuelTracker
-from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
-from myraceengineer.hazard import HazardWatcher
-from myraceengineer.pit import PitWatcher
-from myraceengineer.progress import ProgressWatcher
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
-from myraceengineer.rejoin import RejoinWatcher
-from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
-from myraceengineer.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.damage import DamageWatcher
+from myraceengineer.watchers.flags import FlagWatcher
+from myraceengineer.watchers.friendwatch import FriendWatcher
+from myraceengineer.watchers.fuel import FuelTracker
+from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.watchers.hazard import HazardWatcher
+from myraceengineer.watchers.pit import PitWatcher
+from myraceengineer.watchers.progress import ProgressWatcher
+from myraceengineer.watchers.rejoin import RejoinWatcher
+from myraceengineer.watchers.rivals import RivalTracker
+from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde

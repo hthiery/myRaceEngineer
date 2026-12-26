@@ -10,7 +10,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
-from myraceengineer.weather import WeatherWatcher, verdict
+from myraceengineer.watchers.weather import WeatherWatcher, verdict
 
 
 def raw(t, wetness=1, tyre="dry", rain=0.0, state=4, **kw):

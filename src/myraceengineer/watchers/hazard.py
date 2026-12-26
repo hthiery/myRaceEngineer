@@ -6,7 +6,7 @@ geschlossen; Trümmer ohne Auto lassen sich so nicht finden.
 
 from __future__ import annotations
 
-from myraceengineer.gaps import CarState
+from myraceengineer.watchers.gaps import CarState
 
 MEASURE_S = 0.5  # über diese Zeit wird das Tempo der anderen gemessen
 STOPPED, SLOW = 3.0, 10.0  # m/s

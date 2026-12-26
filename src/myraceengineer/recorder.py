@@ -13,9 +13,9 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from myraceengineer.fuel import fuel_used
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.fuel import fuel_used
 
 
 def _slug(text: str) -> str:

@@ -10,8 +10,8 @@ import math
 from collections.abc import Callable
 
 from myraceengineer.events import RejoinCar, RejoinClear
-from myraceengineer.gaps import CLASS_DIFF, CarState
 from myraceengineer.telemetry.models import TelemetrySample
+from myraceengineer.watchers.gaps import CLASS_DIFF, CarState
 
 CALL_S = 6.0  # s vor der Ausfahrt kommt die Ansage
 WINDOW_S = 5.0  # s: wer höchstens so lange nach dir an der Ausfahrt ist, holt dich beim Beschleunigen ein

@@ -6,7 +6,7 @@ import pytest
 from myraceengineer.analysis import LapTrace, brake_point
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.imports import ImportStore
-from myraceengineer.rivals import OFF_TRACK, ON_TRACK, RivalLap, RivalTracker, lap_table, to_lap
+from myraceengineer.watchers.rivals import OFF_TRACK, ON_TRACK, RivalLap, RivalTracker, lap_table, to_lap
 
 LENGTH = 4000.0
 META = {"car": "GT3", "car_id": 1, "track": "Test", "track_id": 2, "track_config": None, "track_length_m": LENGTH}

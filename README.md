@@ -154,10 +154,7 @@ src/myraceengineer/
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
-    pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
     pitlanes.py             Ein- und Ausfahrt der Boxengasse je Strecke merken
-    stopclock.py            Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
-    rejoin.py               Boxenausfahrt: Strecke frei oder wer kommt
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
@@ -174,21 +171,25 @@ src/myraceengineer/
   Session
     live.py                 LiveSession (Live-Zustand fürs Dashboard)
     laps.py                 LapDetector, ReferenceLap (Delta)
-    contact.py              Wer hat wen getroffen
-    spotter.py              Wer neben dir fährt
-    flags.py                Flaggen
-    hazard.py               Gefahrenstelle bei Gelb
-    damage.py               Schäden und Motorwarnungen
-    progress.py             Restzeit, Platzwechsel, Zusammenfassung
     alerts.py               Warnband der Live-Ansicht
-    fuel.py                 Verbrauch, Reichweite, Bedarf
-    gaps.py                 Abstände und Verkehr, Nachbarn an der Box
     penalties.py            Incident-Grenzen
-    weather.py              Regen, Streckennässe und Reifenwahl
     briefing.py             Start-Briefing
-    rivals.py               Andere Fahrer: Zeitenliste und Runden
     friends.py              Freundesliste: Fahrer wiedererkennen
-    friendwatch.py          Freunde auf der Strecke: Runden, Platz, Box, Ausritte
+  Beobachter
+    watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
+    watchers/rivals.py      Andere Fahrer: Zeitenliste und Runden
+    watchers/friendwatch.py Freunde auf der Strecke: Runden, Platz, Box, Ausritte
+    watchers/pit.py         Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
+    watchers/stopclock.py   Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
+    watchers/rejoin.py      Boxenausfahrt: Strecke frei oder wer kommt
+    watchers/fuel.py        Verbrauch, Reichweite, Bedarf
+    watchers/spotter.py     Wer neben dir fährt
+    watchers/flags.py       Flaggen
+    watchers/hazard.py      Gefahrenstelle bei Gelb
+    watchers/damage.py      Schäden und Motorwarnungen
+    watchers/contact.py     Wer hat wen getroffen
+    watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
+    watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
     events.py               Ereignisse der Beobachter für den Renningenieur
     engineer.py             RaceEngineer: was wann angesagt wird

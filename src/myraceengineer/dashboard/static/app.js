@@ -393,7 +393,7 @@ function renderNearby(cars, scale) {
   }
 }
 
-const GAP_WINDOW = 10;  // s: weiter entfernte Autos stehen nicht auf der Linie, siehe NEARBY_S in gaps.py
+const GAP_WINDOW = 10;  // s: weiter entfernte Autos stehen nicht auf der Linie, siehe NEARBY_S in watchers/gaps.py
 
 function renderGaps(g) {
   const cars = [g?.behind, g?.ahead];

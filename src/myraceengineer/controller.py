@@ -10,12 +10,12 @@ from myraceengineer import alerts, asetek, briefing, friends, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.live import LiveSession
-from myraceengineer.rivals import to_lap
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
-from myraceengineer.weather import VERDICTS, WeatherWatcher
+from myraceengineer.watchers.rivals import to_lap
+from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
 

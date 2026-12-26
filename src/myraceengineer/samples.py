@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import replace
 
-from myraceengineer.contact import Verdict
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import (
     DamageEvent,
@@ -24,10 +23,11 @@ from myraceengineer.events import (
     RejoinClear,
     Remaining,
 )
-from myraceengineer.gaps import Gap, Traffic
 from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.contact import Verdict
+from myraceengineer.watchers.gaps import Gap, Traffic
 
 
 def _traffic(side: str, kind: str) -> Callable[[RaceEngineer], None]:

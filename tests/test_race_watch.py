@@ -6,18 +6,18 @@ from dataclasses import replace
 import pytest
 
 from myraceengineer.alerts import choose
-from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import DamageEvent, HalfTime, PlaceChange, RaceSummary, Remaining
-from myraceengineer.flags import FlagWatcher
-from myraceengineer.gaps import CarState, GapTracker
-from myraceengineer.hazard import HazardWatcher
 from myraceengineer.live import LiveSession
-from myraceengineer.progress import ProgressWatcher
 from myraceengineer.settings import DEFAULTS, SettingsError, validate
-from myraceengineer.spotter import Spotter
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, _QueueSpeaker
+from myraceengineer.watchers.damage import DamageWatcher
+from myraceengineer.watchers.flags import FlagWatcher
+from myraceengineer.watchers.gaps import CarState, GapTracker
+from myraceengineer.watchers.hazard import HazardWatcher
+from myraceengineer.watchers.progress import ProgressWatcher
+from myraceengineer.watchers.spotter import Spotter
 
 YELLOW, CAUTION, GO, GREEN, WHITE, CHECKERED = 0x8, 0x4000, 0x80000000, 0x4, 0x2, 0x1
 

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from myraceengineer import friends
 from myraceengineer.events import FriendEvent, FriendLap
-from myraceengineer.gaps import CarState
+from myraceengineer.watchers.gaps import CarState
 
 LAP_DELAY_S = 1.5  # nach der Linie kommen Bestzeit und Platz etwas später als die Rundenzeit
 GONE_S = 10.0  # so lange nicht mehr zu sehen, bis jemand als weg gilt

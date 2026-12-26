@@ -1,13 +1,13 @@
 import pytest
 
-from myraceengineer import friendwatch as fw
 from myraceengineer.demo import RACE, DemoRunner
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendEvent, FriendLap
-from myraceengineer.gaps import CarState
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers import friendwatch as fw
+from myraceengineer.watchers.gaps import CarState
 from test_demo import wait_for
 from test_friends import friend
 

@@ -14,10 +14,10 @@ from pathlib import Path
 from myraceengineer import asetek
 from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
-from myraceengineer.damage import OPTIONS as DAMAGE_OPTIONS
-from myraceengineer.flags import OPTIONS as FLAG_OPTIONS
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
+from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
+from myraceengineer.watchers.flags import OPTIONS as FLAG_OPTIONS
 
 MAX_CONTACT_TEXTS = 20
 MAX_CONTACT_TEXT = 200  # Zeichen
@@ -119,25 +119,25 @@ DEFAULTS["alerts"] = {  # Warnband der Live-Ansicht, siehe alerts.py
     "limit_left": 5,  # so viele Incidents vor der Strafgrenze
 }
 
-DEFAULTS["spotter"] = {  # siehe spotter.py
+DEFAULTS["spotter"] = {  # siehe watchers/spotter.py
     "clear": True,  # auch ansagen, wenn wieder frei ist
     "repeat_s": 5,  # s: "Immer noch links", solange jemand neben dir bleibt; 0 = aus
     "display": True,  # farbiger Balken am Rand der Live-Ansicht
 }
 
-DEFAULTS["flags"] = {  # Ansage und Warnband, siehe flags.py
+DEFAULTS["flags"] = {  # Ansage und Warnband, siehe watchers/flags.py
     **dict.fromkeys(FLAG_OPTIONS, True),
-    "distance": True,  # bei Gelb die Entfernung zur Gefahrenstelle, siehe hazard.py
+    "distance": True,  # bei Gelb die Entfernung zur Gefahrenstelle, siehe watchers/hazard.py
 }
 
-DEFAULTS["damage"] = {  # siehe damage.py
+DEFAULTS["damage"] = {  # siehe watchers/damage.py
     **dict.fromkeys(DAMAGE_OPTIONS, True),
     "water_max": 0,  # °C, ab hier warnen; 0 = nur die Warnung des Autos
     "oil_max": 0,
     "repeat_s": 120,  # s, so oft wiederholen, solange es zu heiß ist; 0 = nur einmal
 }
 
-DEFAULTS["progress"] = {  # nur im Rennen, siehe progress.py
+DEFAULTS["progress"] = {  # nur im Rennen, siehe watchers/progress.py
     "minutes": [30, 15, 10, 5, 2],  # Restzeiten, die angesagt werden
     "laps": [10, 5, 3, 2],  # ebenso Restrunden (in Rennen über eine feste Rundenzahl)
     "half": True,
