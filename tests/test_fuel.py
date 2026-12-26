@@ -7,6 +7,7 @@ from datetime import datetime
 import pytest
 
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder, load_lap
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -42,6 +43,47 @@ def test_fuel_callouts_and_warning():
     assert said[0].startswith("Sprit für") and "Runden" in said[0]
     _, said, _ = drive(laps=3, fuel=9.0)  # nach 3 Runden < 2,5 Runden übrig
     assert said[-1].startswith("Achtung, Sprit nur noch für")
+
+
+def said_laps(laps, callouts=("fuel",)):
+    """In welchen Runden der Sprit angesagt wird; laps = (Runde, Reichweite, fehlende Liter)."""
+    said, out = [], []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(callouts))
+    for number, left, to_add in laps:
+        before = len(said)
+        eng.on_lap(Lap(number=number, samples=[], start_time=0.0, lap_time=90.0, complete=True), None,
+                   fuel={"laps_left": left, "laps_to_go": None, "to_add": to_add})
+        if len(said) > before:
+            out.append((number, said[-1]))
+    return out
+
+
+def test_fuel_is_announced_only_when_there_is_news():
+    # erster Wert, danach alle 5 Runden
+    assert [n for n, _ in said_laps((n, 30.0 - n, 0.0) for n in range(1, 13))] == [1, 6, 11]
+    # reicht nicht mehr, reicht wieder
+    assert [n for n, _ in said_laps([(1, 12, 0.0), (2, 11, 0.0), (3, 10, 1.5), (4, 9, 1.4), (5, 8, 0.0)])] == [1, 3, 5]
+    # nachgetankt, ohne bekanntes Ziel
+    assert [n for n, _ in said_laps([(1, 6, None), (2, 5, None), (3, 20, None), (4, 19, None)])] == [1, 3]
+    # neue Session
+    assert [n for n, _ in said_laps([(8, 12, 0.0), (9, 11, 0.0), (1, 11.5, 0.0)])] == [8, 1]
+
+
+def test_low_fuel_warns_every_lap_unless_it_lasts():
+    low = said_laps([(1, 4.4, 5.0), (2, 3.4, 5.0), (3, 2.4, 5.0), (4, 1.4, 5.0)])
+    assert [n for n, _ in low] == [1, 3, 4] and all("Achtung" in text for _, text in low[1:])
+    assert [n for n, _ in said_laps([(1, 3.4, 0.0), (2, 2.4, 0.0), (3, 1.4, 0.0)])] == [1]  # letzte Runden, es reicht
+
+
+def test_nothing_counts_as_said_during_radio_silence():
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"fuel"})
+    lap = lambda n: Lap(number=n, samples=[], start_time=0.0, lap_time=90.0, complete=True)  # noqa: E731
+    eng.quiet = True
+    eng.on_lap(lap(1), None, fuel={"laps_left": 9.0, "to_add": 0.0})
+    eng.quiet = False
+    eng.on_lap(lap(2), None, fuel={"laps_left": 8.0, "to_add": 0.0})
+    assert len(said) == 1
 
 
 def test_fuel_to_finish_in_timed_race():
