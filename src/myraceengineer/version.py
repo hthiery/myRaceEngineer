@@ -51,6 +51,11 @@ def from_git(root: Path) -> str | None:
     return from_describe(out)
 
 
+def short(text: str) -> str:
+    """Für die Kopfzeile: ohne Anzahl der Commits und Hash, z. B. "0.1.1-dev"."""
+    return re.sub(r"-dev\..*", "-dev", text)
+
+
 def version() -> str:
     found = from_git(Path(__file__).resolve().parents[2])
     if found:

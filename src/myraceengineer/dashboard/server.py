@@ -63,7 +63,7 @@ from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
-from myraceengineer.version import version
+from myraceengineer.version import short, version
 from myraceengineer.setups import compare_setups, overview
 from myraceengineer.webserver import WebServer
 
@@ -472,7 +472,7 @@ class DashboardServer:
 
     def with_display(self, page: bytes) -> bytes:
         """Version und Anzeige-Einstellungen in die Seite schreiben, damit sie gleich beim ersten Bild stimmen."""
-        page = page.replace(b'id="app-version">', b'id="app-version">' + self.version.encode(), 1)
+        page = page.replace(b'id="app-version">', b'id="app-version">' + short(self.version).encode(), 1)
         if self.settings is None:
             return page
         display = self.settings.get()["display"]
@@ -493,6 +493,7 @@ class DashboardServer:
             "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
             "iracing": sys.platform == "win32",  # die Anbindung gibt es nur dort
             "dev_url": self.dev_url(),
+            "version": self.version,
             "path": str(self.settings.path) if self.settings.path else None,
         }
 
