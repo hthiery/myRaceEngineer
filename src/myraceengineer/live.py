@@ -336,6 +336,12 @@ class LiveSession:
                 self._race_total = info.get("time_total"), info.get("laps_total")
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
+    def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:
+        """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""
+        with self._lock:
+            if self._last is not None:
+                self._last = replace(self._last, session_time_remain=time_remain, session_laps_remain=laps_remain)
+
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
         """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
         with self._lock:

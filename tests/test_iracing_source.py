@@ -87,6 +87,39 @@ def test_idle_once_a_second_while_not_in_the_car(make_source):
     assert len(calls) == 3 and max(calls) <= 3.0
 
 
+def test_remaining_time_runs_on_after_leaving_the_car(make_source, tmp_path):
+    from myraceengineer.controller import LiveController
+    from myraceengineer.feed import feed, make_engineer
+    from myraceengineer.live import LiveSession
+    from myraceengineer.settings import SettingsStore
+    from myraceengineer.telemetry.models import SessionInfo
+    from myraceengineer.voice.speaker import NullSpeaker
+
+    source, sdk, _ = make_source(300, on_track=lambda tick: tick <= 60)  # nach einer Sekunde steigt der Fahrer aus
+    base = type(sdk)
+
+    class Timed(base):
+        def __getitem__(self, key):
+            if key in ("DriverInfo", "SessionInfo", "QualifyResultsInfo", "WeekendInfo", "SessionNum"):
+                return None
+            special = {"SessionTimeRemain": 600 - self.tick / HZ, "SessionLapsRemainEx": 32767}
+            return special[key] if key in special else super().__getitem__(key)
+
+    sdk.__class__ = Timed
+    for name in ("cars", "pit_info", "track_info", "setup_info"):
+        setattr(source, name, lambda: None)
+    source.standings = list
+    store, info = SettingsStore(tmp_path / "settings.json"), SessionInfo("Teststrecke", "Testauto")
+    engineer = make_engineer(store.get(), info)
+    session = LiveSession(info=info, engineer=engineer)
+    ctl = LiveController(store, session, engineer, info, lambda *a, **kw: NullSpeaker())
+    for _ in feed(source, session, ctl):
+        pass
+    state = session.snapshot()
+    assert 595 <= state["session_time_remain"] < 597 and state["session_laps_remain"] is None
+    assert state["gear"] == 3 and state["lap"] == 1  # alles andere bleibt beim letzten Messpunkt
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux")
 def test_no_connection_attempt_outside_windows():
     from myraceengineer.cli import main

@@ -650,6 +650,8 @@ class SimulatedSource:
             "time_total": self._race_seconds and self._race_seconds + self._race_before,
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
             "time": t, "weather": self._weather(t),
+            "time_remain": max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
+            "laps_remain": None,
             # erfunden und niedrig, damit man die Grenze in der Demo auch erlebt
             "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and (self._incident_rate or not self._start_at) else None,
         }
