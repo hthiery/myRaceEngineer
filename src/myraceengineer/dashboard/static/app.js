@@ -530,7 +530,9 @@ function fmtRemain(s) {
 
 /** Uhrzeit dieses Rechners, nicht die Tageszeit in iRacing. */
 function renderClock() {
-  setText("live-clock", t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })));
+  const text = t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+  setText("live-clock", text);
+  setText("wait-clock", text);
 }
 setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
@@ -1144,6 +1146,7 @@ function renderLive() {
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
   waiting.hidden = !s.available || s.connected;
   if (wasHidden && !waiting.hidden) loadIracing();
+  renderClock();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
   const offer = document.getElementById("demo-offer");
@@ -1164,7 +1167,6 @@ function renderLive() {
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
   setText("live-remain", fmtRemain(s));
-  renderClock();
   const link = document.getElementById("live-open-analysis");
   link.hidden = !s.session_id;
   if (s.session_id) link.href = `#analysis/${s.session_id}`;
