@@ -549,7 +549,7 @@ function renderWeather(w) {
   const [text, icon] = weatherText(w), row = document.getElementById("live-weather-row");
   setText("live-weather", text);
   row.hidden = !text;
-  row.querySelector("use").setAttribute("href", icon);
+  setIcon(row.querySelector("use"), icon);
 }
 
 /** Eigene Allzeit-Bestzeit und die der Freunde (Garage61) mit diesem Auto auf dieser Strecke, die schnellste zuerst. */
@@ -578,7 +578,7 @@ function renderStartSession(s) {
   setText("start-session-title", [s.track, s.car].filter(Boolean).join(", "));
   const [text, icon] = weatherText(s.weather), row = document.getElementById("start-weather");
   row.hidden = !text;
-  row.querySelector("use").setAttribute("href", icon);
+  setIcon(row.querySelector("use"), icon);
   row.querySelector("span").textContent = text;
   const rows = bestTimes(s), key = JSON.stringify([getLang(), rows]), box = document.getElementById("start-bests");
   if (box.dataset.key === key) return;
@@ -608,7 +608,7 @@ function renderAlert(item, a, optional) {
   item.dataset.key = key;
   item.className = `alert-item ${a ? `is-${a.level}` : "is-empty"}`;
   const [head, rest] = a ? alertText(a) : ["\u00a0", ""];
-  icon.firstElementChild.setAttribute("href", a ? `/icons.svg#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
+  setIcon(icon.firstElementChild, a ? `/icons.svg#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
   title.textContent = head;
   text.textContent = rest;
 }
@@ -1061,6 +1061,11 @@ function showLive(s) {
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
+}
+
+/** Nur bei einem anderen Symbol setzen: der Browser lädt es sonst jedes Mal neu, und es flackert. */
+function setIcon(use, href) {
+  if (use.getAttribute("href") !== href) use.setAttribute("href", href);
 }
 
 function setText(id, text) {
