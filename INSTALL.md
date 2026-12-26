@@ -39,7 +39,7 @@ sudo apt install espeak-ng   # einfache Stimme
 
 **2. Natürliche Stimme (empfohlen)**
 
-Ohne diesen Schritt spricht die Windows-Stimme. Unter Linux `.venv/bin/python` und `data/voices` schreiben. Piper steht unter der GPL-3.0. Englisch: `en_US-ryan-medium`.
+Ohne diesen Schritt spricht die Windows-Stimme. Unter Linux `.venv/bin/python` und `~/.local/share/myraceengineer/voices` schreiben (`data/voices`, wenn es im Projekt schon ein `data/` gibt). Piper steht unter der GPL-3.0. Englisch: `en_US-ryan-medium`.
 
 ```powershell
 .venv\Scripts\python -m pip install -e ".[voice]"
@@ -72,7 +72,7 @@ Ohne iRacing: in der Live-Ansicht **Demo starten**. Mit iRacing verbindet sich d
 **Wenn etwas nicht geht**
 - *Repository not found:* Einladung fehlt oder du bist mit einem anderen GitHub-Konto angemeldet.
 - *Keine Stimme:* `.venv\Scripts\mre voices` zeigt, was gefunden wird, `.venv\Scripts\mre say Test` spricht.
-- *Alles andere:* Meldungen stehen in `data/app.log` (ohne Projektordner installiert: `%LOCALAPPDATA%\myRaceEngineer\app.log`, unter Linux `~/.local/state/myraceengineer/app.log`).
+- *Alles andere:* Meldungen stehen in `data/app.log` (ohne Projektordner installiert: `%LOCALAPPDATA%\myRaceEngineer\app.log`; unter Linux ohne eigenes `data/`: `~/.local/state/myraceengineer/app.log`).
 
 ## Teil 2: Für Claude Code
 
@@ -110,7 +110,7 @@ Invoke-RestMethod -Method Put http://127.0.0.1:8765/api/settings -ContentType "a
 ```
 
 - Alle Schlüssel mit Standardwert und Kommentar: `DEFAULTS` in `src/myraceengineer/settings.py`. Aktueller Stand: `GET /api/settings`.
-- `data/settings.json` nur bei beendeter App bearbeiten, sonst wird die Änderung überschrieben.
+- `data/settings.json` (unter Linux ohne eigenes `data/`: `~/.config/myraceengineer/settings.json`) nur bei beendeter App bearbeiten, sonst wird die Änderung überschrieben.
 - Garage61-Token und Discord-Secret trägt der Benutzer selbst im Browser ein. Nicht im Chat danach fragen, nicht ausgeben. Auch die Zustimmung in Discord gibt nur der Benutzer.
 
 **Zum Schluss** berichte: Version (`git describe --tags`), Adresse des Dashboards, was eingerichtet ist und was noch offen ist. Ob die Verbindung zu iRacing klappt, zeigt sich erst mit laufendem iRacing; behaupte es nicht vorher.

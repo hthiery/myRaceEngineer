@@ -115,7 +115,8 @@ Wie der Code aufgebaut ist und zusammenspielt, steht in [docs/architektur.md](do
 
 | Start | Einstellungen und Daten |
 |---|---|
-| aus dem Projektordner (Entwicklung) | `data/` im Projekt |
+| aus dem Projektordner, Windows | `data/` im Projekt |
+| aus dem Projektordner, Linux | `data/` im Projekt, wenn es den Ordner gibt, sonst wie installiert |
 | installiert, Windows | `%LOCALAPPDATA%\myRaceEngineer` |
 | installiert, Linux | `~/.config/myraceengineer` (Einstellungen), `~/.local/share/myraceengineer` (Aufzeichnungen, Importe, Stimmen), `~/.local/state/myraceengineer` (Protokoll), `~/.cache/myraceengineer` (Garage61) |
 
