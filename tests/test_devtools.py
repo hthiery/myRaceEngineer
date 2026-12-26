@@ -264,3 +264,9 @@ def test_on_air_reaches_the_live_view(runtime):
     assert runtime.fast_snapshot()["on_air"] is False  # nicht jede Sprachausgabe kennt den Wert
     runtime.controller.speaker.on_air = True
     assert runtime.fast_snapshot()["on_air"] is runtime.snapshot()["on_air"] is True
+
+
+def test_live_view_knows_whether_voice_is_enabled(runtime):
+    for enabled in (True, False):
+        runtime.store.update({"voice": {"enabled": enabled}})
+        assert runtime.snapshot()["voice"] is enabled
