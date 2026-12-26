@@ -19,7 +19,7 @@ from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.pitlanes import PitLanes
-from myraceengineer.recorder import SessionRecorder
+from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.voice import list_voices
@@ -66,7 +66,7 @@ class Runtime:
         self.dev_server: DevServer | None = None
         self._dev_lock = threading.Lock()
         self.info: SessionInfo | None = None
-        self.recorder: SessionRecorder | None = None
+        self.recorder: BackgroundRecorder | None = None
         self._live: tuple[LiveSession, LiveController] | None = None
         self.health = None  # watchdog.Health, wenn ein Wächter läuft
         self.restarted: str | None = None  # Neustart nach "crash" oder "hang"
@@ -196,7 +196,7 @@ class Runtime:
         """Echte Telemetrie ist da: Demo beenden, Aufzeichnung und Renningenieur starten."""
         self.demo.block()
         self.info = info = source.session_info()
-        self.recorder = SessionRecorder(self.data_dir, info) if self.record else None
+        self.recorder = BackgroundRecorder(SessionRecorder(self.data_dir, info)) if self.record else None
         settings = self.store.get()
         # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
         # kann über die Einstellungen jederzeit eingeschaltet werden.
@@ -219,7 +219,8 @@ class Runtime:
         return feed(source, *self._live)
 
     def end(self) -> None:
-        """Session vorbei: Stimme schließen, die Demo ist wieder möglich."""
+        """Session vorbei: fertig speichern, Stimme schließen, die Demo ist wieder möglich."""
+        self._finish_recording()
         live, info, self._live, self.info = self._live, self.info, None, None
         if live is not None:
             live[1].close()
@@ -230,7 +231,12 @@ class Runtime:
                     print(f"Boxengasse nicht gemerkt: {exc}")
         self.demo.unblock()
 
+    def _finish_recording(self) -> None:
+        if self.recorder is not None and not self.recorder.close():
+            print("Aufzeichnung: Das Laufwerk antwortet nicht, die letzten Runden fehlen vielleicht")
+
     def close(self) -> None:
+        self._finish_recording()
         self.demo.block()
         self.close_dashboard()
         self._sync_dev(False)
