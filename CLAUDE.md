@@ -23,7 +23,7 @@ No linter is configured. The iRacing connection works on Windows only; on Linux 
 ## Conventions
 
 - Code comments, docstrings, log output, error messages, README and commit messages are in German; identifiers are English.
-- Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `_TEXT` (plus alternative wordings) in `engineer.py`, both languages in `docs/index.html`. The developer page is German only.
+- Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `TEXT` (plus alternative wordings in `VARIANTS`) in `phrases.py`, both languages in `docs/index.html`. The developer page is German only.
 - User-facing features are documented in `docs/index.html` (DE and EN) and the feature and module lists in `README.md`.
 
 ## Branches and pull requests

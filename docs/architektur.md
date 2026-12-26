@@ -77,7 +77,7 @@ Diese Methoden sind freiwillig: `feed()` sucht sie mit `getattr`. Fehlt eine, en
 
 ### Renningenieur und Stimme
 
-`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
+`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Texte stehen in `phrases.py`. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
 
 Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:
 
@@ -187,7 +187,7 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session 
 
 1. Rohwert in `iracing.py` und `simulated.py` liefern
 2. Beobachter schreiben, der daraus Ereignisse macht, und in `LiveSession` einhängen
-3. `on_…()` in `engineer.py` mit Texten auf Deutsch und Englisch ergänzen
+3. `on_…()` in `engineer.py` ergänzen, die Texte auf Deutsch und Englisch in `phrases.py`
 4. Ansageart in `settings.py` eintragen, dazu ein Schritt in `migrations.py`
 5. Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen
 
@@ -202,5 +202,4 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session 
 ## Bekannte Grenzen
 
 - **Die letzte Runde kann bei einem Absturz fehlen:** Eine Runde wird erst nach der Ziellinie gespeichert. Stürzt die Anwendung in diesem Moment ab, geht sie verloren.
-- **`engineer.py` ist groß:** Entscheidungen und alle Texte beider Sprachen stehen in einer Datei mit rund 1900 Zeilen.
 - **iRacing nur unter Windows:** Unter Linux laufen Dashboard, Demo, Analyse und Stimme.

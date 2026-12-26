@@ -6,8 +6,9 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from myraceengineer.contact import Verdict
-from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer, speak_amount, speak_lap_time
+from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.gaps import Gap, Traffic
+from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
 
