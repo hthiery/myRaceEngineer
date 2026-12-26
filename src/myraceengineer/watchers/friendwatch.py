@@ -28,6 +28,7 @@ class _Seen:
     off: bool = False
     off_told: float = float("-inf")
     gone: bool = False
+    fresh: bool = False  # bisher nur aus der Fahrerliste bekannt, noch nicht auf der Strecke gesehen
     position: int = 0  # zuletzt gemeldet oder gültig
     pending: tuple[int, float] | None = None  # neuer Platz, seit wann
     lap: tuple[float, float, bool] | None = None  # wartende Runde: ab wann ansagen, Zeit, Bestzeit
@@ -73,16 +74,32 @@ class FriendWatcher:
                     events.append(FriendEvent("gone", idx, friends.short_name(entry, seen.who["name"])))
         return events
 
+    def present(self, known: list[dict], drivers: list[dict]) -> list[FriendEvent]:
+        """Freunde aus der Fahrerliste, die noch nicht gemeldet sind; geht auch, solange niemand im Auto sitzt."""
+        events = []
+        for d in drivers:
+            who = {"user_id": d.get("user_id") or 0, "name": d["name"]}
+            entry = None if d.get("me") else friends.find(known, who)
+            seen = self._seen.get(d["idx"])
+            if entry is None or (seen is not None and seen.who == who):
+                continue
+            self._seen[d["idx"]] = _Seen(who, float("-inf"), True, None, None, gone=True, fresh=True)
+            events.append(FriendEvent("here", d["idx"], friends.short_name(entry, d["name"])))
+        return events
+
     def _new_session(self, cars: list[CarState]) -> None:
         now = {c.idx: c for c in cars}
         for idx, seen in self._seen.items():
             car = now.get(idx)
             # gone + in_pit: wer erst später auf die Strecke kommt, wird nicht als Rückkehrer gemeldet
-            self._seen[idx] = _Seen(seen.who, float("-inf"), True, car.last_lap if car else None, None, gone=True)
+            self._seen[idx] = _Seen(seen.who, float("-inf"), True, car.last_lap if car else None, None, gone=True, fresh=seen.fresh)
 
     def _follow(self, seen: _Seen, name: str, t: float, car: CarState, me: CarState | None, lap_time: float | None,
                 race: bool) -> list[FriendEvent | FriendLap]:
         events: list[FriendEvent | FriendLap] = []
+        if seen.fresh:  # ab hier wird beobachtet; was vorher war, ist nichts Neues
+            self._seen[car.idx] = _Seen(seen.who, t, car.on_pit_road, car.last_lap, car.best_lap, car.off_track, position=_place(car))
+            return []
         if seen.gone:
             if not seen.in_pit and not car.on_pit_road:
                 events.append(FriendEvent("back", car.idx, name))

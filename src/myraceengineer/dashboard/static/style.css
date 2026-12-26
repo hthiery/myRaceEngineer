@@ -308,10 +308,56 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 }
 .start-weather { margin: 0; color: var(--text-secondary); }
 .start-weather .icon { margin-right: 6px; }
-#start-session { font-size: 17px; }
-#start-bests { max-height: max(200px, calc(100vh - 560px)); overflow-y: auto; }  /* viele Freunde: die Liste scrollt in sich */
-#start-session h2 { font-size: 21px; }
+/* Session verbunden, noch keine Telemetrie: am Rechner füllt die Ansicht eine Bildschirmseite, die Listen scrollen in sich */
+#start-session { display: flex; flex-direction: column; gap: 12px; min-height: 0; font-size: 17px; }
+#start-session[hidden] { display: none; }
+#start-session .live-info h2 { font-size: inherit; font-weight: inherit; }
+#start-session > p { margin: 0; }
+#start-weather { justify-self: end; text-align: right; }
+#start-session .card { padding: 12px 16px; }
+#start-session .card h2 { font-size: 20px; }
 #start-session table { font-size: 18px; }
+#start-session thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
+#start-session :is(th, td):first-child { text-align: left; white-space: normal; }
+#start-clock { font-size: 24px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.start-tiles { display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 12px; margin: 0; }
+.start-tiles .card { gap: 2px; }
+.start-tiles dt { color: var(--text-secondary); }
+.start-tiles dd { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.start-tiles small { font-size: 17px; font-weight: 400; color: var(--text-secondary); }
+.start-lists { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
+.start-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+body:has(#start-session:not([hidden])) #wait-clock { display: none; }
+body:has(#start-session:not([hidden])) .stage-bar li { padding-block: 6px; font-size: 18px; }
+body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
+  display: flex; flex-direction: column; gap: 12px;
+  & #live-stage, & #live-waiting { align-self: stretch; }
+}
+@media (min-width: 1100px) and (min-height: 560px) {
+  body:has(#view-live:not([hidden]) #start-session:not([hidden])) {
+    height: 100dvh; min-height: 0;
+    & main { flex: 1 1 0; min-height: 0; padding-block: 12px; }
+    & #view-live { flex: 1 1 0; min-height: 0; }
+    & #live-waiting { flex: 1 1 0; order: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+    &.is-flipped #live-stage { order: 2; align-self: stretch; }
+    & .start-lists { flex: 1 1 0; }
+    & .start-lists .card { display: flex; flex-direction: column; min-height: 0; }
+    & .start-lists > .card { height: 100%; box-sizing: border-box; }
+    & .start-side > .card { flex: 0 1 auto; }
+    & #start-said { flex: 1 1 0; }
+    & .start-scroll, & #start-callouts { min-height: 0; overflow-y: auto; }
+    & #start-callouts { max-height: none; }
+  }
+}
+@media (max-width: 1099px) { .start-lists { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) {
+  .start-tiles { grid-template-columns: 1fr 1fr; }
+  .start-tiles dd { font-size: 22px; }
+  #start-session table { font-size: 15px; }
+  #start-session :is(th, td) { padding-inline: 4px; }
+  #start-drivers :is(th, td):nth-child(4) { display: none; }
+  body:has(#start-session:not([hidden])) .stage-bar .done { display: none; }
+}
 .best-times td:first-child, .best-times th:first-child { text-align: left; }
 @media (max-width: 480px) { .best-times :is(th, td) { padding-inline: 4px; white-space: normal; } }
 .start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }

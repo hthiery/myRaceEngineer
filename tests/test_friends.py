@@ -3,7 +3,11 @@ import json
 import pytest
 
 from myraceengineer import friends
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
+from myraceengineer.telemetry.models import SessionInfo
+from myraceengineer.voice.speaker import CallbackSpeaker
 from test_rivals import call, live_setup
 
 
@@ -157,4 +161,38 @@ def test_discord_joins_are_announced_with_the_nickname(tmp_path):
         assert all(m.keys() == {"name", "avatar", "speaking", "muted", "me"} for m in rt.discord.status()["members"])
     finally:
         rt._live = None
+        rt.close()
+
+
+def test_session_view_and_callout_before_driving(tmp_path):
+    """Session verbunden, niemand im Auto: Restzeit, Fahrer und die Ansage zu Freunden gibt es schon."""
+    class Garage:
+        idle = rivals = None
+
+        def session_info(self):
+            return SessionInfo("Ring", "Auto", 4000.0, "Practice")
+
+        def briefing_info(self):
+            return {"session_type": "Practice", "time": 1.0, "time_remain": 600.0, "laps_remain": None, "weather": {}}
+
+        def samples(self):
+            for late in (False, False, True):
+                drivers = [("Ich", 1), ("Ana Muster", 11), *([("Ben Beispiel", 12)] if late else [])]
+                self.rivals.set_drivers([{"idx": i, "user_id": uid, "name": name, "me": not i, "best": None} for i, (name, uid) in enumerate(drivers)])
+                self.idle()
+            return iter(())
+
+    store = SettingsStore(None)
+    store.update({"friends": {"list": [friend("Ana Muster", 11, nickname="Ani"), friend("Ben Beispiel")]}})
+    rt = Runtime(store, lambda v: CallbackSpeaker(lambda *a: None), Garage61Service(lambda: "", cache_dir=tmp_path / "g"), tmp_path / "s", tmp_path / "v", record=False)
+    try:
+        source = Garage()
+        rt.begin(source)
+        assert list(rt.feed(source)) == []
+        state = rt.snapshot()
+        assert not state["connected"] and state["track"] == "Ring" and state["session_time_remain"] == 600.0
+        said = [c["text"] for c in state["callouts"] if c["kind"] == "friends"]
+        assert said == ["Ben ist in der Session.", "Ani ist in der Session."]  # neueste zuerst, jeder nur einmal
+        assert store.get()["friends"]["list"][1]["iracing_id"] == 12
+    finally:
         rt.close()

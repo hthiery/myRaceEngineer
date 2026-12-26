@@ -74,6 +74,7 @@ class LiveSession:
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
+        self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
@@ -339,8 +340,16 @@ class LiveSession:
     def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:
         """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""
         with self._lock:
+            self._remain = time_remain, laps_remain
             if self._last is not None:
                 self._last = replace(self._last, session_time_remain=time_remain, session_laps_remain=laps_remain)
+
+    def watch_presence(self) -> None:
+        """Freunde ansagen, sobald sie in der Fahrerliste stehen, auch bevor jemand fährt."""
+        with self._lock:
+            events = self.friend_watch.present(self.friends, self.rivals.drivers())
+            if self.engineer is not None:
+                self.engineer.on_friends(events)
 
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
         """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
@@ -455,8 +464,8 @@ class LiveSession:
                 "delta_best": self.delta_best,
                 "speed_kmh": s.speed_kmh if s else None,
                 "gear": s.gear if s else None,
-                "session_time_remain": s.session_time_remain if s else None,
-                "session_laps_remain": s.session_laps_remain if s else None,
+                "session_time_remain": s.session_time_remain if s else self._remain[0],
+                "session_laps_remain": s.session_laps_remain if s else self._remain[1],
                 "splits": self._split_times(),
                 "rpm": s.rpm if s else None,
                 "best_lap": self.best.lap_time if self.best else None,

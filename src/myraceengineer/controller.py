@@ -114,6 +114,7 @@ class LiveController:
 
     def on_enter_car(self) -> None:
         """Der Fahrer ist eingestiegen; wer direkt mit der Session startet, hört die Ansage nicht doppelt."""
+        self.learn_friends()  # vor den ersten Autos, damit alle Freunde in einer Ansage stehen
         if time.monotonic() - self._preset_said >= PRESET_AGAIN_S:
             self.announce_preset()
 
@@ -219,16 +220,17 @@ class LiveController:
             self.announce_preset()
 
     def on_garage(self, raw: dict | None) -> None:
-        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter und Restzeit für die Seite, ohne Ansagen."""
+        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter und Restzeit für die Seite, neue Freunde ansagen."""
         if not raw:
             return
         self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
         if self.session_type is None and raw.get("session_type") is not None:  # beim Verbinden manchmal noch unbekannt
             self.set_session_type(raw["session_type"])
+        self.learn_friends()
 
     def learn_friends(self) -> None:
-        """Von der Telemetrie-Schleife aufgerufen: IDs der Freunde nachtragen, die in der Session sind."""
+        """Von der Telemetrie-Schleife aufgerufen: Freunde in der Session ansagen und ihre IDs nachtragen."""
         known = self.store.get()["friends"]["list"]
         if not known:
             return
@@ -238,6 +240,7 @@ class LiveController:
                 self.store.update({"friends": {"list": new}})
             except (OSError, ValueError) as exc:  # darf die Fahrt nicht stören
                 print(f"\nFreundesliste nicht ergänzt: {exc}")
+        self.session.watch_presence()
 
     def _update_mode(self, settings: dict, announce: bool = True) -> None:
         mode = effective_mode(settings["mode"]["active"], self.session_type)

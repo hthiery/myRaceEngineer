@@ -535,6 +535,7 @@ function renderClock() {
   const text = t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
   setText("live-clock", text);
   setText("wait-clock", text);
+  setText("start-clock", text);
 }
 setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
@@ -572,11 +573,28 @@ function renderBestTimes(container, rows) {
   ]));
 }
 
-/** Startseite: Die Session steht, aber du sitzt noch nicht im Auto. */
+/** Die Session ist verbunden, aber es kam noch keine Telemetrie. */
+const beforeDriving = (s) => !!(s?.available && !s.connected && s.track && !s.demo?.running);
+
+/** Art der Session in der eigenen Sprache; was iRacing sonst noch kennt, bleibt, wie es heißt. */
+function sessionTypeText(type) {
+  const mode = /race/i.test(type) ? "race" : /qual/i.test(type) ? "qualifying" : /practice/i.test(type) ? "training" : null;
+  return mode ? t(`mode.${mode}`) : type || "—";
+}
+
+/** Live-Ansicht vor der Fahrt: was über die Session schon bekannt ist. */
 function renderStartSession(s) {
   const card = document.getElementById("start-session");
-  card.hidden = !s.available || s.connected || !s.track || !!s.demo?.running;
+  const wasHidden = card.hidden;
+  card.hidden = !beforeDriving(s);
   if (card.hidden) return;
+  if (wasHidden) loadRivals();
+  const remain = sessionRemain(s);
+  setText("start-type", sessionTypeText(s.session_type));
+  setText("start-remain-label", remain?.[0] ?? t("live.remainTime"));
+  setText("start-remain", remain?.[1] ?? "—");
+  renderCallouts("start-callouts", s.callouts || []);
+  document.getElementById("start-said").hidden = !s.callouts?.length;
   setText("start-session-title", [s.track, s.car].filter(Boolean).join(", "));
   const [text, icon] = weatherText(s.weather), row = document.getElementById("start-weather");
   row.hidden = !text;
@@ -587,6 +605,26 @@ function renderStartSession(s) {
   box.dataset.key = key;
   if (rows.length) renderBestTimes(box, rows);
   else box.replaceChildren(el("p", { class: "muted", text: t("best.none") }));
+}
+
+/** Fahrerliste vor der Fahrt; Freunde sind markiert, du selbst hervorgehoben. */
+function renderStartDrivers() {
+  const rows = rivals.rows, others = rows.filter((r) => !r.me), friends = others.filter((r) => r.friend);
+  setText("start-count", rows.length || "—");
+  setText("start-on-track", rows.length ? t("start.onTrack").replace("{n}", rows.filter((r) => r.on_track).length) : "");
+  setText("start-friends", friends.map((r) => r.nickname || r.name).join(", ") || t("start.noFriends"));
+  const mine = rows.find((r) => r.me)?.best, box = document.getElementById("start-drivers");
+  const key = JSON.stringify([getLang(), rows]);
+  if (key === box.dataset.key) return;
+  box.dataset.key = key;
+  if (!rows.length) return void box.replaceChildren(el("p", { class: "muted", text: t("start.noDrivers") }));
+  box.replaceChildren(el("table", {}, [
+    el("thead", {}, el("tr", {}, [el("th", { text: t("best.driver") }), el("th", { text: t("rivals.best") }), el("th", { text: t("best.gap") }), el("th", { text: t("rivals.last") })])),
+    el("tbody", {}, rows.map((r) => el("tr", { class: r.me ? "row-me" : "" }, [
+      el("td", {}, driverCell(r)),
+      el("td", { class: "time", text: fmtTime(r.best) }),
+      el("td", { class: "time", text: r.me || !mine || !r.best ? "—" : fmtDelta(r.best - mine) }),
+      el("td", { class: "time", text: fmtTime(r.last) })])))]));
 }
 
 /** Warnband: bis zu zwei Meldungen, die wichtigere zuerst; slot = Platz auch ohne Meldung freihalten, sonst spränge die Seite. */
@@ -1179,8 +1217,9 @@ function renderLive() {
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
   renderStartSession(s);
-  renderPresetWarning(s.connected ? s.asetek : null);
-  renderDiscord(s.available && s.connected ? s.discord : null);  // die Startseite hat eine eigene Karte
+  const inSession = s.connected || beforeDriving(s);
+  renderPresetWarning(inSession ? s.asetek : null);
+  renderDiscord(s.available && inSession ? s.discord : null);
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
@@ -1230,16 +1269,8 @@ function renderLive() {
   renderFuel(s.fuel);
 
   const callouts = s.callouts || [];
-  const calloutKey = `${getLang()}|${callouts.length}|${callouts[0]?.time ?? ""}`;
-  if (calloutKey !== live.calloutKey) {
-    live.calloutKey = calloutKey;
-    document.getElementById("live-no-callouts").hidden = callouts.length > 0;
-    document.getElementById("live-callouts").replaceChildren(...callouts.map((c) =>
-      el("li", { class: c.text.length > 140 ? "is-long" : "" }, [
-        el("span", { class: "callout-time num", text: new Date(c.time * 1000).toLocaleTimeString(getLang(), { hour12: false }) }),
-        el("span", { class: "callout-text", text: c.text }),
-      ])));
-  }
+  document.getElementById("live-no-callouts").hidden = callouts.length > 0;
+  renderCallouts("live-callouts", callouts);
 
   // Bis zur ersten Rundenzeit wäre die Tabelle leer: solange stehen dort die Bestzeiten
   const bests = s.laps.some((l) => l.lap_time != null) ? [] : bestTimes(s);
@@ -1311,16 +1342,36 @@ function renderLiveRefs(s) {
 // Andere Fahrer der Session. Runden und Auswahl bleiben im Speicher der App, bis man sie speichert.
 const rivals = { timer: null, rows: [], error: "" };
 
+function renderCallouts(id, callouts) {
+  const list = document.getElementById(id), key = `${getLang()}|${callouts.length}|${callouts[0]?.time ?? ""}`;
+  if (key === list.dataset.key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...callouts.map((c) => el("li", { class: c.text.length > 140 ? "is-long" : "" }, [
+    el("span", { class: "callout-time num", text: new Date(c.time * 1000).toLocaleTimeString(getLang(), { hour12: false }) }),
+    el("span", { class: "callout-text", text: c.text }),
+  ])));
+}
+
 async function loadRivals() {
   clearTimeout(rivals.timer);
   if (!live.active || document.hidden) return;
-  if (live.last?.connected) {
+  if (live.last?.connected || beforeDriving(live.last)) {
     // ein älterer Server kennt die Liste nicht: dann bleibt sie verborgen
     rivals.rows = (await getJSON("/api/rivals").catch(() => ({ drivers: [] }))).drivers;
-    renderRivals();
+    if (live.last?.connected) renderRivals(); else renderStartDrivers();
   }
   clearTimeout(rivals.timer);
   rivals.timer = setTimeout(loadRivals, 3000);
+}
+
+/** Name mit Auto und iRating; davor das Zeichen für Freunde oder der Knopf, der den Fahrer dazu macht. */
+function driverCell(r) {
+  return [
+    // nur wenn der Server die Freundesliste kennt und der Fahrer noch nicht darin steht
+    r.friend === null ? el("button", { type: "button", class: "friend-add", title: t("fr.remember"), "aria-label": `${t("fr.remember")}: ${r.name}`,
+      onclick: () => rivalAction("friend", r.idx) }, friendIcon()) : r.friend ? friendIcon() : null,
+    r.me ? `${r.name} (${t("rivals.me")})` : r.name,
+    el("div", { class: "muted small", text: [r.friend ? t(`fr.is_${r.friend}`) : null, r.nickname, r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })];
 }
 
 function renderRivals() {
@@ -1343,12 +1394,7 @@ function renderRivals() {
     el("thead", {}, el("tr", {}, [el("th", { text: t("g61.driver") }), el("th", { text: t("rivals.best") }),
       el("th", { text: t("live.refsGap") }), el("th", { text: t("rivals.last") }), el("th", { text: t("rivals.recorded") }), el("th")])),
     el("tbody", {}, rows.map((r) => el("tr", { class: active === `rival-${r.idx}` ? "row-ref" : r.me ? "row-me" : "" }, [
-      el("td", {}, [
-        // nur wenn der Server die Freundesliste kennt und der Fahrer noch nicht darin steht
-        r.friend === null ? el("button", { type: "button", class: "friend-add", title: t("fr.remember"), "aria-label": `${t("fr.remember")}: ${r.name}`,
-          onclick: () => rivalAction("friend", r.idx) }, friendIcon()) : r.friend ? friendIcon() : null,
-        r.me ? `${r.name} (${t("rivals.me")})` : r.name,
-        el("div", { class: "muted small", text: [r.friend ? t(`fr.is_${r.friend}`) : null, r.nickname, r.car, r.irating ? `iR ${r.irating}` : null].filter(Boolean).join(" · ") })]),
+      el("td", {}, driverCell(r)),
       el("td", { class: "time", text: fmtTime(r.best) }),
       el("td", { class: "time", text: r.me || !mine || !r.best ? "—" : fmtDelta(mine - r.best) }),
       el("td", { class: "time", text: fmtTime(r.last) }),
@@ -2693,7 +2739,6 @@ onLangChange(() => {
   renderMode();
   renderSetups();
   live.lapsKey = null;
-  live.calloutKey = null;
   renderLive();
 });
 

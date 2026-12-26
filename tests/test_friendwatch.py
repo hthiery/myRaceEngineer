@@ -134,3 +134,14 @@ def test_demo_talks_about_your_friends():
     assert sum(t.startswith("Ani fährt") for t in said) >= 3
     assert any("ist an der Box" in t for t in said) and any("wieder aus der Box" in t for t in said)
     assert not any("Ben" in t for t in said)
+
+
+def test_friends_are_reported_from_the_driver_list_before_anyone_drives():
+    track, drivers = Track(), [{"idx": 0, "user_id": 1, "name": "Ich", "me": True}, {"idx": 1, "user_id": 11, "name": "Ana Muster", "me": False},
+                               {"idx": 2, "user_id": 5, "name": "Cem", "me": False}]
+    assert track.w.present(track.known, drivers) == [FriendEvent("here", 1, "Ani")]
+    assert track.w.present(track.known, drivers) == []
+    seen = car(last_lap=91.0, best_lap=90.0, off_track=True)  # fuhr schon, bevor du eingestiegen bist
+    assert track(seen, seconds=5) == []
+    assert kinds(track(car(last_lap=89.0, best_lap=89.0), seconds=3)) == ["lap"]
+    assert track.w.present([], drivers) == []

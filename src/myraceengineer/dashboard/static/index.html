@@ -70,10 +70,34 @@
       <p id="wait-clock"></p>
       <ol id="live-stage" class="stage-bar" hidden></ol>
       <div id="live-waiting" class="start-cards" hidden>
-        <section id="start-session" class="card" aria-labelledby="start-session-title" hidden>
-          <h2 id="start-session-title"></h2>
-          <p id="start-weather" class="start-weather" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span></span></p>
-          <div id="start-bests"></div>
+        <section id="start-session" aria-labelledby="start-session-title" hidden>
+          <div class="live-info">
+            <h2 id="start-session-title"></h2>
+            <span id="start-clock"></span>
+            <p id="start-weather" class="start-weather" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span></span></p>
+          </div>
+          <dl class="start-tiles">
+            <div class="card"><dt data-i18n="start.session"></dt><dd id="start-type"></dd></div>
+            <div class="card"><dt id="start-remain-label"></dt><dd id="start-remain" class="num"></dd></div>
+            <div class="card"><dt data-i18n="start.drivers"></dt><dd><span id="start-count" class="num"></span> <small id="start-on-track"></small></dd></div>
+            <div class="card"><dt data-i18n="start.friends"></dt><dd id="start-friends"></dd></div>
+          </dl>
+          <div class="start-lists">
+            <section class="card">
+              <h2 data-i18n="rivals.title"></h2>
+              <div id="start-drivers" class="start-scroll" tabindex="0"></div>
+            </section>
+            <div class="start-side">
+              <section class="card">
+                <h2 data-i18n="best.title"></h2>
+                <div id="start-bests" class="start-scroll" tabindex="0"></div>
+              </section>
+              <section class="card" id="start-said">
+                <h2 data-i18n="live.callouts"></h2>
+                <ol id="start-callouts" class="callouts" tabindex="0"></ol>
+              </section>
+            </div>
+          </div>
           <p class="muted" data-i18n="ir.garage"></p>
         </section>
         <div id="start-ir" class="notice" role="status" data-ir-status hidden></div>
