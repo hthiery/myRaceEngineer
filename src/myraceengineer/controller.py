@@ -67,6 +67,7 @@ class LiveController:
         self.friend_times: list[dict] | None = None  # für die Seite: Name, Zeit, angesagt; die schnellste zuerst
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
+        self._quali_fuel = briefing.QualifyingFuel()
         self._end_watch = SessionEndWatcher()
         self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
         self._incident_alert = alerts.IncidentAlert()
@@ -157,12 +158,17 @@ class LiveController:
             (limits or {}).get("team"))
         self._incident_alert.update(raw.get("time"), self.engineer.incident_status(), self.engineer.incident_rules,
                                     self.store.get()["alerts"])
+        self._quali_fuel.update(raw)
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
         self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):
             self.engineer.announce_weather(events, weather)
             return
-        self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time())
+        self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time(), self._quali_fuel.same(raw.get("fuel_level")))
+        for side in ("grid_ahead", "grid_behind"):  # Freunde mit Rufnamen, auch wenn ihre eigenen Ansagen aus sind
+            if other := raw.get(side):
+                friend = friends.find(self.store.get()["friends"]["list"], other)
+                self.briefing[side] = {"name": other["name"], "nickname": friends.short_name(friend, other["name"]) if friend else ""}
         if events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
             self.briefing["weather"] = {"event": events[0], "wetness": weather["wetness"], "rain": weather["rain"]}
         text = self.briefing_text()
@@ -372,7 +378,7 @@ class LiveController:
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
             gear_feedback=e["gear_feedback"],
-            contact_comments=e["contact_comments"], contact_texts=e["contact_texts"],
+            contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 
     def _apply_reference(self, g61: dict) -> None:

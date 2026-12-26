@@ -152,6 +152,19 @@ DEFAULTS["progress"] = {  # nur im Rennen, siehe watchers/progress.py
     "summary": True,  # im Ziel: Platz, beste Runde, Incidents
 }
 
+DEFAULTS["briefing"] = {  # Teile der Ansage in der Startaufstellung, siehe briefing.py
+    "position": True,
+    "neighbours": True,  # wer vor und hinter dir steht
+    "fuel": True,
+    "fuel_laps": True,  # für wie viele Runden er reicht
+    "fuel_finish": True,  # reicht er bis ins Ziel, sonst die fehlenden Liter
+    "quali_fuel": True,  # Warnung: gleich viel im Tank wie im Qualifying
+    "race": True,  # Renndauer und Runden
+    "temps": True,
+    "weather": True,  # und ob die Reifen passen
+    "aids": True,  # Bremsbalance, Traktionskontrolle, ABS
+}
+
 DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
     "seconds": [60, 30],  # Restzeiten in der Startaufstellung, die angesagt werden
     "ready": True,  # "Mach dich bereit", kurz vor Grün
@@ -357,6 +370,10 @@ def _check_progress(p: dict) -> None:
         p[key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
 
 
+def _check_briefing(b: dict) -> None:
+    _bools(b, "briefing", DEFAULTS["briefing"])
+
+
 def _check_start(s: dict) -> None:
     _bools(s, "start", _switches("start"))
     if not isinstance(s["seconds"], list) or len(s["seconds"]) > 6:
@@ -451,6 +468,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "flags": _check_flags,
     "damage": _check_damage,
     "progress": _check_progress,
+    "briefing": _check_briefing,
     "start": _check_start,
     "friends": _check_friends,
     "asetek": _check_asetek,

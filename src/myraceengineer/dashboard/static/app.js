@@ -1524,7 +1524,7 @@ document.addEventListener("visibilitychange", () => {
 const settingsUI = { data: null, voices: null, loaded: false };
 const form = document.getElementById("settings-form");
 
-const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress", "start"];
+const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress", "briefing", "start"];
 
 function field(name) { return form.elements.namedItem(name); }
 
@@ -1637,6 +1637,7 @@ function fillSettings() {
       if (input.type === "checkbox") input.checked = value; else input.value = Array.isArray(value) ? value.join(", ") : value;
     }
   }
+  document.getElementById("set-briefing").hidden = !st.briefing;  // älterer Server
   document.getElementById("set-start").hidden = !st.start;  // älterer Server
   field("engineer.contact_comments").value = st.engineer.contact_comments ?? "dry";
   field("engineer.contact_texts").value = (st.engineer.contact_texts ?? []).join("\n");

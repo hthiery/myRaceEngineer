@@ -641,11 +641,15 @@ class SimulatedSource:
         t = self._state[0]
         race = "race" in self._session_type.lower()
         grid = class_grid = None
+        others = {"grid_ahead": None, "grid_behind": None}
         if race and self._opponents:
             cars, _ = self.cars() if t > 0 else self._grid_cars()
             grid, class_grid = next((c.position, c.class_position) for c in cars if c.idx == 0)
+            for c in cars:
+                if abs(c.position - grid) == 1:
+                    others["grid_ahead" if c.position < grid else "grid_behind"] = {"name": c.name, "user_id": c.user_id}
         return {
-            "session_num": 0, "session_type": self._session_type,
+            "session_num": 0, "session_type": self._session_type, **others,
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
             "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,
             "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
