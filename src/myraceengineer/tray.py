@@ -13,6 +13,8 @@ import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
+from importlib import resources
 
 COLORS = {"waiting": (140, 148, 165), "live": (46, 190, 110), "demo": (245, 166, 35)}  # Punkt unten rechts
 
@@ -28,21 +30,51 @@ class Item:
     children: list[Item] = field(default_factory=list)
 
 
+@cache
+def _logo() -> tuple[int, list[bytes]]:
+    """Kantenlänge und Zeilen (RGBA) von tray.png, gerendert aus tray.svg: Windows kann hier kein SVG anzeigen."""
+    data = resources.files("myraceengineer").joinpath("tray.png").read_bytes()
+    pos, packed, size = 8, b"", 0
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            size, height, *form = struct.unpack(">IIBBBBB", body)
+            if size != height or form != [8, 6, 0, 0, 0]:
+                raise ValueError("tray.png: quadratisch, RGBA mit 8 Bit und ohne Interlace erwartet")
+        elif kind == b"IDAT":
+            packed += body
+        pos += length + 12
+    raw, step, rows, above = zlib.decompress(packed), size * 4 + 1, [], bytes(size * 4)
+    for y in range(size):
+        method, line = raw[y * step], bytearray(raw[y * step + 1:(y + 1) * step])
+        for i in range(len(line)) if method else ():
+            left, up, corner = (line[i - 4], above[i], above[i - 4]) if i >= 4 else (0, above[i], 0)
+            if method == 1:
+                guess = left
+            elif method == 2:
+                guess = up
+            elif method == 3:
+                guess = (left + up) // 2
+            else:  # Paeth: der Nachbar, der der Schätzung am nächsten kommt
+                guess = min((left, up, corner), key=lambda v: abs(left + up - corner - v))
+            line[i] = (line[i] + guess) & 255
+        above = bytes(line)
+        rows.append(above)
+    return size, rows
+
+
 def icon_png(size: int, state: str | None = None) -> bytes:
-    """Lenkrad auf blau-violettem Grund; state setzt einen farbigen Punkt."""
+    """Das Tray-Logo in der verlangten Größe; state setzt einen farbigen Punkt."""
+    full, logo = _logo()
+
     def color(x: float, y: float) -> tuple[int, int, int, int]:
         if state is not None and (d := math.hypot(x - 0.77, y - 0.77)) < 0.23:
             return (*COLORS[state], 255) if d < 0.18 else (12, 16, 28, 255)
-        cx, cy = max(0.0, abs(x - 0.5) - 0.28), max(0.0, abs(y - 0.5) - 0.28)
-        if math.hypot(cx, cy) > 0.22:
-            return 0, 0, 0, 0
-        r, dx, dy = math.hypot(x - 0.5, y - 0.5), x - 0.5, y - 0.5
-        spoke = r < 0.33 and ((abs(dy) < 0.05) or (abs(dx) < 0.05 and dy > 0))
-        if 0.27 < r < 0.37 or r < 0.1 or spoke:
-            return 255, 255, 255, 255
-        return int(38 + 80 * x), int(120 - 50 * x), int(225 - 20 * y), 255
+        at = int(x * full) * 4
+        return tuple(logo[int(y * full)][at:at + 4])
 
-    n, rows = 3, []
+    n, rows = max(3, math.ceil(full / size)), []  # so fein, dass jedes Pixel des Logos zählt
     for py in range(size):
         row = bytearray(b"\0")
         for px in range(size):

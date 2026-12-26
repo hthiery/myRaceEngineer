@@ -70,7 +70,7 @@ from myraceengineer.webserver import WebServer
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
                 **{f"/{name}": name for name in (
-                    "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
+                    "favicon.svg", "logo.svg", "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
                     "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
 STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
 STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat

@@ -1,5 +1,7 @@
 # myRaceEngineer
 
+<img src="docs/logo.svg" alt="myRaceEngineer" width="420">
+
 Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 ## Funktionen
