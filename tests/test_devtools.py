@@ -46,6 +46,7 @@ def wait_for(condition, seconds=5):
 
 def test_page_moves_to_a_free_port_when_the_next_one_is_taken(runtime):
     with socket.socket() as other:  # ein anderes Programm; unter Windows darf der Port nicht doppelt vergeben werden
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # wie jeder Webserver von Python
         other.bind(("127.0.0.1", 0))
         other.listen()
         port = other.getsockname()[1]
