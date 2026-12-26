@@ -1089,18 +1089,22 @@ function renderSides(side) {
   }
 }
 
-/** Funk-Anzeige in der Kopfzeile, solange eine Ansage zu hören ist. */
+/** Funk-Anzeige in der Mitte der Kopfzeile: grau, und bewegt, solange eine Ansage zu hören ist. */
 function renderOnAir(on) {
   document.getElementById("on-air").classList.toggle("is-on", !!on);
 }
 
-/** Hinweis auf die Funkstille in der Kopfzeile, auf jeder Seite; auch in der Box, solange noch keine Telemetrie kommt. */
+/** Funkstille (nur noch Wichtiges) oder Sprachansagen ausgeschaltet; in der Kopfzeile auf jeder Seite, auch in der Box, solange noch keine Telemetrie kommt. */
 function renderQuiet(s) {
-  document.getElementById("quiet-now").hidden = !s?.quiet;
+  const mute = s?.voice === false;  // ältere Anwendungen melden das nicht
+  document.getElementById("voice-off").hidden = !mute;
+  document.getElementById("quiet-now").hidden = mute || !s?.quiet;
 }
 /** Außerhalb der Live-Ansicht läuft der Datenstrom nicht. */
 async function checkQuiet() {
-  renderQuiet(await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null));
+  const s = await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null);
+  renderQuiet(s);
+  if (!live.stream) renderOnAir(s?.connected && s.on_air);
 }
 document.getElementById("quiet-now").addEventListener("click", async () => {
   await sendJSON("/api/button", "POST", { action: "quiet" }).catch(() => {});  // ohne Session ist sie ohnehin vorbei

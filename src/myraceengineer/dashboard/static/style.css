@@ -109,8 +109,8 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .tab[aria-selected="true"], .segmented button[aria-pressed="true"], .segmented select.is-on {
   color: var(--text-primary); box-shadow: inset 0 -3px 0 var(--me); border-radius: 0;
 }
-/* Funk: der Platz bleibt frei, damit beim Einblenden nichts springt. Bei Funkstille steht dort der Hinweis, solange nichts zu hören ist */
-.radio { display: inline-grid; justify-items: center; align-items: center; }
+/* Funk: immer sichtbar und genau in der Mitte, unabhängig von dem, was links und rechts steht */
+.radio { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-grid; justify-items: center; align-items: center; }
 .radio > * { grid-area: 1 / 1; }
 .quiet-now {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer;
@@ -121,11 +121,17 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .quiet-now:has(+ .is-on) { visibility: hidden; }
 .on-air {
   display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--hue-amber); background: color-mix(in srgb, var(--hue-amber) 18%, transparent);
-  font-size: 13px; font-weight: 700; visibility: hidden; opacity: 0; transition: opacity 0.15s, visibility 0.15s;
+  border: 1px solid var(--border); color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap;
 }
-.on-air.is-on { visibility: visible; opacity: 1; }
-.on-air i { width: 3px; height: 16px; border-radius: 2px; background: var(--hue-amber); transform: scaleY(0.25); }
+.on-air.is-on { border-color: var(--hue-amber); background: color-mix(in srgb, var(--hue-amber) 18%, transparent); color: var(--text-primary); }
+.on-air i { width: 3px; height: 16px; border-radius: 2px; background: currentColor; transform: scaleY(0.25); }
+.on-air.is-on i { background: var(--hue-amber); }
+/* Funkstille und "Stumm" ersetzen die ruhende Anzeige; was trotzdem zu hören ist, geht vor */
+.radio:has(> :is(.quiet-now, .voice-off):not([hidden])) .on-air:not(.is-on) { visibility: hidden; }
+.voice-off { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.voice-off[hidden] { display: none; }
+.voice-off .icon { width: 16px; height: 16px; }
+.on-air.is-on + .voice-off { visibility: hidden; }
 .on-air span { margin-left: 5px; }
 .on-air.is-on i { animation: on-air 0.7s ease-in-out infinite alternate; }
 .on-air i:nth-child(2) { animation-delay: -0.45s !important; }
@@ -134,8 +140,9 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .on-air i:nth-child(5) { animation-delay: -0.33s !important; }
 @keyframes on-air { to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .on-air.is-on i { animation: none; transform: scaleY(0.7); } }
-@media (max-width: 1100px) { .brand { order: -2; } .radio { order: -1; margin-left: auto; } }
-@media (max-width: 720px) { .radio { order: 1; } }
+/* Schmal: Symbol und Funk teilen sich die erste Zeile, der Rest folgt darunter */
+@media (max-width: 1240px) { .wip-badge { display: none; } }
+@media (max-width: 1100px) { .brand { flex: 0 0 100%; } .radio { top: 10px; transform: translateX(-50%); } }
 /* mit "Auto: Training" im Auswahlfeld: auf 1366 px soll die Kopfzeile einzeilig bleiben */
 @media (max-width: 1500px) {
   .topbar { column-gap: 14px; }
