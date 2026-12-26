@@ -1863,7 +1863,7 @@ function showDiscord(box, d) {
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
 
-/** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Startseite und Einstellungen zeigen dasselbe. */
+/** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Die Startseite zeigt die Leiste und nur Fehler als Text. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];
 const IR_STATES = ["waiting", ...IR_STEPS];
 /** Die Zustände über der Live-Ansicht, bis Telemetrie kommt; hervorgehoben ist der jetzige.
@@ -1905,6 +1905,7 @@ async function loadIracing() {
     box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
+  document.getElementById("start-ir").hidden = !["service", "library"].includes(state);  // alles andere zeigt die Leiste darüber
   const steps = c?.steps;
   live.unsupported = state === "unsupported";
   live.stage = steps ? Object.values(steps).filter(Boolean).length : null;
