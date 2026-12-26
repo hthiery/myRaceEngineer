@@ -1,7 +1,6 @@
 // Übersetzungen für das Dashboard (Deutsch / English)
 export const STRINGS = {
   de: {
-    "app.title": "myRaceEngineer",
     "nav.live": "Live",
     "nav.analysis": "Analyse",
     "wip.badge": "in Arbeit",
@@ -656,7 +655,6 @@ export const STRINGS = {
     "chart.liveDelta": "Delta (s)",
   },
   en: {
-    "app.title": "myRaceEngineer",
     "nav.live": "Live",
     "nav.analysis": "Analysis",
     "wip.badge": "in progress",

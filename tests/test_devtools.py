@@ -67,7 +67,7 @@ def test_page_only_runs_when_switched_on_and_only_locally(runtime):
     assert dev.url != server.url and dev.httpd.server_address[0] == "127.0.0.1"
     assert json.loads(call(server.url + "api/settings")[1])["dev_url"] == dev.url
     assert b"Entwickler" in call(dev.url)[1]
-    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == call(dev.url + "icons.svg")[0] == 200
+    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == call(dev.url + "icons.svg")[0] == call(dev.url + "favicon.svg")[0] == 200
     assert call(dev.url + "../settings.py")[0] == 404
     assert call(dev.url + "api/overview", Host="evil.example:80")[0] == 403
     assert call(dev.url + "api/alert", {"kind": None}, Origin="http://evil.example")[0] == 403

@@ -37,6 +37,7 @@ def test_static_files_served(server):
     srv, _ = server
     for path, ctype in [("/", "text/html"), ("/app.js", "javascript"), ("/style.css", "text/css"),
                         ("/i18n.js", "javascript"), ("/sw.js", "javascript"), ("/icons.svg", "image/svg+xml"),
+                        ("/favicon.svg", "image/svg+xml"), ("/tray.svg", "image/svg+xml"),
                         ("/barlow-400.woff2", "font/woff2"), ("/barlow-condensed-700.woff2", "font/woff2")]:
         status, content_type, body = get(srv, path)
         assert status == 200 and ctype in content_type and body
