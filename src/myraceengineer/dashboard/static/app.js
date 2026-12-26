@@ -1055,7 +1055,7 @@ function showLive(s) {
   const joined = s.connected && !live.last?.connected;
   live.last = s;
   renderSides(s.connected ? s.side : null);
-  renderOnAir(s.connected && s.on_air);
+  renderOnAir(s.on_air);
   renderQuiet(s);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
@@ -1104,8 +1104,20 @@ function renderQuiet(s) {
 async function checkQuiet() {
   const s = await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null);
   renderQuiet(s);
-  if (!live.stream) renderOnAir(s?.connected && s.on_air);
+  if (!live.stream) renderOnAir(s?.on_air);
 }
+/** Klick auf „Funk“: Funkcheck mit der eingestellten Stimme. Solange etwas zu hören ist, zählt der Klick nicht. */
+let radioCheckAt = 0;
+document.getElementById("on-air").addEventListener("click", async (e) => {
+  if (e.currentTarget.classList.contains("is-on") || Date.now() - radioCheckAt < 3000) return;
+  radioCheckAt = Date.now();
+  await sendJSON("/api/voice-test", "POST", {}).catch((err) => console.warn("Funkcheck:", err));
+  if (live.stream) return;
+  for (let i = 0; i < 20; i++) {  // ohne Datenstrom kommt der Zustand sonst nur jede Sekunde
+    await new Promise((done) => setTimeout(done, 250));
+    await checkQuiet();
+  }
+});
 document.getElementById("quiet-now").addEventListener("click", async () => {
   await sendJSON("/api/button", "POST", { action: "quiet" }).catch(() => {});  // ohne Session ist sie ohnehin vorbei
   await checkQuiet();
@@ -1115,7 +1127,7 @@ function renderFast() {
   live.frame = 0;
   const s = live.last;
   renderSides(s?.connected ? s.side : null);
-  renderOnAir(s?.connected && s.on_air);
+  renderOnAir(s?.on_air);
   if (!s?.connected) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
