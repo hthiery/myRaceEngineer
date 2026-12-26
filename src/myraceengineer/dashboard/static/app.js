@@ -1219,7 +1219,7 @@ function renderLive() {
   renderStartSession(s);
   const inSession = s.connected || beforeDriving(s);
   renderPresetWarning(inSession ? s.asetek : null);
-  renderDiscord(s.available && inSession ? s.discord : null);
+  renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
