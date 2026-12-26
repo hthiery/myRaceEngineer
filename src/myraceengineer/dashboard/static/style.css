@@ -290,11 +290,21 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 [data-ir-status]:empty { display: none; }
 .start-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .start-cards[hidden] { display: none; }
-/* Ohne Session stehen die Karten in der Mitte; sind sie höher als der Bildschirm, beginnt die Seite wie gewohnt oben */
+/* Ohne Session: Schritte oben, Uhr genau in der Mitte, Karten unten; der Tauschknopf vertauscht oben und unten. Reicht der Platz nicht, wächst die Seite */
 body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   display: flex; flex-direction: column; min-height: 100dvh;
   & main { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding-block: 20px; }
-  & #view-live { margin-block: auto; }
+  & #view-live { flex: 1 0 auto; display: grid; grid-template: minmax(min-content, 1fr) auto minmax(min-content, 1fr) / minmax(0, 1fr); gap: 14px; }
+  & #live-stage { grid-row: 1; align-self: start; }
+  & #wait-clock { grid-row: 2; align-self: center; }
+  & #live-waiting { grid-row: 3; align-self: end; }
+  /* mit Karte und auf dem Handy: die Uhr steht in der Mitte des freien Platzes, sonst würde die Seite zu lang */
+  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; }
+  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } }
+  @media (min-width: 1100px) and (min-height: 560px) {
+    &.is-flipped #live-stage { grid-row: 3; align-self: end; }
+    &.is-flipped #live-waiting { grid-row: 1; align-self: start; }
+  }
 }
 .start-weather { margin: 0; color: var(--text-secondary); }
 .start-weather .icon { margin-right: 6px; }
@@ -330,9 +340,8 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 .stage-bar .blocked b { background: var(--ref); color: #1b1b1b; }
 .stage-bar .off { border-style: dashed; opacity: .55; }
 .stage-bar:has(+ #live-waiting[hidden]) li { padding-block: 6px; font-size: 18px; }  /* über den Live-Werten ist weniger Platz */
-#live-stage:not([hidden]) + #live-waiting { margin-top: 14px; }
 /* Uhrzeit, solange gewartet wird; während der Fahrt steht sie neben der Restzeit */
-#wait-clock { margin: 0 0 14px; text-align: center; font-size: 40px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+#wait-clock { margin: 0; text-align: center; font-size: 60px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
 #view-live:has(#live-waiting[hidden]) #wait-clock { display: none; }
 #start-ir[hidden] { display: none; }
 #view-live[data-stage="3"] .live-top { opacity: .5; }  /* ausgestiegen: Abstände und Delta sind nicht mehr aktuell */
@@ -776,7 +785,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 /* Umgedreht: Listen oben, darunter Rundenband, Delta und Warnung am unteren Rand */
 #flip-toggle { display: none; }
 @media (min-width: 1100px) and (min-height: 560px) {
-  body:has(#view-live:not([hidden]) #live-content:not([hidden])) #flip-toggle { display: block; }
+  body:has(#view-live:not([hidden]) :is(#live-content, #live-waiting):not([hidden])) #flip-toggle { display: block; }
   .is-flipped:has(#view-live:not([hidden]) #live-content:not([hidden])) #live-warning { order: 1; }
   .is-flipped .live-bottom { order: -2; }
   .is-flipped .live-track { order: -1; }
