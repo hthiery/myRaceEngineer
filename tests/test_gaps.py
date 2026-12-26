@@ -4,11 +4,14 @@ from dataclasses import replace
 
 import pytest
 
+from myraceengineer.controller import LiveController
 from myraceengineer.engineer import RaceEngineer, spoken_name
 from myraceengineer.events import NeighbourPit
 from myraceengineer.live import LiveSession
+from myraceengineer.phrases import TEXT, VARIANTS
+from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
-from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
 
 
@@ -267,3 +270,37 @@ def test_ask_for_one_neighbour(mode):
     assert eng.ask_neighbour("behind", race, r) == "P4. Hinter dir sehe ich niemanden."
     assert eng.ask_neighbour("ahead", {**race, "position": 1, "ahead": None}, r) == "P1. Vor dir ist niemand."
     assert len(said) == 7
+
+
+@pytest.mark.parametrize("session_type, seen", [("Lone Qualify", False), ("Open Qualify", True)])
+def test_no_gaps_when_everyone_qualifies_alone(session_type, seen, tmp_path):
+    said = []
+    eng = RaceEngineer(NullSpeaker())
+    live = LiveSession(engineer=eng)
+    live.rivals.set_drivers(FIELD)
+    src = SimulatedSource(laps=2, realtime=False, seed=3, opponents=3, session_type="Practice")
+    store = SettingsStore(tmp_path / "s.json")
+    store.update({"voice": {"enabled": True}})
+    ctl = LiveController(store, live, eng, src.session_info(), lambda v: CallbackSpeaker(lambda text, prio: said.append(text)))
+    ctl.start()
+    ctl.set_session_type(session_type)
+    cars, me = [CarState(0, "0", "Ich", 3, 0.5), CarState(1, "1", "Müller", 3, 0.495), CarState(2, "2", "Schmidt", 3, 0.53)], 0
+    last = -1.0
+    for s in src.samples():
+        live.process(s)
+        if s.session_time - last >= 0.25:
+            last = s.session_time
+            pos = (s.lap + s.lap_dist_pct)
+            field = [replace(c, lap=int(pos + d), pct=(pos + d) % 1.0) for c, d in zip(cars, (0.0, -0.005, 0.03))]
+            live.update_cars(field, me)
+    gaps = live.snapshot()["gaps"]
+    assert bool(gaps and gaps["behind"]) == seen
+    assert any(t in said for t in close_texts()) == seen
+    assert any(" von 4." in t for t in said)  # der Platz nach Bestzeit bleibt
+    ctl.set_session_type("Race")
+    assert live.alone is False
+    ctl.close()
+
+
+def close_texts():
+    return [TEXT["de"]["close_behind"], *VARIANTS["de"].get("close_behind", ())]

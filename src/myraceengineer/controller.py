@@ -52,6 +52,7 @@ class LiveController:
         self.session_type = info.session_type
         if self.session_type is not None:  # sonst fehlt beim Einstieg direkt ins Rennen das Grün
             session.race = briefing.is_race(self.session_type)
+        session.alone = briefing.is_alone(self.session_type)
         self.mode = effective_mode(store.get()["mode"]["active"], self.session_type)
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
@@ -226,6 +227,7 @@ class LiveController:
             return
         self.session_type = session_type
         self.session.race = briefing.is_race(session_type)
+        self.session.alone = briefing.is_alone(session_type)
         self._update_mode(self.store.get())
         if self._preset_waits:
             self.announce_preset()

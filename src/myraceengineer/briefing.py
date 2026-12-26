@@ -26,6 +26,11 @@ def is_race(session_type: str | None) -> bool:
     return "race" in (session_type or "").lower()
 
 
+def is_alone(session_type: str | None) -> bool:
+    """Einzel-Qualifying ("Lone Qualify"): Jeder fährt für sich, die anderen Autos sind nicht auf deiner Strecke."""
+    return "lone" in (session_type or "").lower()
+
+
 def on_grid(raw: dict) -> bool:
     """Steht das Auto vor dem Rennstart im Grid? Nicht in der Box und nicht mehr in der Einführungsrunde."""
     return (is_race(raw.get("session_type")) and raw.get("state") in GRID_STATES and not raw.get("on_pit_road")

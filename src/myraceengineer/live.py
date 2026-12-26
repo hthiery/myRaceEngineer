@@ -78,6 +78,7 @@ class LiveSession:
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
+        self.alone = False  # Einzel-Qualifying, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
@@ -206,13 +207,14 @@ class LiveSession:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
             lap_time = self._gap_lap_time()
-            events = self.gaps.update(cars, player_idx, lap_time)
+            near = [c for c in cars if c.idx == player_idx] if self.alone else cars  # wer wirklich um dich herum fährt
+            events = self.gaps.update(near, player_idx, lap_time)
             self._check_rejoin(cars, player_idx, lap_time)
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
-                self.hazards.on_cars(self._last.session_time, cars, player_idx, self._length)
+                self.hazards.on_cars(self._last.session_time, near, player_idx, self._length)
             if self.engineer is not None:
-                self.engineer.contacts.on_cars(cars, player_idx)
+                self.engineer.contacts.on_cars(near, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind)
                     self.engineer.on_traffic(self._with_nicknames(events.traffic, cars))
@@ -222,6 +224,9 @@ class LiveSession:
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         """Boxenausfahrt: Strecke frei oder wer kommt."""
         s, info = self._last, self._pit_info
+        if self.alone:  # es kommt niemand
+            self.rejoin.view, self.gaps.told = None, set()
+            return
         if s is None or info is None:
             return
         race, ref = self.gaps.race if self.race is None else self.race, self.reference
