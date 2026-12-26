@@ -90,6 +90,12 @@ def test_unknown_callout_kind_does_not_cost_the_selection(tmp_path, capsys):
     assert SettingsStore(path).get()["callouts"] == data and not capsys.readouterr().out
 
 
+def test_unknown_muted_kind_does_not_cost_the_others(tmp_path):
+    path = write(tmp_path, {"version": VERSION, "engineer": {"muted": ["fuel", "neu"], "sectors": 5}})
+    data = SettingsStore(path).get()["engineer"]
+    assert data["muted"] == ["fuel"] and data["sectors"] == 5
+
+
 def test_unknown_field_of_a_friend_does_not_cost_the_list(tmp_path, capsys):
     friends = [{"iracing_name": "Ada Beispiel", "nickname": "Ada", "neu": "x"}, {"iracing_name": "Bo Muster", "neu": "y"}]
     path = write(tmp_path, {"version": VERSION, "friends": {"list": friends}})

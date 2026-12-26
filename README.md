@@ -22,7 +22,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
-- Je Modus wählbar, was angesagt wird; jede Ansage lässt sich in den Einstellungen anhören
+- Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
 
 **Im Rennen**
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
