@@ -108,6 +108,27 @@ def test_laps_to_go():
     assert laps_to_go(replace(s, session_time_remain=None), 90.0) is None
 
 
+def test_tile_warns_when_fuel_runs_low():
+    tracker = FuelTracker()
+    tracker.usage.append(2.0)
+    tracker.lap_times.append(90.0)
+    base = replace(next(iter(SimulatedSource().samples())), lap=3, session_time_remain=None, session_laps_remain=None, on_pit_road=False)
+
+    def warn(laps_left, pct=0.0, to_go=None, **kw):
+        s = replace(base, fuel_level=laps_left * 2.0, lap_dist_pct=pct, session_laps_remain=to_go, **kw)
+        return tracker.status(s)["warn"]
+
+    assert [warn(x) for x in (2.6, 2.4, 2.25)] == [None, "low", "low"]
+    assert warn(2.1) == "last" and warn(1.5, pct=0.6) == "last"  # nach der Runde bleiben 1,1
+    assert warn(1.75, pct=0.5) == "last"  # leicht darüber, dieselbe Runde: bleibt
+    assert warn(1.75, pct=0.5, lap=4) == "low"
+    assert warn(1.0, on_pit_road=True) == "low"  # beim Tanken nicht blinken
+    assert warn(20.0) is None  # nachgetankt
+    # Ziel: reicht mit Reserve, reicht knapp, reicht nicht
+    assert [warn(x, to_go=2, lap=9) for x in (2.4, 2.1, 1.9)] == [None, "low", "last"]
+    assert FuelTracker().status(base)["warn"] is None  # noch nichts gemessen
+
+
 def test_refuel_and_pit_laps_ignored():
     tracker = FuelTracker()
     live, _, _ = drive(laps=2, fuel=40.0)

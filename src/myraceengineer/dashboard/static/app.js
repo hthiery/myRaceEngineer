@@ -454,7 +454,10 @@ function renderIncidents(s) {
 }
 
 function renderFuel(fuel) {
-  document.getElementById("live-fuel-row").hidden = !fuel;
+  const row = document.getElementById("live-fuel-row");
+  row.hidden = !fuel;
+  row.classList.toggle("is-low", fuel?.warn === "low");
+  row.classList.toggle("is-last", fuel?.warn === "last");
   if (!fuel) return;
   const { laps_left: left, laps_to_go: goal, to_add: add } = fuel;
   const known = left != null, target = known && goal != null;
