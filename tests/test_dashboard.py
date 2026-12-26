@@ -151,6 +151,7 @@ def test_live_stream_ends_with_server(recorded_session):
 
 def test_taken_port_is_refused(tmp_path):
     with socket.socket() as other:
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # wie jeder Webserver von Python
         other.bind(("127.0.0.1", 0))
         other.listen()
         with pytest.raises(OSError):
