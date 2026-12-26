@@ -153,6 +153,17 @@ def test_sharing_on_the_network_rebinds_the_dashboard(make_app):
         validate({"app": {"lan": "ja"}})
 
 
+def test_rebinding_works_while_a_live_view_is_open(make_app):
+    app = make_app()
+    port = app.port
+    for lan, host in ((True, "0.0.0.0"), (False, "127.0.0.1")):
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/live/stream", timeout=5) as stream:
+            assert stream.readline()
+            app.store.update({"app": {"lan": lan}})
+            assert wait_for(lambda: app.runtime.server is not None and app.runtime.server.host == host)
+        assert app.runtime.server.port == port
+
+
 def test_second_start_only_opens_the_dashboard(make_app, tmp_path):
     app = make_app()
     args = SimpleNamespace(port=app.port, config=str(tmp_path / "x.json"), data_dir=str(tmp_path), no_browser=False)

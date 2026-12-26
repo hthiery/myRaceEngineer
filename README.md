@@ -205,5 +205,6 @@ src/myraceengineer/
     garage61.py             Anbindung an Garage61
     imports.py              Import heruntergeladener Runden (CSV/JSON)
   Oberfläche
+    webserver.py            Webserver für Dashboard und Entwickler-Seite, lehnt belegte Ports ab
     dashboard/              Webserver und Browser-Oberfläche
 ```

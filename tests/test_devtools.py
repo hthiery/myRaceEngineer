@@ -1,5 +1,6 @@
 import json
 import os
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -41,6 +42,19 @@ def wait_for(condition, seconds=5):
     while not condition() and time.monotonic() < end:
         time.sleep(0.02)
     assert condition()
+
+
+def test_page_moves_to_a_free_port_when_the_next_one_is_taken(runtime):
+    with socket.socket() as other:  # ein anderes Programm; unter Windows darf der Port nicht doppelt vergeben werden
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        dev = devtools.DevServer(runtime.dev, port)
+        try:
+            assert dev.httpd.server_address[1] != port
+            assert b"Entwickler" in call(dev.url)[1]
+        finally:
+            dev.stop()
 
 
 def test_page_only_runs_when_switched_on_and_only_locally(runtime):
