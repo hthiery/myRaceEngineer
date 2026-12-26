@@ -88,6 +88,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "lap": lambda e: e._say(e._t["lap"].format(n=5, time=speak_lap_time(88.3, e.lang)) + " "
                             + e._t["new_best"].format(amount=speak_amount(0.2, e.lang)), 1, "laps"),
     "corner": lambda e: e._say(e._t["tip"].format(n=3, tips=e._t["tip_brake_later"].format(m=10)), 1, "corners"),
+    "gear": lambda e: e._say(e._t["gear_wrong"].format(n=3, gear=e._t["gear_3"]), 1, "corners"),
     "leader": _traffic("behind", "leader"), "lapping": _traffic("behind", "lapping"),
     "faster_class": _traffic("behind", "faster_class"), "lapped": _traffic("ahead", "lapped"),
     "slower_class": _traffic("ahead", "slower_class"),
@@ -141,7 +142,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
 
 # Ansageart aus den Einstellungen -> ihre Beispiele; bei "contact" kommt der Ton dazu
 KINDS = {
-    "sectors": ("sector",), "laps": ("lap",), "corners": ("corner",), "fuel": ("fuel",),
+    "sectors": ("sector",), "laps": ("lap",), "corners": ("corner", "gear"), "fuel": ("fuel",),
     "incidents": ("incident", "limit", "penalty"), "contact": ("contact_hit", "contact_own"), "gaps": ("gaps", "close_behind", "pit_in_ahead", "pit_in_behind"),
     "traffic": ("leader", "lapping", "faster_class", "lapped", "slower_class"),
     "pit": ("pit_window", "pit_next", "pit_box", "pit_entry_mark", "pit_approach", "pit_speeding", "pit_stall", "pit_repair", "pit_service", "pit_soon", "pit_go", "pit_limiter_off", "pit_limiter_late", "pit_exit"),

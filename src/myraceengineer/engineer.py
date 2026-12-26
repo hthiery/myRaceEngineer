@@ -9,7 +9,7 @@ Ansagen:
            früher aufs Gas. Entweder in der nächsten Runde kurz vor der Kurve ("before")
            oder direkt nach der Runde ("after"). Gleich nach einer Kurve mit Tipp folgt das
            Ergebnis: besser oder langsamer als in der vorigen Runde, und ob der Bremspunkt
-           gegenüber der Referenz gut, zu früh oder zu spät war. Keine Tipps nach Ausrutschern, in Boxenrunden
+           gegenüber der Referenz gut, zu früh oder zu spät war. War es der falsche Gang, kommt der richtige. Keine Tipps nach Ausrutschern, in Boxenrunden
            und wenn die laufende Runde schon verloren ist.
 """
 
@@ -18,7 +18,7 @@ from __future__ import annotations
 import random
 import time
 from bisect import bisect_left
-from collections import deque
+from collections import Counter, deque
 
 from myraceengineer import penalties
 from myraceengineer.discord import sayable_name
@@ -114,6 +114,8 @@ BIG_THROTTLE_DIFF = 60.0  # m, ebenso
 VERDICT_AFTER_APEX_S = 1.0  # s nach dem Scheitel kommt das Urteil über die Bremsung frühestens
 VERDICT_MIN_DIFF = 4.0  # km/h am Scheitel, darunter war die Bremsung richtig
 VERDICT_MAX_DIFF = 35.0
+GEAR_WINDOW_S = (-0.3, 0.7)  # um den Scheitel: Hier zählt der Gang, zurückgeschaltet ist dann schon
+GEAR_SHARE = 0.75  # so eindeutig muss er dort anliegen, sonst wird gerade geschaltet
 CUE_REARM_S = 5.0  # s vor dem Bremspunkt wird das Bremssignal vorbereitet
 CUE_BRAKING = 0.1  # wer schon bremst, braucht kein Signal mehr
 CUE_MIN_SPEED = 0.75  # deutlich langsamer als die Referenz: ihr Bremspunkt passt nicht
@@ -151,6 +153,15 @@ def spoken_name(name: str) -> str:
 def _effort(time_s: list[float], brake: list[float], a: int, b: int) -> float:
     """Bremsdruck mal Zeit zwischen zwei Messpunkten."""
     return sum(brake[i] * (time_s[i + 1] - time_s[i]) for i in range(a, min(b, len(time_s) - 1)))
+
+
+def _main_gear(gears: list[float]) -> int | None:
+    """Der Gang, der fast durchgehend eingelegt ist; Leerlauf beim Schalten und unbekannte Gänge (0) zählen nicht."""
+    known = Counter(int(g) for g in gears if g > 0)
+    if not known:
+        return None
+    gear, n = known.most_common(1)[0]
+    return gear if n >= GEAR_SHARE * known.total() else None
 
 
 def _fuel_enough(fuel: dict) -> bool | None:
@@ -217,6 +228,7 @@ class RaceEngineer:
         self._now_time: list[float] = []
         self._now_brake: list[float] = []  # %
         self._now_speed: list[float] = []  # km/h
+        self._now_gear: list[float] = []
         # Letzter brauchbarer Vergleich je Kurve (für die Abfrage), gilt für eine Referenz
         self._compared: dict[int, CornerComparison] = {}
         self._compared_ref: ReferenceLap | None = None
@@ -234,7 +246,10 @@ class RaceEngineer:
         self._brake_trace: LapTrace | None = None
         self._brake_points: list[tuple[float, float, float]] = []  # Position, Zeit und Tempo der Referenz
         self._brake_checks: list[tuple[Corner, float]] = []  # Kurve und Stelle für das Urteil
+        self._gear_checks: list[tuple[Corner, float]] = []  # ebenso für Kurven ohne Bremspunkt: dort zählt nur der Gang
         self._brake_judged: set[int] = set()
+        self._gear_verdicts: dict[int, int] = {}  # Kurve -> richtiger Gang, kommt mit dem Ergebnis zum Tipp
+        self.gear_feedback = True
         self._brake_verdicts: dict[int, tuple[str, int]] = {}
         self.brake_feedback = True
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
@@ -277,6 +292,7 @@ class RaceEngineer:
         driver: str | None = None,
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
+        gear_feedback: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
     ) -> None:
@@ -317,6 +333,8 @@ class RaceEngineer:
             self.brake_lead = brake_lead
         if brake_feedback is not None:
             self.brake_feedback = brake_feedback
+        if gear_feedback is not None:
+            self.gear_feedback = gear_feedback
         if contact_comments is not None:
             self.contact_comments = contact_comments
         if contact_texts is not None:
@@ -440,7 +458,9 @@ class RaceEngineer:
             self._brake_ref, self._brake_trace, self._brake_done = ref, trace, None
             self._brake_points = [(z, trace.time_at(z), trace.channel_at("speed_kmh", z)) for z, _ in zones]
             self._brake_checks = [(c, self._verdict_pct(trace, c)) for _, c in zones]
-            self._brake_judged = {c.number for c, check in self._brake_checks if s.lap_dist_pct >= check}
+            braked = {c.number for _, c in zones}
+            self._gear_checks = [(c, self._verdict_pct(trace, c)) for c in corners if zones and c.number not in braked]
+            self._brake_judged = {c.number for c, check in self._brake_checks + self._gear_checks if s.lap_dist_pct >= check}
         if not self._brake_points:
             return
         trace = self._brake_trace
@@ -449,8 +469,8 @@ class RaceEngineer:
         k = min(range(len(waits)), key=waits.__getitem__)
         if self.brake_cue is not None:
             self._cue_brake(s, k, waits[k])
-        if self.brake_feedback:
-            self._judge_braking(s.lap_dist_pct, now, waits[k])
+        if self.brake_feedback or self.gear_feedback:
+            self._judge_driving(s.lap_dist_pct, now, waits[k])
 
     def _verdict_pct(self, trace: LapTrace, c: Corner) -> float:
         """Stelle für das Urteil: Kurvenende, früher nur, wenn es sonst ins nächste Bremssignal liefe."""
@@ -478,26 +498,46 @@ class RaceEngineer:
         if not self.quiet and s.brake < CUE_BRAKING and s.speed_kmh >= CUE_MIN_SPEED * ref_speed:
             self.brake_cue.play()
 
-    def _judge_braking(self, pct: float, now: float, until_brake: float) -> None:
-        """Am Ende der Kurve: richtig, zu viel oder zu wenig gebremst?"""
-        for c, check in self._brake_checks:
+    def _judge_driving(self, pct: float, now: float, until_brake: float) -> None:
+        """Am Ende der Kurve: richtig, zu viel oder zu wenig gebremst? Und war es der richtige Gang?"""
+        for c, check in self._brake_checks + self._gear_checks:
             if pct < check or c.number in self._brake_judged:
                 continue
             self._brake_judged.add(c.number)
             verdict = self._brake_verdict(c, check)
             if verdict is None:
                 continue
-            key, speed = verdict
-            if c.number in self._given and c.number not in self._judged:
-                self._brake_verdicts[c.number] = verdict  # kommt mit dem Ergebnis zum Tipp
+            gear = self._right_gear(c, check) if self.gear_feedback else None
+            braked = self.brake_feedback and any(c is x for x, _ in self._brake_checks)
+            if c.number in self._given and c.number not in self._judged:  # kommt mit dem Ergebnis zum Tipp
+                if braked:
+                    self._brake_verdicts[c.number] = verdict
+                if gear:
+                    self._gear_verdicts[c.number] = gear
                 continue
-            text = self._t[key].format(v=speed)
-            # Nie in das nächste Signal oder einen Tipp hinein: dann entfällt das Urteil
-            ends = len(text) / self._chars_per_s + 0.5
+            key, speed = verdict
+            texts = [self._t[key].format(v=speed)] if braked else []
+            if gear:
+                text = self._t["gear_wrong"].format(n=c.number, gear=self._t[f"gear_{gear}"])
+                both = [f"{texts[0]} {text}"] if texts and key != "braked_ok" else []
+                texts = [*both, text, *texts]
+            # Nie in das nächste Signal oder einen Tipp hinein: dann das Kürzere oder gar nichts
             tips = [(self._brake_trace.time_at(tip[0]) - now) % self._brake_trace.lap_time
                     for tip in self.pending_tips if not tip[3]]
-            if ends < min([until_brake - self.brake_lead, *tips]):
+            left = min([until_brake - self.brake_lead, *tips])
+            text = next((t for t in texts if len(t) / self._chars_per_s + 0.5 < left), None)
+            if text:
                 self._say(text, PRIO_SECTOR, "result")
+
+    def _right_gear(self, c: Corner, check: float) -> int | None:
+        """Gang der Referenz am Scheitel, wenn es deiner nicht war. None auch, wenn du in der Kurve schneller warst als sie."""
+        ref, start = self._brake_trace, c.start_pct
+        if self._time_now(check) - self._time_now(start) <= ref.time_at(check) - ref.time_at(start):
+            return None
+        a, b = (ref.pct_at(ref.time_at(c.apex_pct) + s) for s in GEAR_WINDOW_S)
+        want = _main_gear(ref.channels["gear"][bisect_left(ref.pct, a):bisect_left(ref.pct, b) + 1])
+        mine = _main_gear(self._now_gear[bisect_left(self._now_pct, a):bisect_left(self._now_pct, b) + 1])
+        return want if want and mine and want != mine and f"gear_{want}" in TEXT[self.lang] else None
 
     def _brake_verdict(self, c: Corner, check: float) -> tuple[str, int] | None:
         """Maßstab ist das Tempo am Scheitel: Dafür wird gebremst, und es hängt nicht vom Pedal ab."""
@@ -559,15 +599,16 @@ class RaceEngineer:
             return
         if prev_pct - pct > 0.5:  # Linie überfahren
             self._now_pct, self._now_time, self._now_incidents = [prev_pct - 1.0], [prev_time], []
-            self._now_brake, self._now_speed = [0.0], [s.speed_kmh]
-            self._brake_judged, self._brake_verdicts = set(), {}
+            self._now_brake, self._now_speed, self._now_gear = [0.0], [s.speed_kmh], [s.gear]
+            self._brake_judged, self._brake_verdicts, self._gear_verdicts = set(), {}, {}
         elif pct - prev_pct > 0.05 or prev_pct - pct > 0.001:  # Sprung oder zurückgesetzt
-            self._now_pct, self._now_time, self._now_brake, self._now_speed = [], [], [], []
+            self._now_pct, self._now_time, self._now_brake, self._now_speed, self._now_gear = [], [], [], [], []
         if not self._now_pct or pct > self._now_pct[-1]:
             self._now_pct.append(pct)
             self._now_time.append(s.session_time)
             self._now_brake.append(s.brake * 100)
             self._now_speed.append(s.speed_kmh)
+            self._now_gear.append(s.gear)
 
     def _time_now(self, pct: float) -> float | None:
         """Zeitpunkt, zu dem in der laufenden Runde pct erreicht wurde."""
@@ -601,6 +642,10 @@ class RaceEngineer:
             if verdict is not None and not (brake and verdict[0] == "braked_ok"):
                 text = self._t.plain(verdict[0]).format(v=verdict[1]).rstrip(".")
                 text = text[0].lower() + text[1:]
+                brake = brake + self._t["join"] + text if brake else text
+            gear = self._gear_verdicts.pop(n, None)
+            if gear:
+                text = self._t["result_gear"].format(gear=self._t[f"gear_{gear}"])
                 brake = brake + self._t["join"] + text if brake else text
             gain = (before.time_at(check) - before.time_at(c.start_pct)) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"

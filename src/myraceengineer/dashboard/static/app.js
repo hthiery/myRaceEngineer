@@ -1635,6 +1635,8 @@ function fillSettings() {
   field("engineer.brake_cue").value = st.engineer.brake_cue ?? "voice";
   field("engineer.brake_lead").value = st.engineer.brake_lead ?? 0.3;
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
+  field("engineer.gear_feedback").checked = !!st.engineer.gear_feedback;
+  field("engineer.gear_feedback").disabled = !("gear_feedback" in st.engineer);  // älterer Server
   document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
   document.getElementById("set-ask-hint").textContent = buttonHint();
@@ -1937,6 +1939,7 @@ function collectSettings() {
         brake_lead: Number(field("engineer.brake_lead").value),
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
+      ...("gear_feedback" in settingsUI.data.settings.engineer ? { gear_feedback: field("engineer.gear_feedback").checked } : {}),
     },
     ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.entries(settingsUI.data.settings.alerts).map(([key, old]) => [key,
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
