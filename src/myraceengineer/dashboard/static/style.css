@@ -157,6 +157,9 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .integrations [data-level="ok"] { color: var(--good); }
 .integrations [data-level="wait"] { color: var(--hue-amber); }
 .integrations [data-level="bad"] { color: var(--bad); }
+/* Discord im Sprachkanal: ausgefüllt, damit es sich nicht nur in der Farbe von "verbunden" unterscheidet */
+.integrations [data-level="ok"][data-in-channel] { background: var(--good); color: var(--surface-1); }
+.integrations [data-level="ok"][data-in-channel]:hover { background: color-mix(in srgb, var(--good) 85%, var(--text-primary)); }
 .icon-btn {
   min-width: 34px; height: 30px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--surface-1); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer;

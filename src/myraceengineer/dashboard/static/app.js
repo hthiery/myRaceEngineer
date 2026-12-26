@@ -2028,11 +2028,16 @@ function discordText(d) {
   const people = d.in_channel ? `: ${d.members.map((m) => m.name).join(", ")}` : "";
   return [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
 }
+/** Symbol in der Titelleiste; im Sprachkanal ist es ausgefüllt. */
+function markDiscordState(d) {
+  markIntegration("discord", discordLevel(d), discordText(d));
+  document.querySelector('[data-integration="discord"]').toggleAttribute("data-in-channel", d.state === "ok" && !!d.in_channel);
+}
 function showDiscord(box, d) {
   const level = discordLevel(d), text = discordText(d);
   box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
   if (box.textContent !== text) box.textContent = text;
-  markIntegration("discord", level, text);
+  markDiscordState(d);
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
@@ -2188,7 +2193,7 @@ async function markG61() {  // der Server fragt Garage61 höchstens alle 5 Minut
 }
 async function markDiscord() {
   const d = await getJSON("/api/discord").catch(() => null);
-  if (d?.state) markIntegration("discord", discordLevel(d), discordText(d));
+  if (d?.state) markDiscordState(d);
   else markIntegration("discord", "off", t("dc.restart"));
 }
 function markIntegrations() {
