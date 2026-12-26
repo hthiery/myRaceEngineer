@@ -7,7 +7,7 @@ const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender 
   flag_red: "Rot", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Schwarz (Disqualifikation)",
   car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" };
 const CALLOUTS = {
-  "Runden und Kurven": { sector: "Sektor", lap: "Neue Bestzeit", corner: "Kurven-Tipp" },
+  "Runden und Kurven": { sector: "Sektor", lap: "Neue Bestzeit", corner: "Kurven-Tipp", gear: "Falscher Gang" },
   "Spotter": { spot_left: "Links", spot_right: "Rechts", spot_both: "Drei nebeneinander", spot_left2: "Zwei links", spot_still_left: "Immer noch links", spot_clear: "Frei" },
   "Flaggen": { flag_green: "Grün, los", flag_yellow: "Gelb", flag_yellow_at: "Gelb mit Entfernung", flag_hazard: "Gefahrenstelle", flag_clear: "Strecke frei", flag_blue: "Blau", flag_white: "Letzte Runde", flag_checkered: "Zielflagge", flag_red: "Rot", flag_debris: "Trümmer", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Disqualifikation" },
   "Schäden und Motor": { car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" },

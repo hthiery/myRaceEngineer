@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 import time
 from collections.abc import Callable
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.imports import other_car
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
@@ -369,6 +371,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
+            gear_feedback=e["gear_feedback"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"],
         )
 
@@ -409,6 +412,8 @@ class LiveController:
                     lap, info = None, None
                 else:
                     entry, lap = found
+                    if other_car(entry, meta):  # dessen Gänge sagen für dein Auto nichts aus
+                        lap = replace(lap, samples=[replace(s, gear=0) for s in lap.samples])
                     info = {"driver": entry["driver"], "lap_id": entry["id"]}
                     status = {"state": "ok", **info, "lap_time": entry["lap_time"]}
             if generation != self._ref_generation:

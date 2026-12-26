@@ -41,6 +41,7 @@ def test_validate_defaults_and_partial():
     {"engineer": {"brake_cue": "horn"}},
     {"engineer": {"brake_lead": 5}},
     {"engineer": {"brake_feedback": "ja"}},
+    {"engineer": {"gear_feedback": 1}},
     {"garage61": {"drivers": "team"}},
     {"garage61": {"team": "../x"}},
     {"garage61": {"lap_id": "abc"}},

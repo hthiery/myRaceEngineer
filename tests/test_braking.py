@@ -7,9 +7,9 @@ from dataclasses import replace
 
 import pytest
 
-from myraceengineer.analysis import corner_exit
+from myraceengineer.analysis import LapTrace, corner_exit
 from myraceengineer.controller import LiveController
-from myraceengineer.engineer import RaceEngineer
+from myraceengineer.engineer import RaceEngineer, _main_gear
 from myraceengineer.laps import LapDetector, ReferenceLap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
@@ -92,6 +92,77 @@ def test_verdict_can_be_switched_off(lap):
         eng.on_sample(s, None, ref)
 
 
+def wrong_gear(lap, corner, by=1, slow=1.05):
+    """In einer Kurve ein anderer Gang als die Referenz, die ganze Runde etwas langsamer."""
+    t0 = lap.samples[0].session_time
+    return lambda s: replace(s, session_time=t0 + (s.session_time - t0) * slow,
+                             gear=s.gear + by if corner.start_pct <= s.lap_dist_pct <= corner.end_pct else s.gear)
+
+
+@pytest.fixture(scope="module")
+def corner(lap):
+    return drive(lap)[0]._brake_checks[1][0]
+
+
+def gear_at(lap, corner):
+    return min(lap.samples, key=lambda s: abs(s.lap_dist_pct - corner.apex_pct)).gear
+
+
+ORDINALS = ["ersten", "zweiten", "dritten", "vierten", "fünften", "sechsten"]
+
+
+def test_wrong_gear_is_told_after_the_corner(lap, corner):
+    told = [t for t in drive(lap, wrong_gear(lap, corner))[2] if "Gang" in t]
+    assert told == [f"Nimm Kurve {corner.number} im {ORDINALS[gear_at(lap, corner) - 1]} Gang."]
+    assert not any("Gang" in t for t in drive(lap, wrong_gear(lap, corner, by=0))[2])
+
+
+def test_gear_does_not_matter_when_you_were_faster(lap, corner):
+    assert not any("Gang" in t for t in drive(lap, wrong_gear(lap, corner, slow=0.98))[2])
+
+
+def test_unknown_gears_and_shifting_are_ignored():
+    assert _main_gear([0, 0]) is None and _main_gear([]) is None
+    assert _main_gear([3] * 9 + [0] * 5 + [2]) == 3  # Leerlauf beim Schalten zählt nicht
+    assert _main_gear([3, 3, 2, 2]) is None
+
+
+def test_reference_without_gears_is_silent(lap, corner):
+    ref = ReferenceLap(replace(lap, samples=[replace(s, gear=0) for s in lap.samples]))
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(), track_length_m=LENGTH)
+    eng.configure(mode="coaching")
+    for s in lap.samples:
+        eng.on_sample(wrong_gear(lap, corner)(s), None, ref)
+    assert said and not any("Gang" in t for t in said)
+
+
+def test_gear_and_braking_verdicts_are_switched_separately(lap, corner):
+    def said(**cfg):
+        out = []
+        eng = RaceEngineer(CallbackSpeaker(lambda text, prio: out.append(text)), callouts=set(), track_length_m=LENGTH)
+        eng.configure(mode="coaching", **cfg)
+        ref = ReferenceLap(lap)
+        for s in lap.samples:
+            eng.on_sample(wrong_gear(lap, corner)(s), None, ref)
+        return out
+    assert len(said(brake_feedback=False)) == 1 and "Gang" in said(brake_feedback=False)[0]
+    assert said(gear_feedback=False) and not any("Gang" in t for t in said(gear_feedback=False))
+    assert said(brake_feedback=False, gear_feedback=False) == []
+
+
+def test_gear_joins_the_result_of_a_tip(lap, corner):
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"corners"}, track_length_m=LENGTH)
+    eng.configure(mode="coaching")
+    eng._last_trace, eng._given = LapTrace.from_lap(lap), {corner.number: corner}
+    ref = ReferenceLap(lap)
+    for s in lap.samples:
+        eng.on_sample(wrong_gear(lap, corner)(s), None, ref)
+    told = [t for t in said if "Gang" in t]
+    assert len(told) == 1 and told[0].startswith(f"Kurve {corner.number}") and "nimm sie im" in told[0]
+
+
 def test_tones_until_the_word_is_ready():
     with wave.open(io.BytesIO(tone_wav(50))) as f:
         assert f.getnframes() / f.getframerate() == pytest.approx(TONE_LEAD_S + 0.25, abs=0.01)
@@ -145,3 +216,24 @@ def test_verdict_waits_for_the_end_of_the_corner(lap):
         # am Kurvenende, oder früher, weil sonst das nächste Signal dazwischenkäme
         assert at >= end - 0.05 or until_brake < 6.0
         assert at >= apex + 0.9 or check >= min(corner.end_pct, 0.995) - 0.001
+
+
+@pytest.mark.parametrize("file_car, known", [("Ganz anderes Auto", False), ("", True)])
+def test_gears_of_another_car_are_dropped(lap, file_car, known):
+    class Garage:
+        has_imports = True
+
+        def chosen_reference(self, meta, g61):
+            return {"id": "import-1", "driver": "Ana", "lap_time": lap.lap_time, "file_car": file_car}, lap
+
+    store = SettingsStore(None)
+    store.update({"voice": {"enabled": False}, "garage61": {"reference": "garage61"}})
+    info = SimulatedSource().session_info()
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
+    ctl = LiveController(store, LiveSession(None, info=info, engineer=eng), eng, info, lambda v: CallbackSpeaker(lambda *a: None),
+                         garage61=Garage())
+    ctl.start()
+    ctl._ref_thread.join(5)
+    assert ctl.reference_status["state"] == "ok"
+    assert any(s.gear for s in ctl._g61_ref[0].samples) is known
+    ctl.close()
