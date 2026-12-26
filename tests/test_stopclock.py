@@ -4,7 +4,7 @@ import pytest
 
 from myraceengineer.pit import PitWatcher
 from myraceengineer.stopclock import StopClock
-from tests.test_pit import LANE, sample
+from test_pit import LANE, sample
 
 DT = 0.25
 
