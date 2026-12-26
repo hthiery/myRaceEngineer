@@ -106,7 +106,7 @@ mre voices                       # installierte Windows-Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 
-Ohne iRacing: In der Live-Ansicht des Dashboards startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
+Ohne iRacing: In den Einstellungen des Dashboards, Reiter „Dashboard“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
 
 Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
 
