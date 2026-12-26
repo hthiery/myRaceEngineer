@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import threading
 from bisect import bisect_left
-from collections.abc import Sequence
+from collections import OrderedDict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -340,11 +342,40 @@ def compare(a: LapTrace, b: LapTrace, points: int = 500) -> dict[str, list[float
 ALLTIME_DIR = "_alltime"  # ohne session.json direkt darin, zählt also nicht als Session
 
 
+KEEP_TRACES = 8  # ganze Runden, je etwa 2 MB
+KEEP_SECTORS = 5000  # Runden, von denen nur die Sektorzeiten bleiben
+
+
+class _Recent:
+    """Die zuletzt benutzten Ergebnisse, höchstens `size` Stück; aus mehreren Threads benutzbar."""
+
+    def __init__(self, size: int) -> None:
+        self._size, self._items, self._lock = size, OrderedDict(), threading.Lock()
+
+    def get(self, key: tuple, make: Callable[[], object]):
+        with self._lock:
+            if key in self._items:
+                self._items.move_to_end(key)
+                return self._items[key]
+        value = make()  # ohne Sperre: andere Anfragen warten nicht auf die Festplatte
+        with self._lock:
+            self._items[key] = value
+            self._items.move_to_end(key)
+            while len(self._items) > self._size:
+                self._items.popitem(last=False)
+        return value
+
+
 class SessionStore:
-    """Zugriff auf alle Sessions in einem Datenordner."""
+    """Zugriff auf alle Sessions in einem Datenordner.
+
+    Gelesene Runden und ihre Sektorzeiten bleiben im Speicher, bis sich die Datei oder ihr Eintrag in session.json ändert.
+    """
 
     def __init__(self, base_dir: Path) -> None:
         self.base_dir = Path(base_dir)
+        self._traces = _Recent(KEEP_TRACES)
+        self._sectors = _Recent(KEEP_SECTORS)
 
     def list_sessions(self) -> list[dict]:
         if not self.base_dir.is_dir():
@@ -370,10 +401,10 @@ class SessionStore:
 
     def session_dir(self, session_id: str) -> Path:
         """Nur echte Unterordner zulassen (kein Pfad-Trick über die URL)."""
-        valid = {s["id"] for s in self.list_sessions()}
-        if session_id not in valid:
+        found = next((d for d in self.base_dir.iterdir() if d.name == session_id), None) if self.base_dir.is_dir() else None
+        if found is None or not (found / "session.json").is_file():
             raise KeyError(session_id)
-        return self.base_dir / session_id
+        return found
 
     def personal_best(self, meta: dict, exclude: str | None = None) -> dict | None:
         """Schnellste gültige Runde aller gespeicherten Sessions mit demselben Auto auf derselben Strecke.
@@ -463,13 +494,19 @@ class SessionStore:
             if folder is None:
                 raise KeyError(session_id)
             return load_lap(folder / json.loads((folder / "session.json").read_text(encoding="utf-8"))["laps"][0]["file"])
-        path = self.session_dir(session_id) / f"lap_{int(number):03d}.csv"
-        if not path.is_file():
-            raise KeyError(f"{session_id}/{number}")
-        return load_lap(path)
+        return load_lap(_lap_file(self.session_dir(session_id), number))
 
     def trace(self, session_id: str, number: int) -> LapTrace:
-        return LapTrace.from_lap(self.load_lap(session_id, number))
+        """Nicht verändern: dieselbe LapTrace bekommen auch andere."""
+        if session_id.startswith(f"{ALLTIME_DIR}/"):
+            return LapTrace.from_lap(self.load_lap(session_id, number))
+        file = _lap_file(self.session_dir(session_id), number)
+        meta = json.loads((file.parent / "session.json").read_text(encoding="utf-8"))
+        entry = next((l for l in meta.get("laps", []) if l.get("file") == file.name), {})
+        return self._trace(file, _lap_state(file, entry))
+
+    def _trace(self, file: Path, state: tuple) -> LapTrace:
+        return self._traces.get(state, lambda: LapTrace.from_lap(load_lap(file)))
 
     def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
         """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet."""
@@ -481,9 +518,25 @@ class SessionStore:
             row = dict(entry)
             row["sectors"] = None
             if entry.get("valid"):
-                row["sectors"] = self.trace(session_id, entry["number"]).sector_times(cuts)
+                file = _lap_file(d, entry["number"])
+                state = _lap_state(file, entry)
+                row["sectors"] = list(self._sectors.get(
+                    (state, tuple(cuts)), lambda file=file, state=state: self._trace(file, state).sector_times(cuts)))
             laps.append(row)
         return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, cuts)}
+
+
+def _lap_file(folder: Path, number: int) -> Path:
+    path = folder / f"lap_{int(number):03d}.csv"
+    if not path.is_file():
+        raise KeyError(f"{folder.name}/{number}")
+    return path
+
+
+def _lap_state(file: Path, entry: dict) -> tuple:
+    """Woran eine geänderte Runde zu erkennen ist: die Datei und was load_lap() aus session.json übernimmt."""
+    stat = file.stat()
+    return (str(file), stat.st_mtime_ns, stat.st_size, *(entry.get(k) for k in ("start_time", "lap_time", "complete", "pit")))
 
 
 def _same_combo(a: dict, b: dict) -> bool:

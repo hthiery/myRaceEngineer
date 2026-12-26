@@ -1,5 +1,9 @@
+import json
+import shutil
+
 import pytest
 
+from myraceengineer import analysis
 from myraceengineer.analysis import LapTrace, SessionStore, compare
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -152,3 +156,50 @@ def test_delta_to_own_best_next_to_external_reference():
     assert snap["delta"] == pytest.approx(live.external.delta(pct, elapsed))
     assert snap["delta_best"] == pytest.approx(live.best.delta(pct, elapsed))
     assert snap["delta_best"] != snap["delta"] and live.fast_snapshot()["delta_best"] == snap["delta_best"]
+
+
+@pytest.fixture
+def reads(monkeypatch):
+    """Namen der wirklich von der Festplatte gelesenen Runden."""
+    names, load = [], analysis.load_lap
+    monkeypatch.setattr(analysis, "load_lap", lambda file: names.append(file.name) or load(file))
+    return names
+
+
+def test_laps_are_read_only_once(recorded_session, reads):
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    first = store.session_detail(sid)
+    assert len(reads) == 3
+    first["laps"][1]["sectors"].clear()  # wer das Ergebnis verändert, trifft nicht den Zwischenspeicher
+    assert store.session_detail(sid) == SessionStore(base).session_detail(sid)
+    assert len(reads) == 6  # nur der neue Store hat gelesen
+    assert store.trace(sid, 2) is store.trace(sid, 2)
+    store.session_detail(sid, sectors=5)
+    assert len(reads) == 6
+
+
+def test_changed_lap_is_read_again(recorded_session, reads):
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    before = store.trace(sid, 2)
+    shutil.copyfile(base / sid / "lap_003.csv", base / sid / "lap_002.csv")
+    changed = store.trace(sid, 2)
+    assert changed.time != before.time and len(reads) == 2
+    meta_file = base / sid / "session.json"
+    meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    next(l for l in meta["laps"] if l["file"] == "lap_002.csv")["lap_time"] = 99.0
+    meta_file.write_text(json.dumps(meta), encoding="utf-8")
+    assert store.trace(sid, 2).lap_time == 99.0
+    (base / sid / "lap_002.csv").unlink()
+    with pytest.raises(KeyError):
+        store.trace(sid, 2)
+
+
+def test_only_the_last_laps_stay_in_memory(recorded_session, reads, monkeypatch):
+    monkeypatch.setattr(analysis, "KEEP_TRACES", 2)
+    base, sid, _ = recorded_session
+    store = SessionStore(base)
+    for number in (2, 3, 2, 4, 2, 3):  # 4 verdrängt 3, denn 2 wurde zuletzt benutzt
+        store.trace(sid, number)
+    assert reads == ["lap_002.csv", "lap_003.csv", "lap_004.csv", "lap_003.csv"]
