@@ -30,6 +30,7 @@ _SPOKEN_DE = [
     (r"\bIncident(?=s?\b)", "Inzident"),
     (r"\bCoaching\b", "Koutsching"),
     (r"\bSession(?=s?\b)", "Seschen"),  # sonst „Sesjoon“
+    (r"\bQualifying(?=s?\b)", "Quollifeiing"),  # sonst „Qualifüing“
     (r"\bWheelbase\b", "Wielbejs"),  # sonst „Weelbase“
     (r"\bPreset(?=s?\b)", "Prieset"),
     (r"\bBestzeit", "Best-Zeit"),

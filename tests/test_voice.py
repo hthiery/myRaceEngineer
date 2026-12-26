@@ -158,6 +158,7 @@ def test_pronunciation():
     assert spoken("Bremsbalance 54,5, ABS 2.", "de") == "Brems-Balangs 54,5, A-B-S 2."
     assert spoken("Viel Erfolg, Ingo! Ingolstadt.", "de") == "Viel Erfolg, Inggo! Ingolstadt."
     assert spoken("Preset der Wheelbase", "de") == "Prieset der Wielbejs"
+    assert spoken("Qualifying beendet.", "de") == "Quollifeiing beendet." and spoken("Qualifying is over.", "en") == "Qualifying is over."
     assert spoken("Rote Flagge, Session unterbrochen! 2 Sessions.", "de") == "Rote Flagge, Seschen unterbrochen! 2 Seschens."
     assert spoken("Red flag, session stopped!", "en") == "Red flag, session stopped!"
     assert spoken("Good luck, Ingo!", "en") == "Good luck, Ingo!"
