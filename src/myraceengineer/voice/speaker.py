@@ -13,6 +13,7 @@ import importlib.util
 import json
 import os
 import queue
+import re
 import shutil
 import signal
 import subprocess
@@ -32,16 +33,31 @@ DEFAULT_MAX_AGE = 8.0
 STUCK_AFTER = 60.0  # s: so lange spricht keine Ansage
 
 
+LONG_TEXT_TTL = 45.0  # s, für die Teile einer langen Ansage
+PART_CHARS = 60  # so lang wird ein Teil mindestens, wenn noch Sätze folgen: jeder Teil beginnt mit dem Knacken im Funk
+
+
+def _split(text: str) -> list[str]:
+    """Lange Ansage an Satzenden teilen; kurze Sätze bleiben zusammen."""
+    parts: list[str] = []
+    for sentence in re.split(r"(?<=[.!?]) (?=[A-ZÄÖÜ])", text):
+        if parts and len(parts[-1]) + len(sentence) < PART_CHARS:
+            parts[-1] += " " + sentence
+        else:
+            parts.append(sentence)
+    return parts
+
+
 class Speaker(Protocol):
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
         """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren. upset: aufgebracht sprechen. ttl: nach so
-        vielen Sekunden Warten verwerfen (z. B. "Auto links")."""
+        vielen Sekunden Warten verwerfen (z. B. "Auto links"). breaks: lange Ansage, zwischen deren Sätzen Wichtigeres drankommt."""
 
     def close(self) -> None: ...
 
 
 class NullSpeaker:
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
         pass
 
     def close(self) -> None:
@@ -54,7 +70,7 @@ class PrintSpeaker:
     def __init__(self, stream=None) -> None:
         self.stream = stream or sys.stdout
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
         print(f"\n🔊 {text}", file=self.stream, flush=True)
 
     def close(self) -> None:
@@ -67,7 +83,7 @@ class CallbackSpeaker:
     def __init__(self, fn: Callable[[str, int], None]) -> None:
         self.fn = fn
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
         self.fn(text, priority)
 
     def close(self) -> None:
@@ -145,12 +161,15 @@ class _QueueSpeaker:
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
         if self._closed or not text.strip():
             return
-        self._counter += 1
-        clean = (UPSET_MARK if upset else "") + " ".join(text.split())
-        self._queue.put(_Item((-priority, self._counter), clean, time.monotonic(), ttl))
+        clean = " ".join(text.split())
+        parts = _split(clean) if breaks else [clean]
+        for part in parts:
+            self._counter += 1
+            wait = LONG_TEXT_TTL if ttl is None and len(parts) > 1 else ttl  # die hinteren Teile warten auf die vorderen
+            self._queue.put(_Item((-priority, self._counter), (UPSET_MARK if upset else "") + part, time.monotonic(), wait))
 
     def drop_below(self, priority: int) -> None:
         """Was schon wartet und weniger wichtig ist, nicht mehr sprechen; die laufende Ansage redet aus."""

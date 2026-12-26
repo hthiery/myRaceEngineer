@@ -138,6 +138,7 @@
           </div>
           <div class="live-hero">
             <div id="live-delta-box">
+              <div id="live-start" hidden><div class="live-label" id="live-start-label"></div><div id="live-start-time"></div></div>
               <div class="live-label"><span data-i18n="live.delta"></span> <span id="live-reference"></span></div>
               <div id="live-delta">—</div>
               <div id="live-delta-best-row" hidden>
@@ -458,6 +459,13 @@
                   <td class="muted">–</td>
                 </tr>
                 <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span id="co-start" data-i18n="set.calloutStart"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="callouts.race" value="start" aria-labelledby="co-start co-race"></label></td>
+                  <td class="muted">–</td>
+                </tr>
+                <tr>
                   <th scope="row"><button type="button" class="co-test" data-callout="weather"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-weather"></use></svg><span id="co-weather" data-i18n="set.calloutWeather"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button></th>
                   <td><label><input type="checkbox" name="callouts.training" value="weather" aria-labelledby="co-weather co-training"></label></td>
                   <td><label><input type="checkbox" name="callouts.qualifying" value="weather" aria-labelledby="co-weather co-qualifying"></label></td>
@@ -683,6 +691,20 @@
               </label>
               <label><span data-i18n="opt.laps"></span>
                 <input type="text" name="progress.laps" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
+              </label>
+            </div>
+          </section>
+          <section class="card set-col hue-amber" id="set-start">
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span data-i18n="set.calloutStart"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-start"><span data-i18n="opt.startHint"></span></span></span></div>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="start.ready"> <span data-i18n="opt.start_ready"></span></label>
+              <label class="check"><input type="checkbox" name="start.formation"> <span data-i18n="opt.start_formation"></span></label>
+              <label class="check"><input type="checkbox" name="start.pace_car"> <span data-i18n="opt.start_pace_car"></span></label>
+              <label class="check"><input type="checkbox" name="start.display"> <span data-i18n="opt.start_display"></span></label>
+            </div>
+            <div class="form-grid">
+              <label><span data-i18n="opt.start_seconds"></span>
+                <input type="text" name="start.seconds" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
               </label>
             </div>
           </section>

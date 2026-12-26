@@ -48,6 +48,7 @@ from myraceengineer.events import (
     RejoinClear,
     Remaining,
     SessionKind,
+    StartEvent,
 )
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_time
@@ -59,7 +60,7 @@ from myraceengineer.watchers.pit import stage as pit_stage
 from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session"})
+                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start"})
 
 # Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
 QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin"})
@@ -78,6 +79,7 @@ PRIO_WEATHER = 3
 PRIO_PIT = 4  # vor allem anderen: Tempolimit und Einfahrt dulden keinen Aufschub
 PRIO_SPOTTER = 6
 PRIO_FLAG = 5
+PRIO_START = 5
 PRIO_DAMAGE = 4
 PRIO_PROGRESS = 2
 PIT_SOON_TTL_S = 2.5  # danach steht die Ampel schon auf Grün
@@ -860,7 +862,7 @@ class RaceEngineer:
             return None
         text = self.briefing_text(b)
         if text:
-            self._say(text, PRIO_LAP, "briefing")
+            self._say(text, PRIO_LAP, "briefing", breaks=True)  # der Countdown darf dazwischen
         return text
 
     def briefing_text(self, b: dict) -> str:
@@ -985,6 +987,13 @@ class RaceEngineer:
             else:
                 text = t[f"prog_{e.kind}" + ("_n" if e.n > 1 else "")].format(n=e.n, p=e.position)
             self._say(text, PRIO_LAP if isinstance(e, RaceSummary) else PRIO_PROGRESS, "progress")
+
+    def on_start(self, events: list[StartEvent]) -> None:
+        """Restzeit bis zum Start, "mach dich bereit" und das Safety-Car, siehe start.StartWatcher."""
+        if "start" in self.callouts:
+            for e in events:
+                key = f"start_{e.kind}" + ("_formation" if e.kind == "seconds" and not e.standing else "")
+                self._say(self._t[key].format(n=e.seconds), PRIO_START, "start", ttl=5)
 
     def on_session_end(self, kind: SessionKind) -> None:
         """Training, Qualifying oder Rennen ist vorbei, siehe session_end.SessionEndWatcher."""
@@ -1297,9 +1306,10 @@ class RaceEngineer:
         self._say(text, PRIO_PIT, "info", answer=True)
         return text
 
-    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False) -> None:
-        """answer: vom Fahrer verlangt, kommt auch bei Funkstille."""
+    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False,
+             breaks: bool = False) -> None:
+        """answer: vom Fahrer verlangt, kommt auch bei Funkstille. breaks: Wichtigeres darf zwischen die Sätze."""
         if self.quiet and not answer and kind not in QUIET_KINDS:
             return
         self.history.append({"time": time.time(), "kind": kind, "text": text})
-        self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}))
+        self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}), **({"breaks": True} if breaks else {}))

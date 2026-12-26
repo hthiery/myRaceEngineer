@@ -27,7 +27,7 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
     path = write(tmp_path, V9)
     before = path.read_bytes()
     data = SettingsStore(path).get()
-    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session"], "qualifying": ["laps", "asetek", "session"], "race": ["fuel", "pit", "asetek", "session"],
+    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session"], "qualifying": ["laps", "asetek", "session"], "race": ["fuel", "pit", "asetek", "session", "start"],
                                 "coaching": ["asetek", "session"]}
     assert data["mode"] == {"active": "race"} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
     saved = json.loads(path.read_text(encoding="utf-8"))
@@ -145,7 +145,7 @@ def test_preset_callout_becomes_a_choice_per_mode():
     old = {"version": 10, "asetek": {"enabled": True}, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "asetek", "session"] and new["race"] == ["asetek", "session"] and "asetek" in new["coaching"]
+    assert new["training"] == ["laps", "asetek", "session"] and new["race"] == ["asetek", "session", "start"] and "asetek" in new["coaching"]
     off = {"version": 10, "asetek": {"announce": False}, "callouts": {"training": ["laps"]}}
     migrate(off)
     assert "announce" not in off["asetek"]
@@ -168,4 +168,11 @@ def test_session_end_is_on_for_everyone():
     old = {"version": 12, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "session"] and new["race"] == ["session"] and "session" in new["qualifying"]
+    assert new["training"] == ["laps", "session"] and new["race"] == ["session", "start"] and "session" in new["qualifying"]
+
+
+def test_race_start_is_on_in_races_only():
+    old = {"version": 13, "callouts": {"training": ["laps"], "race": ["laps"]}}
+    migrate(old)
+    new = validate(old)["callouts"]
+    assert new["race"] == ["laps", "start"] and not any("start" in new[m] for m in ("training", "qualifying", "coaching"))

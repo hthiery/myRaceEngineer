@@ -26,6 +26,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
 
 **Im Rennen**
+- Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
 - Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
@@ -196,6 +197,7 @@ src/myraceengineer/
     watchers/damage.py      Schäden und Motorwarnungen
     watchers/contact.py     Wer hat wen getroffen
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
+    watchers/start.py       Ablauf vor dem Rennstart
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur

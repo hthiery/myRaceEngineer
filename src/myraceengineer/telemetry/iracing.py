@@ -10,6 +10,7 @@ from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.start import grid_remain
 
 
 class IRacingSource:
@@ -256,7 +257,23 @@ class IRacingSource:
             "laps_remain": _remaining_int(ir["SessionLapsRemainEx"], 30000),
             "weather": self._weather(driver_info),
             "incidents": self._incident_limits(),
+            "grid_remain": grid_remain(_to_int(ir["SessionState"]), _remaining(ir["SessionTimeRemain"], 1e6), _opt_float(ir["SessionTime"])),
+            "standing_start": self._standing_start(),
+            "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
+            "pace_car": self._pace_car(driver_info),
         }
+
+    def _standing_start(self) -> bool | None:
+        value = _to_int(((self._ir["WeekendInfo"] or {}).get("WeekendOptions") or {}).get("StandingStart"))
+        return None if value is None else bool(value)
+
+    def _pace_car(self, driver_info: dict) -> str | None:
+        """Safety-Car: "track", "pits" (auch auf dem Weg hinein) oder None, wenn keins fährt."""
+        idx = next((d.get("CarIdx") for d in driver_info.get("Drivers", []) if d.get("CarIsPaceCar")), None)
+        surface = _safe(lambda: self._ir["CarIdxTrackSurface"][idx]) if idx is not None else None
+        if surface in (1, 2) or surface == 3 and _safe(lambda: self._ir["CarIdxOnPitRoad"][idx]):  # irsdk_TrkLoc
+            return "pits"
+        return "track" if surface == 3 else None
 
     def track_info(self) -> dict | None:
         """Autos neben dir (irsdk_CarLeftRight), Flaggen, Motorwarnungen und Temperaturen (°C)."""

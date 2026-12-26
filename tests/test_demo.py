@@ -310,7 +310,8 @@ def test_full_race_begins_on_the_grid(recorded, recordings):
             break
     ctl.close()
     assert s.lap == 1 and s.speed > 10 and all(c.lap + c.pct > grid[c.idx] + 0.1 for c in source.cars()[0] if c.idx in grid)
-    assert ["Startplatz" in t for at, t in said if at < green] == [True]  # im Grid nur das Briefing
+    before = [t for at, t in said if at < green]  # im Grid nur das Briefing und der Countdown
+    assert "Startplatz" in before[0] and before[1:] == ["Noch 30 Sekunden bis zum Start.", "Mach dich bereit, gleich geht es los!"]
     starts = [at for at, t in said if t == "Grün, los!"]
     assert len(starts) == 1 and green <= starts[0] < green + 0.5
     assert not any("Startplatz" in t for at, t in said if at >= green)

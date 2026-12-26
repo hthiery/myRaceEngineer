@@ -22,6 +22,7 @@ const CALLOUTS = {
   "Boxenausfahrt": { rejoin_clear: "Frei", rejoin_again: "Jetzt frei", rejoin_car: "Auto kommt", rejoin_beside: "Auto daneben", rejoin_rival: "Hinter dir platziert", rejoin_lapping: "Überrundet dich", rejoin_lapped: "Überrundeter", rejoin_class: "Schnellere Klasse", rejoin_class_slow: "Langsamere Klasse" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
+  "Rennstart": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
@@ -43,7 +44,7 @@ const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", w
   car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
 const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Boxenausfahrt": "line-pit", "Incidents und Strafen": "line-incidents",
   "Kontakte": "contact", "Start und Wetter": "line-weather",
-  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Ende der Session": "checkered", "Discord": "discord", "Freunde": "friends" };
+  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Ende der Session": "checkered", "Rennstart": "flag", "Discord": "discord", "Freunde": "friends" };
 const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage", storage: "delete" };
 
 let demoRunning = false;

@@ -26,7 +26,7 @@ MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start")
 MODES = ("auto", "training", "qualifying", "race", "coaching")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -52,7 +52,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek", "session"],
         # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
         "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session"],
+                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start"],
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
         "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"],
     },
@@ -150,6 +150,14 @@ DEFAULTS["progress"] = {  # nur im Rennen, siehe watchers/progress.py
     "half": True,
     "position": True,  # Platz gewonnen oder verloren
     "summary": True,  # im Ziel: Platz, beste Runde, Incidents
+}
+
+DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
+    "seconds": [60, 30],  # Restzeiten in der Startaufstellung, die angesagt werden
+    "ready": True,  # "Mach dich bereit", kurz vor Grün
+    "formation": True,  # die Einführungsrunde beginnt gleich
+    "pace_car": True,  # das Safety-Car fährt in die Box
+    "display": True,  # Restzeit anstelle des Deltas
 }
 
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
@@ -349,6 +357,13 @@ def _check_progress(p: dict) -> None:
         p[key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
 
 
+def _check_start(s: dict) -> None:
+    _bools(s, "start", _switches("start"))
+    if not isinstance(s["seconds"], list) or len(s["seconds"]) > 6:
+        raise SettingsError("start.seconds: Liste mit höchstens 6 Zahlen erwartet")
+    s["seconds"] = sorted({_int(x, "start.seconds", 5, 600) for x in s["seconds"]}, reverse=True)
+
+
 def _check_friends(f: dict) -> None:
     f["list"] = _friends(f["list"])
 
@@ -436,6 +451,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "flags": _check_flags,
     "damage": _check_damage,
     "progress": _check_progress,
+    "start": _check_start,
     "friends": _check_friends,
     "asetek": _check_asetek,
     "discord": _check_discord,

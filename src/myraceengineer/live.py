@@ -17,6 +17,7 @@ from myraceengineer.settings import DEFAULTS
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
+from myraceengineer.watchers.start import StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
 from myraceengineer.watchers.fuel import FuelTracker
 from myraceengineer.watchers.gaps import CarState, GapTracker, Traffic, best_lap_ranking
@@ -71,7 +72,8 @@ class LiveSession:
         self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress")}  # setzt der LiveController
+        self.start = StartWatcher()
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
@@ -339,8 +341,11 @@ class LiveSession:
                 self._ranking_due = None
 
     def update_car_state(self, info: dict | None) -> None:
-        """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde."""
+        """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde, dazu der Ablauf vor dem Start."""
         with self._lock:
+            events = self.start.update(info, self.watch_cfg["start"])
+            if self.engineer is not None:
+                self.engineer.on_start(events)
             self.setups.on_car_state(info)
             if info:
                 self._race_total = info.get("time_total"), info.get("laps_total")
@@ -350,6 +355,7 @@ class LiveSession:
         """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""
         with self._lock:
             self._remain = time_remain, laps_remain
+            self.start.view = None
             if self._last is not None:
                 self._last = replace(self._last, session_time_remain=time_remain, session_laps_remain=laps_remain)
 
@@ -488,6 +494,7 @@ class LiveSession:
                 "pit": self.pit.view and {**self.pit.view, "rejoin": self.rejoin.view},
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
                 "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
+                "start": self.start.view if self.watch_cfg["start"]["display"] else None,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

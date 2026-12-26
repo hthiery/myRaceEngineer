@@ -122,9 +122,15 @@ def _session_end(raw: dict) -> None:
             kinds.append("session")
 
 
+def _start(raw: dict) -> None:
+    kinds = raw.get("callouts", {}).get("race")
+    if isinstance(kinds, list) and "start" not in kinds:
+        kinds.append("start")
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start)
 VERSION = len(STEPS)
 
 

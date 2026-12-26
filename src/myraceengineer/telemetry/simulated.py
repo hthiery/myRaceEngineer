@@ -633,7 +633,8 @@ class SimulatedSource:
     def _opponent_pct(self, time_frac: float) -> float:
         return _pct_at(time_frac)
 
-    GRID_SECONDS = 35.0  # so lange stehst du in der Startaufstellung; das Start-Briefing dauert etwa 25 s
+    GRID_SECONDS = 50.0  # so lange stehst du in der Startaufstellung; das Start-Briefing dauert etwa 25 s
+    LIGHTS_SECONDS = 9.0  # davon nach dem Ende des Countdowns bis Grün, wie bei iRacing
 
     def briefing_info(self) -> dict:
         """Wie IRacingSource.briefing_info; das Rennen beginnt in der Startaufstellung."""
@@ -646,6 +647,8 @@ class SimulatedSource:
         return {
             "session_num": 0, "session_type": self._session_type,
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
+            "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,
+            "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
             "grid_position": grid, "grid_class_position": class_grid,
             "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
             "fuel_level": round(self._fuel_now, 2),
@@ -660,10 +663,10 @@ class SimulatedSource:
         }
 
     def _session_state(self) -> int:
-        """Wie SessionState von iRacing: 2 = Startaufstellung, 4 = läuft, 5 = Zielflagge."""
+        """Wie SessionState von iRacing: 1 = Startaufstellung, 2 = gleich kommt Grün, 4 = läuft, 5 = Zielflagge."""
         t, lap, _ = self._state
         if t < self._start_at:
-            return 2
+            return 1 if t < self._start_at - self.LIGHTS_SECONDS else 2
         if "race" in self._session_type.lower():
             return 5 if self._finish and lap > self._laps else 4
         return 5 if self._time_up(t) else 4

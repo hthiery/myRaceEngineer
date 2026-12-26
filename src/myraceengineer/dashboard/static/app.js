@@ -530,6 +530,19 @@ function sessionRemain(s) {
   return [t("live.remainTime"), h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`];
 }
 
+/** Vor dem Rennstart steht anstelle des Deltas, wie lange es noch dauert; die Sekunden zählt die Seite zwischen den Meldungen selbst weiter. */
+function renderStart() {
+  const st = live.start, counting = st?.seconds != null;
+  document.getElementById("live-start").hidden = !st;
+  document.getElementById("live-delta-box").toggleAttribute("data-start", !!st);
+  if (!st) return;
+  const sec = counting ? Math.max(0, Math.ceil(st.seconds - (Date.now() - live.startAt) / 1000)) : 0;
+  setText("live-start-label", t(counting ? st.standing ? "start.toStart" : "start.toFormation" : "start.beforeStart"));
+  setText("live-start-time", counting ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : t(`start.${st.phase}`));
+  setClass("live-start-time", counting ? "num" : "is-text");
+}
+setInterval(() => { if (live.start && !document.hidden) renderStart(); }, 200);
+
 /** Uhrzeit dieses Rechners, nicht die Tageszeit in iRacing. */
 function renderClock() {
   const text = t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
@@ -1227,7 +1240,10 @@ function renderLive() {
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
   const remain = sessionRemain(s);
-  document.getElementById("live-remain-row").hidden = !remain;
+  document.getElementById("live-remain-row").hidden = !remain || !!s.start;  // vor dem Start wäre es die Restzeit der Aufstellung
+  if (s.start?.seconds !== live.start?.seconds) live.startAt = Date.now();
+  live.start = s.start;
+  renderStart();
   setText("live-remain-label", remain?.[0] ?? "");
   setText("live-remain", remain?.[1] ?? "");
   const link = document.getElementById("live-open-analysis");
@@ -1508,7 +1524,7 @@ document.addEventListener("visibilitychange", () => {
 const settingsUI = { data: null, voices: null, loaded: false };
 const form = document.getElementById("settings-form");
 
-const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress"];
+const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress", "start"];
 
 function field(name) { return form.elements.namedItem(name); }
 
@@ -1621,6 +1637,7 @@ function fillSettings() {
       if (input.type === "checkbox") input.checked = value; else input.value = Array.isArray(value) ? value.join(", ") : value;
     }
   }
+  document.getElementById("set-start").hidden = !st.start;  // älterer Server
   field("engineer.contact_comments").value = st.engineer.contact_comments ?? "dry";
   field("engineer.contact_texts").value = (st.engineer.contact_texts ?? []).join("\n");
   field("engineer.traffic_gap").value = st.engineer.traffic_gap ?? 3;
@@ -1656,6 +1673,7 @@ function fillSettings() {
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
   for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(calloutsVersion() >= 8);
+  for (const input of document.querySelectorAll("input[value=start], [data-callout=start]")) input.disabled = !settingsUI.data.callout_kinds?.includes("start");
   const knowsEnd = !!settingsUI.data.callout_kinds?.includes("session");  // ein älterer Server würde die Auswahl ablehnen
   for (const input of document.querySelectorAll("input[value=session], [data-callout=session]")) input.disabled = !knowsEnd;
   if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server

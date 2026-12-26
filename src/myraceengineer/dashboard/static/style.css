@@ -637,8 +637,9 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   .settings .card { padding-block: 12px; }
   .settings fieldset { gap: 10px; }
   main:has(#view-settings:not([hidden])) { padding-block: 12px 8px; }
-  .callout-table td label { padding-block: 2px; }
-  .callout-table :is(th, td) { padding-block: 2px; }
+  .callout-table td label { padding-block: 0; }
+  .callout-table :is(th, td) { padding-block: 0; }
+  .callout-table tr:last-child > th { padding-bottom: 2px; }  /* sonst ragt der Knopf aus der Tabelle, und sie bekommt einen Rollbalken */
   .callout-table td:has(> label) { padding-block: 0; }
   .alert-sample { width: 27px; height: 27px; }
 }
@@ -667,6 +668,9 @@ body:has(#view-live[hidden]) #live-warning { display: none; }
 #live-reference { margin-left: 10px; font-size: 17px; }
 #live-delta { font-size: clamp(112px, 16vw, 216px); line-height: 0.95; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
 #live-delta.is-empty { font-size: 64px; color: var(--axis); }
+#live-delta-box[data-start] > :not(#live-start) { display: none; }
+#live-start-time { font-size: clamp(76px, min(17vh, 11vw), 300px); line-height: 0.95; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+#live-start-time.is-text { font-size: clamp(32px, 3vw, 72px); line-height: 1.2; letter-spacing: 0; white-space: normal; }
 #live-delta-best { font-size: 28px; font-weight: 600; margin-left: 6px; }
 .live-times { flex: 1 1 320px; min-width: 0; margin: 0; }
 .live-times > div { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; padding: 7px 0; border-bottom: 1px solid var(--grid); }

@@ -22,6 +22,7 @@ from myraceengineer.events import (
     RejoinCar,
     RejoinClear,
     Remaining,
+    StartEvent,
 )
 from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -136,6 +137,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "fr_back": _friend("back"), "fr_up": _friend("up", position=3), "fr_down": _friend("down", position=6),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
+    **{f"start_{k}": (lambda e, k=k, n=n, st=st: e.on_start([StartEvent(k, n, st)])) for k, n, st in (
+        ("seconds", 60, True), ("ready", 0, True), ("formation", 0, False), ("pace_car", 0, False), ("soon", 0, False))},
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
                                               "brake_bias": 54.5, "tc": 3, "abs": 2, "track_temp": 31, "air_temp": 19}),
 }
@@ -153,6 +156,7 @@ KINDS = {
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
+    "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
     "session": ("se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }

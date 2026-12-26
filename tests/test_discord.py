@@ -290,7 +290,7 @@ def test_settings_names_and_api(tmp_path):
         "coaching_callouts": [], "race_callouts": ["laps"], "callouts_version": 5}}))
     old = SettingsStore(tmp_path / "old.json").get()
     assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session"]
-    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session"]
+    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session", "start"]
     assert [discord.sayable_name(n) for n in ("[TSR] Max Muster | 44", "xX_Eva_Xx", "🏁🏁", "O'Neil (Tim)")] == [
         "Max Muster", "xX Eva Xx", "", "O'Neil"]
 
