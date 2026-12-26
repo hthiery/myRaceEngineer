@@ -34,3 +34,4 @@ myraceengineer = ["dashboard/static/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "-n 6"  # parallel mit pytest-xdist (Extra "dev"); nacheinander mit -n 0
