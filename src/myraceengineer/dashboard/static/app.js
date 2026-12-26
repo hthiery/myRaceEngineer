@@ -1154,10 +1154,6 @@ function renderLive() {
   renderClock();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
-  const offer = document.getElementById("demo-offer");
-  const offered = demo.available && !demo.running && s.available && !s.connected;
-  if (offered && offer.hidden) loadDemoTracks();
-  offer.hidden = !offered;
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running")
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
@@ -1533,6 +1529,7 @@ function fillVoiceOptions(current) {
 function fillSettings() {
   const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
   document.getElementById("set-offline").hidden = isLive;
+  loadDemoTracks();
   field("voice.enabled").checked = st.voice.enabled;
   field("voice.lang").value = st.voice.lang;
   fillVoiceOptions(st.voice.name);
@@ -2096,12 +2093,23 @@ document.getElementById("set-g61-lap-clear").addEventListener("click", () => sav
 const demoTrack = document.getElementById("demo-track");
 const demoScenario = document.getElementById("demo-scenario");
 let demoTracks = [], demoScenarios = [];
+/** Demo in den Einstellungen; ohne laufende Anwendung (nur Dashboard) gibt es keine. */
 async function loadDemoTracks() {
-  const offer = await getJSON("/api/demo").catch(() => ({ tracks: [], scenarios: ["race"] }));
+  const offer = await getJSON("/api/demo").catch(() => ({ tracks: [], scenarios: [] }));
   demoTracks = offer.tracks;
   demoScenarios = offer.scenarios || ["race"];
+  document.getElementById("set-demo").hidden = !demoScenarios.length;
+  if (!demoScenarios.length) return;
   renderDemoTracks();
+  await checkDemo();
 }
+/** Starten geht nur, wenn weder eine Demo noch eine echte Session läuft; sonst steht der Grund da. */
+async function checkDemo() {
+  const demo = (await getJSON("/api/live").catch(() => null))?.demo;
+  document.getElementById("demo-start").disabled = !demo?.available || demo.running;
+  setText("demo-hint", t(!demo ? "demo.hint" : demo.running ? "demo.already" : demo.available ? "demo.hint" : "demo.blocked"));
+}
+setInterval(() => { if (panelShown("set-demo")) checkDemo(); }, 2000);
 function renderDemoTracks() {
   const ids = [...demoTracks.map((d) => d.id), ""];
   const keep = demoTrack.options.length ? demoTrack.value : display.demo_track;
@@ -2119,19 +2127,22 @@ demoTrack.addEventListener("change", () => {
 });
 demoScenario.addEventListener("change", () => saveDisplay({ demo_scenario: demoScenario.value }));
 async function setDemo(action, button) {
-  const error = document.getElementById("demo-error");
+  const error = document.getElementById(action === "start" ? "demo-start-error" : "demo-error");
   error.hidden = true;
   button.disabled = true;
+  let started = false;
   try {
     await sendJSON("/api/demo", "POST", action === "start"
       ? { action, scenario: demoScenario.value || "race", ...(demoTrack.value ? { track: demoTrack.value } : {}) } : { action });
     await pollLive();
+    started = action === "start";
   } catch (err) {
     error.textContent = String(err.message || err);
     error.hidden = false;
   } finally {
     button.disabled = false;
   }
+  if (started) location.hash = "#live";
 }
 for (const action of ["start", "stop"]) {
   const button = document.getElementById(`demo-${action}`);
