@@ -83,6 +83,7 @@ class Scenario:
     traffic: bool = False
     spacing: float = 0.012  # Abstand der Gegner in Runden; größer = weniger Platzwechsel
     limiter_late: float = 0.0  # s nach der Boxenausfahrt, erst dann geht der Limiter aus
+    session_type: str = "Race"
     exits: tuple[str, ...] = ()  # jede Runde ein Boxenstopp, bei der Ausfahrt kommt: siehe EXIT_CARS, "clear" = niemand
 
     @property
@@ -95,7 +96,7 @@ class Scenario:
                 "fuel": self.fuel_laps * per_lap, "start_pct": self.start_pct, "events": self.events,
                 "repair": self.repair, "limiter_late": self.limiter_late, "exits": self.exits, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
                 "finish": self.finish, "spacing": self.spacing, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
-                "opponents": 9, "session_type": "Race"}
+                "opponents": 9, "session_type": self.session_type}
 
 
 # Wer bei der Boxenausfahrt kommt: (Runden Vorsprung, Rundenzeit s, Klasse, Name)
@@ -132,6 +133,8 @@ SCENARIOS = {
                                (34.0, "damage", "repair"), (36.0, "pit", None))),
     # die letzten Minuten bis zur Zielflagge
     "finish": Scenario(laps=3, race_laps=3, fuel_laps=4.5, start_pct=0.5, spacing=0.045),
+    # Qualifying: Die Zeit läuft mitten in der Runde ab, vorbei ist es an der Linie
+    "qualifying_end": Scenario(laps=2, race_laps=2, fuel_laps=4.5, start_pct=0.7, spacing=0.045, session_type="Open Qualify"),
 }
 
 
@@ -642,7 +645,7 @@ class SimulatedSource:
             grid, class_grid = next((c.position, c.class_position) for c in cars if c.idx == 0)
         return {
             "session_num": 0, "session_type": self._session_type,
-            "state": 2 if t < self._start_at else 4, "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
+            "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
             "grid_position": grid, "grid_class_position": class_grid,
             "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
             "fuel_level": round(self._fuel_now, 2),
@@ -655,6 +658,18 @@ class SimulatedSource:
             # erfunden und niedrig, damit man die Grenze in der Demo auch erlebt
             "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and (self._incident_rate or not self._start_at) else None,
         }
+
+    def _session_state(self) -> int:
+        """Wie SessionState von iRacing: 2 = Startaufstellung, 4 = läuft, 5 = Zielflagge."""
+        t, lap, _ = self._state
+        if t < self._start_at:
+            return 2
+        if "race" in self._session_type.lower():
+            return 5 if self._finish and lap > self._laps else 4
+        return 5 if self._time_up(t) else 4
+
+    def _time_up(self, t: float) -> bool:
+        return bool(self._race_seconds) and self._race_time(t) >= self._race_seconds
 
     # (ab Sekunde, Regen, Streckennässe nach irsdk_TrackWetness)
     RAIN = ((0.0, 0.0, 1), (120.0, 0.3, 1), (150.0, 0.4, 2), (170.0, 0.5, 3), (210.0, 0.5, 4), (260.0, 0.4, 5),
@@ -689,7 +704,7 @@ class SimulatedSource:
         """Wann die Demo endet; None, solange noch Runden zu fahren sind."""
         if self._laps is None or lap <= self._laps:
             return None
-        return t + FINISH_EXTRA_S if self._finish else t
+        return t + FINISH_EXTRA_S if self._finish or self._time_up(t) and "race" not in self._session_type.lower() else t
 
     def _over(self, t: float, end: float | None) -> bool:
         return end is not None and t >= end or self._quit_at is not None and t >= self._quit_at

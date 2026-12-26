@@ -15,6 +15,7 @@ from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
 from myraceengineer.watchers.rivals import to_lap
+from myraceengineer.watchers.session_end import SessionEndWatcher
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
@@ -64,6 +65,7 @@ class LiveController:
         self.friend_times: list[dict] | None = None  # für die Seite: Name, Zeit, angesagt; die schnellste zuerst
         self._lock = threading.Lock()
         self._briefing_watch = briefing.BriefingWatcher()
+        self._end_watch = SessionEndWatcher()
         self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
         self._incident_alert = alerts.IncidentAlert()
         self._weather_watch = WeatherWatcher()
@@ -144,6 +146,7 @@ class LiveController:
         if not raw:
             return
         self.raw = raw
+        self._watch_end(raw, driving=True)  # noch mit den Ansagen des alten Modus
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
@@ -223,11 +226,22 @@ class LiveController:
         """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter und Restzeit für die Seite, neue Freunde ansagen."""
         if not raw:
             return
+        self._watch_end(raw, driving=False)
         self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
         if self.session_type is None and raw.get("session_type") is not None:  # beim Verbinden manchmal noch unbekannt
             self.set_session_type(raw["session_type"])
         self.learn_friends()
+
+    def _watch_end(self, raw: dict, driving: bool) -> None:
+        """Ansagen, wenn Training, Qualifying oder Rennen beendet ist."""
+        session_type, sample = raw.get("session_type"), self.session.last_sample
+        lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
+        end = self._end_watch.update(raw.get("session_num"), effective_mode("auto", session_type) if session_type else None,
+                                     raw.get("state"), lap, self.session.progress.finished)
+        if end is not None:
+            print(f"\n{MODE_NAMES[end.kind]} beendet")
+            self.engineer.on_session_end(end.kind)
 
     def learn_friends(self) -> None:
         """Von der Telemetrie-Schleife aufgerufen: Freunde in der Session ansagen und ihre IDs nachtragen."""

@@ -1656,6 +1656,8 @@ function fillSettings() {
   for (const b of form.querySelectorAll("[data-callout]")) { b.disabled = !canTest; b.title = t(canTest ? "set.testCallout" : "set.voiceTestNA"); }
   for (const input of document.querySelectorAll("input[value=friends]")) input.disabled = !friendCallouts();
   for (const input of document.querySelectorAll("input[value=rejoin]")) input.disabled = !(calloutsVersion() >= 8);
+  const knowsEnd = !!settingsUI.data.callout_kinds?.includes("session");  // ein älterer Server würde die Auswahl ablehnen
+  for (const input of document.querySelectorAll("input[value=session], [data-callout=session]")) input.disabled = !knowsEnd;
   if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server
   const perMode = st.asetek && !("announce" in st.asetek);  // bei einem älteren Server gilt noch ein Schalter für alle Modi
   for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;

@@ -47,6 +47,7 @@ from myraceengineer.events import (
     RejoinCar,
     RejoinClear,
     Remaining,
+    SessionKind,
 )
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_time
@@ -58,7 +59,7 @@ from myraceengineer.watchers.pit import stage as pit_stage
 from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek"})
+                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session"})
 
 # Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
 QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin"})
@@ -203,6 +204,7 @@ class RaceEngineer:
         self.min_corner_loss = min_corner_loss
         self.corner_timing = corner_timing
         self.corner_tips = corner_tips
+        self._finish_told = False  # die Zusammenfassung im Ziel sagt schon, dass das Rennen beendet ist
         # Tipps für die laufende Runde: [Auslöse-Anteil, Text, Kurvennummer, schon gesagt, Kurve]
         self.pending_tips: list[list] = []
         self._given: dict[int, Corner] = {}  # in der laufenden Runde angesagte Tipps
@@ -924,6 +926,7 @@ class RaceEngineer:
         for e in events:
             if isinstance(e, RaceSummary):
                 text = self._summary(e, best, incidents)
+                self._finish_told = True
             elif isinstance(e, HalfTime):
                 left, n = ("laps", e.laps) if e.laps else ("minutes", e.minutes)
                 text = t["prog_half"] + (" " + self._left(left, n) if n else "")
@@ -932,6 +935,12 @@ class RaceEngineer:
             else:
                 text = t[f"prog_{e.kind}" + ("_n" if e.n > 1 else "")].format(n=e.n, p=e.position)
             self._say(text, PRIO_LAP if isinstance(e, RaceSummary) else PRIO_PROGRESS, "progress")
+
+    def on_session_end(self, kind: SessionKind) -> None:
+        """Training, Qualifying oder Rennen ist vorbei, siehe session_end.SessionEndWatcher."""
+        told, self._finish_told = self._finish_told and kind == "race", False
+        if "session" in self.callouts and not told:
+            self._say(self._t[f"se_{kind}"], PRIO_LAP, "session", ttl=20)
 
     def on_discord(self, events: list[DiscordEvent]) -> None:
         """Wer den Sprachkanal betreten oder verlassen hat, siehe discord.DiscordLink."""

@@ -26,7 +26,7 @@ MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session")
 MODES = ("auto", "training", "qualifying", "race", "coaching")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -48,13 +48,13 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
     },
     "callouts": {  # welche Ansagen in welchem Modus kommen
-        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"],
-        "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek"],
+        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"],
+        "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek", "session"],
         # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
         "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek"],
+                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session"],
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
-        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek"],
+        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"],
     },
     "voice": {
         "enabled": True,

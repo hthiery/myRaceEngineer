@@ -103,6 +103,15 @@ class RaceSummary:
 
 ProgressEvent = Remaining | HalfTime | PlaceChange | RaceSummary
 
+# --- Ende einer Session (session_end.py) -----------------------------------------------
+
+SessionKind = Literal["training", "qualifying", "race"]
+
+
+@dataclass(frozen=True, slots=True)
+class SessionEnd:
+    kind: SessionKind
+
 # --- Andere Fahrer (live.py, friendwatch.py, discord.py) -------------------------------
 
 FriendKind = Literal["here", "gone", "back", "pit_in", "pit_out", "off", "up", "down"]

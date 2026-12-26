@@ -116,9 +116,15 @@ def _alert_modes(raw: dict) -> None:
         section.setdefault(mode, [k for k in wanted if mode in ("race", "coaching") or k not in ("penalty", "lapped", "limit")])
 
 
+def _session_end(raw: dict) -> None:
+    for kinds in raw.get("callouts", {}).values():
+        if isinstance(kinds, list) and "session" not in kinds:
+            kinds.append("session")
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end)
 VERSION = len(STEPS)
 
 

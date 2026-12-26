@@ -123,6 +123,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_minutes": _progress(Remaining("minutes", 10)), "prog_laps": _progress(Remaining("laps", 3)), "prog_half": _progress(HalfTime(minutes=15)),
     "prog_gained": _progress(PlaceChange("gained", 1, 5)), "prog_lost": _progress(PlaceChange("lost", 2, 7)),
     "prog_summary": _progress(RaceSummary(position=5, gained=3)),
+    **{f"se_{k}": (lambda e, k=k: e.on_session_end(k)) for k in ("training", "qualifying", "race")},
     "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
     "as_needed": lambda e: e.announce_preset("GT3", ""),
     "dc_joined": lambda e: e.on_discord([DiscordEvent("joined", "Max")]),
@@ -151,6 +152,7 @@ KINDS = {
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
+    "session": ("se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }
 

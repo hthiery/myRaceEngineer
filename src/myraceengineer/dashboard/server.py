@@ -62,7 +62,7 @@ from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
-from myraceengineer.settings import SettingsError, SettingsStore, public_view
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view
 from myraceengineer.version import short, version
 from myraceengineer.setups import compare_setups, overview
 from myraceengineer.webserver import WebServer
@@ -486,6 +486,7 @@ class DashboardServer:
             raise _ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
         return {
             "settings": public_view(self.settings.get()),
+            "callout_kinds": CALLOUT_KINDS,
             "live": self.live_snapshot is not None,
             "voice_test": self.voice_test is not None,
             "buttons": self.buttons is not None,

@@ -20,6 +20,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box und Antworten
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
+- Ansage, wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
@@ -195,6 +196,7 @@ src/myraceengineer/
     watchers/damage.py      Schäden und Motorwarnungen
     watchers/contact.py     Wer hat wen getroffen
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
+    watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
     events.py               Ereignisse der Beobachter für den Renningenieur
