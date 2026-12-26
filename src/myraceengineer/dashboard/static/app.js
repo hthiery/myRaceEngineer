@@ -2714,7 +2714,14 @@ document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
     if (tab.dataset.view === "settings" && location.hash.startsWith("#settings")) return; // schon offen
     location.hash = tab.dataset.view === "analysis" && analysis.sessionId ? `#analysis/${analysis.sessionId}` : `#${tab.dataset.view}`;
   }));
-window.addEventListener("hashchange", route);
+// Zurück aus den Einstellungen: auf die Seite, von der aus sie geöffnet wurden; direkt geöffnet führt es zur Live-Ansicht
+let settingsFrom = "#live";
+window.addEventListener("hashchange", (e) => {
+  const old = new URL(e.oldURL).hash;
+  if (location.hash.startsWith("#settings") && !old.startsWith("#settings")) settingsFrom = old || "#live";
+  route();
+});
+document.getElementById("settings-back").addEventListener("click", () => { location.hash = settingsFrom; });
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;
 });
@@ -2769,7 +2776,7 @@ function applyTheme(theme) {
   if (analysis.compareData) renderCompare(document.getElementById("compare-charts"));
 }
 
-// Live-Ansicht umdrehen, z. B. für einen Bildschirm über dem Lenkrad
+// Live-Ansicht und Einstellungen umdrehen, z. B. für einen Bildschirm über dem Lenkrad
 const flipBtn = document.getElementById("flip-toggle");
 function applyFlip(on) {
   document.body.classList.toggle("is-flipped", on);
