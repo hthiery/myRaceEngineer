@@ -213,7 +213,7 @@
 </table></div>
 <p><strong>Regel:</strong> Neue Telemetrie kommt in <code>iracing.py</code> und <code>simulated.py</code> in derselben Form dazu. Sonst lässt sie sich weder vorführen noch testen.</p>
 <h3 id="session-und-beobachter">Session und Beobachter</h3>
-<p><code>LiveSession</code> (<code>live.py</code>) hält den Zustand einer Session und besitzt die Beobachter. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.</p>
+<p><code>LiveSession</code> (<code>live.py</code>) hält den Zustand einer Session und besitzt die Beobachter. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse, meist als feste Klassen aus <code>events.py</code>. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -505,7 +505,7 @@
 <p><strong>Neue Ansage oder Warnung.</strong> Mehrere Stellen müssen zusammenpassen, und Tests prüfen das. Die Liste steht in <a href="../CLAUDE.md">CLAUDE.md</a> unter „Adding a callout or warning“. Der übliche Weg:</p>
 <ol>
 <li>Rohwert in <code>iracing.py</code> und <code>simulated.py</code> liefern</li>
-<li>Beobachter schreiben, der daraus Ereignisse macht, und in <code>LiveSession</code> einhängen</li>
+<li>Ereignis in <code>events.py</code> anlegen, Beobachter schreiben, der es liefert, und in <code>LiveSession</code> einhängen</li>
 <li><code>on_…()</code> in <code>engineer.py</code> ergänzen, die Texte auf Deutsch und Englisch in <code>phrases.py</code></li>
 <li>Ansageart in <code>settings.py</code> eintragen, dazu ein Schritt in <code>migrations.py</code></li>
 <li>Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen</li>

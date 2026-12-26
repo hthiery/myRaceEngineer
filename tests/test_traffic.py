@@ -26,7 +26,7 @@ def run(other, me=5.5, times=3, tracker=None, pos=5):
         g.update([car(0, 1.5, pos)], 0, LAP)  # erste Runde
     events = []
     for _ in range(times):
-        events += g.update([car(0, me, pos), other], 0, LAP)["traffic"]
+        events += g.update([car(0, me, pos), other], 0, LAP).traffic
     return g, events
 
 

@@ -57,7 +57,7 @@ Diese Methoden sind freiwillig: `feed()` sucht sie mit `getattr`. Fehlt eine, en
 
 ### Session und Beobachter
 
-`LiveSession` (`live.py`) hält den Zustand einer Session und besitzt die Beobachter. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.
+`LiveSession` (`live.py`) hält den Zustand einer Session und besitzt die Beobachter. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse, meist als feste Klassen aus `events.py`. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.
 
 | Modul | Beobachtet |
 |---|---|
@@ -186,7 +186,7 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session 
 **Neue Ansage oder Warnung.** Mehrere Stellen müssen zusammenpassen, und Tests prüfen das. Die Liste steht in [CLAUDE.md](../CLAUDE.md) unter „Adding a callout or warning“. Der übliche Weg:
 
 1. Rohwert in `iracing.py` und `simulated.py` liefern
-2. Beobachter schreiben, der daraus Ereignisse macht, und in `LiveSession` einhängen
+2. Ereignis in `events.py` anlegen, Beobachter schreiben, der es liefert, und in `LiveSession` einhängen
 3. `on_…()` in `engineer.py` ergänzen, die Texte auf Deutsch und Englisch in `phrases.py`
 4. Ansageart in `settings.py` eintragen, dazu ein Schritt in `migrations.py`
 5. Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen

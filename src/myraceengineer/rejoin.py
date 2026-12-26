@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
+from myraceengineer.events import RejoinCar, RejoinClear
 from myraceengineer.gaps import CLASS_DIFF, CarState
 from myraceengineer.telemetry.models import TelemetrySample
 
@@ -46,7 +47,7 @@ class RejoinWatcher:
         self._last = -math.inf
 
     def update(self, s: TelemetrySample, info: dict, cars: list[CarState], player_idx: int, lap_time: float | None,
-               exit_pct: float | None, race: bool, time_at: Callable[[float], float] | None = None) -> list[dict]:
+               exit_pct: float | None, race: bool, time_at: Callable[[float], float] | None = None) -> list[RejoinClear | RejoinCar]:
         """Bei jeder Meldung der Positionen; liefert, was der Renningenieur sagen soll.
 
         info: wie pit_info() der Quelle, dazu "length" (m). time_at: Zeit der Referenzrunde bis zu einem Rundenanteil.
@@ -79,14 +80,13 @@ class RejoinWatcher:
                 coming.append((max(0.0, gap), c))
         if not coming:
             state, self.view = "clear", {"clear": True}
-            event = {"kind": "clear", "again": self._said not in (None, "clear")}
+            event = RejoinClear(again=self._said not in (None, "clear"))
         else:
             gap, car = min(coming, key=lambda x: x[0])
             kind = role(me, car, here) if race else None
             self.view = {"clear": False, "gap": gap, "role": kind}
             state = car.idx, kind
-            event = {"kind": "car", "gap": gap, "role": kind, "name": car.name, "position": car.class_position or None,
-                     "more": len(coming) - 1}
+            event = RejoinCar(gap, kind, car.name, car.class_position or None, more=len(coming) - 1)
         self._seen = state, self._seen[1] + 1 if self._seen[0] == state else 1
         target = "clear" if state == "clear" else state[0]
         if self._seen[1] < STEADY or target == self._said or target in self.told:

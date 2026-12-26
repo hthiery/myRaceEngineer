@@ -190,6 +190,7 @@ src/myraceengineer/
     friends.py              Freundesliste: Fahrer wiedererkennen
     friendwatch.py          Freunde auf der Strecke: Runden, Platz, Box, Ausritte
   Renningenieur
+    events.py               Ereignisse der Beobachter für den Renningenieur
     engineer.py             RaceEngineer: was wann angesagt wird
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
