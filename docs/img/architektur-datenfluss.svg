@@ -27,8 +27,8 @@
 <text class="t" x="875.0" y="219.5" text-anchor="middle">Speaker</text>
 <text class="s" x="875.0" y="235.5" text-anchor="middle">eigener Thread, spricht</text>
 <rect class="box" x="790" y="360" width="170" height="66" rx="7"/>
-<text class="t" x="875.0" y="389.5" text-anchor="middle">SessionRecorder</text>
-<text class="s" x="875.0" y="405.5" text-anchor="middle">CSV je Runde</text>
+<text class="t" x="875.0" y="389.5" text-anchor="middle">Recorder</text>
+<text class="s" x="875.0" y="405.5" text-anchor="middle">eigener Thread, speichert</text>
 <rect class="box" x="450" y="360" width="210" height="66" rx="7"/>
 <text class="t" x="555.0" y="389.5" text-anchor="middle">DashboardServer</text>
 <text class="s" x="555.0" y="405.5" text-anchor="middle">JSON-API und Datenstrom</text>

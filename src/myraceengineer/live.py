@@ -17,7 +17,7 @@ from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.hazard import HazardWatcher
 from myraceengineer.pit import PitWatcher
 from myraceengineer.progress import ProgressWatcher
-from myraceengineer.recorder import SessionRecorder
+from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.rejoin import RejoinWatcher
 from myraceengineer.rivals import RivalTracker
 from myraceengineer.setups import SetupLog
@@ -39,7 +39,7 @@ class LiveSession:
 
     def __init__(
         self,
-        recorder: SessionRecorder | None = None,
+        recorder: SessionRecorder | BackgroundRecorder | None = None,
         info: SessionInfo | None = None,
         sectors: int = DEFAULT_SECTORS,
         engineer: RaceEngineer | None = None,
@@ -149,9 +149,7 @@ class LiveSession:
         self._delta_trace = []
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
-            self.recorder.save_lap(lap, extra)
-            if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
-                self.update_alltime(new=True)
+            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap))
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
@@ -182,6 +180,11 @@ class LiveSession:
             to_go = (fuel or {}).get("laps_to_go")
             self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
                                  fuel=None if to_go is not None and to_go < 0.05 else fuel)  # im Ziel egal
+
+    def _on_saved(self, lap: Lap) -> None:
+        """Die Runde liegt auf der Festplatte; läuft im Thread der Aufzeichnung, meist ohne Sperre."""
+        if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
+            self.update_alltime(new=True)
 
     def update_alltime(self, new: bool = False) -> None:
         """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""
