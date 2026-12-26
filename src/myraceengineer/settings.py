@@ -8,7 +8,7 @@ import re
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from myraceengineer import asetek
@@ -203,6 +203,17 @@ def _float(value, name: str, lo: float, hi: float) -> float:
     return float(value)
 
 
+def _bools(values: dict, section: str, keys: Iterable[str]) -> None:
+    for key in keys:
+        if not isinstance(values[key], bool):
+            raise SettingsError(f"{section}.{key}: true/false erwartet")
+
+
+def _switches(section: str) -> list[str]:
+    """Alle Schalter eines Bereichs, erkennbar am Standardwert."""
+    return [key for key, default in DEFAULTS[section].items() if isinstance(default, bool)]
+
+
 FRIEND_KEYS = {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}
 
 
@@ -257,6 +268,167 @@ def _asetek(a: dict) -> dict:
             "cars": {car: preset for car, preset in cars.items() if car and preset}}
 
 
+def _check_voice(v: dict) -> None:
+    _bools(v, "voice", ("enabled", "radio", "varied"))
+    if v["lang"] not in ("de", "en"):
+        raise SettingsError("voice.lang: de oder en")
+    if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
+        raise SettingsError("voice.name: ungültiger Stimmenname")
+    if not isinstance(v["driver"], str) or len(v["driver"]) > 30 or any(not c.isalnum() and c not in " -'’." for c in v["driver"]):
+        raise SettingsError("voice.driver: höchstens 30 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
+    v["driver"] = " ".join(v["driver"].split())
+    v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
+    v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
+
+
+def _check_callouts(c: dict) -> None:
+    for mode, kinds in c.items():
+        if not isinstance(kinds, list) or any(k not in CALLOUT_KINDS for k in kinds):
+            raise SettingsError(f"callouts.{mode}: Liste aus {', '.join(CALLOUT_KINDS)}")
+        # sortiert, ohne Doppelte; Kurven-Tipps sind im Coaching immer an, in Training und Qualifying gibt es sie nicht
+        c[mode] = [k for k in CALLOUT_KINDS if k in kinds and (k != "corners" or mode == "race")]
+
+
+def _check_app(a: dict) -> None:
+    _bools(a, "app", DEFAULTS["app"])
+
+
+def _check_display(d: dict) -> None:
+    if d["lang"] not in ("", "de", "en"):
+        raise SettingsError("display.lang: de, en oder leer")
+    if d["theme"] not in ("", "light", "dark"):
+        raise SettingsError("display.theme: light, dark oder leer")
+    _bools(d, "display", ("flipped",))
+    if not isinstance(d["demo_scenario"], str) or len(d["demo_scenario"]) > 40:
+        raise SettingsError("display.demo_scenario: ungültig")
+    if d["demo_track"] is not None and (not isinstance(d["demo_track"], str) or len(d["demo_track"]) > 200):
+        raise SettingsError("display.demo_track: ungültig")
+
+
+def _check_alerts(a: dict) -> None:
+    _bools(a, "alerts", SITUATIONS)
+    a["penalty_s"] = _int(a["penalty_s"], "alerts.penalty_s", 3, 120)
+    a["fuel_laps"] = round(_float(a["fuel_laps"], "alerts.fuel_laps", 0.5, 10.0), 1)
+    a["limit_left"] = _int(a["limit_left"], "alerts.limit_left", 1, 50)
+
+
+def _check_spotter(s: dict) -> None:
+    _bools(s, "spotter", _switches("spotter"))
+    s["repeat_s"] = _int(s["repeat_s"], "spotter.repeat_s", 0, 60)
+
+
+def _check_flags(f: dict) -> None:
+    _bools(f, "flags", _switches("flags"))
+
+
+def _check_damage(d: dict) -> None:
+    _bools(d, "damage", _switches("damage"))
+    for key, top in (("water_max", 200), ("oil_max", 250), ("repeat_s", 3600)):
+        d[key] = _int(d[key], f"damage.{key}", 0, top)
+
+
+def _check_progress(p: dict) -> None:
+    _bools(p, "progress", _switches("progress"))
+    for key, top in (("minutes", 1440), ("laps", 999)):
+        values = p[key]
+        if not isinstance(values, list) or len(values) > 12:
+            raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
+        p[key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
+
+
+def _check_friends(f: dict) -> None:
+    f["list"] = _friends(f["list"])
+
+
+def _check_asetek(a: dict) -> None:
+    a.update(_asetek(a))
+
+
+def _check_discord(d: dict) -> None:
+    _bools(d, "discord", ("enabled", "display"))
+    if not isinstance(d["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", d["client_id"]):
+        raise SettingsError("Discord Client-ID: 15 bis 25 Ziffern")
+    if not isinstance(d["client_secret"], str) or not re.fullmatch(r"[\x21-\x7e]{0,200}", d["client_secret"]):
+        raise SettingsError("Discord Client-Secret: ungültig")
+
+
+def _check_engineer(e: dict) -> None:
+    e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
+    e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
+    if e["corner_timing"] not in ("before", "after"):
+        raise SettingsError("engineer.corner_timing: before oder after")
+    e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
+    _bools(e, "engineer", ("brake_feedback",))
+    if e["brake_cue"] not in ("voice", "tone", "off"):
+        raise SettingsError("engineer.brake_cue: voice, tone oder off")
+    e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
+    e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
+    if e["contact_comments"] not in ("dry", "strong"):
+        raise SettingsError("engineer.contact_comments: dry oder strong")
+    texts = e["contact_texts"]
+    if not isinstance(texts, list) or not all(isinstance(x, str) for x in texts):
+        raise SettingsError("engineer.contact_texts: Liste von Texten erwartet")
+    e["contact_texts"] = texts = list(dict.fromkeys(t for x in texts if (t := " ".join(x.split()))))
+    if len(texts) > MAX_CONTACT_TEXTS or any(len(x) > MAX_CONTACT_TEXT for x in texts):
+        raise SettingsError(f"Eigene Texte nach Kontakten: höchstens {MAX_CONTACT_TEXTS} Zeilen mit je {MAX_CONTACT_TEXT} Zeichen")
+    for key in ("penalty_at", "penalty_every"):
+        e[key] = _int(e[key], f"engineer.{key}", 0, 999)
+    if e["penalty_kind"] not in PENALTY_KINDS:
+        raise SettingsError(f"engineer.penalty_kind: {', '.join(PENALTY_KINDS)}")
+    for key in ACTIONS.values():
+        if not valid_binding(e[key]):
+            raise SettingsError(f"engineer.{key}: ungültiger Knopf")
+
+
+def _check_mode(m: dict) -> None:
+    if m["active"] not in MODES:
+        raise SettingsError(f"mode.active: {', '.join(MODES)}")
+
+
+def _check_garage61(g: dict) -> None:
+    if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
+        raise SettingsError("garage61.token: ungültiger Token")
+    if g["reference"] not in REFERENCES:
+        raise SettingsError(f"garage61.reference: {', '.join(REFERENCES)}")
+    if g["drivers"] not in ("me", "team", "visible"):
+        raise SettingsError("garage61.drivers: me, team oder visible")
+    if not isinstance(g["team"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", g["team"]):
+        raise SettingsError("garage61.team: ungültiger Team-Slug")
+    if g["drivers"] == "team" and not g["team"]:
+        raise SettingsError("garage61.team: bitte ein Team wählen")
+    if not isinstance(g["lap_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", g["lap_id"]):
+        raise SettingsError("garage61.lap_id: ungültige Runden-ID")
+    g["lap_time"] = _float(g["lap_time"], "garage61.lap_time", 0.0, 3600.0)
+    if not isinstance(g["lap_driver"], str) or len(g["lap_driver"]) > 120:
+        raise SettingsError("garage61.lap_driver: ungültig")
+    g["lap_car"] = _int(g["lap_car"], "garage61.lap_car", 0, 10**9)
+    g["lap_track"] = _int(g["lap_track"], "garage61.lap_track", 0, 10**9)
+    if g["lap_id"] and g["lap_time"] <= 0:
+        raise SettingsError("garage61.lap_time: fehlt für die gewählte Runde")
+    if not g["lap_id"]:
+        g.update(lap_time=0.0, lap_driver="", lap_car=0, lap_track=0)
+
+
+# Bereich -> Prüfung; sie bereinigt die Werte an Ort und Stelle. Gemeldet wird der erste Fehler in dieser Reihenfolge.
+_CHECKS: dict[str, Callable[[dict], None]] = {
+    "voice": _check_voice,
+    "callouts": _check_callouts,
+    "app": _check_app,
+    "display": _check_display,
+    "alerts": _check_alerts,
+    "spotter": _check_spotter,
+    "flags": _check_flags,
+    "damage": _check_damage,
+    "progress": _check_progress,
+    "friends": _check_friends,
+    "asetek": _check_asetek,
+    "discord": _check_discord,
+    "engineer": _check_engineer,
+    "mode": _check_mode,
+    "garage61": _check_garage61,
+}
+
+
 def validate(data: dict, base: dict | None = None) -> dict:
     """Prüft (Teil-)Einstellungen und liefert vollständige, bereinigte Einstellungen.
 
@@ -282,132 +454,8 @@ def validate(data: dict, base: dict | None = None) -> dict:
                 raise SettingsError(f"Unbekannte Einstellung: {section}.{key}")
         result[section].update(values)
 
-    v = result["voice"]
-    if not isinstance(v["enabled"], bool):
-        raise SettingsError("voice.enabled: true/false erwartet")
-    for key in ("radio", "varied"):
-        if not isinstance(v[key], bool):
-            raise SettingsError(f"voice.{key}: true/false erwartet")
-    if v["lang"] not in ("de", "en"):
-        raise SettingsError("voice.lang: de oder en")
-    if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
-        raise SettingsError("voice.name: ungültiger Stimmenname")
-    if not isinstance(v["driver"], str) or len(v["driver"]) > 30 or any(not c.isalnum() and c not in " -'’." for c in v["driver"]):
-        raise SettingsError("voice.driver: höchstens 30 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
-    v["driver"] = " ".join(v["driver"].split())
-    v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
-    v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
-
-    for mode, kinds in result["callouts"].items():
-        if not isinstance(kinds, list) or any(c not in CALLOUT_KINDS for c in kinds):
-            raise SettingsError(f"callouts.{mode}: Liste aus {', '.join(CALLOUT_KINDS)}")
-        # sortiert, ohne Doppelte; Kurven-Tipps sind im Coaching immer an, in Training und Qualifying gibt es sie nicht
-        result["callouts"][mode] = [c for c in CALLOUT_KINDS if c in kinds and (c != "corners" or mode == "race")]
-
-    for key in DEFAULTS["app"]:
-        if not isinstance(result["app"][key], bool):
-            raise SettingsError(f"app.{key}: true/false erwartet")
-
-    d = result["display"]
-    if d["lang"] not in ("", "de", "en"):
-        raise SettingsError("display.lang: de, en oder leer")
-    if d["theme"] not in ("", "light", "dark"):
-        raise SettingsError("display.theme: light, dark oder leer")
-    if not isinstance(d["flipped"], bool):
-        raise SettingsError("display.flipped: true/false erwartet")
-    if not isinstance(d["demo_scenario"], str) or len(d["demo_scenario"]) > 40:
-        raise SettingsError("display.demo_scenario: ungültig")
-    if d["demo_track"] is not None and (not isinstance(d["demo_track"], str) or len(d["demo_track"]) > 200):
-        raise SettingsError("display.demo_track: ungültig")
-
-    a = result["alerts"]
-    for key in SITUATIONS:
-        if not isinstance(a[key], bool):
-            raise SettingsError(f"alerts.{key}: true/false erwartet")
-    a["penalty_s"] = _int(a["penalty_s"], "alerts.penalty_s", 3, 120)
-    a["fuel_laps"] = round(_float(a["fuel_laps"], "alerts.fuel_laps", 0.5, 10.0), 1)
-    a["limit_left"] = _int(a["limit_left"], "alerts.limit_left", 1, 50)
-
-    for section in ("spotter", "flags", "damage", "progress"):
-        for key, default in DEFAULTS[section].items():
-            if isinstance(default, bool) and not isinstance(result[section][key], bool):
-                raise SettingsError(f"{section}.{key}: true/false erwartet")
-    result["spotter"]["repeat_s"] = _int(result["spotter"]["repeat_s"], "spotter.repeat_s", 0, 60)
-    for key, top in (("water_max", 200), ("oil_max", 250), ("repeat_s", 3600)):
-        result["damage"][key] = _int(result["damage"][key], f"damage.{key}", 0, top)
-    for key, top in (("minutes", 1440), ("laps", 999)):
-        values = result["progress"][key]
-        if not isinstance(values, list) or len(values) > 12:
-            raise SettingsError(f"progress.{key}: Liste mit höchstens 12 Zahlen erwartet")
-        result["progress"][key] = sorted({_int(x, f"progress.{key}", 1, top) for x in values}, reverse=True)
-
-    result["friends"]["list"] = _friends(result["friends"]["list"])
-
-    result["asetek"] = _asetek(result["asetek"])
-
-    dc = result["discord"]
-    for key in ("enabled", "display"):
-        if not isinstance(dc[key], bool):
-            raise SettingsError(f"discord.{key}: true/false erwartet")
-    if not isinstance(dc["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", dc["client_id"]):
-        raise SettingsError("Discord Client-ID: 15 bis 25 Ziffern")
-    if not isinstance(dc["client_secret"], str) or not re.fullmatch(r"[\x21-\x7e]{0,200}", dc["client_secret"]):
-        raise SettingsError("Discord Client-Secret: ungültig")
-
-    e = result["engineer"]
-    e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
-    e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
-    if e["corner_timing"] not in ("before", "after"):
-        raise SettingsError("engineer.corner_timing: before oder after")
-    e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
-    if not isinstance(e["brake_feedback"], bool):
-        raise SettingsError("engineer.brake_feedback: true/false erwartet")
-    if e["brake_cue"] not in ("voice", "tone", "off"):
-        raise SettingsError("engineer.brake_cue: voice, tone oder off")
-    e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
-    e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
-    if e["contact_comments"] not in ("dry", "strong"):
-        raise SettingsError("engineer.contact_comments: dry oder strong")
-    texts = e["contact_texts"]
-    if not isinstance(texts, list) or not all(isinstance(x, str) for x in texts):
-        raise SettingsError("engineer.contact_texts: Liste von Texten erwartet")
-    e["contact_texts"] = texts = list(dict.fromkeys(t for x in texts if (t := " ".join(x.split()))))
-    if len(texts) > MAX_CONTACT_TEXTS or any(len(x) > MAX_CONTACT_TEXT for x in texts):
-        raise SettingsError(f"Eigene Texte nach Kontakten: höchstens {MAX_CONTACT_TEXTS} Zeilen mit je {MAX_CONTACT_TEXT} Zeichen")
-    for key in ("penalty_at", "penalty_every"):
-        e[key] = _int(e[key], f"engineer.{key}", 0, 999)
-    if e["penalty_kind"] not in PENALTY_KINDS:
-        raise SettingsError(f"engineer.penalty_kind: {', '.join(PENALTY_KINDS)}")
-    for key in ACTIONS.values():
-        if not valid_binding(e[key]):
-            raise SettingsError(f"engineer.{key}: ungültiger Knopf")
-
-    m = result["mode"]
-    if m["active"] not in MODES:
-        raise SettingsError(f"mode.active: {', '.join(MODES)}")
-
-    g = result["garage61"]
-    if not isinstance(g["token"], str) or len(g["token"]) > 512 or any(c.isspace() for c in g["token"]):
-        raise SettingsError("garage61.token: ungültiger Token")
-    if g["reference"] not in REFERENCES:
-        raise SettingsError(f"garage61.reference: {', '.join(REFERENCES)}")
-    if g["drivers"] not in ("me", "team", "visible"):
-        raise SettingsError("garage61.drivers: me, team oder visible")
-    if not isinstance(g["team"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", g["team"]):
-        raise SettingsError("garage61.team: ungültiger Team-Slug")
-    if g["drivers"] == "team" and not g["team"]:
-        raise SettingsError("garage61.team: bitte ein Team wählen")
-    if not isinstance(g["lap_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,64}", g["lap_id"]):
-        raise SettingsError("garage61.lap_id: ungültige Runden-ID")
-    g["lap_time"] = _float(g["lap_time"], "garage61.lap_time", 0.0, 3600.0)
-    if not isinstance(g["lap_driver"], str) or len(g["lap_driver"]) > 120:
-        raise SettingsError("garage61.lap_driver: ungültig")
-    g["lap_car"] = _int(g["lap_car"], "garage61.lap_car", 0, 10**9)
-    g["lap_track"] = _int(g["lap_track"], "garage61.lap_track", 0, 10**9)
-    if g["lap_id"] and g["lap_time"] <= 0:
-        raise SettingsError("garage61.lap_time: fehlt für die gewählte Runde")
-    if not g["lap_id"]:
-        g.update(lap_time=0.0, lap_driver="", lap_car=0, lap_track=0)
+    for section, check in _CHECKS.items():
+        check(result[section])
     return result
 
 

@@ -4,6 +4,7 @@ import urllib.request
 
 import pytest
 
+from myraceengineer import settings as settings_module
 from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.engineer import RaceEngineer
@@ -361,3 +362,7 @@ def test_sectors_of_the_track_win_over_the_setting(tmp_path):
     assert detail["sector_cuts"] == [0.2, 0.75] and detail["best_sectors"] == pytest.approx(snap["best_sectors"], abs=0.01)
     assert sessions.session_detail(recorder.path.name, sectors=5)["sector_count"] == 5
     ctl.close()
+
+
+def test_every_section_is_checked():
+    assert settings_module._CHECKS.keys() == DEFAULTS.keys()
