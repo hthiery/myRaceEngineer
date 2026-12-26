@@ -1447,7 +1447,7 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
-const MOVED_TABS = { reference: "garage61", corners: "callouts" };  // alte Adressen
+const MOVED_TABS = { reference: "garage61", corners: "callouts", alerts: "dashboard" };  // alte Adressen
 
 /** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Integrationen haben eigene Reiter und werden direkt
  *  genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
@@ -1533,6 +1533,7 @@ function fillSettings() {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
   }
+  fillDisplay();
   for (const section of OPTION_SECTIONS) {
     for (const [key, value] of Object.entries(st[section] ?? {})) {
       const input = field(`${section}.${key}`);
@@ -1738,6 +1739,18 @@ function updateOutputs() {
   document.getElementById("out-volume").textContent = `${field("voice.volume").value} %`;
 }
 
+/** Sprache und Farben; die Knöpfe in der Kopfzeile ändern dasselbe. */
+function fillDisplay() {
+  document.getElementById("set-display").hidden = !("lang" in display);  // älterer Server
+  field("display.lang").value = getLang();
+  field("display.theme").value = display.theme || "";
+}
+/** Nur, was geändert wurde: sonst legte jedes Speichern die Sprache fest, die nur vom Browser kommt. */
+function changedDisplay() {
+  const lang = field("display.lang").value, theme = field("display.theme").value;
+  return { ...(lang !== getLang() ? { lang } : {}), ...(theme !== (display.theme || "") ? { theme } : {}) };
+}
+
 function collectSettings() {
   const newer = !!settingsUI.data.settings.callouts;
   const chosen = Object.fromEntries(["training", "qualifying", "race", "coaching"].map((mode) =>
@@ -1792,6 +1805,8 @@ function collectSettings() {
       team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
     },
   };
+  const shown = "lang" in display ? changedDisplay() : {};
+  if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
@@ -1813,7 +1828,10 @@ function setMessage(text, error = false) {
 async function saveSettings(payload) {
   try {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
-    fillSettings();
+    Object.assign(display, payload.display);
+    if (payload.display && "theme" in payload.display) applyTheme(display.theme);
+    if (payload.display?.lang) setLang(display.lang);  // füllt auch die Einstellungen neu
+    else fillSettings();
     modeUI.setting = settingsUI.data.settings.mode.active;
     renderMode();
     setMessage(settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
@@ -2591,6 +2609,7 @@ document.getElementById("theme-toggle").addEventListener("click", () => {
   const next = dark ? "light" : "dark";
   applyTheme(next);
   saveDisplay({ theme: next });
+  field("display.theme").value = next;
 });
 
 // Live-Ansicht umdrehen, z. B. für einen Bildschirm über dem Lenkrad
