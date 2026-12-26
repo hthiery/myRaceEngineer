@@ -30,7 +30,7 @@ from myraceengineer.webserver import WebServer
 HOST = "127.0.0.1"
 STARTED = time.time()
 STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
-          "/icons.svg": ("icons.svg", "image/svg+xml")}
+          "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
 ALERTS = {
