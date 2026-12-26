@@ -8,7 +8,7 @@ myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks c
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; extra "voice" adds Piper voices (GPL)
-.venv/bin/python -m pytest                                   # all tests
+.venv/bin/python -m pytest                                   # all tests, 6 workers by default (pytest-xdist); -n 0 runs them serially
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
 
