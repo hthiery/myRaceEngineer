@@ -94,9 +94,9 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   position: sticky; top: 0; z-index: 5;
 }
 .brand { font-weight: 700; font-size: 16px; }
-/* oberer Teil des Logos, ohne die feine Linie darunter. Es ist hell gezeichnet: im hellen Design steht es auf dunklem Grund. Ragt in den Rand der Kopfzeile, damit sie nicht höher wird */
+/* das Symbol ragt in den Rand der Kopfzeile, damit sie nicht höher wird */
 .brand { display: flex; align-items: center; gap: 6px; }
-.brand img { display: block; box-sizing: content-box; margin-block: -6px; padding: 1px 8px; border-radius: 8px; background: #10171d; }
+.brand img { display: block; margin-block: -4px; }
 .brand small { margin-left: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .tabs { display: flex; gap: 4px; }
 .tab {

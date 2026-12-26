@@ -32,7 +32,7 @@ class Item:
 
 @cache
 def _logo() -> tuple[int, list[bytes]]:
-    """Kantenlänge und Zeilen (RGBA) von tray.png, gerendert aus tray.svg: Windows kann hier kein SVG anzeigen."""
+    """Kantenlänge und Zeilen (RGBA) von tray.png, gerendert aus dashboard/static/tray.svg: Windows kann hier kein SVG anzeigen."""
     data = resources.files("myraceengineer").joinpath("tray.png").read_bytes()
     pos, packed, size = 8, b"", 0
     while pos < len(data):
