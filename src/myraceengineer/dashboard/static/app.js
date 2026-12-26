@@ -518,14 +518,13 @@ function renderSectors(s) {
   }));
 }
 
-function fmtRemain(s) {
-  if (s.session_laps_remain != null) {
-    return s.session_laps_remain === 1 ? t("live.remainLap") : t("live.remainLaps").replace("{n}", s.session_laps_remain);
-  }
-  if (s.session_time_remain == null) return "";
+/** Restzeit oder Restrunden der Session: [Beschriftung, Wert], null ohne Grenze. */
+function sessionRemain(s) {
+  if (s.session_laps_remain != null) return [t("live.remainLaps"), String(s.session_laps_remain)];
+  if (s.session_time_remain == null) return null;
   const sec = Math.floor(s.session_time_remain), two = (v) => String(v).padStart(2, "0");
   const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
-  return t("live.remainTime").replace("{n}", h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`);
+  return [t("live.remainTime"), h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`];
 }
 
 /** Uhrzeit dieses Rechners, nicht die Tageszeit in iRacing. */
@@ -1183,7 +1182,10 @@ function renderLive() {
   if (!s.available || !s.connected) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
-  setText("live-remain", fmtRemain(s));
+  const remain = sessionRemain(s);
+  document.getElementById("live-remain-row").hidden = !remain;
+  setText("live-remain-label", remain?.[0] ?? "");
+  setText("live-remain", remain?.[1] ?? "");
   const link = document.getElementById("live-open-analysis");
   link.hidden = !s.session_id;
   if (s.session_id) link.href = `#analysis/${s.session_id}`;
