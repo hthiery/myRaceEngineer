@@ -109,6 +109,7 @@ Ohne iRacing: In der Live-Ansicht des Dashboards startet **Demo starten** ein si
 Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
 
 Die vollständige Dokumentation (Deutsch/Englisch) liegt in [docs/index.html](docs/index.html).
+Wie der Code aufgebaut ist und zusammenspielt, steht in [docs/architektur.md](docs/architektur.md) (auch als [HTML-Seite](docs/architektur.html)).
 
 ### Datenordner
 
