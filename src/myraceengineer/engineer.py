@@ -53,6 +53,7 @@ from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_t
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.watchers.contact import ContactJudge, Verdict
+from myraceengineer.watchers.fuel import FUEL_LOW_LAPS
 from myraceengineer.watchers.pit import stage as pit_stage
 from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 
@@ -94,8 +95,7 @@ COMMENT_AFTER_S = 2.5  # s nach dem Kontakt: erst das Auto wieder im Griff haben
 OWN_TEXT_SHARE = 0.5  # so oft kommt ein eigener Text statt eines eingebauten
 COMMENT_UNTIL_S = 8.0  # danach nicht mehr
 OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
-FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt, nach jeder Runde
-FUEL_EVERY_LAPS = 5  # sonst nur bei Neuem und spätestens nach so vielen Runden
+FUEL_EVERY_LAPS = 5  # solange der Sprit nicht knapp ist: nur bei Neuem und spätestens nach so vielen Runden
 
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 EVEN_THRESHOLD = 0.05  # s

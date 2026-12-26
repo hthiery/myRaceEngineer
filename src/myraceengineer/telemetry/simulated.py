@@ -106,6 +106,8 @@ SCENARIOS = {
     # kurz vor Ende der Runde, der Tank ist fast leer: sofort an die Box
     # und bei der Ausfahrt kommt ein Gegner, der hinter dir platziert ist; der Limiter geht zu spät aus
     "pit": Scenario(laps=2, race_laps=16, fuel_laps=1.3, start_pct=0.7, pit_stops=True, limiter_late=2.4, events=((1.0, "car", "rejoin"),)),
+    # der Sprit geht aus: erst reicht er noch, nach ein paar Sekunden ist er knapp, dann kommt die letzte Runde und der Stopp
+    "fuel": Scenario(laps=3, race_laps=10, fuel_laps=2.65, start_pct=0.4, pit_stops=True, spacing=0.045),
     # drei Ausfahrten hintereinander: Gegner hinter dir platziert, frei, der Führende überrundet dich
     "pit_exit": Scenario(laps=5, race_laps=10, fuel_laps=11.5, start_pct=0.85,
                          exits=("rival", "clear", "leader")),

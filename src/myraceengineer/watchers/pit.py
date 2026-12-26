@@ -12,11 +12,10 @@ from statistics import median
 
 from myraceengineer.events import PitBox, PitEvent, PitExit
 from myraceengineer.telemetry.models import TelemetrySample
-from myraceengineer.watchers.fuel import MARGIN_LAPS
+from myraceengineer.watchers.fuel import MARGIN_LAPS, RESERVE_LAPS
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.stopclock import StopClock
 
-RESERVE_LAPS = 0.2  # so viel muss für eine weitere Runde über die Runde hinaus im Tank sein
 REMIND_PCT = 0.85  # ab hier noch einmal an die Box erinnern
 SPEED_TOLERANCE = 0.6  # m/s über dem Limit
 REPEAT_S = 5.0  # s zwischen zwei Warnungen vor zu hohem Tempo

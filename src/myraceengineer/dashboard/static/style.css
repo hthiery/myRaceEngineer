@@ -700,6 +700,21 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .fuel-bar i { position: absolute; inset: 0 auto 0 0; background: var(--text-primary); }
 .fuel-bar b { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -4px; background: var(--good); }
 .fuel-bar.is-short b { background: var(--bad); }
+/* Sprit knapp: gelb wie das Warnband; in der letzten Runde blinkt die Kachel rot, die Schrift bleibt dabei lesbar */
+#live-fuel-row:is(.is-low, .is-last) {
+  --text-primary: var(--on-me); --text-secondary: var(--on-me); --good: var(--on-me); --bad: var(--on-me);
+  --soft: rgba(18, 25, 31, 0.2);
+  background: var(--me); color: var(--on-me);
+  .fuel-bar b { background: #a8280a; }
+}
+#live-fuel-row.is-last {
+  --text-primary: #ffffff; --text-secondary: #ffffff; --good: #ffffff; --bad: #ffffff;
+  --soft: rgba(255, 255, 255, 0.25);
+  background: #c62828; color: #ffffff; animation: fuel-last 1s step-end infinite;
+  .fuel-bar b { background: var(--me); }
+}
+@keyframes fuel-last { 50% { background: #4a1214; } }
+@media (prefers-reduced-motion: reduce) { #live-fuel-row.is-last { animation: none; } }
 
 .callouts { max-height: 460px; overflow-y: auto; }
 .callouts li { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--grid); font-size: 20px; }
