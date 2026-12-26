@@ -1577,6 +1577,7 @@ function fillSettings() {
   for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;
   if (!perMode) document.querySelector("[data-callout=asetek]").disabled = true;
   for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
+  fillMasters(st.engineer.muted);
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
   field("discord.enabled").checked = !!dc?.enabled;
@@ -1594,6 +1595,31 @@ function fillSettings() {
   devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   updateOutputs();
+}
+
+/** Hauptschalter je Ansageart als erste Spalte der Tabellen; `muted` fehlt bei einem älteren Server. */
+function fillMasters(muted) {
+  for (const button of form.querySelectorAll(".callout-table [data-callout]")) {
+    const kind = button.dataset.callout, row = button.closest("tr"), head = row.closest("table").tHead.rows[0];
+    if (!head.querySelector(".co-master")) head.cells[0].after(el("th", { scope: "col", class: "co-master" }));
+    let input = row.querySelector("[data-master]");
+    if (!input) {
+      input = el("input", { type: "checkbox", "data-master": kind, "aria-describedby": "tip-driving" });
+      input.addEventListener("change", () => showMaster(input));
+      row.cells[0].after(el("td", { class: "co-master" }, el("label", {}, input)));
+    }
+    input.setAttribute("aria-label", `${document.getElementById(`co-${kind}`).textContent}: ${t("set.masterLabel")}`);
+    input.checked = !muted?.includes(kind);
+    showMaster(input);
+  }
+  for (const head of form.querySelectorAll("th.co-master")) { head.textContent = t("set.master"); head.title = t("set.masterLabel"); }
+  for (const cell of form.querySelectorAll(".co-master")) cell.hidden = !muted;
+}
+
+/** Ausgeschaltet: die Auswahl je Modus bleibt sichtbar, zählt aber nicht und lässt sich nicht ändern. */
+function showMaster(input) {
+  const own = input.closest("td");
+  for (const cell of input.closest("tr").querySelectorAll("td")) if (cell !== own) cell.inert = !input.checked;
 }
 
 function fillTeams(current) {
@@ -1762,6 +1788,8 @@ function collectSettings() {
       ...("contact_comments" in settingsUI.data.settings.engineer ? { contact_comments: field("engineer.contact_comments").value } : {}),
       ...("contact_texts" in settingsUI.data.settings.engineer ? { contact_texts: field("engineer.contact_texts").value.split("\n") } : {}),
       ...("traffic_gap" in settingsUI.data.settings.engineer ? { traffic_gap: Number(field("engineer.traffic_gap").value) } : {}),
+      ...("muted" in settingsUI.data.settings.engineer ? {
+        muted: [...form.querySelectorAll("[data-master]:not(:checked)")].map((cb) => cb.dataset.master) } : {}),
       ...("penalty_at" in settingsUI.data.settings.engineer ? {
         penalty_at: Number(field("engineer.penalty_at").value),
         penalty_every: Number(field("engineer.penalty_every").value),

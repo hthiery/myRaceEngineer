@@ -260,6 +260,39 @@ def test_mode_validation():
             validate(bad)
 
 
+def test_master_switch_mutes_a_kind_in_every_mode_and_keeps_the_choice(tmp_path):
+    path = tmp_path / "settings.json"
+    store = SettingsStore(path)
+    chosen = store.get()["callouts"]
+    store.update({"engineer": {"muted": ["laps", "corners", "laps"]}})
+    again = SettingsStore(path).get()
+    assert again["engineer"]["muted"] == ["laps", "corners"] and again["callouts"] == chosen
+    for mode in chosen:
+        assert not {"laps", "corners"} & set(callouts_for(mode, again)) and "flags" in callouts_for(mode, again)
+    store.update({"engineer": {"muted": []}})
+    assert "laps" in callouts_for("race", store.get()) and "corners" in callouts_for("coaching", store.get())
+    for bad in ("laps", ["quatsch"], [["laps"]]):
+        with pytest.raises(SettingsError):
+            validate({"engineer": {"muted": bad}})
+
+
+def test_master_switch_reaches_the_running_engineer():
+    from myraceengineer.controller import LiveController
+    from myraceengineer.feed import make_engineer
+    from myraceengineer.live import LiveSession
+    from myraceengineer.telemetry.models import SessionInfo
+    from myraceengineer.voice.speaker import NullSpeaker
+
+    store, info = SettingsStore(None), SessionInfo("Teststrecke", "Testauto")
+    engineer = make_engineer(store.get(), info)
+    ctl = LiveController(store, LiveSession(info=info, engineer=engineer), engineer, info, lambda *a, **kw: NullSpeaker())
+    ctl.start()
+    assert "spotter" in engineer.callouts
+    store.update({"engineer": {"muted": ["spotter"]}})
+    assert "spotter" not in engineer.callouts and "laps" in engineer.callouts
+    ctl.close()
+
+
 def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp_path):
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"voice": {"callouts": ["laps", "gaps"]}, "mode": {"callouts_version": 8}}), encoding="utf-8")

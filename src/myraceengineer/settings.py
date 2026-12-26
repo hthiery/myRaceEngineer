@@ -83,6 +83,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "penalty_at": 0,  # Strafe ab so vielen Incidents; 0 = Grenzen aus iRacing
         "penalty_every": 0,  # danach alle so viele Incidents wieder eine; 0 = nur einmal
         "penalty_kind": "drive_through",  # oder "stop_go"
+        "muted": [],  # Ansagearten, die in allen Modi aus sind; die Auswahl je Modus in "callouts" bleibt dabei erhalten
     },
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
@@ -167,8 +168,9 @@ SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
 
 
 def callouts_for(mode: str, settings: dict) -> list[str]:
-    """Ansagen im jeweiligen Modus. Tipps zur Referenz gehören zum Coaching."""
-    return [*settings["callouts"][mode], *(["corners"] if mode == "coaching" else [])]
+    """Ansagen im jeweiligen Modus, ohne die ganz ausgeschalteten. Tipps zur Referenz gehören zum Coaching."""
+    kinds = [*settings["callouts"][mode], *(["corners"] if mode == "coaching" else [])]
+    return [k for k in kinds if k not in settings["engineer"]["muted"]]
 
 
 def public_view(settings: dict) -> dict:
@@ -365,6 +367,9 @@ def validate(data: dict, base: dict | None = None) -> dict:
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
     e["traffic_gap"] = round(_float(e["traffic_gap"], "engineer.traffic_gap", 0.0, 10.0), 1)
+    if not isinstance(e["muted"], list) or any(c not in CALLOUT_KINDS for c in e["muted"]):
+        raise SettingsError(f"engineer.muted: Liste aus {', '.join(CALLOUT_KINDS)}")
+    e["muted"] = [c for c in CALLOUT_KINDS if c in e["muted"]]
     if e["contact_comments"] not in ("dry", "strong"):
         raise SettingsError("engineer.contact_comments: dry oder strong")
     texts = e["contact_texts"]
@@ -418,6 +423,9 @@ def _drop_unknown(section: str, values: dict) -> tuple[dict, list[str]]:
             if mode in DEFAULTS["callouts"] and isinstance(kinds, list):
                 bad += [f"callouts.{mode}: {k}" for k in kinds if k not in CALLOUT_KINDS]
                 values[mode] = [k for k in kinds if k in CALLOUT_KINDS]
+    elif section == "engineer" and isinstance(values.get("muted"), list):
+        bad += [f"engineer.muted: {k}" for k in values["muted"] if k not in CALLOUT_KINDS]
+        values["muted"] = [k for k in values["muted"] if k in CALLOUT_KINDS]
     elif section == "friends" and isinstance(values.get("list"), list):
         entries = values["list"]
         unknown = {k for e in entries if isinstance(e, dict) for k in e if k not in FRIEND_KEYS}

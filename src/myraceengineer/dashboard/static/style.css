@@ -346,6 +346,8 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .callout-table th:not(:first-child), .callout-table td { text-align: center; }
 .callout-table td { padding: 0; }
 .callout-table td label { display: block; padding: 8px 10px; cursor: pointer; }
+.callout-table td[inert] { opacity: 0.35; }
+.callout-table .co-master { background: var(--accent-wash); }
 .callout-table tbody th { font-size: inherit; font-weight: 400; color: var(--text-primary); }
 .field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 #fr-table { max-height: max(180px, calc(100vh - 500px)); overflow-y: auto; }
