@@ -8,7 +8,7 @@ import urllib.request
 
 import pytest
 
-from myraceengineer import devlog, devtools
+from myraceengineer import devlog, devtools, phrases
 from myraceengineer.devtools import ALERTS, CALLOUTS, DevError
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.runtime import Runtime, voice_tester
@@ -291,7 +291,25 @@ def test_radio_check_without_a_session_is_on_air(runtime):
     assert playing.wait(5) and runtime.snapshot()["on_air"] is True
     done.set()
     wait_for(lambda: not runtime.snapshot()["on_air"])
-    assert said == ["Funkcheck."]
+    assert len(said) == 1 and said[0] in (phrases.TEXT["de"]["radio_check"], *phrases.VARIANTS["de"]["radio_check"])
+
+
+def test_radio_check_varies_and_uses_the_name(runtime):
+    said = []
+
+    class Voice:
+        def say(self, text, priority=1, upset=False):
+            said.append(text)
+
+    runtime.store.update({"voice": {"driver": "Max", "lang": "en"}})
+    voice_test = voice_tester(runtime.store, None, lambda: Voice())
+    for _ in range(6):
+        voice_test()
+    assert all(text.endswith(", Max.") for text in said)
+    assert all(a != b for a, b in zip(said, said[1:]))
+    runtime.store.update({"voice": {"driver": "", "varied": False}})
+    voice_test()
+    assert said[-1] == phrases.TEXT["en"]["radio_check"]
 
 
 def test_live_view_knows_whether_voice_is_enabled(runtime):

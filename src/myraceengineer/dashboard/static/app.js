@@ -2292,10 +2292,8 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
 });
 document.getElementById("set-voice-test").addEventListener("click", async () => {
   if (!(await saveSettings(collectSettings()))) return;
-  const name = field("voice.driver").value.trim();
-  const text = name ? t("set.voiceTestText").replace(".", `, ${name}.`) : t("set.voiceTestText");
   try {
-    await sendJSON("/api/voice-test", "POST", { text });
+    await sendJSON("/api/voice-test", "POST", {});
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
