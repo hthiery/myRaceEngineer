@@ -1137,7 +1137,7 @@ function renderLive() {
   document.getElementById("live-unavailable").hidden = s.available;
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
   waiting.hidden = !s.available || s.connected;
-  if (wasHidden && !waiting.hidden) loadStart();
+  if (wasHidden && !waiting.hidden) loadIracing();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
   const offer = document.getElementById("demo-offer");
@@ -1834,6 +1834,7 @@ async function saveSettings(payload) {
     else fillSettings();
     modeUI.setting = settingsUI.data.settings.mode.active;
     renderMode();
+    markIntegrations();
     setMessage(settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
     return true;
   } catch (err) {
@@ -1874,11 +1875,16 @@ async function loadDiscord() {
   if (!d) return;
   showDiscord(box, d);
 }
-function showDiscord(box, d) {
-  box.className = `notice ${d.state === "ok" ? "notice-ok" : ["error", "denied", "login"].includes(d.state) ? "notice-error" : ""}`;
+const discordLevel = (d) => d.state === "ok" || d.state === "off" ? d.state : ["error", "denied", "login"].includes(d.state) ? "bad" : "wait";
+function discordText(d) {
   const people = d.in_channel ? `: ${d.members.map((m) => m.name).join(", ")}` : "";
-  const text = [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
+  return [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
+}
+function showDiscord(box, d) {
+  const level = discordLevel(d), text = discordText(d);
+  box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
   if (box.textContent !== text) box.textContent = text;
+  markIntegration("discord", level, text);
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
@@ -1940,19 +1946,19 @@ async function loadIracing() {
       el("span", { text: t(`ir.step_${IR_STEPS[i]}`) })])));
   }
 }
-/** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. Startseite und Einstellungen zeigen dasselbe. */
+/** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. */
 const asText = (key, c) => t(key).replace("{preset}", () => c.preset).replace("{loaded}", () => c.loaded).replace("{car}", () => c.car);
 async function loadAsetek() {
   renderAsetek(await getJSON("/api/asetek").catch(() => null));
 }
 function renderAsetek(a) {
-  const card = document.getElementById("start-as");
-  card.hidden = !a || !(a.enabled || a.racehub || a.wheelbase);  // ohne Asetek-Gerät stört die Karte nur
   const check = a?.check;
   const missing = a?.enabled ? [a.wheelbase === false && t("as.noWheelbase"), a.racehub === false && t("as.noRacehub")].filter(Boolean) : [];
   const text = !a ? t("dc.restart") : !a.enabled ? t("dc.off") : [asText(`as.${check.state}`, check), ...missing].join(" ");
+  const level = !a?.enabled ? "off" : check.state === "mismatch" || missing.length ? "bad" : ["ok", "idle"].includes(check.state) ? "ok" : "wait";
+  markIntegration("asetek", level, text);
   for (const box of document.querySelectorAll("[data-as-status]")) {
-    box.className = `notice ${!a?.enabled ? "" : check.state === "mismatch" || missing.length ? "notice-error" : check.state === "ok" ? "notice-ok" : ""}`;
+    box.className = `notice ${level === "bad" ? "notice-error" : check?.state === "ok" ? "notice-ok" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
   const key = JSON.stringify([a?.names, a?.loaded, getLang()]);
@@ -2015,35 +2021,41 @@ function collectAsetek() {
     cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
       .filter(([car, preset]) => car && preset)) };
 }
-const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
 const liveShown = () => !document.hidden && document.getElementById("view-live").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIracing(); }, 2000);
 
-/** Startseite: Garage61 und Discord. Eine Karte ohne Antwort (ältere Anwendung) bleibt verborgen. */
-async function loadStartDiscord() {
-  const box = document.getElementById("start-dc-status");
-  const d = await getJSON("/api/discord").catch(() => null);
-  if (d?.state) showDiscord(box, d);
-  box.parentElement.hidden = !d?.state;
+/** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
+function markIntegration(name, level, text) {
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek" }[name];
+  link.dataset.level = level;
+  link.title = `${title}: ${text}`;
+  link.setAttribute("aria-label", link.title);
 }
-async function loadStartG61() {  // der Server fragt Garage61 höchstens alle 5 Minuten
-  const box = document.getElementById("start-g61-status");
+async function markG61() {  // der Server fragt Garage61 höchstens alle 5 Minuten
   const st = await getJSON("/api/garage61/status").catch(() => null);
-  box.parentElement.hidden = !st;
-  if (!st) return;
-  box.className = `notice ${!st.configured ? "" : st.ok && st.driving_data ? "notice-ok" : "notice-error"}`;
-  box.textContent = !st.configured ? t("start.g61None") : !st.ok ? st.error
-    : `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`;
+  if (!st) markIntegration("garage61", "off", t("dc.restart"));
+  else if (!st.configured) markIntegration("garage61", "off", t("start.g61None"));
+  else if (!st.ok) markIntegration("garage61", "bad", st.error);
+  else markIntegration("garage61", st.driving_data ? "ok" : "bad", `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`);
 }
-setInterval(() => { if (startShown()) loadStartDiscord(); }, 2000);
-setInterval(() => { if (panelShown("set-panel-asetek") || startShown()) loadAsetek(); }, 2000);
-setInterval(() => { if (startShown()) loadStartG61(); }, 60000);
-function loadStart() {
-  loadIracing();
-  loadStartDiscord();
-  loadStartG61();
+async function markDiscord() {
+  const d = await getJSON("/api/discord").catch(() => null);
+  if (d?.state) markIntegration("discord", discordLevel(d), discordText(d));
+  else markIntegration("discord", "off", t("dc.restart"));
+}
+function markIntegrations() {
+  markG61();
+  markDiscord();
   loadAsetek();
 }
+setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
+setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
+setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
+for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
+  if (!location.hash.startsWith("#settings") || form.hidden) return;
+  e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
+  showSettingsTab(link.dataset.integration);
+});
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
@@ -2563,6 +2575,7 @@ onLangChange(() => {
   renderG61Laps();
   renderCompare(document.getElementById("compare-charts"));
   if (settingsUI.loaded) fillSettings();
+  markIntegrations();
   renderMode();
   renderSetups();
   live.lapsKey = null;
@@ -2614,6 +2627,7 @@ applyFlip(!!display.flipped);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyStatic();
 adoptBrowserSettings();
+markIntegrations();
 
 (async () => {
   loadMode();

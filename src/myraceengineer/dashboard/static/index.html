@@ -32,6 +32,11 @@
       </select>
       <button type="button" id="mode-coaching" aria-pressed="false" data-i18n="mode.coaching"></button>
     </div>
+    <div id="integrations" class="integrations" role="group" data-i18n-title="set.tabIntegrations">
+      <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
+      <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
+      <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
+    </div>
     <div class="tools">
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flip"></use></svg>
@@ -70,24 +75,6 @@
           <p class="muted" data-i18n="ir.garage"></p>
         </section>
         <div id="start-ir" class="notice" role="status" data-ir-status hidden></div>
-        <div class="start-status">
-          <section class="card" aria-labelledby="start-garage61" hidden>
-            <h2 id="start-garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg><span>Garage61</span></h2>
-            <div id="start-g61-status" class="notice" role="status"></div>
-            <a class="link" href="#settings/garage61" data-i18n="start.settings"></a>
-          </section>
-          <section class="card" aria-labelledby="start-discord" hidden>
-            <h2 id="start-discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></h2>
-            <div id="start-dc-status" class="notice" role="status"></div>
-            <a class="link" href="#settings/discord" data-i18n="start.settings"></a>
-          </section>
-          <section id="start-as" class="card" aria-labelledby="start-asetek" hidden>
-            <h2 id="start-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span>Asetek</span></h2>
-            <div class="notice" role="status" data-as-status></div>
-            <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
-            <a class="link" href="#settings/asetek" data-i18n="start.settings"></a>
-          </section>
-        </div>
         <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
           <h2 id="start-demo" data-i18n="demo.title"></h2>
           <div class="demo-offer">

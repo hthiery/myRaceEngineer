@@ -140,8 +140,15 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 @media (max-width: 1500px) {
   .topbar { column-gap: 14px; }
 }
-.segmented:not([hidden]) + .tools { margin-left: 0 !important; }
-.tools { margin-left: auto; display: flex; gap: 6px; }
+.tools, .integrations { display: flex; gap: 6px; }
+.segmented[hidden] + .integrations { margin-left: auto; }
+/* Integrationen: die Farbe zeigt den Zustand, der Text dazu steht im Hinweis */
+.integrations .icon-btn { display: inline-flex; align-items: center; border-color: transparent; background: none; color: var(--text-secondary); }
+.integrations .icon-btn:hover { background: var(--accent-wash); }
+.integrations [data-level="off"] .icon { opacity: .5; }
+.integrations [data-level="ok"] { color: var(--good); }
+.integrations [data-level="wait"] { color: var(--hue-amber); }
+.integrations [data-level="bad"] { color: var(--bad); }
 .icon-btn {
   min-width: 34px; height: 30px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--surface-1); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer;
@@ -289,7 +296,6 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 #start-session table { font-size: 18px; }
 .best-times td:first-child, .best-times th:first-child { text-align: left; }
 @media (max-width: 480px) { .best-times :is(th, td) { padding-inline: 4px; white-space: normal; } }
-.start-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .start-cards .card[hidden] { display: none; }
 .start-cards .notice { overflow-wrap: anywhere; }
@@ -317,7 +323,7 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 .stage-bar .off { border-style: dashed; opacity: .55; }
 .stage-bar:has(+ #live-waiting[hidden]) li { padding-block: 6px; font-size: 18px; }  /* über den Live-Werten ist weniger Platz */
 #live-stage:not([hidden]) + #live-waiting { margin-top: 14px; }
-#view-live[data-stage="2"] #demo-offer, #start-ir[hidden], .start-status:not(:has(> :not([hidden]))) { display: none; }
+#view-live[data-stage="2"] #demo-offer, #start-ir[hidden] { display: none; }
 #view-live[data-stage="3"] .live-top { opacity: .5; }  /* ausgestiegen: Abstände und Delta sind nicht mehr aktuell */
 @media (max-width: 700px) {
   .stage-bar { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -426,7 +432,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .app-down.is-back { border-color: var(--good); }
 .is-flipped .app-down { bottom: auto; top: 16px; }
 .is-down #live-content { opacity: .45; }
-.is-down #mode-switch { opacity: .45; pointer-events: none; }
+.is-down :is(#mode-switch, #integrations) { opacity: .45; pointer-events: none; }
 .app-down[hidden], .is-down:not(.has-live) #view-live, .is-down #live-warning, .is-down #no-sessions { display: none; }
 
 /* Gewählte Live-Referenz: in jeder Liste dieselbe Farbe, die sonst keine Zeile bekommt */
