@@ -2273,22 +2273,27 @@ document.getElementById("set-g61-clear").addEventListener("click", async () => {
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus-Umschalter (Training / Quali / Rennen / Coaching / Auto) --------------------------------
+// ---------- Modus: Auswahl (Auto / Training / Quali / Rennen), daneben Coaching zum Ein- und Ausschalten ----
 
-const modeUI = { setting: null, effective: null };
+const modeUI = { setting: null, effective: null, last: "auto" };  // last: gilt wieder, wenn Coaching ausgeht
 const modeSwitch = document.getElementById("mode-switch");
+const modeSelect = document.getElementById("mode-select");
+const modeCoaching = document.getElementById("mode-coaching");
 
 function renderMode() {
   if (!modeUI.setting) return;
   modeSwitch.hidden = false;
-  modeSwitch.querySelectorAll("button").forEach((b) => {
-    const on = b.dataset.mode === modeUI.setting;
-    b.setAttribute("aria-checked", on);
-    if (b.dataset.mode === "auto") {
-      b.textContent = on && modeUI.effective
-        ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto");
-    }
-  });
+  const coaching = modeUI.setting === "coaching";
+  if (!coaching) modeUI.last = modeUI.setting;
+  modeCoaching.setAttribute("aria-pressed", coaching);
+  modeSelect.classList.toggle("is-on", !coaching);
+  const label = (option, text) => { if (option.textContent !== text) option.textContent = text; };  // sonst flackert die offene Liste
+  label(modeSelect.querySelector("[value=auto]"), modeUI.setting === "auto" && modeUI.effective
+    ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto"));
+  // Im Coaching ist ein versteckter Eintrag gewählt: so lässt sich auch die vorige Auswahl anklicken
+  label(modeSelect.options[0], t(`mode.${modeUI.last}`));
+  const value = coaching ? "" : modeUI.setting;
+  if (modeSelect.value !== value) modeSelect.value = value;
 }
 
 async function loadMode() {
@@ -2296,22 +2301,24 @@ async function loadMode() {
   useKeys(data);
   if (!data) return;
   modeUI.setting = data.settings.mode.active;
-  modeSwitch.querySelector("[data-mode=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
+  modeSelect.querySelector("[value=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
   renderMode();
 }
 
-modeSwitch.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+async function saveMode(mode) {
   try {
-    const data = await sendJSON("/api/settings", "PUT", { mode: { active: b.dataset.mode } });
+    const data = await sendJSON("/api/settings", "PUT", { mode: { active: mode } });
     modeUI.setting = data.settings.mode.active;
     // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
     modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
     if (settingsUI.loaded) { settingsUI.data = data; fillSettings(); }
-    renderMode();
   } catch (err) {
     console.error(err);
   }
-}));
+  renderMode();  // auch nach einem Fehler: dann gilt wieder der alte Modus
+}
+modeSelect.addEventListener("change", () => saveMode(modeSelect.value));
+modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coaching" ? modeUI.last : "coaching"));
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
