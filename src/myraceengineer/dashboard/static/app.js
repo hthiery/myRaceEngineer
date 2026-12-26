@@ -1867,16 +1867,26 @@ setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000)
 const IR_STEPS = ["iracing", "sim", "session", "driving"];
 const IR_STATES = ["waiting", ...IR_STEPS];
 /** Die Zustände über der Live-Ansicht, bis Telemetrie kommt; hervorgehoben ist der jetzige.
- *  #view-live[data-stage] (Zahl der erreichten Schritte) steuert, was dazu passt. */
+ *  #view-live[data-stage] (Zahl der erreichten Schritte) steuert, was dazu passt.
+ *  Ohne Windows gibt es keine Schritte: dann steht vorn der Grund, der Rest ist ausgegraut. */
 function renderStage() {
   const s = live.last, bar = document.getElementById("live-stage");
-  const stage = s?.available && !s.demo?.running ? live.stage : null;
+  const usable = s?.available && !s.demo?.running;
+  const stage = usable ? live.stage : null;
+  const unsupported = Boolean(usable && live.unsupported && !s.connected);
   document.getElementById("view-live").dataset.stage = stage ?? "";
-  bar.hidden = stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3);  // eine der Antworten ist veraltet
-  const key = `${getLang()}|${stage}`;
+  bar.hidden = !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
+  const key = `${getLang()}|${unsupported ? "unsupported" : stage}`;
   if (bar.hidden || bar.dataset.key === key) return;
   bar.dataset.key = key;
   bar.setAttribute("aria-label", t("ir.stages"));
+  if (unsupported) {
+    bar.replaceChildren(...IR_STATES.map((name, i) => el("li", { class: i ? "off" : "blocked" }, [
+      el("b", { "aria-hidden": "true", text: i ? "–" : "!" }),
+      el("span", { text: t(i ? `ir.step_${name}` : "ir.windowsOnly") }),
+      i > 0 && el("span", { class: "sr-only", text: ` ${t("ir.notHere")}` })].filter(Boolean))));
+    return;
+  }
   bar.replaceChildren(...IR_STATES.map((name, i) => {
     const li = el("li", { class: i < stage ? "done" : i === stage ? "now" : "" }, [
       el("b", { "aria-hidden": "true", text: i < stage ? "✓" : String(i + 1) }),
@@ -1896,6 +1906,7 @@ async function loadIracing() {
     if (box.textContent !== text) box.textContent = text;
   }
   const steps = c?.steps;
+  live.unsupported = state === "unsupported";
   live.stage = steps ? Object.values(steps).filter(Boolean).length : null;
   renderStage();
   const key = JSON.stringify([steps, document.documentElement.lang]);

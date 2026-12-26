@@ -309,6 +309,9 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 .stage-bar .done b { background: var(--good); color: var(--surface-1); }
 .stage-bar .now { border-color: var(--ref); background: var(--ref); color: #1b1b1b; box-shadow: 0 0 18px color-mix(in srgb, var(--ref) 45%, transparent); }
 .stage-bar .now b { background: #1b1b1b; color: var(--ref); }
+.stage-bar .blocked { border-color: var(--ref); color: var(--text-primary); }
+.stage-bar .blocked b { background: var(--ref); color: #1b1b1b; }
+.stage-bar .off { border-style: dashed; opacity: .55; }
 .stage-bar:has(+ #live-waiting[hidden]) li { padding-block: 6px; font-size: 18px; }  /* über den Live-Werten ist weniger Platz */
 #live-stage:not([hidden]) + #live-waiting { margin-top: 14px; }
 #view-live[data-stage="2"] #demo-offer, #start-session:not([hidden]) ~ .start-status #start-ir { display: none; }
