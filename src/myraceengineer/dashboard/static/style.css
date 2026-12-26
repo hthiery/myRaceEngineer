@@ -525,6 +525,8 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
 }
 .set-col .form-grid:not(:first-child) { margin-top: 8px; }
+.set-dashboard { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 1000px) { .set-dashboard { grid-template-columns: minmax(260px, 1fr) 3fr; } #set-display .form-grid { grid-template-columns: 1fr; } }
 .set-integrations h2 { margin: 0; color: var(--text-primary); }
 .set-integrations thead th:first-child { padding-left: 0; }
 @media (min-width: 1240px) and (max-width: 1899px) { .set-integrations th:not(:first-child) { width: 13%; } }
