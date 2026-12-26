@@ -33,12 +33,8 @@
       <button type="button" id="mode-coaching" aria-pressed="false" data-i18n="mode.coaching"></button>
     </div>
     <div class="tools">
-      <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flip"></use></svg>
-      </button>
-      <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-theme"></use></svg>
       </button>
       <button id="settings-open" class="icon-btn" type="button" data-view="settings" data-i18n-title="nav.settings">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-settings"></use></svg>
@@ -349,7 +345,7 @@
           <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
-          <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-dashboard" aria-controls="set-panel-dashboard" data-settings-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.tabDashboard"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
@@ -715,8 +711,28 @@
           </div>
         </fieldset>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-alerts" aria-labelledby="set-tab-alerts" data-settings-panel="alerts">
-          <legend><h2 data-i18n="set.tabAlerts"></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></legend>
+        <fieldset role="tabpanel" id="set-panel-dashboard" aria-labelledby="set-tab-dashboard" data-settings-panel="dashboard">
+          <div class="set-dashboard">
+          <section class="card set-col" id="set-display">
+          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.display"></span></h2>
+            <div class="form-grid">
+              <label><span data-i18n="set.displayLang"></span>
+                <select name="display.lang">
+                  <option value="de" lang="de">Deutsch</option>
+                  <option value="en" lang="en">English</option>
+                </select>
+              </label>
+              <label><span data-i18n="set.theme"></span>
+                <select name="display.theme">
+                  <option value="" data-i18n="set.themeSystem"></option>
+                  <option value="light" data-i18n="set.themeLight"></option>
+                  <option value="dark" data-i18n="set.themeDark"></option>
+                </select>
+              </label>
+            </div>
+          </section>
+          <section class="card set-col" id="set-alerts">
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></div>
           <div class="table-wrap">
             <table class="callout-table alert-table">
               <thead><tr>
@@ -767,6 +783,8 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+          </section>
           </div>
         </fieldset>
 
