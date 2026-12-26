@@ -7,6 +7,23 @@ from dataclasses import replace
 
 from myraceengineer.contact import Verdict
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.events import (
+    DamageEvent,
+    DiscordEvent,
+    FriendEvent,
+    FriendLap,
+    HalfTime,
+    NeighbourPit,
+    PitBox,
+    PitEvent,
+    PitExit,
+    PlaceChange,
+    ProgressEvent,
+    RaceSummary,
+    RejoinCar,
+    RejoinClear,
+    Remaining,
+)
 from myraceengineer.gaps import Gap, Traffic
 from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -34,12 +51,12 @@ def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], None
     return lambda e: e.comment_contact(Verdict(kind, "", "9", "Kai Sommer", count), style)
 
 
-def _pit(kind: str, **values) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_pit([{"kind": kind, **values}])
+def _pit(event: PitEvent | PitBox | PitExit) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_pit([event])
 
 
 def _rejoin(role: str | None, gap: float = 2.0, more: int = 0) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_rejoin([{"kind": "car", "gap": gap, "role": role, "name": "Tim Keller", "position": 6, "more": more}])
+    return lambda e: e.on_rejoin([RejoinCar(gap, role, "Tim Keller", 6, more)])
 
 
 def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
@@ -49,16 +66,20 @@ def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
     return lambda e: e.on_gaps(status, **kwargs)
 
 
-def _progress(kind: str, **values) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_progress([{"kind": kind, **values}], 88.3, 0)
+def _progress(event: ProgressEvent) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_progress([event], 88.3, 0)
 
 
 def _neighbour_pit(side: str) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_neighbour_pit([{"side": side, "name": "Tim Keller", "nickname": ""}])
+    return lambda e: e.on_neighbour_pit([NeighbourPit(side, "Tim Keller")])
 
 
-def _friend(kind: str, **values) -> Callable[[RaceEngineer], None]:
-    return lambda e: e.on_friends([{"kind": kind, "name": "Max", "idx": 1, **values}])
+def _friend(kind: str, position: int | None = None) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_friends([FriendEvent(kind, 1, "Max", position)])
+
+
+def _friend_lap(time: float, best: bool, position: int, gap: float | None) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_friends([FriendLap(1, "Max", time, best, position, gap, laps=0)])
 
 
 # Beispiele, formuliert vom echten Renningenieur
@@ -79,14 +100,14 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "contact_own_dry": _contact("own", 0, "dry"),
     "contact_own_strong": _contact("own", 0, "strong"),
     "fuel": lambda e: e._fuel_callout({"laps_left": 1.8, "to_add": 4.2}),
-    "pit_window": _pit("window"), "pit_next": _pit("next"), "pit_box": _pit("box", litres=42, full=False, position=8),
-    "pit_box_again": _pit("box_again"), "pit_approach": _pit("approach", limit=72, metres=180), "pit_entry_mark": _pit("entry_mark", metres=500), "pit_speeding": _pit("speeding", limit=72),
-    "pit_stall": _pit("stall", metres=180), "pit_stall_mark": _pit("stall_mark", metres=50),
-    "pit_repair": _pit("repair", seconds=40), "pit_service": _pit("service", seconds=22), "pit_soon": _pit("soon"),
-    "pit_soon_optional": _pit("soon_optional"), "pit_go": _pit("go"), "pit_exit": _pit("exit", position=8, short=0),
-    "pit_limiter_off": _pit("limiter_off"), "pit_limiter_late": _pit("limiter_late", seconds=2.3),
-    "rejoin_clear": lambda e: e.on_rejoin([{"kind": "clear", "again": False}]),
-    "rejoin_again": lambda e: e.on_rejoin([{"kind": "clear", "again": True}]),
+    "pit_window": _pit(PitEvent("window")), "pit_next": _pit(PitEvent("next")), "pit_box": _pit(PitBox(litres=42, full=False, position=8)),
+    "pit_box_again": _pit(PitEvent("box_again")), "pit_approach": _pit(PitEvent("approach", limit=72, metres=180)), "pit_entry_mark": _pit(PitEvent("entry_mark", metres=500)), "pit_speeding": _pit(PitEvent("speeding", limit=72)),
+    "pit_stall": _pit(PitEvent("stall", metres=180)), "pit_stall_mark": _pit(PitEvent("stall_mark", metres=50)),
+    "pit_repair": _pit(PitEvent("repair", seconds=40)), "pit_service": _pit(PitEvent("service", seconds=22)), "pit_soon": _pit(PitEvent("soon")),
+    "pit_soon_optional": _pit(PitEvent("soon_optional")), "pit_go": _pit(PitEvent("go")), "pit_exit": _pit(PitExit(position=8, short=0)),
+    "pit_limiter_off": _pit(PitEvent("limiter_off")), "pit_limiter_late": _pit(PitEvent("limiter_late", seconds=2.3)),
+    "rejoin_clear": lambda e: e.on_rejoin([RejoinClear(again=False)]),
+    "rejoin_again": lambda e: e.on_rejoin([RejoinClear(again=True)]),
     "rejoin_car": _rejoin(None), "rejoin_beside": _rejoin(None, 0.2, 2), "rejoin_rival": _rejoin("rival", more=1),
     "rejoin_lapping": _rejoin("lapping"), "rejoin_lapped": _rejoin("lapped"), "rejoin_class": _rejoin("class"),
     "rejoin_class_slow": _rejoin("class_slow"),
@@ -96,19 +117,19 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "flag_yellow_at": lambda e: e.on_flags(["yellow"], {"hazard": "stopped", "metres": 600.0}),
     "flag_hazard": lambda e: e.on_flags(["hazard"], {"hazard": "stopped", "metres": 300.0}),
     "flag_blue": lambda e: (e.configure(callouts=["flags"]), e.on_flags(["blue"]))[0],
-    "car_water": lambda e: e.on_damage([{"kind": "water", "value": 124.0}]),
-    "car_oil": lambda e: e.on_damage([{"kind": "oil", "value": 142.0}]),
-    **{f"car_{k}": (lambda e, k=k: e.on_damage([{"kind": k}])) for k in ("repair", "repair_opt", "oil_pressure", "fuel_pressure")},
-    "prog_minutes": _progress("minutes", n=10), "prog_laps": _progress("laps", n=3), "prog_half": _progress("half", minutes=15, laps=None),
-    "prog_gained": _progress("gained", n=1, position=5), "prog_lost": _progress("lost", n=2, position=7),
-    "prog_summary": _progress("summary", position=5, gained=3),
+    "car_water": lambda e: e.on_damage([DamageEvent("water", 124.0)]),
+    "car_oil": lambda e: e.on_damage([DamageEvent("oil", 142.0)]),
+    **{f"car_{k}": (lambda e, k=k: e.on_damage([DamageEvent(k)])) for k in ("repair", "repair_opt", "oil_pressure", "fuel_pressure")},
+    "prog_minutes": _progress(Remaining("minutes", 10)), "prog_laps": _progress(Remaining("laps", 3)), "prog_half": _progress(HalfTime(minutes=15)),
+    "prog_gained": _progress(PlaceChange("gained", 1, 5)), "prog_lost": _progress(PlaceChange("lost", 2, 7)),
+    "prog_summary": _progress(RaceSummary(position=5, gained=3)),
     "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
     "as_needed": lambda e: e.announce_preset("GT3", ""),
-    "dc_joined": lambda e: e.on_discord([{"kind": "joined", "name": "Max"}]),
-    "dc_left": lambda e: e.on_discord([{"kind": "left", "name": "Max"}]),
+    "dc_joined": lambda e: e.on_discord([DiscordEvent("joined", "Max")]),
+    "dc_left": lambda e: e.on_discord([DiscordEvent("left", "Max")]),
     "fr_best": lambda e: e.announce_friend_times([("Max", 87.9), ("Eva", 88.4)], own=88.1),
-    "fr_here": _friend("here"), "fr_lap": _friend("lap", time=88.7, best=False, position=4, gap=3.2, laps=0),
-    "fr_lap_best": _friend("lap", time=87.9, best=True, position=3, gap=None, laps=0),
+    "fr_here": _friend("here"), "fr_lap": _friend_lap(88.7, False, 4, 3.2),
+    "fr_lap_best": _friend_lap(87.9, True, 3, None),
     "fr_pit_in": _friend("pit_in"), "fr_pit_out": _friend("pit_out"), "fr_off": _friend("off"), "fr_gone": _friend("gone"),
     "fr_back": _friend("back"), "fr_up": _friend("up", position=3), "fr_down": _friend("down", position=6),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),

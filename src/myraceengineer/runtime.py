@@ -14,6 +14,7 @@ from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
 from myraceengineer.discord import DiscordLink
 from myraceengineer.engineer import address
+from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
@@ -121,7 +122,7 @@ class Runtime:
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
-    def _on_discord(self, events: list[dict]) -> None:
+    def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller
         if controller is not None:  # ohne Session spricht niemand
             controller.engineer.on_discord(events)

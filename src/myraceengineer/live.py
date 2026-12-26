@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 
 from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
 from myraceengineer.flags import FlagWatcher
 from myraceengineer.friendwatch import FriendWatcher
 from myraceengineer.fuel import FuelTracker
@@ -209,10 +211,10 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(cars, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
-                    self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
-                    self.engineer.on_traffic(events["traffic"])
-                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events["pit_in"]))
-                self._announce_ranking(events["line"])
+                    self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind)
+                    self.engineer.on_traffic(events.traffic)
+                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
+                self._announce_ranking(events.line)
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         """Boxenausfahrt: Strecke frei oder wer kommt."""
@@ -235,7 +237,7 @@ class LiveSession:
         events = []
         for side, car in pit_in:
             friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
-            events.append({"side": side, "name": car.name, "nickname": friends.short_name(friend, car.name) if friend else ""})
+            events.append(NeighbourPit(side, car.name, friends.short_name(friend, car.name) if friend else ""))
         return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
 
     def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int]) -> None:
@@ -244,11 +246,11 @@ class LiveSession:
             return
         race = self.gaps.race if self.race is None else self.race
         events = self.friend_watch.update(self._last.session_time, self.friends, cars, player_idx, lap_time, race)
-        if not race and any(e["kind"] == "lap" for e in events):  # im Training zählt der Platz nach Bestzeit
+        if not race and any(isinstance(e, FriendLap) for e in events):  # im Training zählt der Platz nach Bestzeit
             timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
             places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
-            events = [{**e, "position": places.get(e["idx"], 0)} if e["kind"] == "lap" else e for e in events]
-        self.engineer.on_friends([e for e in events if e["kind"] != "pit_in" or e["idx"] not in told])
+            events = [replace(e, position=places.get(e.idx, 0)) if isinstance(e, FriendLap) else e for e in events]
+        self.engineer.on_friends([e for e in events if e.kind != "pit_in" or e.idx not in told])
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""
@@ -283,10 +285,10 @@ class LiveSession:
                 self.gaps.class_position or self.gaps.position or 0, self._grid, s.on_pit_road, self.flags.checkered, cfg["progress"])
             if self.engineer is None:
                 return
-            if any(e["kind"] == "repair" for e in damage) or (info.get("engine") or 0) & 0x80 and cfg["damage"]["body"] \
+            if any(e.kind == "repair" for e in damage) or (info.get("engine") or 0) & 0x80 and cfg["damage"]["body"] \
                     and "damage" in self.engineer.callouts:
                 flags = [f for f in flags if f != "repair"]  # dasselbe sagt schon die Schadensmeldung
-            if any(e["kind"] == "summary" for e in progress) and "progress" in self.engineer.callouts:
+            if any(isinstance(e, RaceSummary) for e in progress) and "progress" in self.engineer.callouts:
                 flags = [f for f in flags if f != "checkered"]  # die Zusammenfassung sagt es auch
             self.engineer.on_spotter(sides)
             self.engineer.on_flags(flags, hazard)

@@ -23,6 +23,8 @@ from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 
+from myraceengineer.events import DiscordEvent
+
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 SCOPES = ("rpc", "rpc.voice.read")
 HANDSHAKE, FRAME, CLOSE, PING, PONG = range(5)
@@ -202,7 +204,7 @@ class Client:
         self._command("SUBSCRIBE", {}, evt="VOICE_CHANNEL_SELECT")
         self._enter()
 
-    def poll(self, timeout: float = 0.0) -> list[dict]:
+    def poll(self, timeout: float = 0.0) -> list[DiscordEvent]:
         """Was seit dem letzten Aufruf geschah: channel, joined, left, speaking, silent."""
         if not self._events:
             message = self._read(timeout)
@@ -241,24 +243,24 @@ class Client:
                 if command == "SUBSCRIBE":  # den alten Kanal gibt es vielleicht nicht mehr
                     raise
 
-    def _handle(self, message: dict) -> list[dict]:
+    def _handle(self, message: dict) -> list[DiscordEvent]:
         event, data = message.get("evt"), message.get("data") or {}
         if event == "VOICE_CHANNEL_SELECT":
             before = self.channel
             self._enter()
-            return [{"kind": "channel"}] if self.channel != before else []
+            return [DiscordEvent("channel")] if self.channel != before else []
         if event in ("VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"):
             user, known = data["user"]["id"], self.members.get(data["user"]["id"])
             self.members[user] = {**_member(data), "speaking": bool(known and known["speaking"])}
-            return [] if known or user == self.user_id else [{"kind": "joined", "name": self.members[user]["name"]}]
+            return [] if known or user == self.user_id else [DiscordEvent("joined", self.members[user]["name"])]
         if event == "VOICE_STATE_DELETE":
             gone = self.members.pop(data["user"]["id"], None)
-            return [{"kind": "left", "name": gone["name"]}] if gone and data["user"]["id"] != self.user_id else []
+            return [DiscordEvent("left", gone["name"])] if gone and data["user"]["id"] != self.user_id else []
         if event in ("SPEAKING_START", "SPEAKING_STOP"):
             member, speaking = self.members.get(data["user_id"]), event == "SPEAKING_START"
             if member and member["speaking"] != speaking:
                 member["speaking"] = speaking
-                return [{"kind": "speaking" if speaking else "silent", "name": member["name"]}]
+                return [DiscordEvent("speaking" if speaking else "silent", member["name"])]
         return []
 
     # --- Protokoll ---
@@ -400,7 +402,7 @@ class DiscordLink:
     RETRY = 10.0  # s, bis wieder nach Discord gesucht wird
     RETRY_ERROR = 60.0
 
-    def __init__(self, store, path: Path | None, announce: Callable[[list[dict]], None]) -> None:
+    def __init__(self, store, path: Path | None, announce: Callable[[list[DiscordEvent]], None]) -> None:
         self._store, self._path, self._announce = store, path, announce
         self._changed, self._closed = threading.Event(), False
         self._may_ask = False  # Discord drängt sich nur nach einem Klick in den Vordergrund, nicht beim Start
@@ -495,7 +497,7 @@ class DiscordLink:
             client.watch()
             while not self._changed.is_set():
                 self._set("ok", client=client)
-                events = [e for e in client.poll(0.25) if e["kind"] in ("joined", "left")]
+                events = [e for e in client.poll(0.25) if e.kind in ("joined", "left")]
                 if events:
                     self._set("ok", client=client)
                     self._announce(events)

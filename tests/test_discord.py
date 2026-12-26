@@ -11,6 +11,7 @@ import time
 import pytest
 
 from myraceengineer import discord
+from myraceengineer.events import DiscordEvent
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="Unix-Socket")
@@ -133,18 +134,18 @@ def test_login_once_then_follow_the_channel(fake, access, monkeypatch):
     fake.event("VOICE_STATE_UPDATE", state("3", "Änne", self_mute=True))
     fake.event("SPEAKING_STOP", {"user_id": "3"})
     fake.event("VOICE_STATE_DELETE", state("2", "Max"))
-    assert collect(client, 4) == [{"kind": "joined", "name": "Änne"}, {"kind": "speaking", "name": "Änne"},
-                                  {"kind": "silent", "name": "Änne"}, {"kind": "left", "name": "Max"}]
+    assert collect(client, 4) == [DiscordEvent("joined", "Änne"), DiscordEvent("speaking", "Änne"),
+                                  DiscordEvent("silent", "Änne"), DiscordEvent("left", "Max")]
     assert client.members["3"]["muted"] and "2" not in client.members
 
     fake.channel = {"id": "11", "name": "Team", "voice_states": [state("1", "Ich")]}
     fake.event("VOICE_CHANNEL_SELECT", {"channel_id": "11"})
-    assert collect(client, 1) == [{"kind": "channel"}]
+    assert collect(client, 1) == [DiscordEvent("channel")]
     assert client.channel["name"] == "Team" and len(client.members) == 1
     assert {c for _, c in fake.subs if c} == {"11"}
     fake.channel = None
     fake.event("VOICE_CHANNEL_SELECT", {"channel_id": None})
-    assert collect(client, 1) == [{"kind": "channel"}] and client.channel is None and client.members == {}
+    assert collect(client, 1) == [DiscordEvent("channel")] and client.channel is None and client.members == {}
     client.close()
 
     client = connect(access, ask=lambda: asked.append(2) or True)  # zweites Mal ohne Rückfrage
@@ -235,7 +236,7 @@ def test_link_follows_the_settings(fake, tmp_path, monkeypatch):
         assert link.status()["channel"] == "Boxenfunk" and [m["me"] for m in link.status()["members"]] == [True, False]
         fake.event("VOICE_STATE_CREATE", state("3", "Eva"))
         wait_for(lambda: said)
-        assert said == [[{"kind": "joined", "name": "Eva"}]]
+        assert said == [[DiscordEvent("joined", "Eva")]]
         fake.conn.shutdown(socket.SHUT_RDWR)  # Discord wird beendet und wieder gestartet
         wait_for(lambda: link.status()["state"] != "ok")
         wait_for(lambda: link.status()["state"] == "ok")
@@ -297,15 +298,15 @@ def test_settings_names_and_api(tmp_path):
         assert rt.snapshot()["discord"] == {"state": "off"}
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None
-        rt._on_discord([{"kind": "joined", "name": "Max"}])  # ohne Session: keine Ansage, kein Fehler
+        rt._on_discord([DiscordEvent("joined", "Max")])  # ohne Session: keine Ansage, kein Fehler
         store.update({"mode": {"active": "training"}})
         rt.demo.start(None)
         wait_for(lambda: rt.controller is not None and isinstance(rt.controller.speaker, CallbackSpeaker))
-        rt._on_discord([{"kind": "joined", "name": "Max"}, {"kind": "joined", "name": "🏁"}, {"kind": "left", "name": "Eva"}])
+        rt._on_discord([DiscordEvent("joined", "Max"), DiscordEvent("joined", "🏁"), DiscordEvent("left", "Eva")])
         wait_for(lambda: "Max und Jemand sind im Sprachkanal." in said and "Eva hat den Sprachkanal verlassen." in said)
         store.update({"mode": {"active": "race"}})  # im Rennen ab Werk aus
         said.clear()
-        rt._on_discord([{"kind": "left", "name": "Max"}])
+        rt._on_discord([DiscordEvent("left", "Max")])
         assert not any("Max" in text for text in said)
     finally:
         rt.close()

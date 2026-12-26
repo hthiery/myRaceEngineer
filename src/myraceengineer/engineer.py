@@ -33,6 +33,22 @@ from myraceengineer.analysis import (
     corner_exit,
     detect_corners,
 )
+from myraceengineer.events import (
+    DamageEvent,
+    DiscordEvent,
+    FriendEvent,
+    FriendLap,
+    HalfTime,
+    NeighbourPit,
+    PitBox,
+    PitEvent,
+    PitExit,
+    ProgressEvent,
+    RaceSummary,
+    RejoinCar,
+    RejoinClear,
+    Remaining,
+)
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_time
 from myraceengineer.pit import stage as pit_stage
@@ -845,14 +861,14 @@ class RaceEngineer:
         if len(parts) > 1 or (parts and not status.get("position")):
             self._say(" ".join(parts), PRIO_GAP, "gap")
 
-    def on_neighbour_pit(self, events: list[dict]) -> bool:
-        """Im Rennen: Vorder- oder Hintermann fährt an die Box; {"side", "name", "nickname"} (leer = kein Freund). True = angesagt."""
+    def on_neighbour_pit(self, events: list[NeighbourPit]) -> bool:
+        """Im Rennen: Vorder- oder Hintermann fährt an die Box. True = angesagt."""
         if "gaps" not in self.callouts or not events:
             return False
         parts = []
         for e in events:
-            name = sayable_name(e["nickname"]) or spoken_name(e["name"])
-            parts.append(self._t[f"pit_in_{e['side']}" + ("" if name else "_nn")].format(name=name))
+            name = sayable_name(e.nickname) or spoken_name(e.name)
+            parts.append(self._t[f"pit_in_{e.side}" + ("" if name else "_nn")].format(name=name))
         self._say(" ".join(parts), PRIO_GAP, "gap", ttl=15)
         return True
 
@@ -881,37 +897,36 @@ class RaceEngineer:
             metres = max(50, round(hazard["metres"] / 50) * 50) if hazard else 0
             self._say(self._t[key].format(m=metres), PRIO_FLAG, "flags")
 
-    def on_damage(self, events: list[dict]) -> None:
+    def on_damage(self, events: list[DamageEvent]) -> None:
         if "damage" in self.callouts:
             for e in events:
-                degrees = self._t["degrees"].format(n=round(e["value"])) if e.get("value") is not None else ""
-                self._say(self._t[f"car_{e['kind']}"].format(v=degrees), PRIO_DAMAGE, "damage")
+                degrees = self._t["degrees"].format(n=round(e.value)) if e.value is not None else ""
+                self._say(self._t[f"car_{e.kind}"].format(v=degrees), PRIO_DAMAGE, "damage")
 
-    def on_progress(self, events: list[dict], best: float | None = None, incidents: int | None = None) -> None:
+    def on_progress(self, events: list[ProgressEvent], best: float | None = None, incidents: int | None = None) -> None:
         """Restzeit, Platzwechsel und Zusammenfassung, siehe progress.ProgressWatcher."""
         if "progress" not in self.callouts:
             return
         t = self._t
         for e in events:
-            kind = e["kind"]
-            if kind == "summary":
+            if isinstance(e, RaceSummary):
                 text = self._summary(e, best, incidents)
-            elif kind == "half":
-                left, n = ("laps", e["laps"]) if e["laps"] else ("minutes", e["minutes"])
+            elif isinstance(e, HalfTime):
+                left, n = ("laps", e.laps) if e.laps else ("minutes", e.minutes)
                 text = t["prog_half"] + (" " + self._left(left, n) if n else "")
-            elif kind in ("minutes", "laps"):
-                text = self._left(kind, e["n"])
+            elif isinstance(e, Remaining):
+                text = self._left(e.kind, e.n)
             else:
-                text = t[f"prog_{kind}" + ("_n" if e["n"] > 1 else "")].format(n=e["n"], p=e["position"])
-            self._say(text, PRIO_LAP if kind == "summary" else PRIO_PROGRESS, "progress")
+                text = t[f"prog_{e.kind}" + ("_n" if e.n > 1 else "")].format(n=e.n, p=e.position)
+            self._say(text, PRIO_LAP if isinstance(e, RaceSummary) else PRIO_PROGRESS, "progress")
 
-    def on_discord(self, events: list[dict]) -> None:
+    def on_discord(self, events: list[DiscordEvent]) -> None:
         """Wer den Sprachkanal betreten oder verlassen hat, siehe discord.DiscordLink."""
         if "discord" not in self.callouts:
             return
         t = self._t
         for kind in ("joined", "left"):
-            names = [sayable_name(e["name"]) or t["dc_someone"] for e in events if e["kind"] == kind]
+            names = [sayable_name(e.name) or t["dc_someone"] for e in events if e.kind == kind]
             if names:
                 self._say(t[f"dc_{kind}" + ("_n" if len(names) > 1 else "")].format(names=self._listed(names)), PRIO_DISCORD, "discord", ttl=15)
 
@@ -934,37 +949,37 @@ class RaceEngineer:
             text += " " + t["own_best_too"].format(time=speak_lap_time(own, self.lang))
         self._say(text, PRIO_FRIENDS, "friends", ttl=30)
 
-    def on_friends(self, events: list[dict]) -> None:
+    def on_friends(self, events: list[FriendEvent | FriendLap]) -> None:
         """Was bei Freunden auf der Strecke passiert, siehe friendwatch.FriendWatcher."""
         if "friends" not in self.callouts or not events:
             return
         t, by_car = self._t, {}
-        here = [sayable_name(e["name"]) or t["dc_someone"] for e in events if e["kind"] == "here"]
+        here = [sayable_name(e.name) or t["dc_someone"] for e in events if e.kind == "here"]
         if here:
             self._say(t["fr_here_n" if len(here) > 1 else "fr_here"].format(names=self._listed(here)), PRIO_FRIENDS, "friends", ttl=20)
         for e in events:
-            if e["kind"] == "here":
+            if e.kind == "here":
                 continue
-            name, parts = sayable_name(e["name"]) or t["dc_someone"], by_car.setdefault(e["idx"], [])
-            if e["kind"] != "lap":
-                parts.append(t[f"fr_{e['kind']}"].format(name=name, p=e.get("position")))
+            name, parts = sayable_name(e.name) or t["dc_someone"], by_car.setdefault(e.idx, [])
+            if isinstance(e, FriendEvent):
+                parts.append(t[f"fr_{e.kind}"].format(name=name, p=e.position))
                 continue
-            parts.append(t["fr_lap_best" if e["best"] else "fr_lap"].format(name=name, time=speak_lap_time(e["time"], self.lang)))
-            if e["position"]:
-                parts.append(t["fr_position"].format(p=e["position"]))
-            if e["gap"] is not None:
-                side = "ahead" if e["gap"] > 0 else "behind"
-                parts.append(t[f"fr_laps_{side}"] if e["laps"] else t[f"fr_{side}"].format(gap=speak_amount(e["gap"], self.lang)))
+            parts.append(t["fr_lap_best" if e.best else "fr_lap"].format(name=name, time=speak_lap_time(e.time, self.lang)))
+            if e.position:
+                parts.append(t["fr_position"].format(p=e.position))
+            if e.gap is not None:
+                side = "ahead" if e.gap > 0 else "behind"
+                parts.append(t[f"fr_laps_{side}"] if e.laps else t[f"fr_{side}"].format(gap=speak_amount(e.gap, self.lang)))
         for parts in by_car.values():
             self._say(" ".join(parts), PRIO_FRIENDS, "friends", ttl=15)
 
     def _left(self, unit: str, n: int) -> str:
         return self._t[f"prog_{unit}" + ("_1" if n == 1 else "")].format(n=n)
 
-    def _summary(self, e: dict, best: float | None, incidents: int | None) -> str:
-        t, parts, gained = self._t, [self._t["sum_finish"]], e["gained"]
-        if e["position"]:
-            parts.append(t["sum_position"].format(p=e["position"]))
+    def _summary(self, e: RaceSummary, best: float | None, incidents: int | None) -> str:
+        t, parts, gained = self._t, [self._t["sum_finish"]], e.gained
+        if e.position:
+            parts.append(t["sum_position"].format(p=e.position))
         if gained is not None:
             key = "sum_held" if not gained else f"sum_{'gained' if gained > 0 else 'lost'}" + ("_1" if abs(gained) == 1 else "")
             parts.append(t[key].format(n=abs(gained)))
@@ -974,43 +989,43 @@ class RaceEngineer:
             parts.append(t["sum_incidents"].format(n=incidents, word=self._incident_word(incidents)) if incidents else t["sum_clean"])
         return " ".join(parts)
 
-    def on_pit(self, events: list[dict]) -> None:
+    def on_pit(self, events: list[PitEvent | PitBox | PitExit]) -> None:
         """Boxenstrategie und Boxengasse, siehe pit.PitWatcher."""
         if "pit" not in self.callouts:
             return
         t = self._t
         for e in events:
-            kind = e["kind"]
-            if kind == "exit":
-                parts = [t["pit_position"].format(p=e["position"])] if e["position"] else []
-                if e["short"] is not None:
-                    parts.append(t["fuel_short"].format(l=e["short"]) if e["short"] else t["fuel_ok"])
+            if isinstance(e, PitExit):
+                parts = [t["pit_position"].format(p=e.position)] if e.position else []
+                if e.short is not None:
+                    parts.append(t["fuel_short"].format(l=e.short) if e.short else t["fuel_ok"])
+            elif isinstance(e, PitBox):
+                parts = [t["pit_box"], t["pit_full"] if e.full else t["pit_litres"].format(l=e.litres)]
+                if e.position:
+                    parts.append(t["pit_rejoin"].format(p=e.position))
             else:
-                key = f"pit_{kind}_m" if kind in ("approach", "box_again") and e.get("metres") else f"pit_{kind}"
-                late = speak_amount(e["seconds"], self.lang) if kind == "limiter_late" else None
-                parts = [t[key].format(v=e.get("limit"), n=e.get("seconds"), m=e.get("metres"), late=late)]
-            if kind == "box":
-                parts.append(t["pit_full"] if e["full"] else t["pit_litres"].format(l=e["litres"]))
-                if e["position"]:
-                    parts.append(t["pit_rejoin"].format(p=e["position"]))
+                key = f"pit_{e.kind}_m" if e.kind in ("approach", "box_again") and e.metres else f"pit_{e.kind}"
+                late = speak_amount(e.seconds, self.lang) if e.kind == "limiter_late" else None
+                parts = [t[key].format(v=e.limit, n=e.seconds, m=e.metres, late=late)]
             if parts:
-                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if kind.startswith("soon") or kind in ("entry_mark", "limiter_off") else None)
+                soon = e.kind.startswith("soon") or e.kind in ("entry_mark", "limiter_off")
+                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if soon else None)
 
-    def on_rejoin(self, events: list[dict]) -> None:
+    def on_rejoin(self, events: list[RejoinClear | RejoinCar]) -> None:
         """Boxenausfahrt frei oder wer kommt, siehe rejoin.RejoinWatcher. Veraltetes wird nicht mehr gesprochen."""
         if "rejoin" not in self.callouts:
             return
         t = self._t
         for e in events:
-            if e["kind"] == "clear":
-                parts = [t["rejoin_clear_again" if e["again"] else "rejoin_clear"]]
+            if isinstance(e, RejoinClear):
+                parts = [t["rejoin_clear_again" if e.again else "rejoin_clear"]]
             else:
-                parts = [t["rejoin_beside"] if e["gap"] < 0.5 else t["rejoin_car"].format(gap=speak_amount(e["gap"], self.lang))]
-                if e["role"]:  # nur im Rennen
-                    key = "rejoin_rival_p" if e["role"] == "rival" and e["position"] else f"rejoin_{e['role']}"
-                    parts.append(t[key].format(name=spoken_name(e["name"]), p=e["position"]))
-                if e["more"]:
-                    parts.append(t["rejoin_more_1"] if e["more"] == 1 else t["rejoin_more"].format(n=e["more"]))
+                parts = [t["rejoin_beside"] if e.gap < 0.5 else t["rejoin_car"].format(gap=speak_amount(e.gap, self.lang))]
+                if e.role:  # nur im Rennen
+                    key = "rejoin_rival_p" if e.role == "rival" and e.position else f"rejoin_{e.role}"
+                    parts.append(t[key].format(name=spoken_name(e.name), p=e.position))
+                if e.more:
+                    parts.append(t["rejoin_more_1"] if e.more == 1 else t["rejoin_more"].format(n=e.more))
             self._say(" ".join(parts), PRIO_REJOIN, "rejoin", ttl=REJOIN_TTL_S)
 
     def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:

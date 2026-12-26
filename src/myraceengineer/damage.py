@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from myraceengineer.events import DamageEvent
+
 # (Meldung, Bits nach irsdk_EngineWarnings, Einstellung, Stufe), wichtigste zuerst
 WARNINGS = (
     ("repair", 0x80, "body", "red"),
@@ -25,7 +27,7 @@ class DamageWatcher:
         self._said: dict[str, float] = {}
         self._values: dict[str, float | None] = {}
 
-    def update(self, now: float, info: dict, rpm: float, in_pits: bool, cfg: dict) -> list[dict]:
+    def update(self, now: float, info: dict, rpm: float, in_pits: bool, cfg: dict) -> list[DamageEvent]:
         bits = info.get("engine")
         if now < self._now:  # neue Session
             self.__init__()
@@ -53,7 +55,7 @@ class DamageWatcher:
             last = self._said.get(kind)
             if last is None or kind not in _REPAIRS and cfg["repeat_s"] and now - last >= cfg["repeat_s"]:
                 self._said[kind] = now
-                events.append({"kind": kind, "value": value})
+                events.append(DamageEvent(kind, value))
         return events
 
     def alert(self, cfg: dict) -> dict | None:

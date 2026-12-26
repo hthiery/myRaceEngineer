@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from myraceengineer import friends
+from myraceengineer.events import FriendEvent, FriendLap
 from myraceengineer.gaps import CarState
 
 LAP_DELAY_S = 1.5  # nach der Linie kommen Bestzeit und Platz etwas später als die Rundenzeit
@@ -38,8 +39,8 @@ class FriendWatcher:
         self._t = float("-inf")
 
     def update(self, t: float, known: list[dict], cars: list[CarState], player_idx: int, lap_time: float | None,
-               race: bool) -> list[dict]:
-        """Ereignisse {"kind", "name", "idx", …}; `known` sind die Einträge, zu denen es Ansagen geben soll."""
+               race: bool) -> list[FriendEvent | FriendLap]:
+        """`known` sind die Einträge, zu denen es Ansagen geben soll."""
         if t < self._t:  # neue Session (z. B. Training -> Rennen): alte Zeiten gelten nicht mehr
             self._new_session(cars)
         self._t = t
@@ -55,13 +56,13 @@ class FriendWatcher:
                 self._seen.pop(car.idx, None)
                 continue
             present.add(car.idx)
-            base = {"idx": car.idx, "name": friends.short_name(entry, car.name)}
+            name = friends.short_name(entry, car.name)
             seen = self._seen.get(car.idx)
             if seen is None or seen.who != who:
                 self._seen[car.idx] = _Seen(who, t, car.on_pit_road, car.last_lap, car.best_lap, car.off_track, position=_place(car))
-                events.append({**base, "kind": "here"})
+                events.append(FriendEvent("here", car.idx, name))
                 continue
-            events += [{**base, **e} for e in self._follow(seen, t, car, me, lap_time, race)]
+            events += self._follow(seen, name, t, car, me, lap_time, race)
         for idx, seen in list(self._seen.items()):
             entry = friends.find(known, seen.who)
             if entry is None:
@@ -69,7 +70,7 @@ class FriendWatcher:
             elif idx not in present and not seen.gone and t - seen.at >= GONE_S:
                 seen.gone, seen.lap = True, None
                 if not seen.in_pit:  # von der Box in die Garage ist nichts Besonderes
-                    events.append({"kind": "gone", "idx": idx, "name": friends.short_name(entry, seen.who["name"])})
+                    events.append(FriendEvent("gone", idx, friends.short_name(entry, seen.who["name"])))
         return events
 
     def _new_session(self, cars: list[CarState]) -> None:
@@ -79,19 +80,20 @@ class FriendWatcher:
             # gone + in_pit: wer erst später auf die Strecke kommt, wird nicht als Rückkehrer gemeldet
             self._seen[idx] = _Seen(seen.who, float("-inf"), True, car.last_lap if car else None, None, gone=True)
 
-    def _follow(self, seen: _Seen, t: float, car: CarState, me: CarState | None, lap_time: float | None, race: bool) -> list[dict]:
-        events: list[dict] = []
+    def _follow(self, seen: _Seen, name: str, t: float, car: CarState, me: CarState | None, lap_time: float | None,
+                race: bool) -> list[FriendEvent | FriendLap]:
+        events: list[FriendEvent | FriendLap] = []
         if seen.gone:
             if not seen.in_pit and not car.on_pit_road:
-                events.append({"kind": "back"})
+                events.append(FriendEvent("back", car.idx, name))
             seen.gone, seen.in_pit = False, car.on_pit_road
         seen.at = t
         if car.on_pit_road != seen.in_pit:
             seen.in_pit = car.on_pit_road
-            events.append({"kind": "pit_in" if car.on_pit_road else "pit_out"})
+            events.append(FriendEvent("pit_in" if car.on_pit_road else "pit_out", car.idx, name))
         if car.off_track and not seen.off and not car.on_pit_road and t - seen.off_told >= OFF_REARM_S:
             seen.off_told = t
-            events.append({"kind": "off"})
+            events.append(FriendEvent("off", car.idx, name))
         seen.off = car.off_track
 
         if car.last_lap != seen.last:
@@ -104,16 +106,17 @@ class FriendWatcher:
             seen.lap = None
             if race and _place(car):
                 seen.position, seen.pending = _place(car), None  # wird gleich mitgesagt
-            events.append({"kind": "lap", "time": time, "best": best, "position": _place(car) if race else 0,
-                           **(_gap(car, me, lap_time) if race and not car.on_pit_road else {"gap": None, "laps": 0})})
+            gap, laps = _gap(car, me, lap_time) if race and not car.on_pit_road else (None, 0)
+            events.append(FriendLap(car.idx, name, time, best, _place(car) if race else 0, gap, laps))
         elif race and (car.on_pit_road or car.lap <= 1):  # Boxenstopp und Startgetümmel: der Platz kommt mit der nächsten Runde
             seen.position, seen.pending = _place(car), None
         elif race:
-            events += self._places(seen, t, _place(car))
+            events += self._places(seen, name, t, car)
         return events
 
     @staticmethod
-    def _places(seen: _Seen, t: float, position: int) -> list[dict]:
+    def _places(seen: _Seen, name: str, t: float, car: CarState) -> list[FriendEvent | FriendLap]:
+        position = _place(car)
         if not position or position == seen.position:
             seen.pending = None
         elif not seen.position:
@@ -123,7 +126,7 @@ class FriendWatcher:
         elif t - seen.pending[1] >= STEADY_S:
             kind = "up" if position < seen.position else "down"
             seen.position, seen.pending = position, None
-            return [{"kind": kind, "position": position}]
+            return [FriendEvent(kind, car.idx, name, position)]
         return []
 
 
@@ -131,9 +134,9 @@ def _place(car: CarState) -> int:
     return car.class_position or car.position
 
 
-def _gap(car: CarState, me: CarState | None, lap_time: float | None) -> dict:
-    """Abstand im Rennen; positiv = vor dir."""
+def _gap(car: CarState, me: CarState | None, lap_time: float | None) -> tuple[float | None, int]:
+    """Abstand im Rennen in Sekunden (positiv = vor dir) und in ganzen Runden."""
     if me is None or not lap_time:
-        return {"gap": None, "laps": 0}
+        return None, 0
     diff = car.progress - me.progress
-    return {"gap": diff * lap_time, "laps": int(abs(diff))}
+    return diff * lap_time, int(abs(diff))
