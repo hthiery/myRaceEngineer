@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from myraceengineer.version import from_describe, from_git, from_package
+from myraceengineer.version import UNKNOWN, from_describe, from_git, from_package, short
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -20,6 +20,13 @@ def test_describe(text, expected):
     ("0.1.1.dev0+ga7e002b.d20261223", "0.1.1-dev.0+a7e002b.dirty"), ("0.1.1.dev3", "0.1.1-dev.3")])
 def test_package(text, expected):
     assert from_package(text) == expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("0.3.0", "0.3.0"), ("0.3.1-dev.3+a7e002b", "0.3.1-dev"), ("0.3.1-dev.0+a7e002b.dirty", "0.3.1-dev"),
+    ("0.3.1-dev.3", "0.3.1-dev"), (UNKNOWN, UNKNOWN)])
+def test_short(text, expected):
+    assert short(text) == expected
 
 
 def test_git(tmp_path):

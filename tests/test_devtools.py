@@ -1,15 +1,17 @@
 import json
 import os
+import socket
+import threading
 import time
 import urllib.error
 import urllib.request
 
 import pytest
 
-from myraceengineer import devlog, devtools
+from myraceengineer import devlog, devtools, phrases
 from myraceengineer.devtools import ALERTS, CALLOUTS, DevError
 from myraceengineer.garage61 import Garage61Service
-from myraceengineer.runtime import Runtime
+from myraceengineer.runtime import Runtime, voice_tester
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -43,6 +45,20 @@ def wait_for(condition, seconds=5):
     assert condition()
 
 
+def test_page_moves_to_a_free_port_when_the_next_one_is_taken(runtime):
+    with socket.socket() as other:  # ein anderes Programm; unter Windows darf der Port nicht doppelt vergeben werden
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # wie jeder Webserver von Python
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        port = other.getsockname()[1]
+        dev = devtools.DevServer(runtime.dev, port)
+        try:
+            assert dev.httpd.server_address[1] != port
+            assert b"Entwickler" in call(dev.url)[1]
+        finally:
+            dev.stop()
+
+
 def test_page_only_runs_when_switched_on_and_only_locally(runtime):
     server = runtime.open_dashboard("127.0.0.1", 0)
     assert runtime.dev_server is None
@@ -52,7 +68,7 @@ def test_page_only_runs_when_switched_on_and_only_locally(runtime):
     assert dev.url != server.url and dev.httpd.server_address[0] == "127.0.0.1"
     assert json.loads(call(server.url + "api/settings")[1])["dev_url"] == dev.url
     assert b"Entwickler" in call(dev.url)[1]
-    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == call(dev.url + "icons.svg")[0] == 200
+    assert call(dev.url + "dev.js")[0] == call(dev.url + "barlow-400.woff2")[0] == call(dev.url + "icons.svg")[0] == call(dev.url + "favicon.svg")[0] == 200
     assert call(dev.url + "../settings.py")[0] == 404
     assert call(dev.url + "api/overview", Host="evil.example:80")[0] == 403
     assert call(dev.url + "api/alert", {"kind": None}, Origin="http://evil.example")[0] == 403
@@ -249,3 +265,54 @@ def test_on_air_reaches_the_live_view(runtime):
     assert runtime.fast_snapshot()["on_air"] is False  # nicht jede Sprachausgabe kennt den Wert
     runtime.controller.speaker.on_air = True
     assert runtime.fast_snapshot()["on_air"] is runtime.snapshot()["on_air"] is True
+
+
+def test_radio_check_without_a_session_is_on_air(runtime):
+    playing, done, said = threading.Event(), threading.Event(), []
+
+    class Voice:
+        on_air = False
+
+        def say(self, text, priority=1, upset=False):
+            said.append(text)
+            self.on_air = True
+            playing.set()
+
+        def wait_idle(self):
+            done.wait(5)
+
+        def close(self):
+            self.on_air = False
+
+    voice_test = voice_tester(runtime.store, lambda voice: Voice())
+    runtime.voice_test = voice_test
+    assert runtime.snapshot()["on_air"] is False
+    voice_test()
+    assert playing.wait(5) and runtime.snapshot()["on_air"] is True
+    done.set()
+    wait_for(lambda: not runtime.snapshot()["on_air"])
+    assert len(said) == 1 and said[0] in (phrases.TEXT["de"]["radio_check"], *phrases.VARIANTS["de"]["radio_check"])
+
+
+def test_radio_check_varies_and_uses_the_name(runtime):
+    said = []
+
+    class Voice:
+        def say(self, text, priority=1, upset=False):
+            said.append(text)
+
+    runtime.store.update({"voice": {"driver": "Max", "lang": "en"}})
+    voice_test = voice_tester(runtime.store, None, lambda: Voice())
+    for _ in range(6):
+        voice_test()
+    assert all(text.endswith(",\u00a0Max.") for text in said)
+    assert all(a != b for a, b in zip(said, said[1:]))
+    runtime.store.update({"voice": {"driver": "", "varied": False}})
+    voice_test()
+    assert said[-1] == phrases.TEXT["en"]["radio_check"]
+
+
+def test_live_view_knows_whether_voice_is_enabled(runtime):
+    for enabled in (True, False):
+        runtime.store.update({"voice": {"enabled": enabled}})
+        assert runtime.snapshot()["voice"] is enabled

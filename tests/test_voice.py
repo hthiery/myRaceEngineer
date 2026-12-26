@@ -8,6 +8,8 @@ from io import BytesIO
 import pytest
 
 from myraceengineer import engineer as eng
+from myraceengineer import phrases
+from myraceengineer.engineer import address
 from myraceengineer.settings import DEFAULTS, SettingsError, validate
 from myraceengineer.voice import CallbackSpeaker, speaker
 from myraceengineer.voice.piper_worker import length_scale, spoken
@@ -159,6 +161,13 @@ def test_pronunciation():
     assert spoken("Rote Flagge, Session unterbrochen! 2 Sessions.", "de") == "Rote Flagge, Seschen unterbrochen! 2 Seschens."
     assert spoken("Red flag, session stopped!", "en") == "Red flag, session stopped!"
     assert spoken("Good luck, Ingo!", "en") == "Good luck, Ingo!"
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_no_pause_before_the_name_at_the_end(lang):
+    text = address("Neue Bestzeit, 3 Zehntel schneller.", "Max", end=True)
+    assert text.replace("\u00a0", " ") == "Neue Bestzeit, 3 Zehntel schneller, Max."  # zum Lesen mit Komma
+    assert spoken(text, lang).endswith("schneller Max.") and spoken(text, lang).count(",") == 1
     assert length_scale(0) == 1 and length_scale(10) == pytest.approx(1 / 3)
 
 
@@ -179,11 +188,11 @@ def test_radio_effect_limits_band_and_volume():
 @pytest.mark.parametrize("lang", ["de", "en"])
 def test_variants_keep_placeholders(lang):
     fields = lambda text: sorted(re.findall(r"{(\w+)}", text))  # noqa: E731
-    for key, variants in eng._VARIANTS[lang].items():
+    for key, variants in phrases.VARIANTS[lang].items():
         for text in variants:
-            assert fields(text) == fields(eng._TEXT[lang][key]), text
+            assert fields(text) == fields(phrases.TEXT[lang][key]), text
             assert text.endswith((".", "!", "?")), text  # der Sektor-Text hängt die Summe vor dem Punkt an
-    assert eng._VARIANTS["de"].keys() == eng._VARIANTS["en"].keys()
+    assert phrases.VARIANTS["de"].keys() == phrases.VARIANTS["en"].keys()
 
 
 def test_engineer_varies_only_when_enabled():

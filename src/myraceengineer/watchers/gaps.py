@@ -15,7 +15,7 @@ langsamere Klassen. Und ob dein Vorder- oder Hintermann gerade in die Boxengasse
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 CLOSE_BEHIND = 0.8  # s: darunter "Auto direkt hinter dir"
 CLOSE_RESET = 1.5  # s: erst wenn der Abstand wieder größer ist, wird erneut gewarnt
@@ -77,6 +77,15 @@ class Traffic:
         return {"number": self.number, "name": self.name, "gap": self.gap, "kind": self.kind}
 
 
+@dataclass(slots=True)
+class GapUpdate:
+    """Was sich mit neuen Positionen ergeben hat."""
+    line: bool = False  # du bist über die Linie gefahren
+    close_behind: Gap | None = None  # der Hintermann ist gerade nah herangekommen
+    traffic: list[tuple[str, Traffic]] = field(default_factory=list)  # Seite und Auto, neu anzusagen
+    pit_in: list[tuple[str, CarState]] = field(default_factory=list)  # Nachbarn, die gerade an die Box fahren
+
+
 class GapTracker:
     def __init__(self) -> None:
         self.traffic_gap = TRAFFIC_GAP  # s, 0 = aus
@@ -98,9 +107,9 @@ class GapTracker:
         self._last_player_lap: int | None = None
         self._first_lap: int | None = None
 
-    def update(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> dict:
+    def update(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> GapUpdate:
         """Neue Positionen aller Autos; liefert Ereignisse für den Renningenieur."""
-        events = {"close_behind": None, "line": False, "traffic": [], "pit_in": []}
+        events = GapUpdate()
         was_in_pit, self._in_pit = self._in_pit, {c.idx: c.on_pit_road for c in cars if c.pct >= 0}
         me = next((c for c in cars if c.idx == player_idx), None)
         if me is None or not lap_time or me.pct < 0:
@@ -123,12 +132,12 @@ class GapTracker:
         self.behind = self._gap(behind, me, lap_time, ahead=False)
 
         if self.race:  # Wechsel von der Strecke in die Boxengasse; wer schon drin war, als er Nachbar wurde, zählt nicht
-            events["pit_in"] = [(side, car) for side, car in (("ahead", ahead), ("behind", behind))
-                                if car is not None and car.on_pit_road and was_in_pit.get(car.idx) is False]
+            events.pit_in = [(side, car) for side, car in (("ahead", ahead), ("behind", behind))
+                             if car is not None and car.on_pit_road and was_in_pit.get(car.idx) is False]
 
         # Trend: Änderung des Abstands seit der letzten eigenen Linienüberfahrt
         if self._last_player_lap is not None and me.lap > self._last_player_lap:
-            events["line"] = True
+            events.line = True
             at_line, trend = {}, {}
             for g in (self.ahead, self.behind):
                 if g is None:
@@ -148,11 +157,11 @@ class GapTracker:
         if b is not None and b.laps == 0 and me.lap > self._first_lap and not me.on_pit_road:  # nicht im Startgetümmel
             if SIDE_BY_SIDE <= b.gap < CLOSE_BEHIND and not self._close_warned:
                 self._close_warned = True
-                events["close_behind"] = b
+                events.close_behind = b
             elif b.gap > CLOSE_RESET:
                 self._close_warned = False
         self.nearby = self._nearby(me, others, lap_time)
-        events["traffic"] = self._update_traffic(me, others, lap_time)
+        events.traffic = self._update_traffic(me, others, lap_time)
         return events
 
     def _nearby(self, me: CarState, others: list[CarState], lap_time: float) -> list[dict]:

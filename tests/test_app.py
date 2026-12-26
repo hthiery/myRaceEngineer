@@ -6,6 +6,7 @@ import struct
 import sys
 import time
 import urllib.request
+import zlib
 from types import SimpleNamespace
 
 import pytest
@@ -16,7 +17,7 @@ from myraceengineer.garage61 import Garage61Service
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
-from myraceengineer.tray import Item, icon_png
+from myraceengineer.tray import COLORS, Item, icon_png
 from myraceengineer.voice.speaker import CallbackSpeaker
 
 
@@ -153,6 +154,17 @@ def test_sharing_on_the_network_rebinds_the_dashboard(make_app):
         validate({"app": {"lan": "ja"}})
 
 
+def test_rebinding_works_while_a_live_view_is_open(make_app):
+    app = make_app()
+    port = app.port
+    for lan, host in ((True, "0.0.0.0"), (False, "127.0.0.1")):
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/live/stream", timeout=5) as stream:
+            assert stream.readline()
+            app.store.update({"app": {"lan": lan}})
+            assert wait_for(lambda: app.runtime.server is not None and app.runtime.server.host == host)
+        assert app.runtime.server.port == port
+
+
 def test_second_start_only_opens_the_dashboard(make_app, tmp_path):
     app = make_app()
     args = SimpleNamespace(port=app.port, config=str(tmp_path / "x.json"), data_dir=str(tmp_path), no_browser=False)
@@ -166,6 +178,18 @@ def test_second_start_only_opens_the_dashboard(make_app, tmp_path):
 def test_icon_is_a_png():
     png = icon_png(16, "live")
     assert png.startswith(b"\x89PNG") and struct.unpack(">II", png[16:24]) == (16, 16)
+
+
+def test_icon_shows_the_logo_and_the_state():
+    def pixels(png):
+        at = png.index(b"IDAT")
+        raw = zlib.decompress(png[at + 4:at + 4 + struct.unpack(">I", png[at - 4:at])[0]])
+        return [[tuple(raw[y * 129 + 1 + x * 4:y * 129 + 5 + x * 4]) for x in range(32)] for y in range(32)]
+
+    plain, live = pixels(icon_png(32)), pixels(icon_png(32, "live"))
+    assert plain[0][0][3] == 0 and plain[4][16][3] == plain[28][16][3] == 255  # runde Ecke, dunkle Fläche
+    assert max(min(p[:3]) for row in plain for p in row) > 200  # weiße Schrift
+    assert live[25][25] == (*COLORS["live"], 255) != plain[25][25] and live[8][8] == plain[8][8]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows-Tray")

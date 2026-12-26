@@ -393,7 +393,7 @@ function renderNearby(cars, scale) {
   }
 }
 
-const GAP_WINDOW = 10;  // s: weiter entfernte Autos stehen nicht auf der Linie, siehe NEARBY_S in gaps.py
+const GAP_WINDOW = 10;  // s: weiter entfernte Autos stehen nicht auf der Linie, siehe NEARBY_S in watchers/gaps.py
 
 function renderGaps(g) {
   const cars = [g?.behind, g?.ahead];
@@ -454,7 +454,10 @@ function renderIncidents(s) {
 }
 
 function renderFuel(fuel) {
-  document.getElementById("live-fuel-row").hidden = !fuel;
+  const row = document.getElementById("live-fuel-row");
+  row.hidden = !fuel;
+  row.classList.toggle("is-low", fuel?.warn === "low");
+  row.classList.toggle("is-last", fuel?.warn === "last");
   if (!fuel) return;
   const { laps_left: left, laps_to_go: goal, to_add: add } = fuel;
   const known = left != null, target = known && goal != null;
@@ -518,15 +521,22 @@ function renderSectors(s) {
   }));
 }
 
-function fmtRemain(s) {
-  if (s.session_laps_remain != null) {
-    return s.session_laps_remain === 1 ? t("live.remainLap") : t("live.remainLaps").replace("{n}", s.session_laps_remain);
-  }
-  if (s.session_time_remain == null) return "";
+/** Restzeit oder Restrunden der Session: [Beschriftung, Wert], null ohne Grenze. */
+function sessionRemain(s) {
+  if (s.session_laps_remain != null) return [t("live.remainLaps"), String(s.session_laps_remain)];
+  if (s.session_time_remain == null) return null;
   const sec = Math.floor(s.session_time_remain), two = (v) => String(v).padStart(2, "0");
   const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
-  return t("live.remainTime").replace("{n}", h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`);
+  return [t("live.remainTime"), h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`];
 }
+
+/** Uhrzeit dieses Rechners, nicht die Tageszeit in iRacing. */
+function renderClock() {
+  const text = t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+  setText("live-clock", text);
+  setText("wait-clock", text);
+}
+setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
 /** Wetter als Satz und das passende Zeichen. */
 function weatherText(w) {
@@ -541,7 +551,7 @@ function renderWeather(w) {
   const [text, icon] = weatherText(w), row = document.getElementById("live-weather-row");
   setText("live-weather", text);
   row.hidden = !text;
-  row.querySelector("use").setAttribute("href", icon);
+  setIcon(row.querySelector("use"), icon);
 }
 
 /** Eigene Allzeit-Bestzeit und die der Freunde (Garage61) mit diesem Auto auf dieser Strecke, die schnellste zuerst. */
@@ -570,7 +580,7 @@ function renderStartSession(s) {
   setText("start-session-title", [s.track, s.car].filter(Boolean).join(", "));
   const [text, icon] = weatherText(s.weather), row = document.getElementById("start-weather");
   row.hidden = !text;
-  row.querySelector("use").setAttribute("href", icon);
+  setIcon(row.querySelector("use"), icon);
   row.querySelector("span").textContent = text;
   const rows = bestTimes(s), key = JSON.stringify([getLang(), rows]), box = document.getElementById("start-bests");
   if (box.dataset.key === key) return;
@@ -600,7 +610,7 @@ function renderAlert(item, a, optional) {
   item.dataset.key = key;
   item.className = `alert-item ${a ? `is-${a.level}` : "is-empty"}`;
   const [head, rest] = a ? alertText(a) : ["\u00a0", ""];
-  icon.firstElementChild.setAttribute("href", a ? `/icons.svg#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
+  setIcon(icon.firstElementChild, a ? `/icons.svg#i-${ALERT_ICONS[a.kind] ?? a.kind}` : "");
   title.textContent = head;
   text.textContent = rest;
 }
@@ -1047,12 +1057,17 @@ function showLive(s) {
   const joined = s.connected && !live.last?.connected;
   live.last = s;
   renderSides(s.connected ? s.side : null);
-  renderOnAir(s.connected && s.on_air);
+  renderOnAir(s.on_air);
   renderQuiet(s);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
   if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
   renderLive();
+}
+
+/** Nur bei einem anderen Symbol setzen: der Browser lädt es sonst jedes Mal neu, und es flackert. */
+function setIcon(use, href) {
+  if (use.getAttribute("href") !== href) use.setAttribute("href", href);
 }
 
 function setText(id, text) {
@@ -1076,19 +1091,35 @@ function renderSides(side) {
   }
 }
 
-/** Funk-Anzeige in der Kopfzeile, solange eine Ansage zu hören ist. */
+/** Funk-Anzeige in der Mitte der Kopfzeile: grau, und bewegt, solange eine Ansage zu hören ist. */
 function renderOnAir(on) {
   document.getElementById("on-air").classList.toggle("is-on", !!on);
 }
 
-/** Hinweis auf die Funkstille in der Kopfzeile, auf jeder Seite; auch in der Box, solange noch keine Telemetrie kommt. */
+/** Funkstille (nur noch Wichtiges) oder Sprachansagen ausgeschaltet; in der Kopfzeile auf jeder Seite, auch in der Box, solange noch keine Telemetrie kommt. */
 function renderQuiet(s) {
-  document.getElementById("quiet-now").hidden = !s?.quiet;
+  const mute = s?.voice === false;  // ältere Anwendungen melden das nicht
+  document.getElementById("voice-off").hidden = !mute;
+  document.getElementById("quiet-now").hidden = mute || !s?.quiet;
 }
 /** Außerhalb der Live-Ansicht läuft der Datenstrom nicht. */
 async function checkQuiet() {
-  renderQuiet(await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null));
+  const s = await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null);
+  renderQuiet(s);
+  if (!live.stream) renderOnAir(s?.on_air);
 }
+/** Klick auf „Funk“: Funkcheck mit der eingestellten Stimme. Solange etwas zu hören ist, zählt der Klick nicht. */
+let radioCheckAt = 0;
+document.getElementById("on-air").addEventListener("click", async (e) => {
+  if (e.currentTarget.classList.contains("is-on") || Date.now() - radioCheckAt < 3000) return;
+  radioCheckAt = Date.now();
+  await sendJSON("/api/voice-test", "POST", {}).catch((err) => console.warn("Funkcheck:", err));
+  if (live.stream) return;
+  for (let i = 0; i < 20; i++) {  // ohne Datenstrom kommt der Zustand sonst nur jede Sekunde
+    await new Promise((done) => setTimeout(done, 250));
+    await checkQuiet();
+  }
+});
 document.getElementById("quiet-now").addEventListener("click", async () => {
   await sendJSON("/api/button", "POST", { action: "quiet" }).catch(() => {});  // ohne Session ist sie ohnehin vorbei
   await checkQuiet();
@@ -1098,7 +1129,7 @@ function renderFast() {
   live.frame = 0;
   const s = live.last;
   renderSides(s?.connected ? s.side : null);
-  renderOnAir(s?.connected && s.on_air);
+  renderOnAir(s?.on_air);
   if (!s?.connected) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
@@ -1137,13 +1168,10 @@ function renderLive() {
   document.getElementById("live-unavailable").hidden = s.available;
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
   waiting.hidden = !s.available || s.connected;
-  if (wasHidden && !waiting.hidden) loadStart();
+  if (wasHidden && !waiting.hidden) loadIracing();
+  renderClock();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
-  const offer = document.getElementById("demo-offer");
-  const offered = demo.available && !demo.running && s.available && !s.connected;
-  if (offered && offer.hidden) loadDemoTracks();
-  offer.hidden = !offered;
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running")
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
@@ -1157,7 +1185,10 @@ function renderLive() {
   if (!s.available || !s.connected) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
-  setText("live-remain", fmtRemain(s));
+  const remain = sessionRemain(s);
+  document.getElementById("live-remain-row").hidden = !remain;
+  setText("live-remain-label", remain?.[0] ?? "");
+  setText("live-remain", remain?.[1] ?? "");
   const link = document.getElementById("live-open-analysis");
   link.hidden = !s.session_id;
   if (s.session_id) link.href = `#analysis/${s.session_id}`;
@@ -1447,7 +1478,7 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
-const MOVED_TABS = { reference: "garage61", corners: "callouts" };  // alte Adressen
+const MOVED_TABS = { reference: "garage61", corners: "callouts", alerts: "dashboard" };  // alte Adressen
 
 /** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Integrationen haben eigene Reiter und werden direkt
  *  genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
@@ -1519,6 +1550,7 @@ function fillVoiceOptions(current) {
 function fillSettings() {
   const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
   document.getElementById("set-offline").hidden = isLive;
+  loadDemoTracks();
   field("voice.enabled").checked = st.voice.enabled;
   field("voice.lang").value = st.voice.lang;
   fillVoiceOptions(st.voice.name);
@@ -1533,6 +1565,7 @@ function fillSettings() {
     const input = field(`alerts.${key}`);
     if (input.type === "checkbox") input.checked = value; else input.value = value;
   }
+  fillDisplay();
   for (const section of OPTION_SECTIONS) {
     for (const [key, value] of Object.entries(st[section] ?? {})) {
       const input = field(`${section}.${key}`);
@@ -1594,6 +1627,8 @@ function fillSettings() {
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
   devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
+  const { version } = settingsUI.data;  // fehlt bei einem älteren Server
+  document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
 }
 
@@ -1762,6 +1797,18 @@ function updateOutputs() {
   document.getElementById("out-volume").textContent = `${field("voice.volume").value} %`;
 }
 
+/** Sprache und Farben des Dashboards. */
+function fillDisplay() {
+  document.getElementById("set-display").hidden = !("lang" in display);  // älterer Server
+  field("display.lang").value = getLang();
+  field("display.theme").value = display.theme || "";
+}
+/** Nur, was geändert wurde: sonst legte jedes Speichern die Sprache fest, die nur vom Browser kommt. */
+function changedDisplay() {
+  const lang = field("display.lang").value, theme = field("display.theme").value;
+  return { ...(lang !== getLang() ? { lang } : {}), ...(theme !== (display.theme || "") ? { theme } : {}) };
+}
+
 function collectSettings() {
   const newer = !!settingsUI.data.settings.callouts;
   const chosen = Object.fromEntries(["training", "qualifying", "race", "coaching"].map((mode) =>
@@ -1818,6 +1865,8 @@ function collectSettings() {
       team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
     },
   };
+  const shown = "lang" in display ? changedDisplay() : {};
+  if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
@@ -1839,9 +1888,13 @@ function setMessage(text, error = false) {
 async function saveSettings(payload) {
   try {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
-    fillSettings();
+    Object.assign(display, payload.display);
+    if (payload.display && "theme" in payload.display) applyTheme(display.theme);
+    if (payload.display?.lang) setLang(display.lang);  // füllt auch die Einstellungen neu
+    else fillSettings();
     modeUI.setting = settingsUI.data.settings.mode.active;
     renderMode();
+    markIntegrations();
     setMessage(settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
     return true;
   } catch (err) {
@@ -1882,29 +1935,44 @@ async function loadDiscord() {
   if (!d) return;
   showDiscord(box, d);
 }
-function showDiscord(box, d) {
-  box.className = `notice ${d.state === "ok" ? "notice-ok" : ["error", "denied", "login"].includes(d.state) ? "notice-error" : ""}`;
+const discordLevel = (d) => d.state === "ok" || d.state === "off" ? d.state : ["error", "denied", "login"].includes(d.state) ? "bad" : "wait";
+function discordText(d) {
   const people = d.in_channel ? `: ${d.members.map((m) => m.name).join(", ")}` : "";
-  const text = [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
+  return [t(`dc.${d.state}`), d.state === "error" ? d.message : d.state === "ok" ? discordChannel(d) + people : ""].filter(Boolean).join(" ");
+}
+function showDiscord(box, d) {
+  const level = discordLevel(d), text = discordText(d);
+  box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
   if (box.textContent !== text) box.textContent = text;
+  markIntegration("discord", level, text);
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
 
-/** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Startseite und Einstellungen zeigen dasselbe. */
+/** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Die Startseite zeigt die Leiste und nur Fehler als Text. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];
 const IR_STATES = ["waiting", ...IR_STEPS];
 /** Die Zustände über der Live-Ansicht, bis Telemetrie kommt; hervorgehoben ist der jetzige.
- *  #view-live[data-stage] (Zahl der erreichten Schritte) steuert, was dazu passt. */
+ *  #view-live[data-stage] (Zahl der erreichten Schritte) steuert, was dazu passt.
+ *  Ohne Windows gibt es keine Schritte: dann steht vorn der Grund, der Rest ist ausgegraut. */
 function renderStage() {
   const s = live.last, bar = document.getElementById("live-stage");
-  const stage = s?.available && !s.demo?.running ? live.stage : null;
+  const usable = s?.available && !s.demo?.running;
+  const stage = usable ? live.stage : null;
+  const unsupported = Boolean(usable && live.unsupported && !s.connected);
   document.getElementById("view-live").dataset.stage = stage ?? "";
-  bar.hidden = stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3);  // eine der Antworten ist veraltet
-  const key = `${getLang()}|${stage}`;
+  bar.hidden = !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
+  const key = `${getLang()}|${unsupported ? "unsupported" : stage}`;
   if (bar.hidden || bar.dataset.key === key) return;
   bar.dataset.key = key;
   bar.setAttribute("aria-label", t("ir.stages"));
+  if (unsupported) {
+    bar.replaceChildren(...IR_STATES.map((name, i) => el("li", { class: i ? "off" : "blocked" }, [
+      el("b", { "aria-hidden": "true", text: i ? "–" : "!" }),
+      el("span", { text: t(i ? `ir.step_${name}` : "ir.windowsOnly") }),
+      i > 0 && el("span", { class: "sr-only", text: ` ${t("ir.notHere")}` })].filter(Boolean))));
+    return;
+  }
   bar.replaceChildren(...IR_STATES.map((name, i) => {
     const li = el("li", { class: i < stage ? "done" : i === stage ? "now" : "" }, [
       el("b", { "aria-hidden": "true", text: i < stage ? "✓" : String(i + 1) }),
@@ -1923,7 +1991,9 @@ async function loadIracing() {
     box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
+  document.getElementById("start-ir").hidden = !["service", "library"].includes(state);  // alles andere zeigt die Leiste darüber
   const steps = c?.steps;
+  live.unsupported = state === "unsupported";
   live.stage = steps ? Object.values(steps).filter(Boolean).length : null;
   renderStage();
   const key = JSON.stringify([steps, document.documentElement.lang]);
@@ -1936,19 +2006,19 @@ async function loadIracing() {
       el("span", { text: t(`ir.step_${IR_STEPS[i]}`) })])));
   }
 }
-/** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. Startseite und Einstellungen zeigen dasselbe. */
+/** Asetek: RaceHub verrät das aktive Preset nicht, deshalb bestätigt es der Fahrer. */
 const asText = (key, c) => t(key).replace("{preset}", () => c.preset).replace("{loaded}", () => c.loaded).replace("{car}", () => c.car);
 async function loadAsetek() {
   renderAsetek(await getJSON("/api/asetek").catch(() => null));
 }
 function renderAsetek(a) {
-  const card = document.getElementById("start-as");
-  card.hidden = !a || !(a.enabled || a.racehub || a.wheelbase);  // ohne Asetek-Gerät stört die Karte nur
   const check = a?.check;
   const missing = a?.enabled ? [a.wheelbase === false && t("as.noWheelbase"), a.racehub === false && t("as.noRacehub")].filter(Boolean) : [];
   const text = !a ? t("dc.restart") : !a.enabled ? t("dc.off") : [asText(`as.${check.state}`, check), ...missing].join(" ");
+  const level = !a?.enabled ? "off" : check.state === "mismatch" || missing.length ? "bad" : ["ok", "idle"].includes(check.state) ? "ok" : "wait";
+  markIntegration("asetek", level, text);
   for (const box of document.querySelectorAll("[data-as-status]")) {
-    box.className = `notice ${!a?.enabled ? "" : check.state === "mismatch" || missing.length ? "notice-error" : check.state === "ok" ? "notice-ok" : ""}`;
+    box.className = `notice ${level === "bad" ? "notice-error" : check?.state === "ok" ? "notice-ok" : ""}`;
     if (box.textContent !== text) box.textContent = text;
   }
   const key = JSON.stringify([a?.names, a?.loaded, getLang()]);
@@ -2011,35 +2081,41 @@ function collectAsetek() {
     cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
       .filter(([car, preset]) => car && preset)) };
 }
-const startShown = () => !document.hidden && document.getElementById("live-waiting").offsetParent;
 const liveShown = () => !document.hidden && document.getElementById("view-live").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIracing(); }, 2000);
 
-/** Startseite: Garage61 und Discord. Eine Karte ohne Antwort (ältere Anwendung) bleibt verborgen. */
-async function loadStartDiscord() {
-  const box = document.getElementById("start-dc-status");
-  const d = await getJSON("/api/discord").catch(() => null);
-  if (d?.state) showDiscord(box, d);
-  box.parentElement.hidden = !d?.state;
+/** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
+function markIntegration(name, level, text) {
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek" }[name];
+  link.dataset.level = level;
+  link.title = `${title}: ${text}`;
+  link.setAttribute("aria-label", link.title);
 }
-async function loadStartG61() {  // der Server fragt Garage61 höchstens alle 5 Minuten
-  const box = document.getElementById("start-g61-status");
+async function markG61() {  // der Server fragt Garage61 höchstens alle 5 Minuten
   const st = await getJSON("/api/garage61/status").catch(() => null);
-  box.parentElement.hidden = !st;
-  if (!st) return;
-  box.className = `notice ${!st.configured ? "" : st.ok && st.driving_data ? "notice-ok" : "notice-error"}`;
-  box.textContent = !st.configured ? t("start.g61None") : !st.ok ? st.error
-    : `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`;
+  if (!st) markIntegration("garage61", "off", t("dc.restart"));
+  else if (!st.configured) markIntegration("garage61", "off", t("start.g61None"));
+  else if (!st.ok) markIntegration("garage61", "bad", st.error);
+  else markIntegration("garage61", st.driving_data ? "ok" : "bad", `${t("set.g61Ok")} ${st.user}.${st.driving_data ? "" : ` ${t("set.g61NoDriving")}`}`);
 }
-setInterval(() => { if (startShown()) loadStartDiscord(); }, 2000);
-setInterval(() => { if (panelShown("set-panel-asetek") || startShown()) loadAsetek(); }, 2000);
-setInterval(() => { if (startShown()) loadStartG61(); }, 60000);
-function loadStart() {
-  loadIracing();
-  loadStartDiscord();
-  loadStartG61();
+async function markDiscord() {
+  const d = await getJSON("/api/discord").catch(() => null);
+  if (d?.state) markIntegration("discord", discordLevel(d), discordText(d));
+  else markIntegration("discord", "off", t("dc.restart"));
+}
+function markIntegrations() {
+  markG61();
+  markDiscord();
   loadAsetek();
 }
+setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
+setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
+setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
+for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
+  if (!location.hash.startsWith("#settings") || form.hidden) return;
+  e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
+  showSettingsTab(link.dataset.integration);
+});
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
@@ -2066,12 +2142,23 @@ document.getElementById("set-g61-lap-clear").addEventListener("click", () => sav
 const demoTrack = document.getElementById("demo-track");
 const demoScenario = document.getElementById("demo-scenario");
 let demoTracks = [], demoScenarios = [];
+/** Demo in den Einstellungen; ohne laufende Anwendung (nur Dashboard) gibt es keine. */
 async function loadDemoTracks() {
-  const offer = await getJSON("/api/demo").catch(() => ({ tracks: [], scenarios: ["race"] }));
+  const offer = await getJSON("/api/demo").catch(() => ({ tracks: [], scenarios: [] }));
   demoTracks = offer.tracks;
   demoScenarios = offer.scenarios || ["race"];
+  document.getElementById("set-demo").hidden = !demoScenarios.length;
+  if (!demoScenarios.length) return;
   renderDemoTracks();
+  await checkDemo();
 }
+/** Starten geht nur, wenn weder eine Demo noch eine echte Session läuft; sonst steht der Grund da. */
+async function checkDemo() {
+  const demo = (await getJSON("/api/live").catch(() => null))?.demo;
+  document.getElementById("demo-start").disabled = !demo?.available || demo.running;
+  setText("demo-hint", t(!demo ? "demo.hint" : demo.running ? "demo.already" : demo.available ? "demo.hint" : "demo.blocked"));
+}
+setInterval(() => { if (panelShown("set-demo")) checkDemo(); }, 2000);
 function renderDemoTracks() {
   const ids = [...demoTracks.map((d) => d.id), ""];
   const keep = demoTrack.options.length ? demoTrack.value : display.demo_track;
@@ -2089,19 +2176,22 @@ demoTrack.addEventListener("change", () => {
 });
 demoScenario.addEventListener("change", () => saveDisplay({ demo_scenario: demoScenario.value }));
 async function setDemo(action, button) {
-  const error = document.getElementById("demo-error");
+  const error = document.getElementById(action === "start" ? "demo-start-error" : "demo-error");
   error.hidden = true;
   button.disabled = true;
+  let started = false;
   try {
     await sendJSON("/api/demo", "POST", action === "start"
       ? { action, scenario: demoScenario.value || "race", ...(demoTrack.value ? { track: demoTrack.value } : {}) } : { action });
     await pollLive();
+    started = action === "start";
   } catch (err) {
     error.textContent = String(err.message || err);
     error.hidden = false;
   } finally {
     button.disabled = false;
   }
+  if (started) location.hash = "#live";
 }
 for (const action of ["start", "stop"]) {
   const button = document.getElementById(`demo-${action}`);
@@ -2235,10 +2325,8 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
 });
 document.getElementById("set-voice-test").addEventListener("click", async () => {
   if (!(await saveSettings(collectSettings()))) return;
-  const name = field("voice.driver").value.trim();
-  const text = name ? t("set.voiceTestText").replace(".", `, ${name}.`) : t("set.voiceTestText");
   try {
-    await sendJSON("/api/voice-test", "POST", { text });
+    await sendJSON("/api/voice-test", "POST", {});
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
@@ -2287,22 +2375,27 @@ document.getElementById("set-g61-clear").addEventListener("click", async () => {
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus-Umschalter (Training / Quali / Rennen / Coaching / Auto) --------------------------------
+// ---------- Modus: Auswahl (Auto / Training / Quali / Rennen), daneben Coaching zum Ein- und Ausschalten ----
 
-const modeUI = { setting: null, effective: null };
+const modeUI = { setting: null, effective: null, last: "auto" };  // last: gilt wieder, wenn Coaching ausgeht
 const modeSwitch = document.getElementById("mode-switch");
+const modeSelect = document.getElementById("mode-select");
+const modeCoaching = document.getElementById("mode-coaching");
 
 function renderMode() {
   if (!modeUI.setting) return;
   modeSwitch.hidden = false;
-  modeSwitch.querySelectorAll("button").forEach((b) => {
-    const on = b.dataset.mode === modeUI.setting;
-    b.setAttribute("aria-checked", on);
-    if (b.dataset.mode === "auto") {
-      b.textContent = on && modeUI.effective
-        ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto");
-    }
-  });
+  const coaching = modeUI.setting === "coaching";
+  if (!coaching) modeUI.last = modeUI.setting;
+  modeCoaching.setAttribute("aria-pressed", coaching);
+  modeSelect.classList.toggle("is-on", !coaching);
+  const label = (option, text) => { if (option.textContent !== text) option.textContent = text; };  // sonst flackert die offene Liste
+  label(modeSelect.querySelector("[value=auto]"), modeUI.setting === "auto" && modeUI.effective
+    ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto"));
+  // Im Coaching ist ein versteckter Eintrag gewählt: so lässt sich auch die vorige Auswahl anklicken
+  label(modeSelect.options[0], t(`mode.${modeUI.last}`));
+  const value = coaching ? "" : modeUI.setting;
+  if (modeSelect.value !== value) modeSelect.value = value;
 }
 
 async function loadMode() {
@@ -2310,22 +2403,24 @@ async function loadMode() {
   useKeys(data);
   if (!data) return;
   modeUI.setting = data.settings.mode.active;
-  modeSwitch.querySelector("[data-mode=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
+  modeSelect.querySelector("[value=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
   renderMode();
 }
 
-modeSwitch.querySelectorAll("button").forEach((b) => b.addEventListener("click", async () => {
+async function saveMode(mode) {
   try {
-    const data = await sendJSON("/api/settings", "PUT", { mode: { active: b.dataset.mode } });
+    const data = await sendJSON("/api/settings", "PUT", { mode: { active: mode } });
     modeUI.setting = data.settings.mode.active;
     // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
     modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
     if (settingsUI.loaded) { settingsUI.data = data; fillSettings(); }
-    renderMode();
   } catch (err) {
     console.error(err);
   }
-}));
+  renderMode();  // auch nach einem Fehler: dann gilt wieder der alte Modus
+}
+modeSelect.addEventListener("change", () => saveMode(modeSelect.value));
+modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coaching" ? modeUI.last : "coaching"));
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
@@ -2547,17 +2642,12 @@ document.getElementById("sector-select").addEventListener("change", (e) => {
   if (analysis.sessionId) loadSession(analysis.sessionId).catch(showError);
 });
 
-const langBtn = document.getElementById("lang-toggle");
-langBtn.addEventListener("click", () => {
-  setLang(getLang() === "de" ? "en" : "de");
-  saveDisplay({ lang: getLang() });
-});
 onLangChange(() => {
-  langBtn.textContent = getLang().toUpperCase();
   renderAnalysis();
   renderG61Laps();
   renderCompare(document.getElementById("compare-charts"));
   if (settingsUI.loaded) fillSettings();
+  markIntegrations();
   renderMode();
   renderSetups();
   live.lapsKey = null;
@@ -2591,14 +2681,6 @@ function applyTheme(theme) {
   analysis.group.redraw();
   if (analysis.compareData) renderCompare(document.getElementById("compare-charts"));
 }
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme
-    ? document.documentElement.dataset.theme === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches;
-  const next = dark ? "light" : "dark";
-  applyTheme(next);
-  saveDisplay({ theme: next });
-});
 
 // Live-Ansicht umdrehen, z. B. für einen Bildschirm über dem Lenkrad
 const flipBtn = document.getElementById("flip-toggle");
@@ -2616,8 +2698,8 @@ applyFlip(!!display.flipped);
 // Start
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyStatic();
-langBtn.textContent = getLang().toUpperCase();
 adoptBrowserSettings();
+markIntegrations();
 
 (async () => {
   loadMode();

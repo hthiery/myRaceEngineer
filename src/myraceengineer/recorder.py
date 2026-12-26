@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import copy
 import csv
 import json
+import queue
 import re
+import threading
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from myraceengineer.fuel import fuel_used
+from myraceengineer.files import write_json
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.fuel import fuel_used
 
 
 def _slug(text: str) -> str:
@@ -34,8 +39,11 @@ class SessionRecorder:
         self.setups, self.tyres = setups, tyres
         self._write_meta()
 
-    def save_lap(self, lap: Lap, extra: dict | None = None) -> Path:
-        """extra: weitere Angaben zur Runde (Setup, Bremsbalance …)."""
+    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None) -> None:
+        """extra: weitere Angaben zur Runde (Setup, Bremsbalance …); saved wird aufgerufen, wenn sie gespeichert ist."""
+        if not self.path.is_dir():  # unterwegs gelöscht: mit dieser Runde neu anfangen
+            self.path.mkdir(parents=True)
+            self.laps = []
         file = self.path / f"lap_{lap.number:03d}.csv"
         names = TelemetrySample.field_names()
         with file.open("w", newline="", encoding="utf-8") as fh:
@@ -59,7 +67,8 @@ class SessionRecorder:
             }
         )
         self._write_meta()
-        return file
+        if saved is not None:
+            saved()
 
     def _write_meta(self) -> None:
         valid = [l["lap_time"] for l in self.laps if l["valid"]]
@@ -78,14 +87,45 @@ class SessionRecorder:
             "tyres": self.tyres,
             "laps": self.laps,
         }
-        (self.path / "session.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        write_json(self.path / "session.json", meta)
 
 
-def write_json(path: Path, data: dict) -> None:
-    """Erst daneben schreiben, dann ersetzen: ein Abbruch lässt die alte Datei heil."""
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(path)
+class BackgroundRecorder:
+    """Speichert in einem eigenen Thread, damit ein langsames Laufwerk die Telemetrie nicht aufhält.
+
+    Die Aufträge laufen der Reihe nach. Scheitert einer, steht das im Protokoll, und die Aufzeichnung geht weiter.
+    """
+
+    def __init__(self, recorder: SessionRecorder) -> None:
+        self.path = recorder.path
+        self._recorder = recorder
+        self._jobs: queue.Queue[Callable[[], None] | None] = queue.Queue()
+        self._closed = False
+        self._thread = threading.Thread(target=self._run, name="recorder", daemon=True)
+        self._thread.start()
+
+    def save_setups(self, setups: list[dict], tyres: list[dict]) -> None:
+        setups, tyres = copy.deepcopy((setups, tyres))  # die Session ändert ihre Listen weiter
+        self._jobs.put(lambda: self._recorder.save_setups(setups, tyres))
+
+    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None) -> None:
+        """Wie SessionRecorder.save_lap; saved läuft im Thread der Aufzeichnung."""
+        self._jobs.put(lambda: self._recorder.save_lap(lap, extra, saved))
+
+    def close(self, timeout: float = 10.0) -> bool:
+        """Alles Ausstehende noch speichern; False, wenn das in der Zeit nicht gelungen ist."""
+        if not self._closed:
+            self._closed = True
+            self._jobs.put(None)
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
+
+    def _run(self) -> None:
+        while (job := self._jobs.get()) is not None:
+            try:
+                job()
+            except Exception as exc:  # die nächste Runde soll trotzdem gespeichert werden
+                print(f"\nAufzeichnung: nicht gespeichert: {type(exc).__name__}: {exc}")
 
 
 def _opt(value: str | None, kind):

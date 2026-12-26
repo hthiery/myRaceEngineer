@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from myraceengineer.events import HalfTime, PlaceChange, ProgressEvent, RaceSummary, Remaining
+
 SETTLE_S = 4.0  # so lange muss ein neuer Platz bestehen
 NEAR_HALF_S = 20.0  # liegt eine Restzeit so nah an der Halbzeit, kommt nur eine Ansage
 FINISH_S = 1.0  # Zielflagge kurz nach der Linie: das war deine Zielrunde
@@ -22,7 +24,7 @@ class ProgressWatcher:
 
     def update(self, now: float, race: bool, lap: int, time_left: float | None, laps_left: int | None,
                total: tuple[float | None, int | None], position: int, grid: int | None, on_pit_road: bool, checkered: bool,
-               cfg: dict) -> list[dict]:
+               cfg: dict) -> list[ProgressEvent]:
         """total: Dauer in s und Runden des Rennens, grid: Startplatz. Liefert, was der Renningenieur sagen soll."""
         if now < self._now or not race:
             self.__init__()
@@ -39,20 +41,20 @@ class ProgressWatcher:
         if checkered and now - self._line_at <= FINISH_S:
             self.finished = True
             gained = self._start_position - position if self._start_position and position else None
-            return [{"kind": "summary", "position": position or None, "gained": gained}] if cfg["summary"] else []
+            return [RaceSummary(position or None, gained)] if cfg["summary"] else []
         return self._remaining(time_left, laps_left, total, cfg) + self._place(now, lap, position, on_pit_road, cfg)
 
     def _remaining(self, time_left: float | None, laps_left: int | None, total: tuple[float | None, int | None],
-                   cfg: dict) -> list[dict]:
-        events: list[dict] = []
+                   cfg: dict) -> list[ProgressEvent]:
+        events: list[ProgressEvent] = []
         before, self._time = self._time, time_left
         laps_before, self._laps = self._laps, laps_left
-        half: dict | None = None
+        half: HalfTime | None = None
         if before is not None and time_left is not None and total[0] and before > total[0] / 2 >= time_left:
             minutes = round(time_left / 60)  # nur nennen, wenn es glatt aufgeht
-            half = {"kind": "half", "minutes": minutes if abs(time_left - minutes * 60) < 6 else None, "laps": None}
+            half = HalfTime(minutes=minutes if abs(time_left - minutes * 60) < 6 else None)
         elif laps_before is not None and laps_left is not None and total[1] and laps_before > total[1] / 2 >= laps_left > 1:
-            half = {"kind": "half", "minutes": None, "laps": laps_left}
+            half = HalfTime(laps=laps_left)
         if half and cfg["half"] and not self._half_told:
             self._half_told = True
             events.append(half)
@@ -60,13 +62,13 @@ class ProgressWatcher:
             for minutes in cfg["minutes"]:
                 near = cfg["half"] and total[0] and abs(minutes * 60 - total[0] / 2) <= NEAR_HALF_S
                 if before > minutes * 60 >= time_left and not near:
-                    events.append({"kind": "minutes", "n": minutes})
+                    events.append(Remaining("minutes", minutes))
         if laps_before is not None and laps_left is not None and laps_left < laps_before and laps_left in cfg["laps"]:
-            if not any(e["kind"] == "half" for e in events):
-                events.append({"kind": "laps", "n": laps_left})
+            if not any(isinstance(e, HalfTime) for e in events):
+                events.append(Remaining("laps", laps_left))
         return events
 
-    def _place(self, now: float, lap: int, position: int, on_pit_road: bool, cfg: dict) -> list[dict]:
+    def _place(self, now: float, lap: int, position: int, on_pit_road: bool, cfg: dict) -> list[ProgressEvent]:
         if not position:
             return []
         if on_pit_road or self._position is None or lap <= 1:  # Startgetümmel und Boxenstopp zählen nicht
@@ -79,5 +81,5 @@ class ProgressWatcher:
         elif now - self._candidate[1] >= SETTLE_S:
             gained, self._position, self._candidate = self._position - position, position, None
             if cfg["position"]:
-                return [{"kind": "gained" if gained > 0 else "lost", "n": abs(gained), "position": position}]
+                return [PlaceChange("gained" if gained > 0 else "lost", abs(gained), position)]
         return []

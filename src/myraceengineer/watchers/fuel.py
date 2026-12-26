@@ -9,6 +9,8 @@ from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import TelemetrySample
 
 MARGIN_LAPS = 0.3  # Reserve beim Nachtanken
+RESERVE_LAPS = 0.2  # so viel muss für eine weitere Runde über die Runde hinaus im Tank sein
+FUEL_LOW_LAPS = 2.5  # darunter ist der Sprit knapp, wenn er nicht bis ins Ziel reicht
 
 
 class FuelTracker:
@@ -17,6 +19,7 @@ class FuelTracker:
     def __init__(self, window: int = 5) -> None:
         self.usage: deque[float] = deque(maxlen=window)
         self.lap_times: deque[float] = deque(maxlen=window)
+        self._last_in: int | None = None  # Runde, die schon als letzte erkannt ist
 
     def on_lap(self, lap: Lap) -> float | None:
         """Verbrauch der Runde in Litern, oder None (Box, Nachtanken, keine Daten)."""
@@ -37,7 +40,7 @@ class FuelTracker:
             return None
         per_lap = self.per_lap
         result = {"level": s.fuel_level, "per_lap": per_lap, "laps_left": None, "laps_to_go": None,
-                  "needed": None, "to_add": None}
+                  "needed": None, "to_add": None, "warn": None}
         if not per_lap:
             return result
         result["laps_left"] = s.fuel_level / per_lap
@@ -46,7 +49,21 @@ class FuelTracker:
             result["laps_to_go"] = to_go
             result["needed"] = to_go * per_lap
             result["to_add"] = max(0.0, (to_go + MARGIN_LAPS) * per_lap - s.fuel_level)
+        result["warn"] = self._warn(s, result)
         return result
+
+    def _warn(self, s: TelemetrySample, fuel: dict) -> str | None:
+        """"low" = knapp, "last" = nach dieser Runde ist der Tank zu leer für eine weitere, None = reicht."""
+        left, goal, add = fuel["laps_left"], fuel["laps_to_go"], fuel["to_add"]
+        if add is not None and add <= 0:
+            return None
+        at_line = left - (1.0 - s.lap_dist_pct)
+        # Einmal erkannt, gilt es für diese Runde, auch wenn der Verbrauch knapp schwankt
+        limit = 1 + RESERVE_LAPS * (2 if self._last_in == s.lap else 1)
+        if at_line < limit and (goal is None or left < goal) and not s.on_pit_road:
+            self._last_in = s.lap
+            return "last"
+        return "low" if left < FUEL_LOW_LAPS else None
 
     @property
     def lap_time(self) -> float | None:

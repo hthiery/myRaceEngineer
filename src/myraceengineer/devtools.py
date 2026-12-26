@@ -13,7 +13,7 @@ import threading
 import time
 from dataclasses import asdict
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from urllib.parse import urlparse
@@ -25,11 +25,12 @@ from myraceengineer.demo import FULL_RACE, SCENARIOS
 from myraceengineer.samples import CALLOUTS, sample_text
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
 from myraceengineer.version import version
+from myraceengineer.webserver import WebServer
 
 HOST = "127.0.0.1"
 STARTED = time.time()
 STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
-          "/icons.svg": ("icons.svg", "image/svg+xml")}
+          "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
 ALERTS = {
@@ -254,10 +255,9 @@ class DevServer:
     def __init__(self, tools: DevTools, port: int) -> None:
         self.tools = tools
         try:
-            self.httpd = ThreadingHTTPServer((HOST, port), self._handler())
+            self.httpd = WebServer((HOST, port), self._handler())
         except OSError:  # belegt: irgendein freier Port
-            self.httpd = ThreadingHTTPServer((HOST, 0), self._handler())
-        self.httpd.daemon_threads = True
+            self.httpd = WebServer((HOST, 0), self._handler())
         self.url = f"http://{HOST}:{self.httpd.server_address[1]}/"
         threading.Thread(target=self.httpd.serve_forever, name="developer", daemon=True).start()
 

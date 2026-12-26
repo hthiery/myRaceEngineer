@@ -14,12 +14,14 @@ from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
 from myraceengineer.discord import DiscordLink
 from myraceengineer.engineer import address
+from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
+from myraceengineer.phrases import Phrases
 from myraceengineer.pitlanes import PitLanes
-from myraceengineer.recorder import SessionRecorder
+from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.voice import list_voices
@@ -27,10 +29,15 @@ from myraceengineer.voice.speaker import NullSpeaker
 
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
-    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
+    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen. test.on_air() sagt, ob diese gerade zu hören ist."""
+    own: list = []
+    phrases: dict[tuple[str, bool], Phrases] = {}  # merken sich den letzten Satz
+
     def test(text: str | None = None, upset: bool = False) -> None:
         v = store.get()["voice"]
-        text = text or address("Funkcheck." if v["lang"] == "de" else "Radio check.", v["driver"], end=True)
+        if not text:
+            key = (v["lang"], v["varied"])
+            text = address(phrases.setdefault(key, Phrases(*key))["radio_check"], v["driver"], end=True)
         speaker = current_speaker()
         if speaker is not None and not isinstance(speaker, NullSpeaker):
             speaker.say(text, priority=3, upset=upset)
@@ -38,14 +45,18 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
 
         def run() -> None:
             tmp = factory(v)
+            own.append(tmp)
             try:
                 tmp.say(text, priority=3, upset=upset)
                 if hasattr(tmp, "wait_idle"):
                     tmp.wait_idle()
             finally:
+                own.remove(tmp)
                 tmp.close()
 
         threading.Thread(target=run, name="voice-test", daemon=True).start()
+
+    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))
     return test
 
 
@@ -66,7 +77,7 @@ class Runtime:
         self.dev_server: DevServer | None = None
         self._dev_lock = threading.Lock()
         self.info: SessionInfo | None = None
-        self.recorder: SessionRecorder | None = None
+        self.recorder: BackgroundRecorder | None = None
         self._live: tuple[LiveSession, LiveController] | None = None
         self.health = None  # watchdog.Health, wenn ein Wächter läuft
         self.restarted: str | None = None  # Neustart nach "crash" oder "hang"
@@ -119,17 +130,18 @@ class Runtime:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
+                               "voice": self.store.get()["voice"]["enabled"],
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
-    def _on_discord(self, events: list[dict]) -> None:
+    def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller
         if controller is not None:  # ohne Session spricht niemand
             controller.engineer.on_discord(events)
 
     @property
     def on_air(self) -> bool:
-        """Gerade ist eine Ansage zu hören."""
-        return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False))
+        """Gerade ist eine Ansage zu hören, auch eine Testansage ohne Session."""
+        return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False)) or self.voice_test.on_air()
 
     def fast_snapshot(self) -> dict:
         live = self._live
@@ -196,7 +208,7 @@ class Runtime:
         """Echte Telemetrie ist da: Demo beenden, Aufzeichnung und Renningenieur starten."""
         self.demo.block()
         self.info = info = source.session_info()
-        self.recorder = SessionRecorder(self.data_dir, info) if self.record else None
+        self.recorder = BackgroundRecorder(SessionRecorder(self.data_dir, info)) if self.record else None
         settings = self.store.get()
         # Der Ingenieur läuft immer mit; ohne Sprachausgabe spricht er in einen NullSpeaker und
         # kann über die Einstellungen jederzeit eingeschaltet werden.
@@ -219,7 +231,8 @@ class Runtime:
         return feed(source, *self._live)
 
     def end(self) -> None:
-        """Session vorbei: Stimme schließen, die Demo ist wieder möglich."""
+        """Session vorbei: fertig speichern, Stimme schließen, die Demo ist wieder möglich."""
+        self._finish_recording()
         live, info, self._live, self.info = self._live, self.info, None, None
         if live is not None:
             live[1].close()
@@ -230,7 +243,12 @@ class Runtime:
                     print(f"Boxengasse nicht gemerkt: {exc}")
         self.demo.unblock()
 
+    def _finish_recording(self) -> None:
+        if self.recorder is not None and not self.recorder.close():
+            print("Aufzeichnung: Das Laufwerk antwortet nicht, die letzten Runden fehlen vielleicht")
+
     def close(self) -> None:
+        self._finish_recording()
         self.demo.block()
         self.close_dashboard()
         self._sync_dev(False)

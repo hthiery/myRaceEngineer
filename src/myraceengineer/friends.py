@@ -2,7 +2,7 @@
 
 Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "team", "callouts"}. Die ID ist eindeutig und bleibt
 bei einer Umbenennung gleich; ohne sie (0) zählt der volle Name. Hier wird nichts gespeichert und
-nichts angesagt; was es über Freunde zu sagen gibt, findet friendwatch.py.
+nichts angesagt; was es über Freunde zu sagen gibt, findet watchers/friendwatch.py.
 """
 
 from __future__ import annotations

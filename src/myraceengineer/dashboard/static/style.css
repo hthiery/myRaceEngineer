@@ -94,6 +94,9 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   position: sticky; top: 0; z-index: 5;
 }
 .brand { font-weight: 700; font-size: 16px; }
+/* das Symbol ragt in den Rand der Kopfzeile, damit sie nicht höher wird */
+.brand { display: flex; align-items: center; gap: 6px; }
+.brand img { display: block; margin-block: -4px; }
 .brand small { margin-left: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .tabs { display: flex; gap: 4px; }
 .tab {
@@ -103,11 +106,11 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .wip-badge { margin-left: 6px; padding: 1px 6px; border: 1px dashed var(--hue-amber); border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
 .wip-note { margin: 0; padding: 8px 14px; border: 1px dashed var(--hue-amber); border-left: 4px solid var(--hue-amber); border-radius: 8px; color: var(--text-primary); }
 .tab:hover { color: var(--text-primary); background: var(--accent-wash); }
-.tab[aria-selected="true"], .segmented button[aria-checked="true"] {
+.tab[aria-selected="true"], .segmented button[aria-pressed="true"], .segmented select.is-on {
   color: var(--text-primary); box-shadow: inset 0 -3px 0 var(--me); border-radius: 0;
 }
-/* Funk: der Platz bleibt frei, damit beim Einblenden nichts springt. Bei Funkstille steht dort der Hinweis, solange nichts zu hören ist */
-.radio { display: inline-grid; justify-items: center; align-items: center; }
+/* Funk: immer sichtbar und genau in der Mitte, unabhängig von dem, was links und rechts steht */
+.radio { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-grid; justify-items: center; align-items: center; }
 .radio > * { grid-area: 1 / 1; }
 .quiet-now {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; cursor: pointer;
@@ -118,11 +121,18 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .quiet-now:has(+ .is-on) { visibility: hidden; }
 .on-air {
   display: inline-flex; align-items: center; gap: 3px; height: 28px; padding: 0 12px; border-radius: 999px;
-  border: 1px solid var(--hue-amber); background: color-mix(in srgb, var(--hue-amber) 18%, transparent);
-  font-size: 13px; font-weight: 700; visibility: hidden; opacity: 0; transition: opacity 0.15s, visibility 0.15s;
+  border: 1px solid var(--border); background: none; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer;
 }
-.on-air.is-on { visibility: visible; opacity: 1; }
-.on-air i { width: 3px; height: 16px; border-radius: 2px; background: var(--hue-amber); transform: scaleY(0.25); }
+.on-air:hover { background: var(--accent-wash); color: var(--text-primary); }
+.on-air.is-on { border-color: var(--hue-amber); background: color-mix(in srgb, var(--hue-amber) 18%, transparent); color: var(--text-primary); }
+.on-air i { width: 3px; height: 16px; border-radius: 2px; background: currentColor; transform: scaleY(0.25); }
+.on-air.is-on i { background: var(--hue-amber); }
+/* Funkstille und "Stumm" ersetzen die ruhende Anzeige; was trotzdem zu hören ist, geht vor */
+.radio:has(> :is(.quiet-now, .voice-off):not([hidden])) .on-air:not(.is-on) { visibility: hidden; }
+.voice-off { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px dashed var(--border); border-radius: 999px; color: var(--text-secondary); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.voice-off[hidden] { display: none; }
+.voice-off .icon { width: 16px; height: 16px; }
+.on-air.is-on + .voice-off { visibility: hidden; }
 .on-air span { margin-left: 5px; }
 .on-air.is-on i { animation: on-air 0.7s ease-in-out infinite alternate; }
 .on-air i:nth-child(2) { animation-delay: -0.45s !important; }
@@ -131,15 +141,22 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .on-air i:nth-child(5) { animation-delay: -0.33s !important; }
 @keyframes on-air { to { transform: scaleY(1); } }
 @media (prefers-reduced-motion: reduce) { .on-air.is-on i { animation: none; transform: scaleY(0.7); } }
-@media (max-width: 1100px) { .brand { order: -2; } .radio { order: -1; margin-left: auto; } }
-@media (max-width: 720px) { .radio { order: 1; } }
-/* fünf Modi, davon einer mit "Auto: Coaching": auf 1366 px soll die Kopfzeile einzeilig bleiben */
+/* Schmal: Symbol und Funk teilen sich die erste Zeile, der Rest folgt darunter */
+@media (max-width: 1240px) { .wip-badge { display: none; } }
+@media (max-width: 1100px) { .brand { flex: 0 0 100%; } .radio { top: 10px; transform: translateX(-50%); } }
+/* mit "Auto: Training" im Auswahlfeld: auf 1366 px soll die Kopfzeile einzeilig bleiben */
 @media (max-width: 1500px) {
   .topbar { column-gap: 14px; }
-  #app-version { display: inline-block; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
-.segmented:not([hidden]) + .tools { margin-left: 0 !important; }
-.tools { margin-left: auto; display: flex; gap: 6px; }
+.tools, .integrations { display: flex; gap: 6px; }
+.segmented[hidden] + .integrations { margin-left: auto; }
+/* Integrationen: die Farbe zeigt den Zustand, der Text dazu steht im Hinweis */
+.integrations .icon-btn { display: inline-flex; align-items: center; border-color: transparent; background: none; color: var(--text-secondary); }
+.integrations .icon-btn:hover { background: var(--accent-wash); }
+.integrations [data-level="off"] .icon { opacity: .5; }
+.integrations [data-level="ok"] { color: var(--good); }
+.integrations [data-level="wait"] { color: var(--hue-amber); }
+.integrations [data-level="bad"] { color: var(--bad); }
 .icon-btn {
   min-width: 34px; height: 30px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--surface-1); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer;
@@ -227,12 +244,13 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 
 /* Modus-Umschalter */
 .segmented { margin-left: auto; }
-.segmented { display: inline-flex; gap: 2px; }
-.segmented button {
+.segmented { display: inline-flex; align-items: center; gap: 2px; }
+.segmented :is(button, select) {
   font: inherit; font-weight: 600; font-size: 13px; color: var(--text-secondary); background: transparent;
   border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; white-space: nowrap;
 }
-.segmented button:hover { color: var(--text-primary); }
+.segmented select option { background: var(--surface-1); color: var(--text-primary); }
+.segmented :is(button, select):hover { color: var(--text-primary); }
 
 /* Knöpfe, Meldungen */
 .btn {
@@ -263,7 +281,7 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 /* Ohne eigene Session bleibt von der Analyse nur der Import übrig */
 .only-import > :not(#g61-card), .only-import #g61-load { display: none; }
 .demo-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-#imp-driver, #demo-track { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
+#imp-driver { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; min-width: 200px; }
 #g61-card h3 { font-size: 14px; margin: 20px 0 8px; }
 #g61-card .notice { margin: 12px 0; }
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 16px; }
@@ -272,11 +290,21 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 [data-ir-status]:empty { display: none; }
 .start-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .start-cards[hidden] { display: none; }
-/* Ohne Session stehen die Karten in der Mitte; sind sie höher als der Bildschirm, beginnt die Seite wie gewohnt oben */
+/* Ohne Session: Schritte oben, Uhr genau in der Mitte, Karten unten; der Tauschknopf vertauscht oben und unten. Reicht der Platz nicht, wächst die Seite */
 body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   display: flex; flex-direction: column; min-height: 100dvh;
   & main { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding-block: 20px; }
-  & #view-live { margin-block: auto; }
+  & #view-live { flex: 1 0 auto; display: grid; grid-template: minmax(min-content, 1fr) auto minmax(min-content, 1fr) / minmax(0, 1fr); gap: 14px; }
+  & #live-stage { grid-row: 1; align-self: start; }
+  & #wait-clock { grid-row: 2; align-self: center; }
+  & #live-waiting { grid-row: 3; align-self: end; }
+  /* mit Karte und auf dem Handy: die Uhr steht in der Mitte des freien Platzes, sonst würde die Seite zu lang */
+  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; }
+  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } }
+  @media (min-width: 1100px) and (min-height: 560px) {
+    &.is-flipped #live-stage { grid-row: 3; align-self: end; }
+    &.is-flipped #live-waiting { grid-row: 1; align-self: start; }
+  }
 }
 .start-weather { margin: 0; color: var(--text-secondary); }
 .start-weather .icon { margin-right: 6px; }
@@ -286,7 +314,6 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 #start-session table { font-size: 18px; }
 .best-times td:first-child, .best-times th:first-child { text-align: left; }
 @media (max-width: 480px) { .best-times :is(th, td) { padding-inline: 4px; white-space: normal; } }
-.start-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 .start-cards .card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; }
 .start-cards .card[hidden] { display: none; }
 .start-cards .notice { overflow-wrap: anywhere; }
@@ -309,9 +336,14 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
 .stage-bar .done b { background: var(--good); color: var(--surface-1); }
 .stage-bar .now { border-color: var(--ref); background: var(--ref); color: #1b1b1b; box-shadow: 0 0 18px color-mix(in srgb, var(--ref) 45%, transparent); }
 .stage-bar .now b { background: #1b1b1b; color: var(--ref); }
+.stage-bar .blocked { border-color: var(--ref); color: var(--text-primary); }
+.stage-bar .blocked b { background: var(--ref); color: #1b1b1b; }
+.stage-bar .off { border-style: dashed; opacity: .55; }
 .stage-bar:has(+ #live-waiting[hidden]) li { padding-block: 6px; font-size: 18px; }  /* über den Live-Werten ist weniger Platz */
-#live-stage:not([hidden]) + #live-waiting { margin-top: 14px; }
-#view-live[data-stage="2"] #demo-offer, #start-session:not([hidden]) ~ .start-status #start-ir { display: none; }
+/* Uhrzeit, solange gewartet wird; während der Fahrt steht sie neben der Restzeit */
+#wait-clock { margin: 0; text-align: center; font-size: 60px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+#view-live:has(#live-waiting[hidden]) #wait-clock { display: none; }
+#start-ir[hidden] { display: none; }
 #view-live[data-stage="3"] .live-top { opacity: .5; }  /* ausgestiegen: Abstände und Delta sind nicht mehr aktuell */
 @media (max-width: 700px) {
   .stage-bar { grid-template-columns: minmax(0, 1fr); gap: 6px; }
@@ -411,7 +443,6 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }
 .button-row[hidden] { display: none; }
 .button-row .field-label { flex: 0 1 340px; }
-#demo-track { max-width: 100%; }
 
 /* Hauptanwendung läuft nicht: Hinweis zeigen, veraltete Live-Werte und wirkungslose Bedienung ausblenden */
 .app-down {
@@ -422,7 +453,7 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .app-down.is-back { border-color: var(--good); }
 .is-flipped .app-down { bottom: auto; top: 16px; }
 .is-down #live-content { opacity: .45; }
-.is-down #mode-switch { opacity: .45; pointer-events: none; }
+.is-down :is(#mode-switch, #integrations) { opacity: .45; pointer-events: none; }
 .app-down[hidden], .is-down:not(.has-live) #view-live, .is-down #live-warning, .is-down #no-sessions { display: none; }
 
 /* Gewählte Live-Referenz: in jeder Liste dieselbe Farbe, die sonst keine Zeile bekommt */
@@ -524,6 +555,10 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
   background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
 }
 .set-col .form-grid:not(:first-child) { margin-top: 8px; }
+.set-dashboard, .set-dashboard-side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+#set-demo[hidden] { display: none; }
+#set-demo p { margin: 0; }
+@media (min-width: 1000px) { .set-dashboard { grid-template-columns: minmax(260px, 1fr) 3fr; } :is(#set-display, #set-demo) .form-grid { grid-template-columns: minmax(0, 1fr); } }
 .set-integrations h2 { margin: 0; color: var(--text-primary); }
 .set-integrations thead th:first-child { padding-left: 0; }
 @media (min-width: 1240px) and (max-width: 1899px) { .set-integrations th:not(:first-child) { width: 13%; } }
@@ -553,18 +588,18 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .alert-item.is-white { background: #fff; color: #111; box-shadow: inset 0 0 0 2px #111; }
 .alert-item.is-empty { background: none; }
 body:has(#view-live[hidden]) #live-warning { display: none; }
-/* Jeder Teil hat seinen festen Platz: Was sich ändert (Restzeit, Wetter), verschiebt die anderen nicht. */
-.live-info { display: flex; flex-wrap: wrap; gap: 4px 28px; font-size: 18px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-#live-remain { flex: 0 0 8.5em; white-space: nowrap; }
+/* Die Uhrzeit steht genau in der Mitte: links und rechts davon ist gleich viel Platz. Was sich ändert, verschiebt die anderen nicht. */
+.live-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; font-size: 18px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.live-info-right { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 28px; min-width: 0; }
+#live-clock { flex: 0 0 100%; order: -1; text-align: center; white-space: nowrap; font-size: 24px; line-height: 27px; font-weight: 700; color: var(--text-primary); }
 @media (min-width: 1100px) {
-  .live-info { display: grid; grid-template-columns: minmax(0, 1fr) 8.5em 27em auto; }
-  .live-info > * { grid-row: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #live-session { grid-column: 1; }
-  #live-remain { grid-column: 2; }
-  #live-weather-row { grid-column: 3; }
-  #live-open-analysis { grid-column: 4; }
+  .live-info { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  #live-clock { grid-area: 1 / 2; }
+  #live-session { grid-area: 1 / 1; }
+  .live-info-right { grid-area: 1 / 3; flex-wrap: nowrap; justify-content: flex-end; }
+  #live-session, #live-weather-row { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #live-open-analysis { flex: none; }
 }
-.live-info > span:empty { display: none; }
 .live-top { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--gap); }
 .live-hero { flex: 2 1 420px; min-width: 0; }
 .live-label { font-size: 21px; color: var(--text-secondary); }
@@ -667,6 +702,21 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .fuel-bar i { position: absolute; inset: 0 auto 0 0; background: var(--text-primary); }
 .fuel-bar b { position: absolute; top: -8px; bottom: -8px; width: 4px; margin-left: -4px; background: var(--good); }
 .fuel-bar.is-short b { background: var(--bad); }
+/* Sprit knapp: gelb wie das Warnband; in der letzten Runde blinkt die Kachel rot, die Schrift bleibt dabei lesbar */
+#live-fuel-row:is(.is-low, .is-last) {
+  --text-primary: var(--on-me); --text-secondary: var(--on-me); --good: var(--on-me); --bad: var(--on-me);
+  --soft: rgba(18, 25, 31, 0.2);
+  background: var(--me); color: var(--on-me);
+  .fuel-bar b { background: #a8280a; }
+}
+#live-fuel-row.is-last {
+  --text-primary: #ffffff; --text-secondary: #ffffff; --good: #ffffff; --bad: #ffffff;
+  --soft: rgba(255, 255, 255, 0.25);
+  background: #c62828; color: #ffffff; animation: fuel-last 1s step-end infinite;
+  .fuel-bar b { background: var(--me); }
+}
+@keyframes fuel-last { 50% { background: #4a1214; } }
+@media (prefers-reduced-motion: reduce) { #live-fuel-row.is-last { animation: none; } }
 
 .callouts { max-height: 460px; overflow-y: auto; }
 .callouts li { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--grid); font-size: 20px; }
@@ -722,7 +772,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
   .live-times dd { font-size: clamp(28px, 4.1vh, 44px); }
   .live-track { flex: none; }
   .live-track .live-caption { margin-bottom: 4px; }
-  #live-strip { height: clamp(60px, 12vh, 190px); }
+  #live-strip { height: clamp(34px, 5.5vh, 90px); }
   #live-sectors { padding-top: 4px; }
   .live-bottom { flex: 1 1 0; min-height: 150px; flex-wrap: nowrap; }
   .live-bottom > * { flex: 1 1 0; min-height: 0; }
@@ -748,7 +798,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 /* Umgedreht: Listen oben, darunter Rundenband, Delta und Warnung am unteren Rand */
 #flip-toggle { display: none; }
 @media (min-width: 1100px) and (min-height: 560px) {
-  body:has(#view-live:not([hidden]) #live-content:not([hidden])) #flip-toggle { display: block; }
+  body:has(#view-live:not([hidden]) :is(#live-content, #live-waiting):not([hidden])) #flip-toggle { display: block; }
   .is-flipped:has(#view-live:not([hidden]) #live-content:not([hidden])) #live-warning { order: 1; }
   .is-flipped .live-bottom { order: -2; }
   .is-flipped .live-track { order: -1; }
@@ -762,7 +812,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
   .alert-item svg { width: 34px; height: 34px; }
   #view-live .demo-banner { padding: 0; border: 0; }
   #live-delta { font-size: clamp(76px, 18vh, 150px); }
-  #live-strip { height: 6vh; }
+  #live-strip { height: 4.2vh; }
   .live-bottom { min-height: 96px; }
   .live-caption { margin-bottom: 2px; }
   .gap-values { font-size: 29px; }
@@ -800,10 +850,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Handy: fünf Modi und vier Spalten Ansagen ohne seitliches Schieben */
+/* Handy: vier Spalten Ansagen ohne seitliches Schieben */
 @media (max-width: 480px) {
-  .segmented { gap: 0; }
-  #mode-switch button { padding-inline: 7px; }
   .callout-table :is(th, td) { padding-inline: 2px; white-space: normal; }
   .callout-table thead th { font-size: 10px; }
   .callout-table td label { padding-inline: 4px; }

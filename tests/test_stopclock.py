@@ -2,9 +2,9 @@
 
 import pytest
 
-from myraceengineer.pit import PitWatcher
-from myraceengineer.stopclock import StopClock
-from tests.test_pit import LANE, sample
+from myraceengineer.watchers.pit import PitWatcher
+from myraceengineer.watchers.stopclock import StopClock
+from test_pit import LANE, sample
 
 DT = 0.25
 
@@ -73,17 +73,17 @@ def watch(end, order, repair=0.0, optional=0.0):
 
 def test_stop_time_then_almost_done_then_go():
     said = watch(21.25, lambda t: 50.0)
-    assert [e["kind"] for _, e in said] == ["service", "soon", "go"]
-    assert said[0][1]["seconds"] == pytest.approx(21.25 - said[0][0], abs=1) and 3 <= 21.25 - said[1][0] <= 4.5
+    assert [e.kind for _, e in said] == ["service", "soon", "go"]
+    assert said[0][1].seconds == pytest.approx(21.25 - said[0][0], abs=1) and 3 <= 21.25 - said[1][0] <= 4.5
 
 
 def test_more_fuel_during_the_stop_is_told_again():
     said = watch(29.25, lambda t: 25.0 if t < 7 else 70.0)
-    assert [e["kind"] for _, e in said] == ["service", "service", "soon", "go"]
-    assert said[1][1]["seconds"] == pytest.approx(29.25 - said[1][0], abs=1)
+    assert [e.kind for _, e in said] == ["service", "service", "soon", "go"]
+    assert said[1][1].seconds == pytest.approx(29.25 - said[1][0], abs=1)
 
 
 def test_short_stops_and_known_repairs_need_no_second_number():
-    assert [e["kind"] for _, e in watch(5.25, lambda t: 10.0)] == ["go"]
-    assert [e["kind"] for _, e in watch(30.0, lambda t: 20.0, repair=30.0)] == ["repair", "soon", "go"]
-    assert [e["kind"] for _, e in watch(60.0, lambda t: 50.0, optional=60.0)] == ["repair_opt", "service", "soon_optional", "go"]
+    assert [e.kind for _, e in watch(5.25, lambda t: 10.0)] == ["go"]
+    assert [e.kind for _, e in watch(30.0, lambda t: 20.0, repair=30.0)] == ["repair", "soon", "go"]
+    assert [e.kind for _, e in watch(60.0, lambda t: 50.0, optional=60.0)] == ["repair_opt", "service", "soon_optional", "go"]

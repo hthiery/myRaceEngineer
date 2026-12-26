@@ -7,7 +7,8 @@ import pytest
 from myraceengineer.controller import LiveController
 from myraceengineer.settings import SettingsStore
 from myraceengineer.analysis import LapTrace, compare_corners, detect_corners
-from myraceengineer.engineer import RaceEngineer, speak_amount, speak_lap_time
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.laps import LapDetector
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -564,7 +565,7 @@ def test_pause_after_two_repeats(base_lap):
 
 def test_driver_is_addressed_by_name():
     said = []
-    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"laps", "fuel", "briefing"})
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text.replace("\u00a0", " "))), callouts={"laps", "fuel", "briefing"})
     eng.greet()
     assert said[-1] == "Funk steht. Viel Erfolg."  # ohne Namen wie bisher
     eng.configure(driver="Max")

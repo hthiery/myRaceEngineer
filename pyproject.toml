@@ -29,8 +29,9 @@ fallback_version = "0.0.0"
 where = ["src"]
 
 [tool.setuptools.package-data]
-myraceengineer = ["dashboard/static/*"]
+myraceengineer = ["dashboard/static/*", "tray.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "-n 6"  # parallel mit pytest-xdist (Extra "dev"); nacheinander mit -n 0

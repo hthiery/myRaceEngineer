@@ -5,10 +5,11 @@ from dataclasses import replace
 import pytest
 
 from myraceengineer.engineer import RaceEngineer, spoken_name
-from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.events import NeighbourPit
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
 
 
 def car(idx, lap, pct, pos=0, cls=0, pit=False):
@@ -54,19 +55,19 @@ def test_class_positions():
 def test_trend_and_close_behind_once():
     g = GapTracker()
     ev = g.update([car(0, 1, 0.9, pos=1), car(1, 1, 0.895, pos=2)], 0, 100.0)
-    assert ev["close_behind"] is None  # erste Runde: Startgetümmel
+    assert ev.close_behind is None  # erste Runde: Startgetümmel
     g.update([car(0, 1, 0.99, pos=1), car(1, 1, 0.97, pos=2)], 0, 100.0)
     ev = g.update([car(0, 2, 0.01, pos=1), car(1, 1, 0.99, pos=2)], 0, 100.0)  # Linie: 2,0 s
-    assert ev["line"] and g.behind.trend is None
+    assert ev.line and g.behind.trend is None
     ev = g.update([car(0, 2, 0.99, pos=1), car(1, 2, 0.985, pos=2)], 0, 100.0)
-    assert ev["close_behind"] is not None and ev["close_behind"].gap == pytest.approx(0.5)
+    assert ev.close_behind is not None and ev.close_behind.gap == pytest.approx(0.5)
     ev = g.update([car(0, 2, 0.995, pos=1), car(1, 2, 0.99, pos=2)], 0, 100.0)
-    assert ev["close_behind"] is None  # nur einmal
+    assert ev.close_behind is None  # nur einmal
     ev = g.update([car(0, 3, 0.01, pos=1), car(1, 3, 0.005, pos=2)], 0, 100.0)
-    assert ev["line"] and g.behind.trend == pytest.approx(0.5 - 2.0)
+    assert ev.line and g.behind.trend == pytest.approx(0.5 - 2.0)
     g.update([car(0, 3, 0.5, pos=1), car(1, 3, 0.47, pos=2)], 0, 100.0)  # wieder 3 s weg
     ev = g.update([car(0, 3, 0.6, pos=1), car(1, 3, 0.595, pos=2)], 0, 100.0)
-    assert ev["close_behind"] is not None  # nach Entspannung erneut
+    assert ev.close_behind is not None  # nach Entspannung erneut
 
 
 def pit_field(ahead=False, behind=False, third=False):
@@ -75,7 +76,7 @@ def pit_field(ahead=False, behind=False, third=False):
 
 
 def pit_in(tracker, cars):
-    return [(side, c.idx) for side, c in tracker.update(cars, 0, 100.0)["pit_in"]]
+    return [(side, c.idx) for side, c in tracker.update(cars, 0, 100.0).pit_in]
 
 
 def test_neighbour_enters_the_pits():
@@ -95,7 +96,7 @@ def test_neighbour_in_the_pits_counts_in_races_only():
     g = GapTracker()
     field = [car(0, 3, 0.5), car(1, 3, 0.52)]
     g.update(field, 0, 100.0)
-    assert g.update([field[0], replace(field[1], on_pit_road=True)], 0, 100.0)["pit_in"] == []
+    assert g.update([field[0], replace(field[1], on_pit_road=True)], 0, 100.0).pit_in == []
 
 
 @pytest.mark.parametrize("lang, texts", [
@@ -106,10 +107,10 @@ def test_neighbour_pit_callout(lang, texts):
     eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), lang=lang, callouts={"gaps"})
     eng.configure(varied=False)
     for side, name, nickname in (("ahead", "Max Müller2", ""), ("behind", "", ""), ("ahead", "Max Müller", "Maxi")):
-        assert eng.on_neighbour_pit([{"side": side, "name": name, "nickname": nickname}])
+        assert eng.on_neighbour_pit([NeighbourPit(side, name, nickname)])
     assert said == texts
     eng.configure(callouts={"laps"})
-    assert not eng.on_neighbour_pit([{"side": "ahead", "name": "Max Müller", "nickname": ""}]) and len(said) == 3
+    assert not eng.on_neighbour_pit([NeighbourPit("ahead", "Max Müller")]) and len(said) == 3
 
 
 @pytest.mark.parametrize("kinds, text", [({"gaps", "friends"}, "Maxi vor dir fährt an die Box."), ({"friends"}, "Maxi ist an der Box.")])
@@ -140,7 +141,7 @@ def test_engineer_gap_callouts():
     assert len(said) == 1  # im Training keine Abstandsansage pro Runde
     close = GapTracker()
     close.behind = None
-    from myraceengineer.gaps import Gap
+    from myraceengineer.watchers.gaps import Gap
     eng.on_gaps(status, close_behind=Gap(2, "2", "", 0.6, 0, None, 5))
     assert said[-1] == "Achtung, hinten dran, 0,6."
     eng.configure(callouts={"laps"})

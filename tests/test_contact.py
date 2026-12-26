@@ -5,15 +5,15 @@ import json
 import pytest
 
 from myraceengineer import engineer as engineer_module
-from myraceengineer.contact import ContactJudge, Verdict
 from myraceengineer.controller import LiveController
 from myraceengineer.feed import feed, make_engineer
-from myraceengineer.gaps import CarState
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsError, SettingsStore, callouts_for, validate
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.contact import ContactJudge, Verdict
+from myraceengineer.watchers.gaps import CarState
 
 LENGTH, HIT = 4000.0, 3.0
 

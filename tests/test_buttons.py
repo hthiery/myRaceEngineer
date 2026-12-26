@@ -1,5 +1,4 @@
 import json
-import threading
 import time
 import urllib.error
 import urllib.request
@@ -16,12 +15,16 @@ WHEEL = "joy:2433:F402:5"
 class FakeInput:
     def __init__(self, *down):
         self.down = set(down)
+        self.after_read = None  # einmal nach dem nächsten pressed(): beim Festlegen, sobald es den Ausgangszustand kennt
 
     def is_pressed(self, binding):
         return binding in self.down
 
     def pressed(self):
-        return set(self.down)
+        seen, hook, self.after_read = set(self.down), self.after_read, None
+        if hook is not None:
+            hook()
+        return seen
 
 
 def _until(check, timeout=2.0):
@@ -70,7 +73,7 @@ def test_press_fires_once_and_errors_do_not_stop_it():
 def test_learn_ignores_held_switches():
     src = FakeInput("joy:2433:F402:12")
     watcher = ButtonWatcher(dict, lambda action: None, src)
-    threading.Timer(0.1, lambda: src.down.add(WHEEL)).start()
+    src.after_read = lambda: src.down.add(WHEEL)
     assert watcher.learn(2) == WHEEL
     assert ButtonWatcher(dict, lambda action: None, FakeInput("key:120")).learn(0.1) is None
 
@@ -94,19 +97,19 @@ def test_button_api(tmp_path):
     try:
         assert post("next-corner") == (200, {"ok": True, "text": "Kurve 3: passt, weiter so."})
         assert post("next-corner")[0] == 409
-        threading.Timer(0.1, lambda: src.down.add("key:120")).start()
+        src.after_read = lambda: src.down.add("key:120")
         status, view = post("button/learn")
         assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": "", "quiet": ""}
         assert store.get()["engineer"]["ask_button"] == "key:120"
         src.down.clear()
-        threading.Timer(0.1, lambda: src.down.add("key:120")).start()  # derselbe Knopf wandert zur neuen Ansage
+        src.after_read = lambda: src.down.add("key:120")  # derselbe Knopf wandert zur neuen Ansage
         status, view = post("button/learn", b'{"action": "ahead"}')
         assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": "", "quiet": ""}
         assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
         assert post("button", b'{"action": "ahead"}')[0] == 409  # keine Session
         watcher._on_press = lambda action: f"Ansage {action}"
         assert post("button", b'{"action": "ahead"}') == (200, {"ok": True, "text": "Ansage ahead"})
-        threading.Timer(0.2, lambda: post("button/learn", b'{"cancel": true}')).start()
+        src.after_read = lambda: post("button/learn", b'{"cancel": true}')
         begin = time.monotonic()
         assert post("button/learn")[0] == 409 and time.monotonic() - begin < 3  # abgebrochen statt 10 s
         server.buttons = None
