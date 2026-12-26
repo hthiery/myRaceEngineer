@@ -3,7 +3,6 @@ import shutil
 import threading
 from datetime import datetime
 from itertools import islice
-from pathlib import Path
 
 import pytest
 
@@ -12,7 +11,7 @@ from myraceengineer.analysis import SessionStore
 from myraceengineer.cli import LiveSession, main
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
-from myraceengineer.recorder import BackgroundRecorder, SessionRecorder, load_lap, write_json
+from myraceengineer.recorder import BackgroundRecorder, SessionRecorder, load_lap
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -124,20 +123,6 @@ def test_deleted_folder_starts_over(tmp_path):
     shutil.rmtree(rec.path)
     rec.save_lap(Lap(2, samples))
     assert [l["number"] for l in _meta(rec)["laps"]] == [2]
-
-
-def test_write_json_waits_for_readers(tmp_path, monkeypatch):
-    path, tries, replace_file = tmp_path / "x.json", [], Path.replace
-
-    def busy(self, target):
-        tries.append(1)
-        if len(tries) < 3:
-            raise PermissionError("wird gelesen")
-        return replace_file(self, target)
-
-    monkeypatch.setattr(Path, "replace", busy)
-    write_json(path, {"a": 1})
-    assert len(tries) == 3 and json.loads(path.read_text(encoding="utf-8")) == {"a": 1}
 
 
 @pytest.mark.parametrize("finish", ["end", "close"])

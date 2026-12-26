@@ -200,6 +200,7 @@ src/myraceengineer/
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten
     recorder.py             Speichern von Runden
+    files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen

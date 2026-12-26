@@ -10,8 +10,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
-from myraceengineer.recorder import load_lap, write_json
+from myraceengineer.recorder import load_lap
 from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3

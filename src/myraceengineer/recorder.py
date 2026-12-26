@@ -8,11 +8,11 @@ import json
 import queue
 import re
 import threading
-import time
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from myraceengineer.files import write_json
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.fuel import fuel_used
@@ -126,23 +126,6 @@ class BackgroundRecorder:
                 job()
             except Exception as exc:  # die nächste Runde soll trotzdem gespeichert werden
                 print(f"\nAufzeichnung: nicht gespeichert: {type(exc).__name__}: {exc}")
-
-
-REPLACE_TRIES = 20
-
-
-def write_json(path: Path, data: dict) -> None:
-    """Erst daneben schreiben, dann ersetzen: ein Abbruch lässt die alte Datei heil."""
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    for left in reversed(range(REPLACE_TRIES)):
-        try:
-            tmp.replace(path)
-            return
-        except PermissionError:  # Windows: das Dashboard liest die Datei gerade
-            if not left:
-                raise
-            time.sleep(0.05)
 
 
 def _opt(value: str | None, kind):

@@ -14,6 +14,7 @@ from pathlib import Path
 from myraceengineer import asetek
 from myraceengineer.alerts import SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
+from myraceengineer.files import write_text
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
@@ -478,7 +479,8 @@ class SettingsStore:
 
     def __init__(self, path: Path | None) -> None:
         self.path = Path(path) if path else None
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # nur kurz: get() wartet nie auf die Festplatte
+        self._updating = threading.Lock()  # eine Änderung nach der anderen, samt Speichern
         self._listeners: list[Callable[[dict, dict], None]] = []
         self._data = self._load()
 
@@ -530,10 +532,11 @@ class SettingsStore:
 
     def update(self, changes: dict, persist: bool = True) -> dict:
         """Änderungen prüfen, übernehmen, speichern und Abonnenten informieren."""
-        with self._lock:
+        with self._updating:
             old = self._data
             new = validate(changes, old)
-            self._data = new
+            with self._lock:
+                self._data = new
             if persist:
                 self._save(new)
             listeners = list(self._listeners)
@@ -552,6 +555,4 @@ class SettingsStore:
         if self.path is None:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(_to_json({"version": VERSION, **data}) + "\n", encoding="utf-8")
-        tmp.replace(self.path)
+        write_text(self.path, _to_json({"version": VERSION, **data}) + "\n")
