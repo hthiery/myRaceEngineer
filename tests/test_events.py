@@ -7,8 +7,8 @@ from typing import get_args
 import pytest
 
 from myraceengineer import events
-from myraceengineer.damage import WARNINGS
 from myraceengineer.phrases import TEXT
+from myraceengineer.watchers.damage import WARNINGS
 
 
 @pytest.mark.parametrize("prefix, kinds", [

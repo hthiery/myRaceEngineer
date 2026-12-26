@@ -9,10 +9,10 @@ from collections import deque
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 
-from myraceengineer.damage import WARNINGS
-from myraceengineer.flags import FLAGS
-from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.damage import WARNINGS
+from myraceengineer.watchers.flags import FLAGS
+from myraceengineer.watchers.gaps import CarState
 
 # Geschwindigkeitsprofil einer fiktiven Strecke: (Rundenanteil, Zielgeschwindigkeit km/h)
 _PROFILE: list[tuple[float, float]] = [

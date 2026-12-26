@@ -26,7 +26,7 @@ from pathlib import Path
 from myraceengineer.analysis import LapTrace, _same_combo
 from myraceengineer.garage61 import parse_lap_csv, sample_rate
 from myraceengineer.laps import Lap
-from myraceengineer.rivals import RivalLap, lap_table
+from myraceengineer.watchers.rivals import RivalLap, lap_table
 
 PREFIX = "import-"
 MAX_TIME_MISMATCH = 0.03  # Anteil, um den gerechnete und angegebene Rundenzeit abweichen dürfen

@@ -6,12 +6,12 @@ import pytest
 
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import RejoinCar, RejoinClear
-from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.live import LiveSession
-from myraceengineer.rejoin import RejoinWatcher, role
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker
+from myraceengineer.watchers.rejoin import RejoinWatcher, role
 
 BASE = next(SimulatedSource().samples())
 LAP, LENGTH, LIMIT, EXIT = 100.0, 5000.0, 20.0, 0.04  # 1 % der Runde = 50 m = 1 s für die anderen, 2,5 s für dich

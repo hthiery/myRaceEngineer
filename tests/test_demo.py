@@ -8,7 +8,6 @@ from importlib import resources
 import pytest
 
 from myraceengineer.analysis import SessionStore
-from myraceengineer.contact import ContactJudge
 from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import FULL_RACE, RACE, DemoRunner, DemoUnavailable, _PracticeHistory
@@ -20,6 +19,7 @@ from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.contact import ContactJudge
 
 
 def wait_for(cond, timeout=15.0):

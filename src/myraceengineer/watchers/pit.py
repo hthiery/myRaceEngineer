@@ -11,10 +11,10 @@ from collections import deque
 from statistics import median
 
 from myraceengineer.events import PitBox, PitEvent, PitExit
-from myraceengineer.fuel import MARGIN_LAPS
-from myraceengineer.gaps import CarState
-from myraceengineer.stopclock import StopClock
 from myraceengineer.telemetry.models import TelemetrySample
+from myraceengineer.watchers.fuel import MARGIN_LAPS
+from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.stopclock import StopClock
 
 RESERVE_LAPS = 0.2  # so viel muss für eine weitere Runde über die Runde hinaus im Tank sein
 REMIND_PCT = 0.85  # ab hier noch einmal an die Box erinnern

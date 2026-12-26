@@ -57,22 +57,22 @@ Diese Methoden sind freiwillig: `feed()` sucht sie mit `getattr`. Fehlt eine, en
 
 ### Session und Beobachter
 
-`LiveSession` (`live.py`) hält den Zustand einer Session und besitzt die Beobachter. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse, meist als feste Klassen aus `events.py`. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.
+`LiveSession` (`live.py`) hält den Zustand einer Session und besitzt die meisten Beobachter; sie liegen in `watchers/`. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse, meist als feste Klassen aus `events.py`. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.
 
 | Modul | Beobachtet |
 |---|---|
 | `laps.py` | Runden erkennen, Referenzrunde und Delta |
-| `fuel.py` | Verbrauch, Reichweite, Bedarf bis zum Ziel |
-| `gaps.py` | Abstände, Verkehr, Nachbarn an der Box |
-| `pit.py`, `stopclock.py`, `pitlanes.py` | Boxenstopp, Standzeit, Lage der Boxengasse je Strecke |
-| `rejoin.py` | Boxenausfahrt: frei, oder wer kommt |
-| `spotter.py` | Autos neben dir |
-| `flags.py`, `hazard.py` | Flaggen und die Gefahrenstelle bei Gelb |
-| `damage.py` | Schäden und Motorwarnungen |
-| `contact.py` | Wer wen getroffen hat; gehört dem `RaceEngineer` |
-| `progress.py` | Restzeit, Platzwechsel, Zusammenfassung |
-| `weather.py`, `briefing.py`, `penalties.py` | Reifenwahl, Start-Briefing, Incident-Grenzen; nutzt der `LiveController` |
-| `rivals.py`, `friends.py`, `friendwatch.py` | Andere Fahrer, Freundesliste, Freunde auf der Strecke |
+| `watchers/fuel.py` | Verbrauch, Reichweite, Bedarf bis zum Ziel |
+| `watchers/gaps.py` | Abstände, Verkehr, Nachbarn an der Box |
+| `watchers/pit.py`, `watchers/stopclock.py`, `pitlanes.py` | Boxenstopp, Standzeit, Lage der Boxengasse je Strecke |
+| `watchers/rejoin.py` | Boxenausfahrt: frei, oder wer kommt |
+| `watchers/spotter.py` | Autos neben dir |
+| `watchers/flags.py`, `watchers/hazard.py` | Flaggen und die Gefahrenstelle bei Gelb |
+| `watchers/damage.py` | Schäden und Motorwarnungen |
+| `watchers/contact.py` | Wer wen getroffen hat; gehört dem `RaceEngineer` |
+| `watchers/progress.py` | Restzeit, Platzwechsel, Zusammenfassung |
+| `watchers/weather.py`, `briefing.py`, `penalties.py` | Reifenwahl, Start-Briefing, Incident-Grenzen; nutzt der `LiveController` |
+| `watchers/rivals.py`, `friends.py`, `watchers/friendwatch.py` | Andere Fahrer, Freundesliste, Freunde auf der Strecke |
 | `setups.py` | Setup und Reifenwerte je Runde |
 
 ### Renningenieur und Stimme
@@ -186,7 +186,7 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session 
 **Neue Ansage oder Warnung.** Mehrere Stellen müssen zusammenpassen, und Tests prüfen das. Die Liste steht in [CLAUDE.md](../CLAUDE.md) unter „Adding a callout or warning“. Der übliche Weg:
 
 1. Rohwert in `iracing.py` und `simulated.py` liefern
-2. Ereignis in `events.py` anlegen, Beobachter schreiben, der es liefert, und in `LiveSession` einhängen
+2. Ereignis in `events.py` anlegen, Beobachter in `watchers/` schreiben, der es liefert, und in `LiveSession` einhängen
 3. `on_…()` in `engineer.py` ergänzen, die Texte auf Deutsch und Englisch in `phrases.py`
 4. Ansageart in `settings.py` eintragen, dazu ein Schritt in `migrations.py`
 5. Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen

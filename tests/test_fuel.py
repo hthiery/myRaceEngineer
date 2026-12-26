@@ -7,11 +7,11 @@ from datetime import datetime
 import pytest
 
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.fuel import FuelTracker, laps_to_go
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder, load_lap
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.fuel import FuelTracker, laps_to_go
 
 
 def drive(laps=4, **kw):

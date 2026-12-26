@@ -1,7 +1,7 @@
 """Ereignisse, die die Beobachter liefern und der Renningenieur in Worte fasst.
 
 Jedes Ereignis hat eine Art (`kind`) und genau die Angaben, die dazu gehören. Arten mit gleichen Angaben teilen sich
-eine Klasse. Spotter, Flaggen und Wetter melden nur einen Namen und brauchen keine; die Abstände stehen in gaps.py.
+eine Klasse. Spotter, Flaggen und Wetter melden nur einen Namen und brauchen keine; die Abstände stehen in watchers/gaps.py.
 """
 
 from __future__ import annotations

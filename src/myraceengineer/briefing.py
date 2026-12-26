@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-from myraceengineer.fuel import MARGIN_LAPS
+from myraceengineer.watchers.fuel import MARGIN_LAPS
 
 # iRacing SessionState: 1 = ins Auto steigen, 2 = Aufwärmen/Startaufstellung,
 # 3 = Einführungsrunde, 4 = Rennen läuft, 5 = Zielflagge, 6 = Auslaufen

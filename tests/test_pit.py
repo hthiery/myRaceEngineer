@@ -10,15 +10,15 @@ from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import PitBox, PitEvent, PitExit
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.controller import LiveController
-from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.live import LiveSession
-from myraceengineer.pit import PitWatcher, stage
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import DEFAULTS, SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker
+from myraceengineer.watchers.pit import PitWatcher, stage
 
 BASE = next(SimulatedSource().samples())
 LANE = {"limit": 20.0, "limiter": None, "approaching": False, "in_stall": False, "service": False, "tank": 60.0,

@@ -6,10 +6,10 @@ import pytest
 
 from myraceengineer.engineer import RaceEngineer, spoken_name
 from myraceengineer.events import NeighbourPit
-from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
 
 
 def car(idx, lap, pct, pos=0, cls=0, pit=False):
@@ -141,7 +141,7 @@ def test_engineer_gap_callouts():
     assert len(said) == 1  # im Training keine Abstandsansage pro Runde
     close = GapTracker()
     close.behind = None
-    from myraceengineer.gaps import Gap
+    from myraceengineer.watchers.gaps import Gap
     eng.on_gaps(status, close_behind=Gap(2, "2", "", 0.6, 0, None, 5))
     assert said[-1] == "Achtung, hinten dran, 0,6."
     eng.configure(callouts={"laps"})

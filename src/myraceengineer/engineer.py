@@ -22,7 +22,6 @@ from collections import deque
 
 from myraceengineer import penalties
 from myraceengineer.discord import sayable_name
-from myraceengineer.contact import ContactJudge, Verdict
 from myraceengineer.analysis import (
     Corner,
     CornerComparison,
@@ -51,10 +50,11 @@ from myraceengineer.events import (
 )
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_time
-from myraceengineer.pit import stage as pit_stage
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
-from myraceengineer.weather import RAIN_MIN, VERDICTS
+from myraceengineer.watchers.contact import ContactJudge, Verdict
+from myraceengineer.watchers.pit import stage as pit_stage
+from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek"})
