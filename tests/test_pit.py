@@ -7,17 +7,18 @@ import pytest
 from myraceengineer.alerts import choose
 from myraceengineer.demo import RACE
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.events import PitBox, PitEvent, PitExit
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.controller import LiveController
-from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.live import LiveSession
-from myraceengineer.pit import PitWatcher, stage
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import DEFAULTS, SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker
+from myraceengineer.watchers.pit import PitWatcher, stage
 
 BASE = next(SimulatedSource().samples())
 LANE = {"limit": 20.0, "limiter": None, "approaching": False, "in_stall": False, "service": False, "tank": 60.0,
@@ -39,7 +40,7 @@ def car(idx, progress, position, pit=False, class_id=0):
 
 
 def kinds(events):
-    return [e["kind"] for e in events]
+    return [e.kind for e in events]
 
 
 @pytest.mark.parametrize("left, to_go, pct, expected", [
@@ -57,7 +58,7 @@ def test_calls_the_box_in_time_and_only_once():
     assert kinds(p.update(sample(2, lap=4), LANE, fuel(2.5, 19), True)) == ["next"] and p.due is None
     assert p.update(sample(3, lap=4, pct=0.5), LANE, fuel(2.0, 18.5), True) == []
     [box] = p.update(sample(4, lap=5), LANE, fuel(1.5, 18), True)
-    assert box == {"kind": "box", "litres": 34, "full": False, "position": None} and p.due["litres"] == 34
+    assert box == PitBox(litres=34, full=False, position=None) and p.due["litres"] == 34
     assert p.update(sample(5, lap=5, pct=0.5), LANE, fuel(1.8, 17.5), True) == [] and p.due  # Verbrauch schwankt
     assert kinds(p.update(sample(6, lap=5, pct=0.86), LANE, fuel(0.7, 17.1), True)) == ["box_again"]
     assert p.update(sample(7, lap=5, pct=0.9), LANE, fuel(0.6, 17.1), True) == []
@@ -75,7 +76,7 @@ def test_more_than_a_tank_means_fill_it_up_and_window_opens_once():
     p = PitWatcher()
     lane = {**LANE, "tank": 20.0}  # 10 Runden
     [box] = p.update(sample(1), lane, fuel(1.5, 18), True)
-    assert box["full"]
+    assert box.full
     p = PitWatcher()
     assert p.update(sample(1, lap=1), lane, fuel(8, 14), True) == []
     assert kinds(p.update(sample(2, lap=5), lane, fuel(5, 10.5), True)) == ["window"]
@@ -113,15 +114,15 @@ def test_pit_lane():
     p, f = PitWatcher(), fuel(1.0, 1.5)
     assert p.update(sample(100, pct=0.9), LANE, f, False) == []
     near = {**LANE, "approaching": True}
-    assert p.update(sample(101, pct=0.93), near, f, False) == [{"kind": "approach", "limit": 72, "metres": None}]
+    assert p.update(sample(101, pct=0.93), near, f, False) == [PitEvent("approach", limit=72, metres=None)]
     assert p.update(sample(102, pct=0.94), near, f, False) == []
     inside = dict(on_pit_road=True, pct=0.96)
-    assert p.update(sample(103, speed=25.0, **inside), LANE, f, False) == [{"kind": "speeding", "limit": 72}]
+    assert p.update(sample(103, speed=25.0, **inside), LANE, f, False) == [PitEvent("speeding", limit=72)]
     assert p.update(sample(104, speed=25.0, **inside), LANE, f, False) == []  # nicht dauernd
     assert p.update(sample(110, speed=20.3, **inside), LANE, f, False) == []
     work = {**LANE, "in_stall": True, "service": True, "repair": 39.2, "repair_opt": 10.0}
     assert p.update(sample(111, speed=0.0, **inside), work, f, False) == [
-        {"kind": "repair", "seconds": 40}, {"kind": "repair_opt", "seconds": 10}]
+        PitEvent("repair", seconds=40), PitEvent("repair_opt", seconds=10)]
     assert kinds(p.update(sample(160, speed=0.0, **inside), {**work, "service": False}, f, False)) == ["go"]
     out = {**LANE, "approaching": True, "limiter": True}  # Ausfahrt: dieselbe Zone, keine neue Anfahrt
     assert p.update(sample(165, lap=6, pct=0.04), out, f, False) == []
@@ -129,7 +130,7 @@ def test_pit_lane():
     assert p.update(sample(170, lap=6, pct=0.07), out, f, False) == []
     assert kinds(p.update(sample(171.2, lap=6, pct=0.08), out, f, False)) == ["limiter_off"]  # immer noch an
     [late] = p.update(sample(172, lap=6, pct=0.09), {**out, "limiter": False}, f, False)
-    assert late == {"kind": "limiter_late", "seconds": 7.0}
+    assert late == PitEvent("limiter_late", seconds=7.0)
     assert p.update(sample(173, lap=6, pct=0.1), {**out, "limiter": True}, f, False) == []  # hat nichts mehr mit der Ausfahrt zu tun
 
 
@@ -140,8 +141,8 @@ def test_after_the_stop_position_and_fuel():
         p.update(sample(1, fuel_level=2.0), LANE, None, True)
         p.update(sample(2, fuel_level=2.0, on_pit_road=True), LANE, None, True)
         p.update(sample(30, lap=6, fuel_level=level), LANE, fuel(left, 10), True)
-        events = [e for e in p.update(sample(32, lap=6, fuel_level=level), LANE, fuel(left, 10), True) if e["kind"] == "exit"]
-        assert events == [{"kind": "exit", "position": 2, "short": short}]
+        events = [e for e in p.update(sample(32, lap=6, fuel_level=level), LANE, fuel(left, 10), True) if e.kind == "exit"]
+        assert events == [PitExit(position=2, short=short)]
 
 
 def test_new_session_resets_but_keeps_the_loss():
@@ -160,11 +161,11 @@ def test_new_session_resets_but_keeps_the_loss():
 def test_texts(lang, texts):
     said = []
     e = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang, callouts=ALL_CALLOUTS)
-    events = [{"kind": "box", "litres": 42, "full": False, "position": 8}, {"kind": "box", "litres": 90, "full": True, "position": None},
-              {"kind": "exit", "position": 3, "short": 9}, {"kind": "speeding", "limit": 72}, {"kind": "repair", "seconds": 40}]
+    events = [PitBox(litres=42, full=False, position=8), PitBox(litres=90, full=True, position=None),
+              PitExit(position=3, short=9), PitEvent("speeding", limit=72), PitEvent("repair", seconds=40)]
     e.on_pit(events)
     assert said == texts
-    e.on_pit([{"kind": "exit", "position": None, "short": None}])
+    e.on_pit([PitExit(position=None, short=None)])
     e.configure(callouts=ALL_CALLOUTS - {"pit"})
     e.on_pit(events)
     assert said == texts
@@ -192,7 +193,7 @@ def test_no_pressure_from_behind_while_in_the_pits():
     for me_pit, expected in ((True, False), (False, True)):
         g.update([car(0, 1.5, 1), car(1, 1.495, 2)], 0, 100.0)
         events = g.update([car(0, 3.5, 1, pit=me_pit), car(1, 3.495, 2)], 0, 100.0)
-        assert bool(events["close_behind"]) is expected
+        assert bool(events.close_behind) is expected
 
 
 def drive(p, points, info, t=100.0):
@@ -212,7 +213,7 @@ def test_metres_to_the_stall():
                     (0.998, 20.0, False, False), (0.001, 10.0, False, False), (0.008, 5.0, False, False),
                     (0.0101, 0.0, True, False), (0.0101, 0.0, True, True), (0.0101, 0.0, True, False),
                     (0.0102, 5.0, False, False), (0.03, 20.0, False, False)], info)
-    said = [(e["kind"], e.get("metres")) for events, _ in out for e in events]
+    said = [(e.kind, getattr(e, "metres", None)) for events, _ in out for e in events]
     assert said == [("stall", 200), ("stall_mark", 100), ("stall_mark", 50), ("go", None)]
     views = [v for _, v in out]
     assert [v["distance"] for v in views] == [200, 150, 112, 60, 45, 10] + [None] * 5  # Ausfahrt noch unbekannt
@@ -228,7 +229,7 @@ def test_stall_close_to_the_entry_skips_marks_and_overshooting_is_quiet():
     p, info = PitWatcher(), {**LANE, "stall_pct": 0.98, "length": 5000.0}
     p.update(sample(99, pct=0.95), info, None, False)
     out = drive(p, [(0.964, 20.0, False, False), (0.9745, 20.0, False, False), (0.99, 20.0, False, False)], info)
-    assert [e["metres"] for events, _ in out for e in events] == [50]
+    assert [e.metres for events, _ in out for e in events] == [50]
     assert out[-1][1]["phase"] == "exit" and out[-1][1]["distance"] is None
 
 
@@ -236,7 +237,7 @@ def test_without_stall_position_the_view_has_no_metres():
     p = PitWatcher()
     [(events, view)] = drive(p, [(0.97, 25.0, False, False)], LANE)
     assert view["phase"] == "entry" and view["distance"] is None and view["limit"] == 72 and view["speeding"]
-    assert not any(e["kind"].startswith("stall") for e in events)
+    assert not any(e.kind.startswith("stall") for e in events)
 
 
 @pytest.mark.parametrize("lang, texts", [("de", ["Noch 200 Meter bis zu deinem Platz.", "50 Meter."]),
@@ -244,7 +245,7 @@ def test_without_stall_position_the_view_has_no_metres():
 def test_metre_texts(lang, texts):
     said = []
     e = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang, callouts={"pit"})
-    e.on_pit([{"kind": "stall", "metres": 200}, {"kind": "stall_mark", "metres": 50}])
+    e.on_pit([PitEvent("stall", metres=200), PitEvent("stall_mark", metres=50)])
     assert said == texts
 
 
@@ -281,7 +282,7 @@ def test_traffic_in_the_pit_lane_is_shown_but_announced_only_after_the_exit():
     g = GapTracker()
 
     def step(progress, pit):
-        return g.update([car(0, progress, 2, pit=pit), car(1, progress + 0.985, 1)], 0, 100.0)["traffic"]
+        return g.update([car(0, progress, 2, pit=pit), car(1, progress + 0.985, 1)], 0, 100.0).traffic
 
     step(1.5, False)
     assert [step(3.5 + i / 1000, True) for i in range(5)] == [[]] * 5
@@ -332,7 +333,7 @@ def approach(p, speed=50.0, near_from=None, start=0.80, fuel_now=None, race=Fals
         near = near_from is not None and pct >= near_from
         s = sample(t, pct=pct, speed=speed)
         for e in p.update(s, {**info, "length": 5000.0, "approaching": near}, fuel_now, race, called):
-            out.append((e["kind"], e.get("metres"), round((0.96 - pct) * 5000 - speed * 0.7)))
+            out.append((e.kind, getattr(e, "metres", None), round((0.96 - pct) * 5000 - speed * 0.7)))
         t, pct = t + 0.2, pct + 0.2 * speed / 5000
     return out
 
@@ -393,8 +394,8 @@ def test_entry_and_limiter_texts(lang, texts):
     said = []
     e = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang, callouts={"pit"})
     e.configure(varied=False)
-    e.on_pit([{"kind": "entry_mark", "metres": 500}, {"kind": "approach", "limit": 72, "metres": 180}, {"kind": "approach", "limit": 72, "metres": None},
-              {"kind": "box_again", "metres": 500}, {"kind": "limiter_late", "seconds": 2.3}])
+    e.on_pit([PitEvent("entry_mark", metres=500), PitEvent("approach", limit=72, metres=180), PitEvent("approach", limit=72, metres=None),
+              PitEvent("box_again", metres=500), PitEvent("limiter_late", seconds=2.3)])
     assert said == texts
 
 

@@ -6,11 +6,11 @@ import pytest
 
 from myraceengineer.demo import RACE
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.gaps import CarState, GapTracker
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.gaps import CarState, GapTracker
 
 LAP = 100.0
 
@@ -26,7 +26,7 @@ def run(other, me=5.5, times=3, tracker=None, pos=5):
         g.update([car(0, 1.5, pos)], 0, LAP)  # erste Runde
     events = []
     for _ in range(times):
-        events += g.update([car(0, me, pos), other], 0, LAP)["traffic"]
+        events += g.update([car(0, me, pos), other], 0, LAP).traffic
     return g, events
 
 

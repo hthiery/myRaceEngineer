@@ -42,6 +42,7 @@ _SPOKEN_DE = [
 
 
 def spoken(text: str, lang: str) -> str:
+    text = text.replace(",\u00a0", " ")  # Name am Satzende (engineer.address): mit Komma entstünde eine Pause davor
     if lang == "de":
         for pattern, replacement in _SPOKEN_DE:
             text = re.sub(pattern, replacement, text)

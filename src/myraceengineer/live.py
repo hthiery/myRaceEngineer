@@ -4,26 +4,28 @@ from __future__ import annotations
 
 import threading
 import time
+from dataclasses import replace
 
 from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
-from myraceengineer.damage import DamageWatcher
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.flags import FlagWatcher
-from myraceengineer.friendwatch import FriendWatcher
-from myraceengineer.fuel import FuelTracker
-from myraceengineer.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
-from myraceengineer.hazard import HazardWatcher
-from myraceengineer.pit import PitWatcher
-from myraceengineer.progress import ProgressWatcher
-from myraceengineer.recorder import SessionRecorder
-from myraceengineer.rejoin import RejoinWatcher
-from myraceengineer.rivals import RivalTracker
+from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
-from myraceengineer.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.damage import DamageWatcher
+from myraceengineer.watchers.flags import FlagWatcher
+from myraceengineer.watchers.friendwatch import FriendWatcher
+from myraceengineer.watchers.fuel import FuelTracker
+from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.watchers.hazard import HazardWatcher
+from myraceengineer.watchers.pit import PitWatcher
+from myraceengineer.watchers.progress import ProgressWatcher
+from myraceengineer.watchers.rejoin import RejoinWatcher
+from myraceengineer.watchers.rivals import RivalTracker
+from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
@@ -39,7 +41,7 @@ class LiveSession:
 
     def __init__(
         self,
-        recorder: SessionRecorder | None = None,
+        recorder: SessionRecorder | BackgroundRecorder | None = None,
         info: SessionInfo | None = None,
         sectors: int = DEFAULT_SECTORS,
         engineer: RaceEngineer | None = None,
@@ -149,9 +151,7 @@ class LiveSession:
         self._delta_trace = []
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
-            self.recorder.save_lap(lap, extra)
-            if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
-                self.update_alltime(new=True)
+            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap))
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
@@ -183,6 +183,11 @@ class LiveSession:
             self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
                                  fuel=None if to_go is not None and to_go < 0.05 else fuel)  # im Ziel egal
 
+    def _on_saved(self, lap: Lap) -> None:
+        """Die Runde liegt auf der Festplatte; läuft im Thread der Aufzeichnung, meist ohne Sperre."""
+        if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
+            self.update_alltime(new=True)
+
     def update_alltime(self, new: bool = False) -> None:
         """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""
         if self.find_alltime is None:
@@ -206,10 +211,10 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(cars, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
-                    self.engineer.on_gaps(self.gaps.status(), line=events["line"], close_behind=events["close_behind"])
-                    self.engineer.on_traffic(events["traffic"])
-                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events["pit_in"]))
-                self._announce_ranking(events["line"])
+                    self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind)
+                    self.engineer.on_traffic(events.traffic)
+                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
+                self._announce_ranking(events.line)
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         """Boxenausfahrt: Strecke frei oder wer kommt."""
@@ -232,7 +237,7 @@ class LiveSession:
         events = []
         for side, car in pit_in:
             friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
-            events.append({"side": side, "name": car.name, "nickname": friends.short_name(friend, car.name) if friend else ""})
+            events.append(NeighbourPit(side, car.name, friends.short_name(friend, car.name) if friend else ""))
         return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
 
     def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int]) -> None:
@@ -241,11 +246,11 @@ class LiveSession:
             return
         race = self.gaps.race if self.race is None else self.race
         events = self.friend_watch.update(self._last.session_time, self.friends, cars, player_idx, lap_time, race)
-        if not race and any(e["kind"] == "lap" for e in events):  # im Training zählt der Platz nach Bestzeit
+        if not race and any(isinstance(e, FriendLap) for e in events):  # im Training zählt der Platz nach Bestzeit
             timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
             places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
-            events = [{**e, "position": places.get(e["idx"], 0)} if e["kind"] == "lap" else e for e in events]
-        self.engineer.on_friends([e for e in events if e["kind"] != "pit_in" or e["idx"] not in told])
+            events = [replace(e, position=places.get(e.idx, 0)) if isinstance(e, FriendLap) else e for e in events]
+        self.engineer.on_friends([e for e in events if e.kind != "pit_in" or e.idx not in told])
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""
@@ -280,10 +285,10 @@ class LiveSession:
                 self.gaps.class_position or self.gaps.position or 0, self._grid, s.on_pit_road, self.flags.checkered, cfg["progress"])
             if self.engineer is None:
                 return
-            if any(e["kind"] == "repair" for e in damage) or (info.get("engine") or 0) & 0x80 and cfg["damage"]["body"] \
+            if any(e.kind == "repair" for e in damage) or (info.get("engine") or 0) & 0x80 and cfg["damage"]["body"] \
                     and "damage" in self.engineer.callouts:
                 flags = [f for f in flags if f != "repair"]  # dasselbe sagt schon die Schadensmeldung
-            if any(e["kind"] == "summary" for e in progress) and "progress" in self.engineer.callouts:
+            if any(isinstance(e, RaceSummary) for e in progress) and "progress" in self.engineer.callouts:
                 flags = [f for f in flags if f != "checkered"]  # die Zusammenfassung sagt es auch
             self.engineer.on_spotter(sides)
             self.engineer.on_flags(flags, hazard)

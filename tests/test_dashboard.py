@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.error
 import urllib.request
 
@@ -36,6 +37,7 @@ def test_static_files_served(server):
     srv, _ = server
     for path, ctype in [("/", "text/html"), ("/app.js", "javascript"), ("/style.css", "text/css"),
                         ("/i18n.js", "javascript"), ("/sw.js", "javascript"), ("/icons.svg", "image/svg+xml"),
+                        ("/favicon.svg", "image/svg+xml"), ("/tray.svg", "image/svg+xml"),
                         ("/barlow-400.woff2", "font/woff2"), ("/barlow-condensed-700.woff2", "font/woff2")]:
         status, content_type, body = get(srv, path)
         assert status == 200 and ctype in content_type and body
@@ -146,3 +148,12 @@ def test_live_stream_ends_with_server(recorded_session):
     srv._stopping.set()
     assert list(events) == []
     srv.httpd.server_close()
+
+
+def test_taken_port_is_refused(tmp_path):
+    with socket.socket() as other:
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)  # wie jeder Webserver von Python
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        with pytest.raises(OSError):
+            DashboardServer(tmp_path, port=other.getsockname()[1])

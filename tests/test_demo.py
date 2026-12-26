@@ -8,7 +8,6 @@ from importlib import resources
 import pytest
 
 from myraceengineer.analysis import SessionStore
-from myraceengineer.contact import ContactJudge
 from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import FULL_RACE, RACE, DemoRunner, DemoUnavailable, _PracticeHistory
@@ -20,6 +19,7 @@ from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.contact import ContactJudge
 
 
 def wait_for(cond, timeout=15.0):
@@ -215,6 +215,7 @@ def run_scenario(name, source=None, seed=1):
 
 EXPECTED = {
     "pit": (["Box diese Runde. ", "Einfahrt in 500 Metern.", "Boxengasse", "100 Meter.", "50 Meter.", "Noch etwa ", "Gleich fertig.", "Fertig, los!", "Achtung, Auto kommt, ", "Limiter aus!", "Du bist auf P", "Limiter 2,"], {"box"}),
+    "fuel": (["Nächste Runde Box.", "Box diese Runde. ", "Jetzt rein in die Box!", "Boxengasse", "Fertig, los!"], {"fuel", "box"}),
     "pit_exit": (["Boxengasse", "Fertig, los!", "Achtung, Auto kommt, ", "Ausfahrt frei."], set()),
     "crash": (["Kontakt", "Boxengasse", "Reparatur, 25 Sekunden.", "Fertig, los!"], set()),
     "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),
@@ -242,6 +243,28 @@ def test_scenarios_show_what_they_promise(name, recorded, recordings):
              for x in texts]
     assert None not in found and found == sorted(found), said
     assert kinds <= band
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+@pytest.mark.parametrize("recorded", [False, True])
+def test_fuel_demo_shows_every_colour_of_the_tile_once(recorded, seed, recordings):
+    scenario = SCENARIOS["fuel"]
+    if recorded:
+        store = recordings[0]
+        source = ReplaySource.from_store(store, recorded_tracks(store)[0]["id"], realtime=False, seed=seed, scenario=scenario)
+    else:
+        source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=seed)
+    live = LiveSession(info=source.session_info())
+    _PracticeHistory(source).seed(live)
+    shown = []  # (Farbe, ab wann)
+    for s in source.samples():
+        live.process(s)
+        warn = live.fuel.status(s)["warn"]
+        if not s.on_pit_road and (not shown or shown[-1][0] != warn):
+            shown.append((warn, s.session_time))
+    assert [w for w, _ in shown] == [None, "low", "last", None]
+    normal, low, last, _ = [t for _, t in shown]
+    assert low - normal > 3 and last - low > 15
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])

@@ -7,9 +7,9 @@ import time
 from collections.abc import Iterator
 
 from myraceengineer.penalties import parse_limit
-from myraceengineer.gaps import CarState
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.watchers.gaps import CarState
 
 
 class IRacingSource:

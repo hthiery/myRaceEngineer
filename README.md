@@ -1,5 +1,7 @@
 # myRaceEngineer
 
+<img src="docs/logo.svg" alt="myRaceEngineer" width="420">
+
 Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 ## Funktionen
@@ -59,7 +61,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
-- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
+- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
 ## Stand
@@ -105,17 +107,19 @@ mre voices                       # installierte Windows-Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 
-Ohne iRacing: In der Live-Ansicht des Dashboards startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
+Ohne iRacing: In den Einstellungen des Dashboards, Reiter „Dashboard“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
 
 Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
 
 Die vollständige Dokumentation (Deutsch/Englisch) liegt in [docs/index.html](docs/index.html).
+Wie der Code aufgebaut ist und zusammenspielt, steht in [docs/architektur.md](docs/architektur.md) (auch als [HTML-Seite](docs/architektur.html)).
 
 ### Datenordner
 
 | Start | Einstellungen und Daten |
 |---|---|
-| aus dem Projektordner (Entwicklung) | `data/` im Projekt |
+| aus dem Projektordner, Windows | `data/` im Projekt |
+| aus dem Projektordner, Linux | `data/` im Projekt, wenn es den Ordner gibt, sonst wie installiert |
 | installiert, Windows | `%LOCALAPPDATA%\myRaceEngineer` |
 | installiert, Linux | `~/.config/myraceengineer` (Einstellungen), `~/.local/share/myraceengineer` (Aufzeichnungen, Importe, Stimmen), `~/.local/state/myraceengineer` (Protokoll), `~/.cache/myraceengineer` (Garage61) |
 
@@ -154,10 +158,7 @@ src/myraceengineer/
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
-    pit.py                  Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
     pitlanes.py             Ein- und Ausfahrt der Boxengasse je Strecke merken
-    stopclock.py            Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
-    rejoin.py               Boxenausfahrt: Strecke frei oder wer kommt
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
@@ -175,33 +176,41 @@ src/myraceengineer/
   Session
     live.py                 LiveSession (Live-Zustand fürs Dashboard)
     laps.py                 LapDetector, ReferenceLap (Delta)
-    contact.py              Wer hat wen getroffen
-    spotter.py              Wer neben dir fährt
-    flags.py                Flaggen
-    hazard.py               Gefahrenstelle bei Gelb
-    damage.py               Schäden und Motorwarnungen
-    progress.py             Restzeit, Platzwechsel, Zusammenfassung
     alerts.py               Warnband der Live-Ansicht
-    fuel.py                 Verbrauch, Reichweite, Bedarf
-    gaps.py                 Abstände und Verkehr, Nachbarn an der Box
     penalties.py            Incident-Grenzen
-    weather.py              Regen, Streckennässe und Reifenwahl
     briefing.py             Start-Briefing
-    rivals.py               Andere Fahrer: Zeitenliste und Runden
     friends.py              Freundesliste: Fahrer wiedererkennen
-    friendwatch.py          Freunde auf der Strecke: Runden, Platz, Box, Ausritte
+  Beobachter
+    watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
+    watchers/rivals.py      Andere Fahrer: Zeitenliste und Runden
+    watchers/friendwatch.py Freunde auf der Strecke: Runden, Platz, Box, Ausritte
+    watchers/pit.py         Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
+    watchers/stopclock.py   Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
+    watchers/rejoin.py      Boxenausfahrt: Strecke frei oder wer kommt
+    watchers/fuel.py        Verbrauch, Reichweite, Bedarf
+    watchers/spotter.py     Wer neben dir fährt
+    watchers/flags.py       Flaggen
+    watchers/hazard.py      Gefahrenstelle bei Gelb
+    watchers/damage.py      Schäden und Motorwarnungen
+    watchers/contact.py     Wer hat wen getroffen
+    watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
+    watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
-    engineer.py             RaceEngineer (Ansagen DE/EN)
+    events.py               Ereignisse der Beobachter für den Renningenieur
+    engineer.py             RaceEngineer: was wann angesagt wird
+    phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
     buttons.py              Lenkradknöpfe und Tasten für Abfragen und Funkstille
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten
     recorder.py             Speichern von Runden
+    files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
     garage61.py             Anbindung an Garage61
     imports.py              Import heruntergeladener Runden (CSV/JSON)
   Oberfläche
+    webserver.py            Webserver für Dashboard und Entwickler-Seite, lehnt belegte Ports ab
     dashboard/              Webserver und Browser-Oberfläche
 ```

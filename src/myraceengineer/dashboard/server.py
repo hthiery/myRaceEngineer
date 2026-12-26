@@ -49,7 +49,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -63,13 +63,14 @@ from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import SettingsError, SettingsStore, public_view
-from myraceengineer.version import version
+from myraceengineer.version import short, version
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
                 "/i18n.js": "i18n.js", "/sw.js": "sw.js", "/icons.svg": "icons.svg",
                 **{f"/{name}": name for name in (
-                    "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
+                    "favicon.svg", "tray.svg", "barlow-400.woff2", "barlow-600.woff2", "barlow-700.woff2",
                     "barlow-condensed-600.woff2", "barlow-condensed-700.woff2")}}
 STREAM_HZ = 30  # schnelle Werte (Delta, Zeit, Geschwindigkeit) pro Sekunde
 STREAM_STATE_S = 0.25  # so oft der ganze Zustand, wenn er sich geändert hat
@@ -166,8 +167,7 @@ class DashboardServer:
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
         handler = self._make_handler()
-        self.httpd = ThreadingHTTPServer((host, port), handler)
-        self.httpd.daemon_threads = True
+        self.httpd = WebServer((host, port), handler)
         self._thread: threading.Thread | None = None
 
     @property
@@ -472,7 +472,7 @@ class DashboardServer:
 
     def with_display(self, page: bytes) -> bytes:
         """Version und Anzeige-Einstellungen in die Seite schreiben, damit sie gleich beim ersten Bild stimmen."""
-        page = page.replace(b'id="app-version">', b'id="app-version">' + self.version.encode(), 1)
+        page = page.replace(b'id="app-version">', b'id="app-version">' + short(self.version).encode(), 1)
         if self.settings is None:
             return page
         display = self.settings.get()["display"]
@@ -493,6 +493,7 @@ class DashboardServer:
             "button_labels": {a: describe(self.settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
             "iracing": sys.platform == "win32",  # die Anbindung gibt es nur dort
             "dev_url": self.dev_url(),
+            "version": self.version,
             "path": str(self.settings.path) if self.settings.path else None,
         }
 

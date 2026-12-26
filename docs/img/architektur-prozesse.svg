@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 515" width="1040" height="515" role="img" aria-label="Prozesse und Threads der Tray-Anwendung">
+<style>
+  .bg{fill:#fff}.box{fill:#f1f3f6;stroke:#9aa3ae}.core{fill:#dfecfb;stroke:#257de0}.group{fill:none;stroke:#9aa3ae;stroke-dasharray:5 4}
+  text{fill:#191919;font:13px system-ui,"Segoe UI",sans-serif}.t{font-weight:600}.s{fill:#555;font-size:11.5px}.line{stroke:#555;fill:none;stroke-width:1.4}.head{fill:#555}
+  @media (prefers-color-scheme:dark){.bg{fill:#191919}.box{fill:#262a30;stroke:#69727d}.core{fill:#17304d;stroke:#338ced}.group{stroke:#69727d}text{fill:#efefef}.s{fill:#b4b4b4}.line{stroke:#b4b4b4}.head{fill:#b4b4b4}}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="bg" width="1040" height="515"/>
+<rect class="group" x="20" y="20" width="210" height="475" rx="10"/><text class="t" x="32" y="40">Prozess: Wächter</text>
+<rect class="core" x="40" y="60" width="170" height="70" rx="7"/>
+<text class="t" x="125.0" y="83.5" text-anchor="middle">Supervisor</text>
+<text class="s" x="125.0" y="99.5" text-anchor="middle">startet, überwacht,</text>
+<text class="s" x="125.0" y="115.5" text-anchor="middle">startet neu</text>
+<rect class="box" x="40" y="320" width="170" height="60" rx="7"/>
+<text class="t" x="125.0" y="346.5" text-anchor="middle">app.log</text>
+<text class="s" x="125.0" y="362.5" text-anchor="middle">Protokoll mit Uhrzeit</text>
+<rect class="group" x="360" y="20" width="390" height="475" rx="10"/><text class="t" x="372" y="40">Prozess: Anwendung</text>
+<rect class="box" x="380" y="60" width="170" height="62" rx="7"/>
+<text class="t" x="465.0" y="87.5" text-anchor="middle">Hauptthread</text>
+<text class="s" x="465.0" y="103.5" text-anchor="middle">Tray-Menü</text>
+<rect class="core" x="560" y="60" width="170" height="62" rx="7"/>
+<text class="t" x="645.0" y="87.5" text-anchor="middle">sessions</text>
+<text class="s" x="645.0" y="103.5" text-anchor="middle">Telemetrie-Schleife</text>
+<rect class="box" x="380" y="145" width="170" height="62" rx="7"/>
+<text class="t" x="465.0" y="172.5" text-anchor="middle">dashboard</text>
+<text class="s" x="465.0" y="188.5" text-anchor="middle">ein Thread je Anfrage</text>
+<rect class="box" x="560" y="145" width="170" height="62" rx="7"/>
+<text class="t" x="645.0" y="172.5" text-anchor="middle">speaker</text>
+<text class="s" x="645.0" y="188.5" text-anchor="middle">Warteschlange</text>
+<rect class="box" x="380" y="230" width="170" height="62" rx="7"/>
+<text class="t" x="465.0" y="257.5" text-anchor="middle">buttons</text>
+<text class="s" x="465.0" y="273.5" text-anchor="middle">Knöpfe abfragen</text>
+<rect class="box" x="560" y="230" width="170" height="62" rx="7"/>
+<text class="t" x="645.0" y="257.5" text-anchor="middle">discord</text>
+<text class="s" x="645.0" y="273.5" text-anchor="middle">Sprachkanal</text>
+<rect class="box" x="380" y="315" width="170" height="62" rx="7"/>
+<text class="t" x="465.0" y="342.5" text-anchor="middle">health</text>
+<text class="s" x="465.0" y="358.5" text-anchor="middle">Selbstprüfung alle 3 s</text>
+<rect class="box" x="560" y="315" width="170" height="62" rx="7"/>
+<text class="t" x="645.0" y="342.5" text-anchor="middle">demo</text>
+<text class="s" x="645.0" y="358.5" text-anchor="middle">nur bei laufender Demo</text>
+<rect class="box" x="380" y="400" width="170" height="62" rx="7"/>
+<text class="t" x="465.0" y="427.5" text-anchor="middle">recorder</text>
+<text class="s" x="465.0" y="443.5" text-anchor="middle">speichert Runden</text>
+<rect class="group" x="860" y="20" width="160" height="475" rx="10"/><text class="t" x="872" y="40">Prozess: Stimme</text>
+<rect class="box" x="880" y="145" width="120" height="62" rx="7"/>
+<text class="t" x="940.0" y="172.5" text-anchor="middle">Piper oder</text>
+<text class="s" x="940.0" y="188.5" text-anchor="middle">PowerShell</text>
+<path class="line" d="M210 82 L360 82" marker-end="url(#a)"/>
+<text class="s" x="295" y="74" text-anchor="middle">startet</text>
+<path class="line" d="M380 346 L250 346 L250 112 L210 112" marker-end="url(#a)"/>
+<text class="s" x="258" y="230" text-anchor="start">Lebenszeichen</text>
+<path class="line" d="M125 130 L125 320" marker-end="url(#a)"/>
+<text class="s" x="133" y="230" text-anchor="start">schreibt</text>
+<path class="line" d="M730 176 L880 176" marker-end="url(#a)" marker-start="url(#a)"/>
+<text class="s" x="805" y="168" text-anchor="middle">Zeile, DONE</text>
+</svg>

@@ -136,7 +136,7 @@ def test_discord_joins_are_announced_with_the_nickname(tmp_path):
     try:
         client = discord.Client.__new__(discord.Client)  # ohne Verbindung
         client.channel, client.members, client.user_id = {"id": "1", "name": "Box"}, {}, "0"
-        engineer = type("E", (), {"on_discord": lambda self, events: heard.extend((e["kind"], e["name"]) for e in events)})()
+        engineer = type("E", (), {"on_discord": lambda self, events: heard.extend((e.kind, e.name) for e in events)})()
         rt._live = (None, type("C", (), {"engineer": engineer})())
 
         def happens(event, data):

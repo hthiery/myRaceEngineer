@@ -14,17 +14,19 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.11", "3.13"]
+        python: ["3.11", "3.13", "3.14", "3.15"]
         include:
           - os: windows-latest
             python: "3.13"
+          - os: windows-latest
+            python: "3.15"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # die Version kommt aus dem letzten Git-Tag
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip

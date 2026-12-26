@@ -1,12 +1,13 @@
 import pytest
 
-from myraceengineer import friendwatch as fw
 from myraceengineer.demo import RACE, DemoRunner
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.gaps import CarState
+from myraceengineer.events import FriendEvent, FriendLap
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers import friendwatch as fw
+from myraceengineer.watchers.gaps import CarState
 from test_demo import wait_for
 from test_friends import friend
 
@@ -22,22 +23,22 @@ class Track:
         self.w, self.known, self.race, self.t = fw.FriendWatcher(), list(known), race, 0.0
 
     def __call__(self, *cars, dt=0.25, seconds=0.0):
-        """Einen Schritt weiter (oder so lange dasselbe Bild); liefert die Ereignisse ohne Auto und Namen."""
+        """Einen Schritt weiter (oder so lange dasselbe Bild)."""
         events, end = [], self.t + max(dt, seconds)
         while self.t < end:
             self.t += dt
             events += self.w.update(self.t, self.known, [car(0, 3.4, 1, "Ich"), *cars], 0, 90.0, self.race)
-        return [{k: v for k, v in e.items() if k not in ("idx", "name")} for e in events]
+        return events
 
 
 def kinds(events):
-    return [e["kind"] for e in events]
+    return [e.kind for e in events]
 
 
 def test_only_marked_friends_are_followed():
     track = Track([ANA, friend("Ben"), friend("Me", 1)])
     events = track.w.update(1.0, track.known, [car(0, 3, 1, "Me"), car(1), car(2, uid=0, name="ben"), car(3, uid=5, name="Cem")], 0, 90.0, True)
-    assert [(e["kind"], e["name"], e["idx"]) for e in events] == [("here", "Ani", 1), ("here", "Ben", 2)]  # du selbst nicht
+    assert [(e.kind, e.name, e.idx) for e in events] == [("here", "Ani", 1), ("here", "Ben", 2)]  # du selbst nicht
     track.known = []
     assert track(car()) == []
 
@@ -48,14 +49,13 @@ def test_lap_with_position_and_gap():
     now = car(progress=3.45, position=9, class_position=4, last_lap=89.5, best_lap=89.5)
     assert track(now) == []  # Bestzeit und Platz kommen etwas später
     lap, = track(now, seconds=3)
-    assert lap["gap"] == pytest.approx(4.5) and {k: lap[k] for k in ("kind", "time", "best", "position", "laps")} == {
-        "kind": "lap", "time": 89.5, "best": True, "position": 4, "laps": 0}
+    assert lap == FriendLap(1, "Ani", 89.5, True, 4, pytest.approx(4.5), 0)
     lap, = track(car(progress=1.2, class_position=4, last_lap=89.7, best_lap=89.5), seconds=3)
-    assert not lap["best"] and lap["laps"] == 2 and lap["gap"] < 0
+    assert not lap.best and lap.laps == 2 and lap.gap < 0
     first = Track(race=False)  # die erste Zeit ist noch keine neue Bestzeit
     first(car())
     lap, = first(car(last_lap=92.0, best_lap=92.0), seconds=3)
-    assert not lap["best"] and lap["gap"] is None
+    assert not lap.best and lap.gap is None
 
 
 def test_pit_off_track_and_garage():
@@ -76,9 +76,9 @@ def test_positions_must_hold():
     track = Track()
     track(car(class_position=5))
     assert track(car(class_position=4), seconds=3) == [] and track(car(class_position=5), seconds=8) == []
-    assert track(car(class_position=4), seconds=8) == [{"kind": "up", "position": 4}]
-    assert track(car(class_position=7), seconds=8) == [{"kind": "down", "position": 7}]
-    assert track(car(class_position=9, on_pit_road=True), seconds=8) == [{"kind": "pit_in"}]
+    assert track(car(class_position=4), seconds=8) == [FriendEvent("up", 1, "Ani", 4)]
+    assert track(car(class_position=7), seconds=8) == [FriendEvent("down", 1, "Ani", 7)]
+    assert track(car(class_position=9, on_pit_road=True), seconds=8) == [FriendEvent("pit_in", 1, "Ani")]
     assert kinds(track(car(class_position=9), seconds=8)) == ["pit_out"]
     assert track(car(class_position=3, progress=1.2), seconds=8) == []  # erste Runde
     training = Track(race=False)
@@ -91,7 +91,7 @@ def test_new_session_starts_quietly():
     track(car(last_lap=90.0, best_lap=90.0), seconds=100)
     track.t, track.race = 0.0, True
     assert track(car(last_lap=90.0), seconds=3) == [] and track(car(class_position=3), seconds=20) == []
-    assert not track(car(class_position=3, last_lap=89.0), seconds=3)[0]["best"]  # die alte Bestzeit zählt nicht mehr
+    assert not track(car(class_position=3, last_lap=89.0), seconds=3)[0].best  # die alte Bestzeit zählt nicht mehr
     track.t = 0.0
     assert track(seconds=30) == [] and track(car(on_pit_road=False)) == []
 
@@ -99,15 +99,15 @@ def test_new_session_starts_quietly():
 def test_wording():
     said = []
     e = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), lang="de")
-    e.on_friends([{"kind": "here", "idx": 1, "name": "Ani"}, {"kind": "here", "idx": 2, "name": "Ben"}])
-    e.on_friends([{"kind": "lap", "idx": 1, "name": "Ani", "time": 88.7, "best": True, "position": 4, "gap": -3.2, "laps": 0},
-                  {"kind": "pit_in", "idx": 2, "name": "🏁"}])
-    e.on_friends([{"kind": "lap", "idx": 1, "name": "Ani", "time": 88.7, "best": False, "position": 0, "gap": 95.0, "laps": 1}])
+    e.on_friends([FriendEvent("here", 1, "Ani"), FriendEvent("here", 2, "Ben")])
+    e.on_friends([FriendLap(1, "Ani", 88.7, True, 4, -3.2, 0),
+                  FriendEvent("pit_in", 2, "🏁")])
+    e.on_friends([FriendLap(1, "Ani", 88.7, False, 0, 95.0, 1)])
     assert said[0] == "Ani und Ben sind in der Session."
     assert said[1].startswith("Ani fährt ") and said[1].endswith("neue Bestzeit. Platz 4. 3,2 Sekunden hinter dir.")
     assert said[2] == "Jemand ist an der Box." and said[3].endswith("Mindestens eine Runde vor dir.")
     e.configure(callouts=["laps"])
-    e.on_friends([{"kind": "off", "idx": 1, "name": "Ani"}])
+    e.on_friends([FriendEvent("off", 1, "Ani")])
     assert len(said) == 4
 
 

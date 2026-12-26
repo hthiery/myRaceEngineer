@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>myRaceEngineer</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="preload" href="/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body class="viz-root">
   <header class="topbar">
-    <div class="brand"><span data-i18n="app.title">myRaceEngineer</span> <small id="app-version"></small></div>
+    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
       <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
@@ -18,22 +19,28 @@
     </nav>
     <div class="radio">
       <button type="button" id="quiet-now" class="quiet-now" data-i18n-title="live.quietEnd" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg><span data-i18n="live.quiet"></span></button>
-      <div id="on-air" class="on-air" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><span data-i18n="live.onAir"></span></div>
+      <button type="button" id="on-air" class="on-air" data-i18n-title="live.onAirTest"><i></i><i></i><i></i><i></i><i></i><span data-i18n="live.onAir"></span></button>
+      <div id="voice-off" class="voice-off" data-i18n-title="live.voiceOffHint" role="img" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg><span data-i18n="live.voiceOff"></span></div>
     </div>
-    <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
-      <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
-      <button type="button" role="radio" data-mode="qualifying" data-i18n="mode.qualifying"></button>
-      <button type="button" role="radio" data-mode="race" data-i18n="mode.race"></button>
-      <button type="button" role="radio" data-mode="coaching" data-i18n="mode.coaching"></button>
-      <button type="button" role="radio" data-mode="auto" data-i18n="mode.auto"></button>
+    <div id="mode-switch" class="segmented" role="group" data-i18n-title="mode.title" hidden>
+      <span id="mode-label" class="sr-only" data-i18n="mode.label"></span>
+      <select id="mode-select" aria-labelledby="mode-label">
+        <option value="" hidden></option>
+        <option value="auto"></option>
+        <option value="training" data-i18n="mode.training"></option>
+        <option value="qualifying" data-i18n="mode.qualifying"></option>
+        <option value="race" data-i18n="mode.race"></option>
+      </select>
+      <button type="button" id="mode-coaching" aria-pressed="false" data-i18n="mode.coaching"></button>
+    </div>
+    <div id="integrations" class="integrations" role="group" data-i18n-title="set.tabIntegrations">
+      <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
+      <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
+      <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
     </div>
     <div class="tools">
-      <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flip"></use></svg>
-      </button>
-      <button id="theme-toggle" class="icon-btn" data-i18n-title="theme.toggle">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-theme"></use></svg>
       </button>
       <button id="settings-open" class="icon-btn" type="button" data-view="settings" data-i18n-title="nav.settings">
         <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-settings"></use></svg>
@@ -60,6 +67,7 @@
         <span data-i18n="live.unavailable"></span>
         <code>mre live --dashboard</code>
       </div>
+      <p id="wait-clock"></p>
       <ol id="live-stage" class="stage-bar" hidden></ol>
       <div id="live-waiting" class="start-cards" hidden>
         <section id="start-session" class="card" aria-labelledby="start-session-title" hidden>
@@ -68,39 +76,7 @@
           <div id="start-bests"></div>
           <p class="muted" data-i18n="ir.garage"></p>
         </section>
-        <div class="start-status">
-          <section id="start-ir" class="card" aria-labelledby="start-iracing">
-            <h2 id="start-iracing">iRacing</h2>
-            <div class="notice" role="status" data-ir-status></div>
-          </section>
-          <section class="card" aria-labelledby="start-garage61" hidden>
-            <h2 id="start-garage61">Garage61</h2>
-            <div id="start-g61-status" class="notice" role="status"></div>
-            <a class="link" href="#settings/garage61" data-i18n="start.settings"></a>
-          </section>
-          <section class="card" aria-labelledby="start-discord" hidden>
-            <h2 id="start-discord">Discord</h2>
-            <div id="start-dc-status" class="notice" role="status"></div>
-            <a class="link" href="#settings/discord" data-i18n="start.settings"></a>
-          </section>
-          <section id="start-as" class="card" aria-labelledby="start-asetek" hidden>
-            <h2 id="start-asetek">Asetek</h2>
-            <div class="notice" role="status" data-as-status></div>
-            <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
-            <a class="link" href="#settings/asetek" data-i18n="start.settings"></a>
-          </section>
-        </div>
-        <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
-          <h2 id="start-demo" data-i18n="demo.title"></h2>
-          <div class="demo-offer">
-            <label class="small" for="demo-track" data-i18n="demo.track"></label>
-            <select id="demo-track"></select>
-            <label class="small" for="demo-scenario" data-i18n="demo.scenario"></label>
-            <select id="demo-scenario"></select>
-            <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
-            <span class="small" data-i18n="demo.hint"></span>
-          </div>
-        </section>
+        <div id="start-ir" class="notice" role="status" data-ir-status hidden></div>
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
         <span id="demo-running"></span>
@@ -112,9 +88,11 @@
       <div id="live-content" hidden>
         <div class="live-info">
           <span id="live-session"></span>
-          <span id="live-remain"></span>
+          <span id="live-clock"></span>
+          <div class="live-info-right">
           <span id="live-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg><span id="live-weather"></span></span>
           <a id="live-open-analysis" href="#" class="link" data-i18n="live.openAnalysis" hidden></a>
+          </div>
         </div>
 
         <div class="live-top">
@@ -150,6 +128,7 @@
             </div>
           </div>
           <dl class="live-times">
+            <div id="live-remain-row" hidden><dt id="live-remain-label"></dt><dd id="live-remain"></dd></div>
             <div><dt><span data-i18n="live.current"></span> <span id="live-lap"></span></dt><dd id="live-elapsed">—</dd></div>
             <div><dt data-i18n="live.last"></dt><dd id="live-last">—</dd></div>
             <div><dt data-i18n="live.best"></dt><dd id="live-best">—</dd></div>
@@ -347,7 +326,7 @@
           <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
-          <button type="button" class="tab" role="tab" id="set-tab-alerts" aria-controls="set-panel-alerts" data-settings-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></button>
+          <button type="button" class="tab" role="tab" id="set-tab-dashboard" aria-controls="set-panel-dashboard" data-settings-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.tabDashboard"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
           <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
@@ -553,7 +532,7 @@
                   <td><label><input type="checkbox" name="callouts.coaching" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
                 </tr>
                 <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span id="co-asetek" data-i18n="set.calloutAsetek"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button> <a class="link small" data-integration-off="asetek" href="#settings/asetek" data-i18n="set.integrationOff" hidden></a></th>
+                  <th scope="row"><button type="button" class="co-test" data-callout="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span id="co-asetek" data-i18n="set.calloutAsetek"></span><svg class="icon co-play" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg></button> <a class="link small" data-integration-off="asetek" href="#settings/asetek" data-i18n="set.integrationOff" hidden></a></th>
                   <td><label><input type="checkbox" name="callouts.training" value="asetek" aria-labelledby="co-asetek co-training"></label></td>
                   <td><label><input type="checkbox" name="callouts.qualifying" value="asetek" aria-labelledby="co-asetek co-qualifying"></label></td>
                   <td><label><input type="checkbox" name="callouts.race" value="asetek" aria-labelledby="co-asetek co-race"></label></td>
@@ -713,8 +692,40 @@
           </div>
         </fieldset>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-alerts" aria-labelledby="set-tab-alerts" data-settings-panel="alerts">
-          <legend><h2 data-i18n="set.tabAlerts"></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></legend>
+        <fieldset role="tabpanel" id="set-panel-dashboard" aria-labelledby="set-tab-dashboard" data-settings-panel="dashboard">
+          <div class="set-dashboard">
+          <div class="set-dashboard-side">
+          <section class="card set-col" id="set-display">
+          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.display"></span></h2>
+            <div class="form-grid">
+              <label><span data-i18n="set.displayLang"></span>
+                <select name="display.lang">
+                  <option value="de" lang="de">Deutsch</option>
+                  <option value="en" lang="en">English</option>
+                </select>
+              </label>
+              <label><span data-i18n="set.theme"></span>
+                <select name="display.theme">
+                  <option value="" data-i18n="set.themeSystem"></option>
+                  <option value="light" data-i18n="set.themeLight"></option>
+                  <option value="dark" data-i18n="set.themeDark"></option>
+                </select>
+              </label>
+            </div>
+          </section>
+          <section class="card set-col" id="set-demo" hidden>
+          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg><span data-i18n="demo.title"></span></h2>
+            <div class="form-grid">
+              <label><span data-i18n="demo.track"></span> <select id="demo-track"></select></label>
+              <label><span data-i18n="demo.scenario"></span> <select id="demo-scenario"></select></label>
+            </div>
+            <div><button type="button" class="btn" id="demo-start" data-i18n="demo.start"></button></div>
+            <p id="demo-start-error" class="error-text" role="alert" hidden></p>
+            <p id="demo-hint" class="small muted" role="status"></p>
+          </section>
+          </div>
+          <section class="card set-col" id="set-alerts">
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></div>
           <div class="table-wrap">
             <table class="callout-table alert-table">
               <thead><tr>
@@ -765,6 +776,8 @@
                 </tr>
               </tbody>
             </table>
+          </div>
+          </section>
           </div>
         </fieldset>
 
@@ -827,9 +840,9 @@
         <fieldset role="tabpanel" id="set-panel-integrations" aria-labelledby="set-tab-integrations" data-settings-panel="integrations">
           <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-integrations">
             <button type="button" class="tab" role="tab" id="set-tab-iracing" aria-controls="set-panel-iracing" data-integration-tab="iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span>iRacing</span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-reference"></use></svg><span>Garage61</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg><span>Garage61</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-integration-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span>Asetek</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-integration-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span>Asetek</span></button>
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
@@ -928,6 +941,7 @@
           <button type="submit" class="btn btn-primary" data-i18n="set.save"></button>
           <span id="set-message" class="muted" role="status"></span>
           <span class="muted small" id="set-path"></span>
+          <span class="muted small" id="set-version"></span>
         </div>
       </form>
     </section>

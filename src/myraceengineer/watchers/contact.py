@@ -12,8 +12,8 @@ from __future__ import annotations
 from collections import Counter, deque
 from dataclasses import dataclass
 
-from myraceengineer.gaps import CarState
 from myraceengineer.telemetry.models import TelemetrySample
+from myraceengineer.watchers.gaps import CarState
 
 HISTORY_S = 4.0
 BEFORE_S = 1.5  # so lange vor der Meldung kann der Stoß gewesen sein

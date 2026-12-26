@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<!-- Erzeugt aus architektur.md: Änderungen immer in beiden Dateien machen. -->
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>myRaceEngineer – Architektur</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --line: #e7e7e7; --accent: #257de0; --code-bg: #f1f3f6; --border: rgba(11,11,11,.10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --line: #303030; --accent: #338ced; --code-bg: #232323; --border: rgba(255,255,255,.10);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+
+  header { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--border);
+           display: flex; align-items: center; gap: 16px; padding: 10px 24px; }
+  header .brand { font-weight: 700; font-size: 16px; }
+  header .sub { color: var(--ink2); }
+
+  .layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px;
+            max-width: 1180px; margin: 0 auto; padding: 24px; }
+  nav.toc { position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 96px); overflow: auto; }
+  nav.toc ol { list-style: none; margin: 0; padding: 0; }
+  nav.toc a { display: block; padding: 4px 10px; border-radius: 6px; color: var(--ink2); text-decoration: none; }
+  nav.toc a:hover { background: var(--code-bg); color: var(--ink); }
+
+  main { min-width: 0; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+            padding: 8px 28px 20px; margin-bottom: 20px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 21px; margin: 20px 0 8px; scroll-margin-top: 80px; }
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  p, li { max-width: 78ch; }
+  a { color: var(--accent); }
+  .lead { color: var(--ink2); font-size: 16px; margin-top: 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px;
+         background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+  pre { background: var(--code-bg); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--ink2); font-weight: 600; font-size: 13px; }
+  td code { white-space: nowrap; }
+  .note { border-left: 3px solid var(--accent); background: var(--code-bg); padding: 8px 14px; border-radius: 0 8px 8px 0; }
+  footer { color: var(--ink2); text-align: center; padding: 8px 0 32px; font-size: 13px; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    nav.toc { position: static; max-height: none; }
+    section { padding: 4px 16px 16px; }
+  }
+  @media print {
+    header, nav.toc { display: none; }
+    .layout { display: block; }
+    section { border: 0; }
+  }
+  header a { margin-left: auto; }
+  p:has(img) { max-width: none; }
+  img { display: block; max-width: 100%; height: auto; margin: 12px 0; border: 1px solid var(--line); border-radius: 8px; }
+  .scroll { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">myRaceEngineer</span>
+  <span class="sub">Architektur</span>
+  <a href="index.html">Dokumentation</a>
+</header>
+
+<div class="layout">
+  <nav class="toc" aria-label="Inhalt">
+    <ol>
+      <li><a href="#ueberblick">Überblick</a></li>
+      <li><a href="#der-weg-eines-messpunkts">Der Weg eines Messpunkts</a></li>
+      <li><a href="#bausteine">Bausteine</a></li>
+      <li><a href="#prozesse-und-threads">Prozesse und Threads</a></li>
+      <li><a href="#einstellungen-und-dateien">Einstellungen und Dateien</a></li>
+      <li><a href="#sicherheit-und-datenschutz">Sicherheit und Datenschutz</a></li>
+      <li><a href="#erweitern">Erweitern</a></li>
+      <li><a href="#tests">Tests</a></li>
+      <li><a href="#bekannte-grenzen">Bekannte Grenzen</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <section>
+<h1 id="architektur-von-myraceengineer">Architektur von myRaceEngineer</h1>
+<p>Für alle, die am Code arbeiten: aus welchen Teilen die Anwendung besteht, wie sie zusammenspielen und welche Regeln dabei gelten. Bedienung und Installation stehen in <a href="index.html">index.html</a>.</p>
+    </section>
+    <section>
+<h2 id="ueberblick">Überblick</h2>
+<p>myRaceEngineer ist ein Renningenieur für iRacing. Die Anwendung liest während der Fahrt die Telemetrie, sagt an, was der Fahrer wissen muss, zeichnet Runden auf und zeigt alles in einem Dashboard im Browser.</p>
+<p><img alt="Kontext: myRaceEngineer und die Systeme ringsum" src="img/architektur-kontext.svg" /></p>
+<p>Diese Ziele prägen den Aufbau:</p>
+<ul>
+<li><strong>Die Telemetrie wartet auf niemanden.</strong> iRacing liefert 60 Messpunkte pro Sekunde. Sprechen, Speichern und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.</li>
+<li><strong>Alles geht auch ohne iRacing.</strong> Simulator und aufgezeichnete Runden liefern dieselben Daten wie iRacing. So lassen sich Demo und Tests auch unter Linux ausführen.</li>
+<li><strong>Wenig Abhängigkeiten.</strong> Zur Laufzeit ist nur <code>pyirsdk</code> nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.</li>
+<li><strong>Ein Fehler beendet nicht die Fahrt.</strong> Fällt ein Nebendienst aus (Stimme, Garage 61, Discord), läuft der Rest weiter. Stürzt die Anwendung ab, startet ein Wächter sie neu.</li>
+</ul>
+    </section>
+    <section>
+<h2 id="der-weg-eines-messpunkts">Der Weg eines Messpunkts</h2>
+<p><img alt="Datenfluss vom Messpunkt bis zur Ansage und zur Anzeige" src="img/architektur-datenfluss.svg" /></p>
+<ol>
+<li>Eine <strong>Quelle</strong> liefert Messpunkte (<code>TelemetrySample</code>).</li>
+<li><strong><code>feed()</code></strong> gibt jeden Messpunkt an <code>LiveSession.process()</code> weiter und fragt langsamere Daten in eigenen Abständen ab.</li>
+<li><strong><code>LiveSession</code></strong> erkennt Runden, berechnet Delta und Sprit und füttert die Beobachter.</li>
+<li><strong>Beobachter</strong> wie <code>PitWatcher</code> oder <code>FlagWatcher</code> machen aus Rohwerten Ereignisse.</li>
+<li><strong><code>RaceEngineer</code></strong> prüft, ob diese Art von Ansage eingeschaltet ist, formuliert den Text und gibt ihm eine Priorität.</li>
+<li>Der <strong><code>Speaker</code></strong> reiht die Ansage ein und spricht sie in seinem eigenen Thread.</li>
+<li>Unabhängig davon holt der <strong><code>DashboardServer</code></strong> den Zustand mit <code>snapshot()</code> ab und schickt ihn an den Browser.</li>
+</ol>
+<p>So oft fragt <code>feed()</code> die Quelle ab:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Daten</th>
+<th>Methode der Quelle</th>
+<th>Abstand</th>
+<th>Wofür</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Messpunkt</td>
+<td><code>samples()</code></td>
+<td>jeder, 60 pro Sekunde</td>
+<td>Runden, Delta, Bremspunkt</td>
+</tr>
+<tr>
+<td>Strecke und Flaggen</td>
+<td><code>track_info()</code></td>
+<td>0,1 s</td>
+<td>Spotter, Flaggen, Schäden, Rennverlauf</td>
+</tr>
+<tr>
+<td>Box</td>
+<td><code>pit_info()</code></td>
+<td>0,2 s</td>
+<td>Boxengasse, Tempolimit, Boxenstopp</td>
+</tr>
+<tr>
+<td>Autos</td>
+<td><code>cars()</code></td>
+<td>0,25 s</td>
+<td>Abstände, Verkehr, Freunde, Boxenausfahrt</td>
+</tr>
+<tr>
+<td>Session-Daten</td>
+<td><code>briefing_info()</code></td>
+<td>1 s</td>
+<td>Briefing, Wetter, Incident-Grenzen</td>
+</tr>
+<tr>
+<td>Setup und Reifen</td>
+<td><code>setup_info()</code>, <code>tyre_info()</code></td>
+<td>1 s</td>
+<td>Setup je Runde; Reifen nur in der Boxengasse</td>
+</tr>
+<tr>
+<td>Sessionart</td>
+<td><code>current_session_type()</code></td>
+<td>2 s</td>
+<td>Moduswechsel, IDs der Freunde nachtragen</td>
+</tr>
+</tbody>
+</table></div>
+<p>Diese Methoden sind freiwillig: <code>feed()</code> sucht sie mit <code>getattr</code>. Fehlt eine, entfällt nur der Teil, der sie braucht. Pflicht sind <code>connect()</code>, <code>session_info()</code>, <code>samples()</code> und <code>close()</code> (<code>telemetry/source.py</code>).</p>
+    </section>
+    <section>
+<h2 id="bausteine">Bausteine</h2>
+<h3 id="telemetriequellen">Telemetriequellen</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Modul</th>
+<th>Aufgabe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>telemetry/models.py</code></td>
+<td>Gemeinsames Datenmodell: <code>TelemetrySample</code>, <code>SessionInfo</code></td>
+</tr>
+<tr>
+<td><code>telemetry/source.py</code></td>
+<td>Schnittstelle <code>TelemetrySource</code></td>
+</tr>
+<tr>
+<td><code>telemetry/iracing.py</code></td>
+<td>Live-Daten aus iRacing über <code>pyirsdk</code>, nur Windows</td>
+</tr>
+<tr>
+<td><code>telemetry/simulated.py</code></td>
+<td>Simulator auf einer erfundenen Strecke, dazu die Abläufe (<code>SCENARIOS</code>)</td>
+</tr>
+<tr>
+<td><code>telemetry/replay.py</code></td>
+<td>Fährt aufgezeichnete Runden nach, baut auf dem Simulator auf</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Regel:</strong> Neue Telemetrie kommt in <code>iracing.py</code> und <code>simulated.py</code> in derselben Form dazu. Sonst lässt sie sich weder vorführen noch testen.</p>
+<h3 id="session-und-beobachter">Session und Beobachter</h3>
+<p><code>LiveSession</code> (<code>live.py</code>) hält den Zustand einer Session und besitzt die meisten Beobachter; sie liegen in <code>watchers/</code>. Ein Beobachter bekommt Sitzungszeit und Rohwerte und liefert Ereignisse, meist als feste Klassen aus <code>events.py</code>. Er spricht nicht und liest die gespeicherten Einstellungen nicht selbst; was er braucht, bekommt er übergeben. Dadurch lässt er sich ohne iRacing, Stimme und Dateien testen.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Modul</th>
+<th>Beobachtet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>laps.py</code></td>
+<td>Runden erkennen, Referenzrunde und Delta</td>
+</tr>
+<tr>
+<td><code>watchers/fuel.py</code></td>
+<td>Verbrauch, Reichweite, Bedarf bis zum Ziel</td>
+</tr>
+<tr>
+<td><code>watchers/gaps.py</code></td>
+<td>Abstände, Verkehr, Nachbarn an der Box</td>
+</tr>
+<tr>
+<td><code>watchers/pit.py</code>, <code>watchers/stopclock.py</code>, <code>pitlanes.py</code></td>
+<td>Boxenstopp, Standzeit, Lage der Boxengasse je Strecke</td>
+</tr>
+<tr>
+<td><code>watchers/rejoin.py</code></td>
+<td>Boxenausfahrt: frei, oder wer kommt</td>
+</tr>
+<tr>
+<td><code>watchers/spotter.py</code></td>
+<td>Autos neben dir</td>
+</tr>
+<tr>
+<td><code>watchers/flags.py</code>, <code>watchers/hazard.py</code></td>
+<td>Flaggen und die Gefahrenstelle bei Gelb</td>
+</tr>
+<tr>
+<td><code>watchers/damage.py</code></td>
+<td>Schäden und Motorwarnungen</td>
+</tr>
+<tr>
+<td><code>watchers/contact.py</code></td>
+<td>Wer wen getroffen hat; gehört dem <code>RaceEngineer</code></td>
+</tr>
+<tr>
+<td><code>watchers/progress.py</code></td>
+<td>Restzeit, Platzwechsel, Zusammenfassung</td>
+</tr>
+<tr>
+<td><code>watchers/weather.py</code>, <code>briefing.py</code>, <code>penalties.py</code></td>
+<td>Reifenwahl, Start-Briefing, Incident-Grenzen; nutzt der <code>LiveController</code></td>
+</tr>
+<tr>
+<td><code>watchers/rivals.py</code>, <code>friends.py</code>, <code>watchers/friendwatch.py</code></td>
+<td>Andere Fahrer, Freundesliste, Freunde auf der Strecke</td>
+</tr>
+<tr>
+<td><code>setups.py</code></td>
+<td>Setup und Reifenwerte je Runde</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="renningenieur-und-stimme">Renningenieur und Stimme</h3>
+<p><code>RaceEngineer</code> (<code>engineer.py</code>) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Texte stehen in <code>phrases.py</code>. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.</p>
+<p>Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Priorität</th>
+<th>Ansagen</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6</td>
+<td>Spotter</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Flaggen, Boxenausfahrt</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Box, Schäden</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Rundenzeit, Incidents, Wetter, dichter Hintermann</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Kurven, Sprit, Abstände, Rennverlauf</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Sektoren, Freunde</td>
+</tr>
+<tr>
+<td>0</td>
+<td>Discord</td>
+</tr>
+</tbody>
+</table></div>
+<p>Eine laufende Ansage wird nicht unterbrochen. Was länger als 8 Sekunden wartet, verfällt. Manche Ansagen haben eine eigene Frist: beim Spotter 1,5 Sekunden, bei der Boxenausfahrt 3, bei Discord 15.</p>
+<p><code>voice/speaker.py</code> nimmt die erste Stimme, die zur Verfügung steht: Piper (eigener Prozess, <code>voice/piper_worker.py</code>), sonst eSpeak NG unter Linux oder die Windows-Stimme über PowerShell, sonst Text auf der Konsole. Das Bremssignal (<code>voice/cue.py</code>) umgeht die Warteschlange, denn es muss auf den Punkt kommen.</p>
+<h3 id="steuerung">Steuerung</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Modul</th>
+<th>Aufgabe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app.py</code>, <code>tray.py</code></td>
+<td>Tray-Anwendung: wartet auf iRacing, führt eine Session nach der anderen</td>
+</tr>
+<tr>
+<td><code>cli.py</code></td>
+<td>Kommando <code>mre</code>; <code>mre live</code> begleitet eine Session in der Konsole</td>
+</tr>
+<tr>
+<td><code>runtime.py</code></td>
+<td>Was einzelne Sessions überdauert: Dashboard, Demo, Knöpfe, Discord. Eine Session läuft von <code>begin()</code> bis <code>end()</code></td>
+</tr>
+<tr>
+<td><code>controller.py</code></td>
+<td><code>LiveController</code> verbindet Einstellungen und laufende Session: Stimme, Modus, Referenzrunde, Briefing</td>
+</tr>
+<tr>
+<td><code>alerts.py</code></td>
+<td>Wählt höchstens zwei Meldungen für das Warnband</td>
+</tr>
+<tr>
+<td><code>settings.py</code>, <code>migrations.py</code></td>
+<td>Einstellungen prüfen, speichern, ältere Dateien umstellen</td>
+</tr>
+<tr>
+<td><code>demo.py</code></td>
+<td>Dieselbe Verarbeitung mit simulierter Quelle, ohne Aufzeichnung</td>
+</tr>
+<tr>
+<td><code>buttons.py</code>, <code>samples.py</code></td>
+<td>Knöpfe am Lenkrad, Beispielansagen</td>
+</tr>
+<tr>
+<td><code>watchdog.py</code></td>
+<td>Wächter und Selbstprüfung</td>
+</tr>
+</tbody>
+</table></div>
+<p>Eine echte Session hat immer Vorrang: <code>begin()</code> beendet eine laufende Demo und sperrt sie bis <code>end()</code>.</p>
+<h3 id="daten-und-dienste">Daten und Dienste</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Modul</th>
+<th>Aufgabe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>recorder.py</code></td>
+<td>Schreibt eine CSV-Datei je Runde und <code>session.json</code>, während der Fahrt in einem eigenen Thread (<code>BackgroundRecorder</code>)</td>
+</tr>
+<tr>
+<td><code>analysis.py</code>, <code>tracks.py</code></td>
+<td>Sektoren, Kurven, Rundenvergleich, offizielle Kurvennummern</td>
+</tr>
+<tr>
+<td><code>garage61.py</code>, <code>imports.py</code></td>
+<td>Runden von Garage 61 laden oder aus Dateien importieren</td>
+</tr>
+<tr>
+<td><code>discord.py</code></td>
+<td>Liest den Sprachkanal aus dem lokalen Discord-Client</td>
+</tr>
+<tr>
+<td><code>asetek.py</code>, <code>iracing_check.py</code></td>
+<td>Preset der Wheelbase, Prüfung der iRacing-Anbindung</td>
+</tr>
+<tr>
+<td><code>folders.py</code></td>
+<td>Einzige Stelle, die entscheidet, wo Dateien liegen</td>
+</tr>
+<tr>
+<td><code>storage.py</code>, <code>devlog.py</code>, <code>version.py</code></td>
+<td>Daten zählen und löschen, letzte Meldungen, Version</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="oberflaeche">Oberfläche</h3>
+<p><code>dashboard/server.py</code> liefert die Seite, eine JSON-API und den Datenstrom <code>/api/live/stream</code> (Server-Sent Events). Der Strom enthält drei Arten von Nachrichten:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Nachricht</th>
+<th>Inhalt</th>
+<th>Wann</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fast</code></td>
+<td>Delta, Zeit, Geschwindigkeit und andere schnelle Werte</td>
+<td>bis zu 30-mal pro Sekunde</td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td>der ganze Zustand</td>
+<td>höchstens alle 0,25 s</td>
+</tr>
+<tr>
+<td><code>ping</code></td>
+<td>Lebenszeichen</td>
+<td>nach 2 s ohne andere Nachricht</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fast</code> und <code>state</code> werden nur gesendet, wenn sich etwas geändert hat. Die Liste aller API-Adressen steht am Anfang von <code>dashboard/server.py</code>.</p>
+<p>Die Seite selbst besteht aus <code>index.html</code>, <code>app.js</code>, <code>i18n.js</code> und <code>style.css</code> unter <code>dashboard/static/</code>. Der Server liest sie bei jeder Anfrage neu: Änderungen an der Oberfläche brauchen nur ein Neuladen, Änderungen an Python einen Neustart. Eine neue Seite kann deshalb auf einen älteren Server treffen, und <code>app.js</code> muss mit fehlenden Feldern zurechtkommen.</p>
+<p>Die Entwickler-Seite (<code>devtools.py</code>, <code>dev.html</code>, <code>dev.js</code>) ist ein eigener Server auf dem nächsten Port. Sie ist ab Werk aus.</p>
+    </section>
+    <section>
+<h2 id="prozesse-und-threads">Prozesse und Threads</h2>
+<p><img alt="Prozesse und Threads der Tray-Anwendung" src="img/architektur-prozesse.svg" /></p>
+<p>Die Tray-Anwendung läuft in zwei Prozessen: außen der Wächter, innen die eigentliche Anwendung. Dazu kommt je nach Stimme ein Sprachprozess. <code>mre live</code> läuft ohne Wächter.</p>
+<p><strong>Sperren.</strong> <code>LiveSession</code> schützt ihren Zustand mit einem einzigen Lock. Die Telemetrie-Schleife schreibt darunter, Webserver und Knöpfe lesen darunter. Auch die Ereignisse gehen unter diesem Lock an den Ingenieur. Er darf deshalb nicht warten: <code>say()</code> reiht nur ein.</p>
+<p><strong>Aufzeichnung.</strong> <code>LiveSession</code> reicht fertige Runden nur weiter, der Thread <code>recorder</code> speichert sie der Reihe nach. Danach prüft er, ob es eine neue Allzeit-Bestzeit ist. Am Ende einer Session wartet <code>Runtime</code> bis zu 10 Sekunden, bis alles gespeichert ist. Scheitert eine Runde, steht das im Protokoll, und die Aufzeichnung geht weiter.</p>
+<p><strong>Einstellungen.</strong> <code>SettingsStore.get()</code> liefert eine Kopie. <code>update()</code> prüft, speichert und ruft danach die Abonnenten auf, und zwar in dem Thread, der die Änderung ausgelöst hat. Langes wie das Laden einer Garage-61-Runde startet der <code>LiveController</code> in einem eigenen Thread.</p>
+<h3 id="waechter">Wächter</h3>
+<ul>
+<li>Die Anwendung prüft sich alle 3 Sekunden: Läuft die Telemetrie-Schleife? Antwortet das Dashboard? Nur dann schickt sie ein Lebenszeichen.</li>
+<li>Bleibt es 20 Sekunden aus (beim Start 90), beendet der Wächter die Anwendung und startet sie neu.</li>
+<li>Zwischen Neustarts wartet er zunehmend länger, höchstens 30 Sekunden. Nach 5 Neustarts in 10 Minuten gibt er auf.</li>
+<li>Fällt nur die Stimme aus, startet die Anwendung sie selbst neu.</li>
+</ul>
+    </section>
+    <section>
+<h2 id="einstellungen-und-dateien">Einstellungen und Dateien</h2>
+<p><code>DEFAULTS</code> in <code>settings.py</code> legt jeden Schlüssel fest. <code>validate()</code> lehnt Unbekanntes ab. Beim Laden ersetzt die Anwendung ungültige Werte einzeln durch ihre Standardwerte und hebt die ursprüngliche Datei auf.</p>
+<p>Die Datei trägt eine Version. Ändert sich ihr Aufbau, kommt in <code>migrations.py</code> ein neuer Schritt ans Ende von <code>STEPS</code>; fertige Schritte bleiben, wie sie sind. Vor der Umstellung entsteht eine Kopie (<code>settings.v&lt;n&gt;.json</code>).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Inhalt</th>
+<th>Installiert, Windows</th>
+<th>Installiert, Linux</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>settings.json</code></td>
+<td><code>%LOCALAPPDATA%\myRaceEngineer</code></td>
+<td><code>~/.config/myraceengineer</code></td>
+</tr>
+<tr>
+<td><code>sessions/</code>, <code>imports/</code>, <code>voices/</code></td>
+<td>ebenda</td>
+<td><code>~/.local/share/myraceengineer</code></td>
+</tr>
+<tr>
+<td><code>garage61/</code> (Zwischenspeicher)</td>
+<td>ebenda</td>
+<td><code>~/.cache/myraceengineer</code></td>
+</tr>
+<tr>
+<td><code>app.log</code></td>
+<td>ebenda</td>
+<td><code>~/.local/state/myraceengineer</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Beim Start aus dem Quellcode liegt alles unter <code>data/</code> im Projekt, unter Linux nur, wenn es diesen Ordner gibt; sonst gelten die Benutzerordner. Eine Session ist ein Ordner <code>sessions/&lt;datum&gt;_&lt;strecke&gt;/</code> mit <code>session.json</code> und einer Datei <code>lap_&lt;nummer&gt;.csv</code> je Runde.</p>
+    </section>
+    <section>
+<h2 id="sicherheit-und-datenschutz">Sicherheit und Datenschutz</h2>
+<ul>
+<li>Das Dashboard ist ab Werk nur auf dem eigenen Rechner erreichbar. Die Freigabe im Netzwerk ist ein Schalter und hat <strong>kein Passwort</strong>.</li>
+<li>Schreibende Anfragen nimmt der Server nur als JSON und nur vom eigenen Ursprung an. Das hält fremde Webseiten ab.</li>
+<li>Die Entwickler-Seite ist nie im Netzwerk erreichbar und greift nur in die Demo ein, nicht in die Telemetrie einer echten Session.</li>
+<li>Der Garage-61-Token geht nur maskiert an den Browser. In <code>settings.json</code> und ihren Sicherungskopien steht er im Klartext.</li>
+<li>Discord fragt nur nach einem Klick in den Einstellungen um Erlaubnis, nie beim Start. Gelesen werden nur Sprachkanäle, keine Nachrichten.</li>
+</ul>
+    </section>
+    <section>
+<h2 id="erweitern">Erweitern</h2>
+<p><strong>Neue Ansage oder Warnung.</strong> Mehrere Stellen müssen zusammenpassen, und Tests prüfen das. Die Liste steht in <a href="../CLAUDE.md">CLAUDE.md</a> unter „Adding a callout or warning“. Der übliche Weg:</p>
+<ol>
+<li>Rohwert in <code>iracing.py</code> und <code>simulated.py</code> liefern</li>
+<li>Ereignis in <code>events.py</code> anlegen, Beobachter in <code>watchers/</code> schreiben, der es liefert, und in <code>LiveSession</code> einhängen</li>
+<li><code>on_…()</code> in <code>engineer.py</code> ergänzen, die Texte auf Deutsch und Englisch in <code>phrases.py</code></li>
+<li>Ansageart in <code>settings.py</code> eintragen, dazu ein Schritt in <code>migrations.py</code></li>
+<li>Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen</li>
+</ol>
+<p><strong>Neue Quelle.</strong> Die vier Pflichtmethoden aus <code>TelemetrySource</code> umsetzen, dann die freiwilligen, soweit Daten da sind.</p>
+<p><strong>Neue Einstellung.</strong> Ein Schlüssel mit Standardwert in <code>DEFAULTS</code> und seine Prüfung in <code>validate()</code> genügen. Einen Migrationsschritt braucht nur ein geänderter Aufbau oder eine neue Ansageart.</p>
+    </section>
+    <section>
+<h2 id="tests">Tests</h2>
+<p><code>pytest</code> führt alle Tests parallel aus, ohne iRacing. Beobachter werden direkt mit Werten gefüttert, der Weg vom Simulator bis zur Ansage über die Demo-Abläufe (<code>tests/test_demo.py</code>). GitHub Actions wiederholt die Tests bei jedem Push unter Linux und Windows (<code>.github/workflows/tests.yml</code>).</p>
+    </section>
+    <section>
+<h2 id="bekannte-grenzen">Bekannte Grenzen</h2>
+<ul>
+<li><strong>Die letzte Runde kann bei einem Absturz fehlen:</strong> Eine Runde wird erst nach der Ziellinie gespeichert. Stürzt die Anwendung in diesem Moment ab, geht sie verloren.</li>
+<li><strong>iRacing nur unter Windows:</strong> Unter Linux laufen Dashboard, Demo, Analyse und Stimme.</li>
+</ul>
+    </section>
+  </main>
+</div>
+</body>
+</html>

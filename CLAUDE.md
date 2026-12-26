@@ -8,7 +8,7 @@ myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks c
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; extra "voice" adds Piper voices (GPL)
-.venv/bin/python -m pytest                                   # all tests
+.venv/bin/python -m pytest                                   # all tests, 6 workers by default (pytest-xdist); -n 0 runs them serially
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
 
@@ -23,7 +23,7 @@ No linter is configured. The iRacing connection works on Windows only; on Linux 
 ## Conventions
 
 - Code comments, docstrings, log output, error messages, README and commit messages are in German; identifiers are English.
-- Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `_TEXT` (plus alternative wordings) in `engineer.py`, both languages in `docs/index.html`. The developer page is German only.
+- Everything the user sees or hears exists in German and English: dashboard strings in `dashboard/static/i18n.js`, spoken texts in `TEXT` (plus alternative wordings in `VARIANTS`) in `phrases.py`, both languages in `docs/index.html`. The developer page is German only.
 - User-facing features are documented in `docs/index.html` (DE and EN) and the feature and module lists in `README.md`.
 
 ## Branches and pull requests
@@ -40,15 +40,15 @@ No linter is configured. The iRacing connection works on Windows only; on Linux 
 
 **Sources** (`telemetry/`): `iracing.py` is live, `simulated.py` drives an invented track, `replay.py` subclasses the simulator and drives recorded laps. New telemetry must be added to both `iracing.py` and `simulated.py` with the same shape, otherwise it cannot be demoed or tested. `Scenario`/`SCENARIOS` and `inject()` in `simulated.py` script events for demos, tests and the developer page.
 
-**Session state and watchers.** `LiveSession` (`live.py`) holds the state under one lock and owns small, independent watchers (`gaps.py`, `pit.py`, `spotter.py`, `flags.py`, `hazard.py`, `damage.py`, `progress.py`, `fuel.py`, `contact.py`, ...). A watcher takes session time and raw values and returns events; it neither speaks nor reads the settings store. `LiveSession` hands the events to `RaceEngineer.on_*()` (`engineer.py`), which checks whether that callout kind is enabled, words it and queues it with a priority. `voice/speaker.py` speaks from a background thread and drops stale messages, so telemetry is never blocked.
+**Session state and watchers.** `LiveSession` (`live.py`) holds the state under one lock and owns small, independent watchers in `watchers/` (`gaps.py`, `pit.py`, `spotter.py`, `flags.py`, `hazard.py`, `damage.py`, `progress.py`, `fuel.py`, `contact.py`, ...). A watcher takes session time and raw values and returns events (frozen dataclasses from `events.py`; flags, spotter and weather return plain names); it neither speaks nor reads the settings store. `LiveSession` hands the events to `RaceEngineer.on_*()` (`engineer.py`), which checks whether that callout kind is enabled, words it and queues it with a priority. `voice/speaker.py` speaks from a background thread and drops stale messages, so telemetry is never blocked.
 
 **Control.** `LiveController` (`controller.py`) connects the `SettingsStore` to the running session: it applies changes immediately, picks the mode (training, coaching, race; by hand or from the session type) and builds the warning band through `alerts.choose()`. `Runtime` (`runtime.py`) holds what outlives a session and is shared by the tray app (`app.py`) and `mre live`. `watchdog.py` runs the app as a child process and restarts it after a crash or hang, so expect two processes. `demo.py` runs the same pipeline with a simulated source, without recording.
 
-**Folders** (`folders.py`): `resolve()` is the only place that decides where settings, recordings, voices, cache and log live: `data/` in the current directory or the source checkout, otherwise `%LOCALAPPDATA%\myRaceEngineer` on Windows and the XDG folders on Linux. It also moves data from the old `~/myRaceEngineer/data`. Take paths from there; on Linux they are not next to each other.
+**Folders** (`folders.py`): `resolve()` is the only place that decides where settings, recordings, voices, cache and log live: `data/` in the current directory or the source checkout (on Linux only if that folder exists), otherwise `%LOCALAPPDATA%\myRaceEngineer` on Windows and the XDG folders on Linux. It also moves data from the old `~/myRaceEngineer/data`. Take paths from there; on Linux they are not next to each other.
 
 **Discord** (`discord.py`): `DiscordLink` belongs to `Runtime`, not to a session. A background thread reads the voice channel from the local Discord client (named pipe/Unix socket) and passes joins and leaves to `RaceEngineer.on_discord()`. Discord may only prompt the user after a click in the settings, never at startup. `tests/test_discord.py` contains a fake client.
 
-**Settings** (`settings.py`): `DEFAULTS` defines every key and `validate()` rejects unknown ones. Callout kinds are chosen per mode in the `callouts` section (`training`, `qualifying`, `race`, `coaching`). The file starts with a `version`; `migrations.py` holds one step per version, and `VERSION` is their number. A changed layout or a new callout kind needs a new step at the end of `STEPS` (never edit finished steps), otherwise existing users lose the value or have the kind switched off; a new key with a default needs none. Before migrating, the old file is copied to `settings.v<n>.json`; invalid values fall back to their defaults one by one and the original is kept as `settings.defekt-<time>.json`. All settings, including display options, live in `settings.json`, never in the browser. The Garage61 token is masked by `public_view()`.
+**Settings** (`settings.py`): `DEFAULTS` defines every key and `validate()` rejects unknown ones; the values of each section are checked in its `_check_<section>()`. Callout kinds are chosen per mode in the `callouts` section (`training`, `qualifying`, `race`, `coaching`). The file starts with a `version`; `migrations.py` holds one step per version, and `VERSION` is their number. A changed layout or a new callout kind needs a new step at the end of `STEPS` (never edit finished steps), otherwise existing users lose the value or have the kind switched off; a new key with a default needs none. Before migrating, the old file is copied to `settings.v<n>.json`; invalid values fall back to their defaults one by one and the original is kept as `settings.defekt-<time>.json`. All settings, including display options, live in `settings.json`, never in the browser. The Garage61 token is masked by `public_view()`.
 
 **Dashboard** (`dashboard/`): `server.py` serves the JSON API and `/api/live/stream` (server-sent events: full `state` plus small `fast` updates from `fast_snapshot()`). Static files are read per request, so front-end edits only need a page reload, while Python changes need a restart. A newer page may therefore talk to an older server: keep `app.js` tolerant of missing fields.
 

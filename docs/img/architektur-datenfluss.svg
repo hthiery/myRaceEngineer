@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 450" width="980" height="450" role="img" aria-label="Datenfluss vom Messpunkt bis zur Ansage und zur Anzeige">
+<style>
+  .bg{fill:#fff}.box{fill:#f1f3f6;stroke:#9aa3ae}.core{fill:#dfecfb;stroke:#257de0}.group{fill:none;stroke:#9aa3ae;stroke-dasharray:5 4}
+  text{fill:#191919;font:13px system-ui,"Segoe UI",sans-serif}.t{font-weight:600}.s{fill:#555;font-size:11.5px}.line{stroke:#555;fill:none;stroke-width:1.4}.head{fill:#555}
+  @media (prefers-color-scheme:dark){.bg{fill:#191919}.box{fill:#262a30;stroke:#69727d}.core{fill:#17304d;stroke:#338ced}.group{stroke:#69727d}text{fill:#efefef}.s{fill:#b4b4b4}.line{stroke:#b4b4b4}.head{fill:#b4b4b4}}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="bg" width="980" height="450"/>
+<rect class="box" x="20" y="40" width="150" height="66" rx="7"/>
+<text class="t" x="95.0" y="61.5" text-anchor="middle">Quelle</text>
+<text class="s" x="95.0" y="77.5" text-anchor="middle">iRacing, Simulator,</text>
+<text class="s" x="95.0" y="93.5" text-anchor="middle">Aufzeichnung</text>
+<rect class="box" x="240" y="40" width="130" height="66" rx="7"/>
+<text class="t" x="305.0" y="69.5" text-anchor="middle">feed()</text>
+<text class="s" x="305.0" y="85.5" text-anchor="middle">taktet die Abfragen</text>
+<rect class="core" x="450" y="30" width="230" height="86" rx="7"/>
+<text class="t" x="565.0" y="61.5" text-anchor="middle">LiveSession</text>
+<text class="s" x="565.0" y="77.5" text-anchor="middle">Zustand unter einem Lock</text>
+<text class="s" x="565.0" y="93.5" text-anchor="middle">Runden, Delta, Sprit</text>
+<rect class="box" x="450" y="190" width="210" height="66" rx="7"/>
+<text class="t" x="555.0" y="219.5" text-anchor="middle">Beobachter</text>
+<text class="s" x="555.0" y="235.5" text-anchor="middle">pit, gaps, flags, spotter, …</text>
+<rect class="core" x="790" y="40" width="170" height="66" rx="7"/>
+<text class="t" x="875.0" y="69.5" text-anchor="middle">RaceEngineer</text>
+<text class="s" x="875.0" y="85.5" text-anchor="middle">wählt aus, formuliert</text>
+<rect class="box" x="790" y="190" width="170" height="66" rx="7"/>
+<text class="t" x="875.0" y="219.5" text-anchor="middle">Speaker</text>
+<text class="s" x="875.0" y="235.5" text-anchor="middle">eigener Thread, spricht</text>
+<rect class="box" x="790" y="360" width="170" height="66" rx="7"/>
+<text class="t" x="875.0" y="389.5" text-anchor="middle">Recorder</text>
+<text class="s" x="875.0" y="405.5" text-anchor="middle">eigener Thread, speichert</text>
+<rect class="box" x="450" y="360" width="210" height="66" rx="7"/>
+<text class="t" x="555.0" y="389.5" text-anchor="middle">DashboardServer</text>
+<text class="s" x="555.0" y="405.5" text-anchor="middle">JSON-API und Datenstrom</text>
+<rect class="box" x="240" y="360" width="130" height="66" rx="7"/>
+<text class="t" x="305.0" y="389.5" text-anchor="middle">Browser</text>
+<text class="s" x="305.0" y="405.5" text-anchor="middle">app.js</text>
+<rect class="box" x="20" y="190" width="150" height="66" rx="7"/>
+<text class="t" x="95.0" y="219.5" text-anchor="middle">SettingsStore</text>
+<text class="s" x="95.0" y="235.5" text-anchor="middle">settings.json</text>
+<rect class="box" x="240" y="190" width="130" height="66" rx="7"/>
+<text class="t" x="305.0" y="219.5" text-anchor="middle">LiveController</text>
+<text class="s" x="305.0" y="235.5" text-anchor="middle">setzt sie um</text>
+<path class="line" d="M170 73 L240 73" marker-end="url(#a)"/>
+<text class="s" x="205" y="65" text-anchor="middle">60 Hz</text>
+<path class="line" d="M370 73 L450 73" marker-end="url(#a)"/>
+<text class="s" x="410" y="65" text-anchor="middle">process()</text>
+<path class="line" d="M680 60 L790 60" marker-end="url(#a)"/>
+<text class="s" x="735" y="52" text-anchor="middle">on_*()</text>
+<path class="line" d="M875 106 L875 190" marker-end="url(#a)"/>
+<text class="s" x="883" y="152" text-anchor="start">Text, Priorität</text>
+<path class="line" d="M545 116 L545 190" marker-end="url(#a)"/>
+<text class="s" x="537" y="170" text-anchor="end">Rohwerte</text>
+<path class="line" d="M585 190 L585 116" marker-end="url(#a)"/>
+<text class="s" x="593" y="158" text-anchor="start">Ereignisse</text>
+<path class="line" d="M170 223 L240 223" marker-end="url(#a)"/>
+<text class="s" x="205" y="215" text-anchor="middle">Änderung</text>
+<path class="line" d="M305 190 L305 140 L480 140 L480 116" marker-end="url(#a)"/>
+<text class="s" x="385" y="133" text-anchor="middle">Modus, Optionen</text>
+<path class="line" d="M680 82 L735 82 L735 393 L790 393" marker-end="url(#a)"/>
+<text class="s" x="743" y="320" text-anchor="start">Runde</text>
+<path class="line" d="M680 102 L710 102 L710 393 L660 393" marker-end="url(#a)"/>
+<text class="s" x="702" y="320" text-anchor="end">snapshot()</text>
+<path class="line" d="M450 393 L370 393" marker-end="url(#a)"/>
+<text class="s" x="410" y="385" text-anchor="middle">SSE</text>
+<path class="line" d="M240 393 L95 393 L95 256" marker-end="url(#a)"/>
+<text class="s" x="103" y="330" text-anchor="start">PUT /api/settings</text>
+</svg>

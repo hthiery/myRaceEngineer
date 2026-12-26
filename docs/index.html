@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>myRaceEngineer – Dokumentation / Documentation</title>
+<link rel="icon" type="image/svg+xml" href="../src/myraceengineer/dashboard/static/favicon.svg">
 <style>
   :root {
     color-scheme: light;
@@ -109,6 +110,7 @@
   <main>
     <!-- ================================================================ -->
     <section id="overview">
+      <img src="logo.svg" alt="" width="420" style="max-width:100%">
       <h1>myRaceEngineer</h1>
       <p class="lead" lang="de">Live-Telemetrie-Analyse für iRacing, geschrieben in Python.</p>
       <p class="lead" lang="en">Live telemetry analysis for iRacing, written in Python.</p>
@@ -186,16 +188,16 @@ pip install -e ".[dev]"</code></pre>
       <p lang="en">The simulator drives laps on a made-up 4 km track. The browser opens the live view; after a
         few laps the session also appears under <b>Analysis</b>. Stop with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
 
-      <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, zeigt die Live-Ansicht
+      <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, startest du sie in den Einstellungen unter „Dashboard“ mit
         <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Startaufstellung mit Start-Briefing, stehendem Start bei Grün, knappem Sprit und einem Regenschauer.
         Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.<br>
-        Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start (bei der Ausfahrt kommt ein Gegner), drei Boxenausfahrten hintereinander (ein Gegner, der hinter dir platziert ist, freie Strecke, der Führende überrundet dich), Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter und Nachbarn an der Box, Flaggen, Motorwarnung und Schaden, die letzten Runden bis ins Ziel. Sie laufen auf jeder Strecke.<br>
+        Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 5 Minuten: Boxenstopp zum Tanken gleich nach dem Start (bei der Ausfahrt kommt ein Gegner), knapper Sprit mit letzter Runde und Tankstopp, drei Boxenausfahrten hintereinander (ein Gegner, der hinter dir platziert ist, freie Strecke, der Führende überrundet dich), Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter und Nachbarn an der Box, Flaggen, Motorwarnung und Schaden, die letzten Runden bis ins Ziel. Sie laufen auf jeder Strecke.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
-      <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, the live view offers
+      <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, start it in the settings under “Dashboard” with
         <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, the grid with the start briefing, a standing start on green, tight fuel and a rain shower.
         Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.<br>
-        Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 5 minutes: a fuel stop right after the start, three pit exits in a row (a rival placed behind you, a clear track, the leader lapping you), a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter and neighbours pitting, flags, engine warning and damage, the last laps to the finish. They run on every track.<br>
+        Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 5 minutes: a fuel stop right after the start, fuel running low with the last lap and a stop, three pit exits in a row (a rival placed behind you, a clear track, the leader lapping you), a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter and neighbours pitting, flags, engine warning and damage, the last laps to the finish. They run on every track.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
         valid laps (up to 8 in turn, timing slightly varied); opponents, fuel and incidents are made up.</p>
 
@@ -216,12 +218,12 @@ pip install -e ".[dev]"</code></pre>
     <section id="commands">
       <h2><span lang="de">Befehle</span><span lang="en">Commands</span></h2>
       <h3 id="tray"><code>mre</code> <span lang="de">(Tray-Anwendung)</span><span lang="en">(tray application)</span></h3>
-      <p lang="de">Ohne weiteren Befehl startet die Tray-Anwendung (auch <code>mre app</code>). Sie legt ein Lenkrad-Symbol in den
+      <p lang="de">Ohne weiteren Befehl startet die Tray-Anwendung (auch <code>mre app</code>). Sie legt ein Symbol mit dem Logo in den
         Infobereich der Taskleiste, läuft im Hintergrund und verbindet sich mit jeder iRacing-Session, eine nach der anderen. Die Anzeige
         bleibt im Browser: Ein Klick auf das Symbol öffnet das Dashboard. Der Punkt am Symbol ist grau (wartet auf iRacing), grün (verbunden)
         oder orange (Demo). Ein Rechtsklick öffnet das Menü mit Modus, Sprachansagen, Stimme, Lautstärke, Sprache, Demo, Freigabe im
         Netzwerk und Beenden. Änderungen gelten sofort und werden gespeichert.</p>
-      <p lang="en">Without a further command the tray application starts (also <code>mre app</code>). It puts a steering wheel icon in the
+      <p lang="en">Without a further command the tray application starts (also <code>mre app</code>). It puts an icon with the logo in the
         notification area of the taskbar, runs in the background and connects to every iRacing session, one after another. The display stays
         in the browser: a click on the icon opens the dashboard. The dot on the icon is grey (waiting for iRacing), green (connected) or
         orange (demo). A right click opens the menu with mode, voice callouts, voice, volume, language, demo, network sharing and quit.
@@ -252,7 +254,7 @@ pip install -e ".[dev]"</code></pre>
       <table>
         <thead><tr><th lang="de">Start</th><th lang="en">Started</th><th lang="de">Ordner</th><th lang="en">Folder</th></tr></thead>
         <tbody>
-          <tr><td lang="de">Aus dem Projektordner</td><td lang="en">From the project folder</td><td lang="de"><code>data/</code> im Projekt</td><td lang="en"><code>data/</code> in the project</td></tr>
+          <tr><td lang="de">Aus dem Projektordner</td><td lang="en">From the project folder</td><td lang="de"><code>data/</code> im Projekt; unter Linux nur, wenn es den Ordner gibt, sonst wie installiert</td><td lang="en"><code>data/</code> in the project; on Linux only if that folder exists, otherwise as when installed</td></tr>
           <tr><td lang="de">Installiert, Windows</td><td lang="en">Installed, Windows</td><td lang="de"><code>%LOCALAPPDATA%\myRaceEngineer</code></td><td lang="en"><code>%LOCALAPPDATA%\myRaceEngineer</code></td></tr>
           <tr><td lang="de">Installiert, Linux</td><td lang="en">Installed, Linux</td>
             <td lang="de"><code>~/.config/myraceengineer</code> (Einstellungen), <code>~/.local/share/myraceengineer</code> (Aufzeichnungen, Importe, Stimmen), <code>~/.local/state/myraceengineer</code> (Protokoll), <code>~/.cache/myraceengineer</code> (Garage61); gesetzte <code>XDG_…_HOME</code> gelten</td>
@@ -328,23 +330,24 @@ pip install -e ".[dev]"</code></pre>
     <!-- ================================================================ -->
     <section id="dashboard">
       <h2>Dashboard</h2>
-      <p lang="de">Die Version der App steht oben links neben dem Namen. Sie kommt aus dem letzten Git-Tag: <code>0.1.0</code> genau auf dem Tag, <code>0.1.1-dev.3+a7e002b</code> drei Commits danach, mit <code>.dirty</code> bei nicht committeten Änderungen. Oben rechts schaltest du die Sprache (DE/EN) und Hell/Dunkel um; beides steht wie alle Einstellungen in <code>data/settings.json</code> und gilt für alle Geräte (andere offene Seiten neu laden).</p>
-      <p lang="en">The app version is shown at the top left next to the name. It comes from the latest Git tag: <code>0.1.0</code> exactly on the tag, <code>0.1.1-dev.3+a7e002b</code> three commits later, with <code>.dirty</code> for uncommitted changes. In the top right you switch the language (DE/EN) and light/dark; like all settings, both are kept in <code>data/settings.json</code> and apply to all devices (reload other open pages).</p>
+      <p lang="de">Oben links neben dem Symbol steht die Version der App, bei einem Entwicklungsstand kurz als <code>0.1.1-dev</code>. Die genaue Version steht in den Einstellungen unten. Sie kommt aus dem letzten Git-Tag: <code>0.1.0</code> genau auf dem Tag, <code>0.1.1-dev.3+a7e002b</code> drei Commits danach, mit <code>.dirty</code> bei nicht committeten Änderungen. Sprache (Deutsch/Englisch) und Farben (hell/dunkel) stellst du in den Einstellungen unter „Dashboard“ ein; beides steht wie alle Einstellungen in <code>data/settings.json</code> und gilt für alle Geräte (andere offene Seiten neu laden).</p>
+      <p lang="en">The app version is shown at the top left next to the icon, shortened to <code>0.1.1-dev</code> for a development build. The exact version is shown at the bottom of the settings. It comes from the latest Git tag: <code>0.1.0</code> exactly on the tag, <code>0.1.1-dev.3+a7e002b</code> three commits later, with <code>.dirty</code> for uncommitted changes. You choose the language (German/English) and colours (light/dark) in the settings under “Dashboard”; like all settings, both are kept in <code>data/settings.json</code> and apply to all devices (reload other open pages).</p>
 
       <h3 lang="de">Live-Ansicht</h3>
       <h3 lang="en">Live view</h3>
       <div lang="de">
         <p>Nur verfügbar mit <code>mre live --dashboard</code>. Aktualisiert sich viermal pro Sekunde.</p>
         <ul>
+          <li>In der Zeile darüber steht genau in der Mitte die <b>Uhrzeit</b> deines Rechners. Solange auf iRacing gewartet wird, steht die Uhrzeit groß in der Mitte und die Schritte darüber.</li>
           <li><b>Delta zur Referenz</b>: negativ (grün) = schneller, positiv (rot) = langsamer, mit Vorzeichen. Ist die Referenz nicht deine eigene Runde, steht darunter der Abstand <b>zu deiner schnellsten Runde</b> dieser Session.</li>
-          <li><b>Aktuelle / letzte Runde, Bestzeit</b>.</li>
+          <li><b>Restzeit</b> der Session (oder Restrunden), <b>aktuelle / letzte Runde, Bestzeit</b>.</li>
           <li><b>Delta über die laufende Runde</b>: ein Band über die ganze Strecke zeigt, wo du gegenüber der Referenz Zeit gewinnst (oben) oder verlierst (unten); darunter die Sektoren der laufenden Runde.</li>
           <li><b>Position und Abstände</b>: du in der Mitte, Hintermann links, Vordermann rechts; der Weg auf der Linie entspricht den Sekunden. Im Rennen steht an jedem Auto seine Position (in der Klasse).</li>
-          <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel.</li>
+          <li><b>Sprit</b>: Reichweite in Runden, die Marke zeigt das Ziel. Reicht der Sprit nicht bis ins Ziel, wird die Kachel unter 2,5 Runden gelb. In der letzten Runde, für die er noch reicht, blinkt sie rot.</li>
           <li>Das <b>Warnband</b> ganz oben zeigt bis zu zwei Meldungen übereinander, die wichtigsten zuerst, in dieser Reihenfolge: Strafe oder Disqualifikation (rot, 15 s), Flaggen, wer dich überrundet oder eine schnellere Klasse von hinten (blau, bis das Auto vorbei ist), Schäden und Motorwarnungen, falsche Reifen, Sprit für weniger als 2,5 Runden und nicht bis ins Ziel, kurz vor der Strafgrenze (gelb, 10 s). Reifen, Flaggen und Schäden gelten immer, alles andere nur im Rennen; dort bleibt der Platz des Bandes frei, damit nichts springt. Ein Symbol zeigt, worum es geht. Unter Einstellungen → Warnband schaltest du jede Situation einzeln ab und legst fest, ab wann sie erscheint.</li>
           <li>Fährt jemand direkt neben dir, erscheint am linken oder rechten Bildschirmrand ein orangefarbener Balken (abschaltbar).</li>
           <li>In der <b>Positionsanzeige</b> sind Rechtecke Gegner um deine Position, die höchstens 10 Sekunden vor oder hinter dir sind: schwarz deine direkten Nachbarn in der Wertung, grau die weiteren. Name und Abstand der Nachbarn stehen immer da. Kreise sind Autos, die nichts mit deiner Position zu tun haben und auf der Strecke höchstens 10 Sekunden vor oder hinter dir fahren: blau, wer dich von hinten überrundet oder in einer schnelleren Klasse fährt, rot, wer vor dir überrundet oder in einer langsameren Klasse ist, sonst grau. Autos in der Boxengasse fehlen.</li>
-          <li>Der Knopf mit den <b>zwei Pfeilen</b> oben rechts tauscht oben und unten: Delta, Zeiten und Warnung stehen dann am unteren Rand, z. B. für einen Bildschirm über dem Lenkrad. Die Wahl gilt für alle Geräte. Den Knopf gibt es ab etwa 1100 × 560 Pixeln.</li>
+          <li>Der Knopf mit den <b>zwei Pfeilen</b> oben rechts tauscht oben und unten: Delta, Zeiten und Warnung stehen dann am unteren Rand, z. B. für einen Bildschirm über dem Lenkrad. Auf der Warteseite wandern die Schritte nach unten. Die Wahl gilt für alle Geräte. Den Knopf gibt es ab etwa 1100 × 560 Pixeln.</li>
           <li><b>Rundentabelle</b> mit Sektorzeiten; beste Sektoren sind fett und mit ★ markiert.</li>
           <li><b>Ansagen des Renningenieurs</b>: die letzten Sprachansagen.</li>
           <li><b>Fahrer in dieser Session</b>: Bestzeit, letzte Runde, Auto und dein Rückstand. Saubere Runden der anderen werden mitgeschrieben, aber nur im Arbeitsspeicher; nach dem Beenden sind sie weg. <b>Als Live-Referenz</b> gilt nur für die laufende Session. Dauerhaft bleibt nur, was du mit <b>Speichern</b> auswählst (dann unter „Vergleichsdaten“). iRacing liefert von anderen nur die Position: Zeiten sind genau, Tempo und Bremspunkt daraus berechnet, Tipps zum Gas gibt es nicht.</li>
@@ -354,15 +357,16 @@ pip install -e ".[dev]"</code></pre>
       <div lang="en">
         <p>Only available with <code>mre live --dashboard</code>. Updates four times per second.</p>
         <ul>
+          <li>The line above shows the <b>clock</b> of your computer exactly in the middle. While waiting for iRacing, the clock is shown large in the middle with the steps above it.</li>
           <li><b>Delta to the reference</b>: negative (green) = faster, positive (red) = slower, always with a sign. If the reference is not your own lap, the gap <b>to your fastest lap</b> of this session is shown below.</li>
-          <li><b>Current / last lap, best lap</b>.</li>
+          <li><b>Time left</b> in the session (or laps to go), <b>current / last lap, best lap</b>.</li>
           <li><b>Delta over the current lap</b>: a band across the whole track shows where you gain (up) or lose (down) time against the reference; the sectors of the current lap are below it.</li>
           <li><b>Position and gaps</b>: you in the middle, the car behind on the left, the car ahead on the right; the distance on the line matches the seconds. In a race each car is labelled with its position (in class).</li>
-          <li><b>Fuel</b>: range in laps, the mark shows the finish.</li>
+          <li><b>Fuel</b>: range in laps, the mark shows the finish. If the fuel does not last to the finish, the tile turns yellow below 2.5 laps. On the last lap it is good for, the tile flashes red.</li>
           <li>The <b>warning band</b> at the top shows up to two messages, one above the other, the most important first, in this order: penalty or disqualification (red, 15 s), flags, a car lapping you or a faster class from behind (blue, until it has passed), damage and engine warnings, wrong tyres, fuel for less than 2.5 laps and not to the finish, close to the penalty limit (yellow, 10 s). Tyres, flags and damage always apply, everything else in races only; there the space for the band stays free so nothing jumps. An icon shows what it is about. Under Settings → Warning band you switch each situation on or off and set when it appears.</li>
           <li>When a car is right next to you, an orange bar appears at the left or right edge of the screen (can be turned off).</li>
           <li>In the <b>position display</b> rectangles are rivals for your position up to 10 seconds ahead or behind: black for your direct neighbours in the standings, grey for the others. The neighbours' names and gaps are always shown. Circles are cars that have nothing to do with your position, up to 10 seconds ahead of or behind you on track: blue for cars lapping you or in a faster class from behind, red for lapped cars or a slower class ahead, grey otherwise. Cars in the pit lane are left out.</li>
-          <li>The button with <b>two arrows</b> at the top right swaps top and bottom: delta, times and the warning then sit at the bottom edge, e.g. for a screen above the wheel. The choice applies to all devices. The button is available from about 1100 × 560 pixels.</li>
+          <li>The button with <b>two arrows</b> at the top right swaps top and bottom: delta, times and the warning then sit at the bottom edge, e.g. for a screen above the wheel. On the waiting page the steps move to the bottom. The choice applies to all devices. The button is available from about 1100 × 560 pixels.</li>
           <li><b>Lap table</b> with sector times; best sectors are bold and marked with ★.</li>
           <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
           <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
@@ -473,8 +477,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
               Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 5 m Unterschied oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
               <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als vorher, Bremspunkt gut.“</td></tr>
-            <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
-              bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
+            <tr><td><code>fuel</code></td><td>Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
+              bis ins Ziel fehlen (mit 0,3 Runden Reserve). Angesagt wird, sobald der Verbrauch feststeht, wenn sich „reicht“ und „reicht nicht“ ändert, nach dem Tanken und sonst alle 5 Runden. Reicht es nicht bis ins Ziel, kommt unter 2,5 Runden nach jeder Runde eine Warnung. Gemessen werden Runden ohne Box
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
               <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
             <tr><td><code>contact</code></td><td>Ab Werk in allen Modi aus; der Ton ist trocken oder deftig; deftig spricht die Stimme schneller und aufgebrachter. Etwa 3 Sekunden nach einem Kontakt mit einem anderen Auto, sobald du wieder auf der Strecke bist.</td>
@@ -547,7 +551,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <h3>Ablauf</h3>
         <p>Ansagen laufen über eine Warteschlange und blockieren die Telemetrie nie. Rundenansagen haben Vorrang vor
           Kurven- und Sektoransagen. Wartet eine Ansage länger als 8 Sekunden, wird sie verworfen, damit du nichts
-          Veraltetes hörst. In der Live-Ansicht des Dashboards stehen die letzten Ansagen zum Nachlesen, und solange eine Ansage zu hören ist, bewegt sich oben die Anzeige „Funk“; die Texte
+          Veraltetes hörst. In der Live-Ansicht des Dashboards stehen die letzten Ansagen zum Nachlesen, und solange eine Ansage zu hören ist, bewegt sich oben in der Mitte die Anzeige „Funk“, sonst ist sie grau (bei Funkstille steht dort „Funkstille“, ohne Sprachansagen „Stumm“). Ein Klick auf „Funk“ spielt einen kurzen Funkcheck; die Texte
           erscheinen dort in der Sprache der Ansagen.</p>
       </div>
       <div lang="en">
@@ -582,8 +586,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
               Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 5 m off, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
               <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.” … “Turn 3: 2 tenths better than before, good brake point.”</td></tr>
-            <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
-              missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
+            <tr><td><code>fuel</code></td><td>Range in laps and – in timed or lap races – how many litres are
+              missing to the finish (with 0.3 laps reserve). It is announced once the consumption is known, when “enough” changes to “not enough” or back, after refuelling, and otherwise every 5 laps. If it does not last to the finish, you get a warning after every lap below 2.5 laps. Measured on laps without pit stop
               or refuelling, averaged over the last 5.</td>
               <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
             <tr><td><code>contact</code></td><td>Off by default in all modes; the tone is dry or blunt; blunt is spoken faster and angrier. About 3 seconds after contact with another car, once you are back on track.</td>
@@ -654,7 +658,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <h3>Flow</h3>
         <p>Callouts go through a queue and never block telemetry. Lap callouts take priority over corner and sector
           callouts. A callout that waits longer than 8 seconds is dropped so you never hear stale information. The live view
-          of the dashboard lists the latest callouts, and the “Radio” indicator at the top moves while a callout can be heard; their text appears in the callout language.</p>
+          of the dashboard lists the latest callouts, and the “Radio” indicator at the top centre moves while a callout can be heard and is grey otherwise (it reads “Radio silence” or, with voice callouts off, “Muted”). A click on “Radio” plays a short radio check; their text appears in the callout language.</p>
       </div>
     </section>
 
@@ -669,11 +673,13 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Ansagen:</b> Tabellen, welche Ansagen in Training, Quali, Rennen und Coaching kommen. Ein Klick auf den Namen spielt ein Beispiel, jeder weitere das nächste. Darunter „Kurven &amp; Referenz“: ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta.</li>
           <li><b>Spotter, Flaggen &amp; Auto:</b> was Spotter, Flaggen, Schäden und Rennverlauf im Einzelnen melden.</li>
           <li><b>Kontakte &amp; Strafen:</b> Ton und eigene Texte nach Kontakten, eigene Strafgrenze.</li>
+          <li><b>Dashboard:</b> Sprache des Dashboards (Deutsch oder Englisch), Farben (hell, dunkel oder wie das System) und welche Meldungen das Warnband zeigt, zum Teil mit eigener Schwelle. Hier startest du auch die Demo.</li>
           <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
           <li><b>Freunde:</b> Tabelle der Fahrer, die du kennst, mit Rufname (leer = Vorname) und iRacing-Name oder iRacing-ID; „Teammitglied“ markiert dein Team. Die Zeitenliste der Live-Ansicht hebt sie hervor, und ein Klick auf das Symbol vor einem Namen nimmt den Fahrer auf. Eine fehlende ID wird in der nächsten gemeinsamen Session nachgetragen, wenn der volle Name eindeutig ist. Mit Garage61-Token schlägt die Tabelle die Fahrer deiner Teams vor und trägt ID und Garage61-Zuordnung gleich ein. In der Spalte „Discord“ ordnest du einem Freund seinen Discord-Namen zu; wer seit dem Start im Sprachkanal war, wird vorgeschlagen. Kommt oder geht er, nennt die Ansage seinen Rufnamen (ohne Rufnamen den Vornamen). Die Discord-ID wird mitgespeichert, damit es auch nach einer Umbenennung klappt. Sobald ein zugeordneter Freund im Sprachkanal war, erscheint sein Discord-Profilbild hier und in der Live-Ansicht. Es wird auf deinem Rechner gespeichert und gelöscht, wenn du die Zuordnung entfernst.</li>
-          <li><b>Integrationen → iRacing:</b> prüft alle zwei Sekunden vier Stufen: iRacing läuft, Simulator läuft, Session verbunden, Telemetrie kommt; und sagt, was als Nächstes zu tun ist. Über der Live-Ansicht steht bis zum Losfahren der jetzige Zustand: Warten (iRacing ist noch nicht gestartet), iRacing läuft, Simulator läuft, Session verbunden, Telemetrie kommt. Die Ansicht richtet sich danach: Die Demo gibt es nur, solange der Simulator nicht läuft, mit der Session kommen Strecke, Wetter und Bestzeiten, mit der Telemetrie die Live-Werte. Steigst du aus, erscheinen die Zustände wieder, und Abstände und Delta sind abgeblendet. Die Startseite zeigt das zusammen mit dem Status von Garage61 und Discord. Steht die Session schon, zeigt die Startseite außerdem das Wetter und eine Liste mit deiner Bestzeit und denen deiner Freunde (Garage61, nicht im Rennen) für dieses Auto auf dieser Strecke. In der Live-Ansicht bleibt die Liste bis zu deiner ersten Rundenzeit stehen. Einzurichten ist nichts.</li>
+          <li><b>Integrationen:</b> Die Symbole in der Titelleiste zeigen den Zustand von Garage61, Discord und Asetek: grün = verbunden, orange = es fehlt noch etwas, rot = Fehler, grau = ausgeschaltet. Zeigst du darauf, steht er als Text da; ein Klick öffnet die Einstellungen dazu.</li>
+          <li><b>Integrationen → iRacing:</b> prüft alle zwei Sekunden vier Stufen: iRacing läuft, Simulator läuft, Session verbunden, Telemetrie kommt; und sagt, was als Nächstes zu tun ist. Über der Live-Ansicht steht bis zum Losfahren der jetzige Zustand: Warten (iRacing ist noch nicht gestartet), iRacing läuft, Simulator läuft, Session verbunden, Telemetrie kommt. Auf anderen Systemen als Windows steht dort „iRacing nur unter Windows“, die übrigen Felder sind ausgegraut. Die Ansicht richtet sich danach: Die Demo gibt es nur, solange der Simulator nicht läuft, mit der Session kommen Strecke, Wetter und Bestzeiten, mit der Telemetrie die Live-Werte. Steigst du aus, erscheinen die Zustände wieder, und Abstände und Delta sind abgeblendet. Die Startseite zeigt das zusammen mit dem Status von Garage61 und Discord. Steht die Session schon, zeigt die Startseite außerdem das Wetter und eine Liste mit deiner Bestzeit und denen deiner Freunde (Garage61, nicht im Rennen) für dieses Auto auf dieser Strecke. In der Live-Ansicht bleibt die Liste bis zu deiner ersten Rundenzeit stehen. Einzurichten ist nichts.</li>
           <li><b>Integrationen → Garage61:</b> Zugangstoken, welche Fahrer berücksichtigt werden (siehe <a href="#garage61">Garage 61</a>).</li>
-          <li><b>Integrationen → Asetek:</b> prüft, ob das Force-Feedback-Preset deiner Asetek-Wheelbase zum Auto passt. Trage zu jeder Fahrzeugart (Formel, GT, Prototyp, Cup, Oval) den Namen des Presets aus RaceHub ein; einzelne Autos können ein eigenes bekommen. RaceHub verrät nicht, welches Preset aktiv ist: Nach dem Umstellen bestätigst du es auf der Startseite, in den Einstellungen oder im Hinweis der Live-Ansicht. Passt das bestätigte Preset nicht zum Auto, wird es beim Start der Session und bei jedem Einsteigen angesagt (in welchen Modi, stellst du unter Ansagen → Integrationen ein), und der Hinweis bleibt stehen, bis du bestätigst. Wer in RaceHub umstellt, ohne zu bestätigen, bekommt eine falsche Auskunft. An die Wheelbase wird nichts gesendet.</li>
+          <li><b>Integrationen → Asetek:</b> prüft, ob das Force-Feedback-Preset deiner Asetek-Wheelbase zum Auto passt. Trage zu jeder Fahrzeugart (Formel, GT, Prototyp, Cup, Oval) den Namen des Presets aus RaceHub ein; einzelne Autos können ein eigenes bekommen. RaceHub verrät nicht, welches Preset aktiv ist: Nach dem Umstellen bestätigst du es in den Einstellungen oder im Hinweis der Live-Ansicht. Passt das bestätigte Preset nicht zum Auto, wird es beim Start der Session und bei jedem Einsteigen angesagt (in welchen Modi, stellst du unter Ansagen → Integrationen ein), und der Hinweis bleibt stehen, bis du bestätigst. Wer in RaceHub umstellt, ohne zu bestätigen, bekommt eine falsche Auskunft. An die Wheelbase wird nichts gesendet.</li>
           <li><b>Integrationen → Discord:</b> zeigt deinen Sprachkanal und die Personen darin in der Live-Ansicht (wer spricht, ist umrandet) und sagt an, wer kommt und geht; in welchen Modi, stellst du unter Ansagen → Integrationen ein, im Qualifying und im Rennen ist es ab Werk aus. Gelesen wird aus dem Discord-Programm auf demselben Rechner. Einrichten: auf <a href="https://discord.com/developers/applications">discord.com/developers</a> eine Anwendung anlegen, Client-ID und Client-Secret von der Seite „OAuth2“ eintragen, <b>Speichern und verbinden</b> und in Discord zustimmen. Anfragen an Discord gibt es nur für Anmeldung und Verlängerung und für die Profilbilder zugeordneter Freunde. Discord gibt den Sprachkanal offiziell nur zugelassenen Anwendungen frei; mit einer eigenen Anwendung und dem eigenen Konto sollte es gehen. Nachrichten werden nicht gelesen; Namen werden nur gespeichert, wenn du sie einem Freund zuordnest.</li>
           <li><b>Entwickler:</b> schaltet eine eigene Webseite ein, auf dem nächsten Port nach dem Dashboard (meist <code>8766</code>). Sie zeigt den Zustand der Anwendung, den letzten Messpunkt, Ansagen und Protokoll und löst zum Testen Meldungen im Warnband, Ansagen und Ereignisse in der Demo aus. Unter „Gespeicherte Daten“ löschst du einzeln Aufzeichnungen, importierte Runden, den Garage61-Zwischenspeicher, das Protokoll oder die Einstellungen. Sie ist nur auf dem Rechner selbst erreichbar; in echte Sessions greift sie nicht ein.</li>
         </ul>
@@ -693,11 +699,13 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li><b>Callouts:</b> tables of which callouts you get in practice, quali, races and coaching. Click a name to hear an example, click again for the next one. Below, “Corners &amp; reference”: from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta.</li>
           <li><b>Spotter, flags &amp; car:</b> what exactly spotter, flags, damage and race progress report.</li>
           <li><b>Contact &amp; penalties:</b> tone and your own texts after contact, your own penalty limit.</li>
+          <li><b>Dashboard:</b> dashboard language (German or English), colours (light, dark or same as system) and which messages the warning band shows, some with their own threshold. The demo is started here as well.</li>
           <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
           <li><b>Friends:</b> a table of drivers you know, with a nickname (empty = first name) and their iRacing name or iRacing ID; “Team member” marks your team. The timing list in the live view highlights them, and a click on the icon in front of a name adds that driver. A missing ID is filled in during your next shared session if the full name is unambiguous. With a Garage61 token the table suggests the drivers of your teams and fills in the ID and the Garage61 link right away. In the “Discord” column you assign a friend’s Discord name; whoever has been in the voice channel since the start is suggested. When they join or leave, the callout uses their nickname (or first name if empty). The Discord ID is stored too, so it keeps working after a rename. Once an assigned friend has been in the voice channel, their Discord profile picture appears here and in the live view. It is stored on your computer and deleted when you remove the assignment.</li>
-          <li><b>Integrations → iRacing:</b> checks four stages every two seconds: iRacing is running, simulator is running, session connected, telemetry is arriving; and tells you what to do next. Until you drive, the current state is shown above the live view: waiting (iRacing has not been started yet), iRacing is running, simulator is running, session connected, telemetry is arriving. The view follows it: the demo is offered only while the simulator is not running, the session brings track, weather and best laps, telemetry brings the live values. When you get out of the car, the states return and gaps and delta are dimmed. The start page shows this along with the status of Garage61 and Discord. Once the session is up, the start page also shows the weather and a list of your best lap and those of your friends (Garage61, not in races) with this car on this track. In the live view the list stays until your first lap time. There is nothing to set up.</li>
+          <li><b>Integrations:</b> the icons in the title bar show the state of Garage61, Discord and Asetek: green = connected, orange = something is still missing, red = error, grey = turned off. Point at one to read it as text; a click opens its settings.</li>
+          <li><b>Integrations → iRacing:</b> checks four stages every two seconds: iRacing is running, simulator is running, session connected, telemetry is arriving; and tells you what to do next. Until you drive, the current state is shown above the live view: waiting (iRacing has not been started yet), iRacing is running, simulator is running, session connected, telemetry is arriving. On systems other than Windows it says “iRacing on Windows only” there and the other fields are greyed out. The view follows it: the demo is offered only while the simulator is not running, the session brings track, weather and best laps, telemetry brings the live values. When you get out of the car, the states return and gaps and delta are dimmed. The start page shows this along with the status of Garage61 and Discord. Once the session is up, the start page also shows the weather and a list of your best lap and those of your friends (Garage61, not in races) with this car on this track. In the live view the list stays until your first lap time. There is nothing to set up.</li>
           <li><b>Integrations → Garage61:</b> access token, which drivers are included (see <a href="#garage61">Garage 61</a>).</li>
-          <li><b>Integrations → Asetek:</b> checks whether the force feedback preset of your Asetek wheelbase suits the car. Enter the name of the RaceHub preset for each kind of car (formula, GT, prototype, cup, oval); single cars can have their own. RaceHub does not reveal which preset is active: after switching, confirm it on the start page, in the settings or in the notice in the live view. If the confirmed preset does not suit the car, this is announced at session start and each time you get into the car (choose the modes under Callouts → Integrations), and the notice stays until you confirm. If you switch in RaceHub without confirming, the result is wrong. Nothing is sent to the wheelbase.</li>
+          <li><b>Integrations → Asetek:</b> checks whether the force feedback preset of your Asetek wheelbase suits the car. Enter the name of the RaceHub preset for each kind of car (formula, GT, prototype, cup, oval); single cars can have their own. RaceHub does not reveal which preset is active: after switching, confirm it in the settings or in the notice in the live view. If the confirmed preset does not suit the car, this is announced at session start and each time you get into the car (choose the modes under Callouts → Integrations), and the notice stays until you confirm. If you switch in RaceHub without confirming, the result is wrong. Nothing is sent to the wheelbase.</li>
           <li><b>Integrations → Discord:</b> shows your voice channel and who is in it in the live view (whoever speaks is outlined) and tells you who joins and leaves; choose the modes under Callouts → Integrations, in qualifying and races it is off by default. It reads from the Discord app on the same computer. Setup: create an application at <a href="https://discord.com/developers/applications">discord.com/developers</a>, enter client ID and client secret from its “OAuth2” page, click <b>Save and connect</b> and approve in Discord. Requests to Discord are sent only for signing in and renewing and for the profile pictures of assigned friends. Officially Discord releases the voice channel to approved applications only; it should work with your own application and your own account. Messages are not read; names are stored only if you assign them to a friend.</li>
           <li><b>Developer:</b> turns on a separate website on the next port after the dashboard (usually <code>8766</code>). It shows the state of the app, the latest sample, callouts and log, and triggers warning band messages, callouts and demo events for testing. Under “Gespeicherte Daten” you can delete recordings, imported laps, the Garage 61 cache, the log or the settings, each separately. It is only reachable on the computer itself and never interferes with real sessions.</li>
         </ul>
@@ -715,7 +723,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
     <section id="modes">
       <h2><span lang="de">Training / Quali / Rennen / Coaching</span><span lang="en">Practice / quali / race / coaching</span></h2>
       <div lang="de">
-        <p>Oben im Dashboard schaltest du zwischen <b>Training</b>, <b>Quali</b>, <b>Rennen</b>, <b>Coaching</b> und <b>Auto</b> um. Die Umschaltung wirkt sofort,
+        <p>Oben im Dashboard wählst du <b>Auto</b>, <b>Training</b>, <b>Quali</b> oder <b>Rennen</b> aus der Liste. Der Knopf daneben schaltet <b>Coaching</b> ein; ein zweiter Klick bringt dich zur vorigen Auswahl zurück. Die Umschaltung wirkt sofort,
           der Renningenieur bestätigt sie per Funk.</p>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
@@ -750,7 +758,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
       <div lang="en">
-        <p>At the top of the dashboard you switch between <b>Practice</b>, <b>Quali</b>, <b>Race</b>, <b>Coaching</b> and <b>Auto</b>. The switch applies
+        <p>At the top of the dashboard you pick <b>Auto</b>, <b>Practice</b>, <b>Quali</b> or <b>Race</b> from the list. The button next to it turns on <b>Coaching</b>; a second click takes you back to the previous choice. The switch applies
           immediately and the race engineer confirms it over the radio.</p>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
@@ -1039,6 +1047,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
     <!-- ================================================================ -->
     <section id="architecture">
       <h2><span lang="de">Aufbau des Codes</span><span lang="en">Code structure</span></h2>
+      <p lang="de">Datenfluss, Threads und Regeln mit Diagrammen: <a href="architektur.html">Architektur</a>.</p>
+      <p lang="en">Data flow, threads and rules with diagrams: <a href="architektur.html">Architecture</a> (in German).</p>
 <pre><code>src/myraceengineer/
   telemetry/
     models.py       TelemetrySample, SessionInfo
@@ -1051,7 +1061,10 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
   setups.py         SetupLog, overview, compare_setups
   tracks.py         offizielle Kurvennummern / official turn numbers
+  watchers/         Beobachter / watchers: gaps, pit, flags, spotter, fuel, damage, …
+  events.py         Ereignisse / events
   engineer.py       RaceEngineer
+  phrases.py        Ansagetexte / callout texts
   feed.py           feed – Schleife / loop
   demo.py           DemoRunner
   imports.py        ImportStore

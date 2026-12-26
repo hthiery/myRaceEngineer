@@ -84,7 +84,7 @@ def test_every_state_and_step_has_a_text():
     from myraceengineer.dashboard import server
 
     text = (server.Path(server.__file__).parent / "static/i18n.js").read_text(encoding="utf-8")
-    keys = ["driving", "garage", "loading", "off", "closed", "stages", "service", "library", "nolive", "unsupported", "restart", *(f"step_{s}" for s in ("waiting", *STEPS))]
+    keys = ["driving", "garage", "loading", "off", "closed", "stages", "service", "library", "nolive", "unsupported", "windowsOnly", "notHere", "restart", *(f"step_{s}" for s in ("waiting", *STEPS))]
     assert [k for k in keys if text.count(f'"ir.{k}":') != 2] == []
 
 
