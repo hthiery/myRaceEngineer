@@ -219,9 +219,10 @@ class LiveController:
             self.announce_preset()
 
     def on_garage(self, raw: dict | None) -> None:
-        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter für die Seite, ohne Ansagen."""
+        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter und Restzeit für die Seite, ohne Ansagen."""
         if not raw:
             return
+        self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
         if self.session_type is None and raw.get("session_type") is not None:  # beim Verbinden manchmal noch unbekannt
             self.set_session_type(raw["session_type"])

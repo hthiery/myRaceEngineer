@@ -252,6 +252,8 @@ class IRacingSource:
             "track_temp": _opt_float(_safe(lambda: ir["TrackTempCrew"])) or _opt_float(_safe(lambda: ir["TrackTemp"])),
             "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
             "time": _opt_float(ir["SessionTime"]),
+            "time_remain": _remaining(ir["SessionTimeRemain"], 1e6),
+            "laps_remain": _remaining_int(ir["SessionLapsRemainEx"], 30000),
             "weather": self._weather(driver_info),
             "incidents": self._incident_limits(),
         }
