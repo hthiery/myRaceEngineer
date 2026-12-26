@@ -1,7 +1,8 @@
 """Wo Einstellungen und Daten liegen.
 
-Reihenfolge: ein Ordner data/ mit eigenen Daten im aktuellen Verzeichnis, beim Start aus dem Quellcode dessen data/,
-sonst der übliche Platz des Systems: unter Windows %LOCALAPPDATA%\\myRaceEngineer, unter Linux die XDG-Ordner.
+Reihenfolge: ein Ordner data/ mit eigenen Daten im aktuellen Verzeichnis, beim Start aus dem Quellcode dessen data/
+(unter Linux nur, wenn es den Ordner gibt), sonst der übliche Platz des Systems: unter Windows
+%LOCALAPPDATA%\\myRaceEngineer, unter Linux die XDG-Ordner.
 Daten aus dem früheren ~/myRaceEngineer/data ziehen beim ersten Start dorthin um.
 """
 
@@ -65,7 +66,9 @@ def _in_place() -> Folders | None:
     if (here / "settings.json").is_file() or (here / "sessions").is_dir():
         return Folders.beside(here / "settings.json")
     source = _source_dir()
-    return Folders.beside(source / "data" / "settings.json") if source else None
+    if source is None or sys.platform != "win32" and not (source / "data").is_dir():
+        return None  # unter Linux legt erst ein eigenes data/ die Daten zum Quellcode
+    return Folders.beside(source / "data" / "settings.json")
 
 
 def resolve(config: str | None = None, data_dir: str | None = None) -> Folders:
@@ -74,7 +77,7 @@ def resolve(config: str | None = None, data_dir: str | None = None) -> Folders:
     if config is None:
         found = _move_old(standard) if standard == system() else standard
     else:  # der Wächter reicht den Standard ausdrücklich weiter
-        found = standard if Path(config) == standard.settings else Folders.beside(Path(config))
+        found = next((f for f in (standard, system()) if Path(config) == f.settings), None) or Folders.beside(Path(config))
     if data_dir is not None:
         found = replace(found, sessions=Path(data_dir), imports=Path(data_dir).parent / "imports")
     return found

@@ -68,9 +68,21 @@ def test_data_in_place_comes_first(home, tmp_path, monkeypatch, platform):
     (work / "data").mkdir()  # irgendein fremder Ordner data
     assert resolve() == folders.system()
     monkeypatch.setattr(folders, "_source_dir", lambda: source)
+    (source / "data").mkdir(parents=True)
     assert resolve() == Folders.beside(source / "data" / "settings.json")
     (work / "data" / "sessions").mkdir()
     assert resolve() == Folders.beside(work / "data" / "settings.json")
+
+
+def test_source_without_data_uses_the_user_folders_on_linux(home, tmp_path, monkeypatch, platform):
+    source = tmp_path / "source"
+    source.mkdir()
+    monkeypatch.setattr(folders, "_source_dir", lambda: source)
+    found = resolve()
+    assert found == (Folders.beside(source / "data" / "settings.json") if platform == "win32" else folders.system())
+    assert not (source / "data").exists()
+    (source / "data").mkdir()  # kommt der Ordner später dazu, bleibt eine laufende Anwendung nach einem Neustart bei ihrem Platz
+    assert resolve(str(found.settings), str(found.sessions)) == found
 
 
 def test_command_line_wins(home, tmp_path, platform):

@@ -171,7 +171,7 @@ Die Datei trägt eine Version. Ändert sich ihr Aufbau, kommt in `migrations.py`
 | `garage61/` (Zwischenspeicher) | ebenda | `~/.cache/myraceengineer` |
 | `app.log` | ebenda | `~/.local/state/myraceengineer` |
 
-Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session ist ein Ordner `sessions/<datum>_<strecke>/` mit `session.json` und einer Datei `lap_<nummer>.csv` je Runde.
+Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt, unter Linux nur, wenn es diesen Ordner gibt; sonst gelten die Benutzerordner. Eine Session ist ein Ordner `sessions/<datum>_<strecke>/` mit `session.json` und einer Datei `lap_<nummer>.csv` je Runde.
 
 ## Sicherheit und Datenschutz
 
