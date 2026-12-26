@@ -528,6 +528,14 @@ function fmtRemain(s) {
   return t("live.remainTime").replace("{n}", h ? `${h}:${two(m)}:${two(sec % 60)}` : `${m}:${two(sec % 60)}`);
 }
 
+/** Uhrzeit dieses Rechners, nicht die Tageszeit in iRacing. */
+function renderClock() {
+  const text = t("live.clock").replace("{n}", new Date().toLocaleTimeString(getLang(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+  setText("live-clock", text);
+  setText("wait-clock", text);
+}
+setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
+
 /** Wetter als Satz und das passende Zeichen. */
 function weatherText(w) {
   const parts = [];
@@ -1143,6 +1151,7 @@ function renderLive() {
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
   waiting.hidden = !s.available || s.connected;
   if (wasHidden && !waiting.hidden) loadIracing();
+  renderClock();
   document.getElementById("live-content").hidden = !(s.available && s.connected);
   const demo = s.demo || { available: false, running: false };
   const offer = document.getElementById("demo-offer");
