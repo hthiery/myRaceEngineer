@@ -1,8 +1,8 @@
-"""Start-Briefing: in der Startaufstellung Startplatz, Sprit, Renndauer und Fahrhilfen ansagen.
+"""Start-Briefing: in der Startaufstellung Startplatz, Nachbarn, Sprit, Renndauer, Wetter und Fahrhilfen ansagen.
 
 Die Quelle (iRacing oder Simulator) liefert mit ``briefing_info()`` die Rohdaten, siehe
 ``IRacingSource.briefing_info``. ``BriefingWatcher`` erkennt die Startaufstellung, ``build``
-rechnet Reichweite und Spritbedarf aus.
+rechnet Reichweite und Spritbedarf aus. Welche Teile gesagt werden, steht in den Einstellungen (Bereich "briefing").
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ STATE_WARMUP = 2
 STATE_PARADE = 3
 STATE_RACING = 4
 GRID_STATES = frozenset({STATE_GET_IN_CAR, STATE_WARMUP, STATE_PARADE})
+SAME_FUEL_L = 0.5  # so nah gilt die Spritmenge als dieselbe wie im Qualifying
 STANDING_MAX = 1.0  # m/s; schneller heißt: die Einführungsrunde läuft schon
 
 
@@ -47,6 +48,40 @@ class BriefingWatcher:
         return True
 
 
+class QualifyingFuel:
+    """Merkt sich den Sprit des Qualifyings: wer danach nicht umstellt, startet mit derselben Menge ins Rennen."""
+
+    def __init__(self) -> None:
+        self._session = self._filled = self._last = None
+
+    def update(self, raw: dict) -> None:
+        level = raw.get("fuel_level")
+        if "qual" not in (raw.get("session_type") or "").lower() or not level:
+            return
+        if raw.get("session_num") != self._session or level > self._last + SAME_FUEL_L:
+            self._session, self._filled = raw.get("session_num"), level
+        self._last = level
+
+    def same(self, level: float | None) -> bool:
+        """Gleich viel wie beim Losfahren oder wie am Ende des Qualifyings?"""
+        return level is not None and any(x is not None and abs(level - x) <= SAME_FUEL_L for x in (self._filled, self._last))
+
+
+def grid_neighbours(places: dict[int, int], drivers: list[dict], player: int | None) -> dict:
+    """Vorder- und Hintermann im Grid. places: CarIdx -> Startplatz, drivers: Fahrer aus DriverInfo."""
+    known = {d.get("CarIdx"): d for d in drivers}
+    order = sorted((idx for idx in places if idx in known), key=places.get)
+    at = order.index(player) if player in order else None
+
+    def driver(i: int) -> dict | None:
+        if at is None or not 0 <= i < len(order):
+            return None
+        d = known[order[i]]
+        return {"name": d.get("UserName", ""), "user_id": d.get("UserID") or 0}
+
+    return {"grid_ahead": driver(at - 1) if at else None, "grid_behind": driver(at + 1) if at is not None else None}
+
+
 def race_laps(raw: dict, lap_time: float | None) -> float | None:
     """Erwartete Rundenzahl: fest bei Rundenrennen, bei Zeitrennen aus der Rundenzeit.
 
@@ -59,8 +94,8 @@ def race_laps(raw: dict, lap_time: float | None) -> float | None:
     return None
 
 
-def build(raw: dict, fuel_per_lap: float | None, lap_time: float | None) -> dict:
-    """Briefing-Daten für Ansage und Dashboard."""
+def build(raw: dict, fuel_per_lap: float | None, lap_time: float | None, quali_fuel: bool = False) -> dict:
+    """Briefing-Daten für Ansage und Dashboard; quali_fuel: Es ist gleich viel im Tank wie im Qualifying."""
     fuel = raw.get("fuel_level")
     laps = race_laps(raw, lap_time)
     fuel_laps = fuel / fuel_per_lap if fuel is not None and fuel_per_lap else None
@@ -81,6 +116,7 @@ def build(raw: dict, fuel_per_lap: float | None, lap_time: float | None) -> dict
         "time_total": raw.get("time_total"),
         "lap_time": lap_time,
         "to_add": to_add,
+        "quali_fuel": quali_fuel and to_add != 0,  # reicht es ohnehin bis ins Ziel, ist nichts vergessen
         "brake_bias": raw.get("brake_bias"),
         "tc": raw.get("tc"),
         "abs": raw.get("abs"),

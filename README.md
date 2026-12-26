@@ -26,7 +26,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
 
 **Im Rennen**
-- Start-Briefing in der Startaufstellung: Startplatz, Sprit, Fahrhilfen, Wetter
+- Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand

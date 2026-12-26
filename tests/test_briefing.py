@@ -8,9 +8,11 @@ import pytest
 
 from myraceengineer import briefing
 from myraceengineer.analysis import SessionStore
+from myraceengineer.controller import LiveController
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder
+from myraceengineer.settings import DEFAULTS, SettingsStore
 from myraceengineer.telemetry.iracing import _session_laps, _session_seconds
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -61,6 +63,71 @@ def test_briefing_text_de_and_en():
     text = eng.briefing_text(multi)
     assert text.startswith("Starting P7, P3 of 12 in class. Fuel on board 40.0 litres. Race 30 minutes.")
     assert eng.briefing_text(briefing.build({"state": 2}, None, None)) == ""
+
+
+def test_each_part_can_be_switched_off():
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None), callouts={"briefing", "weather"})
+    b = briefing.build(RAW, 2.5, 90.0, quali_fuel=True) | {
+        "grid_ahead": {"name": "Max Keller", "nickname": ""}, "grid_behind": {"name": "Ana Sommer", "nickname": "Ani"},
+        "weather": {"event": "ok_dry", "wetness": 1, "rain": 0.0}}
+    sentences = {
+        "position": "Startplatz 7 von 22.", "neighbours": "Vor dir Keller, hinter dir Ani.", "fuel": "Getankt 40,0 Liter",
+        "fuel_laps": "reicht für etwa 16 Runden.", "fuel_finish": "Bis ins Ziel fehlen", "quali_fuel": "gleiche Spritmenge wie im Qualifying!",
+        "race": "Rennen 30 Minuten, etwa 20 Runden.", "temps": "Strecke 32 Grad", "weather": "Strecke trocken", "aids": "Bremsbalance"}
+    assert set(sentences) == set(DEFAULTS["briefing"])
+    everything = eng.briefing_text(b)
+    assert all(s in everything for s in sentences.values())
+    for part, sentence in sentences.items():
+        eng.configure(briefing_parts={part: False})
+        text = eng.briefing_text(b)
+        assert [k for k, s in sentences.items() if s not in text] == [part], text
+        eng.configure(briefing_parts={k: k == part for k in sentences})
+        assert [k for k, s in sentences.items() if s in eng.briefing_text(b)] == [part]
+    eng.configure(briefing_parts=dict.fromkeys(sentences, False))
+    assert eng.briefing_text(b) == ""
+    wrong = eng.briefing_text(b | {"weather": {"event": "wrong_dry", "wetness": 5, "rain": 0.4}})
+    assert "falsche Reifen" in wrong  # wichtig genug, solange die Wetteransagen an sind
+
+
+def test_neighbours_at_the_ends_of_the_grid():
+    drivers = [{"CarIdx": i, "UserName": n, "UserID": 10 + i} for i, n in ((3, "A Eins"), (5, "B Zwei"), (8, "C Drei"))]
+    places = {3: 0, 5: 1, 8: 3, 9: 2}  # 9 ist nicht mehr da
+    assert briefing.grid_neighbours(places, drivers, 5) == {
+        "grid_ahead": {"name": "A Eins", "user_id": 13}, "grid_behind": {"name": "C Drei", "user_id": 18}}
+    assert briefing.grid_neighbours(places, drivers, 3)["grid_ahead"] is None
+    assert briefing.grid_neighbours(places, drivers, 8)["grid_behind"] is None
+    assert briefing.grid_neighbours({}, drivers, 5) == {"grid_ahead": None, "grid_behind": None}
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
+    assert eng.briefing_text({"grid_ahead": None, "grid_behind": {"name": "C Drei"}}).startswith("Hinter dir Drei.")
+
+
+def test_same_fuel_as_in_qualifying():
+    q = briefing.QualifyingFuel()
+    assert not q.same(40.0)
+    q.update({**RAW, "fuel_level": 40.0, "session_type": "Practice"})
+    assert not q.same(40.0)
+    for level in (12.0, 11.0, 9.0):
+        q.update({**RAW, "fuel_level": level, "session_type": "Open Qualify", "session_num": 1})
+    assert q.same(12.0) and q.same(8.8) and not q.same(10.5) and not q.same(40.0) and not q.same(None)
+    q.update({**RAW, "fuel_level": 15.0, "session_type": "Open Qualify", "session_num": 1})  # nachgetankt
+    assert q.same(15.0) and not q.same(12.0)
+    assert briefing.build({**RAW, "fuel_level": 15.0}, 2.5, 90.0, True)["quali_fuel"]
+    assert briefing.build({**RAW, "fuel_level": 15.0}, None, None, True)["quali_fuel"]  # Bedarf unbekannt
+    assert not briefing.build({**RAW, "fuel_level": 60.0}, 2.5, 90.0, True)["quali_fuel"]  # reicht ohnehin
+
+
+def test_controller_warns_about_qualifying_fuel_and_knows_friends():
+    said, store = [], SettingsStore(None)
+    store.update({"friends": {"list": [{"iracing_name": "Ana Sommer", "nickname": "Ani", "callouts": False}]}})
+    info = SimulatedSource(session_type="Race").session_info()
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
+    ctl = LiveController(store, LiveSession(info=info, engineer=eng), eng, info, lambda v: CallbackSpeaker(lambda text, prio: said.append(text)))
+    ctl.start()
+    ctl.on_briefing_info({**RAW, "session_num": 1, "session_type": "Lone Qualify", "state": 4, "speed": 40.0, "fuel_level": 12.0})
+    ctl.on_briefing_info({**RAW, "fuel_level": 12.0, "grid_ahead": {"name": "Max Keller", "user_id": 1}, "grid_behind": {"name": "Ana Sommer", "user_id": 2}})
+    assert "Vor dir Keller, hinter dir Ani." in said[-1] and "gleiche Spritmenge wie im Qualifying" in said[-1]
+    store.update({"briefing": {"neighbours": False}})
+    assert "Vor dir" not in ctl.briefing_text()
 
 
 def test_briefing_respects_callouts_unless_forced():

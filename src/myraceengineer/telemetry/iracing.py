@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Iterator
 
+from myraceengineer.briefing import grid_neighbours
 from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -220,6 +221,10 @@ class IRacingSource:
         my_class = next((d.get("CarClassID") for d in drivers if d.get("CarIdx") == player), None)
 
         grid = grid_class = None
+        places = {}  # CarIdx -> Startplatz, für Vorder- und Hintermann
+        for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
+            if _to_int(res.get("Position")) is not None:
+                places[res.get("CarIdx")] = _to_int(res.get("Position"))
         for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
             if res.get("CarIdx") == player:
                 grid = _to_int(res.get("Position"))
@@ -232,8 +237,10 @@ class IRacingSource:
             cpos = _safe(lambda: ir["CarIdxClassPosition"][player])
             grid = pos if pos else None
             grid_class = cpos if cpos else None
+            places = {idx: p for idx, p in enumerate(_safe(lambda: ir["CarIdxPosition"]) or []) if p}
 
         return {
+            **grid_neighbours(places, drivers, player),
             "session_num": num,
             "session_type": session.get("SessionType"),
             "state": _to_int(ir["SessionState"]),

@@ -136,7 +136,9 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "fr_back": _friend("back"), "fr_up": _friend("up", position=3), "fr_down": _friend("down", position=6),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
-    "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "fuel_level": 30.0, "laps_total": 14,
+    "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "grid_ahead": {"name": "Max Keller"}, "grid_behind": {"name": "Ana Sommer"},
+                                              "fuel_level": 30.0, "fuel_laps": 12, "quali_fuel": True, "laps_total": 14, "to_add": 7,
+                                              "weather": {"event": "ok_dry", "wetness": 1, "rain": 0.0},
                                               "brake_bias": 54.5, "tc": 3, "abs": 2, "track_temp": 31, "air_temp": 19}),
 }
 
@@ -162,7 +164,8 @@ def sample_text(name: str, settings: dict) -> str:
     """Wortlaut eines Beispiels aus CALLOUTS, in Sprache und Stil der Einstellungen."""
     v, said = settings["voice"], []
     engineer = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=v["lang"], callouts=ALL_CALLOUTS)
-    engineer.configure(varied=v["varied"], driver=v["driver"], contact_texts=settings["engineer"]["contact_texts"])
+    engineer.configure(varied=v["varied"], driver=v["driver"], contact_texts=settings["engineer"]["contact_texts"],
+                       briefing_parts=settings["briefing"])
     CALLOUTS[name](engineer)
     return " ".join(said)
 
