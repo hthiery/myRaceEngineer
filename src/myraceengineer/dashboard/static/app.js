@@ -1739,7 +1739,7 @@ function updateOutputs() {
   document.getElementById("out-volume").textContent = `${field("voice.volume").value} %`;
 }
 
-/** Sprache und Farben; die Knöpfe in der Kopfzeile ändern dasselbe. */
+/** Sprache und Farben des Dashboards. */
 function fillDisplay() {
   document.getElementById("set-display").hidden = !("lang" in display);  // älterer Server
   field("display.lang").value = getLang();
@@ -2558,13 +2558,7 @@ document.getElementById("sector-select").addEventListener("change", (e) => {
   if (analysis.sessionId) loadSession(analysis.sessionId).catch(showError);
 });
 
-const langBtn = document.getElementById("lang-toggle");
-langBtn.addEventListener("click", () => {
-  setLang(getLang() === "de" ? "en" : "de");
-  saveDisplay({ lang: getLang() });
-});
 onLangChange(() => {
-  langBtn.textContent = getLang().toUpperCase();
   renderAnalysis();
   renderG61Laps();
   renderCompare(document.getElementById("compare-charts"));
@@ -2602,15 +2596,6 @@ function applyTheme(theme) {
   analysis.group.redraw();
   if (analysis.compareData) renderCompare(document.getElementById("compare-charts"));
 }
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme
-    ? document.documentElement.dataset.theme === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches;
-  const next = dark ? "light" : "dark";
-  applyTheme(next);
-  saveDisplay({ theme: next });
-  field("display.theme").value = next;
-});
 
 // Live-Ansicht umdrehen, z. B. für einen Bildschirm über dem Lenkrad
 const flipBtn = document.getElementById("flip-toggle");
@@ -2628,7 +2613,6 @@ applyFlip(!!display.flipped);
 // Start
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 applyStatic();
-langBtn.textContent = getLang().toUpperCase();
 adoptBrowserSettings();
 
 (async () => {

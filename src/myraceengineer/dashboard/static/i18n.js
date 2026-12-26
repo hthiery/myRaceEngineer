@@ -316,8 +316,6 @@ export const STRINGS = {
     "set.saved": "Gespeichert.",
     "set.savedLive": "Gespeichert und in der laufenden Session übernommen.",
     "set.file": "Datei:",
-    "theme.toggle": "Hell/Dunkel umschalten",
-    "lang.toggle": "Sprache wechseln",
 
     "live.unavailable": "Keine Live-Daten. Starte die Aufzeichnung mit Dashboard:",
     "down.title": "Die Hauptanwendung läuft nicht.",
@@ -925,8 +923,6 @@ export const STRINGS = {
     "set.saved": "Saved.",
     "set.savedLive": "Saved and applied to the running session.",
     "set.file": "File:",
-    "theme.toggle": "Toggle light/dark",
-    "lang.toggle": "Switch language",
 
     "live.unavailable": "No live data. Start recording with the dashboard:",
     "down.title": "The main application is not running.",
