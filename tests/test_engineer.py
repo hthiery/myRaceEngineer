@@ -7,7 +7,8 @@ import pytest
 from myraceengineer.controller import LiveController
 from myraceengineer.settings import SettingsStore
 from myraceengineer.analysis import LapTrace, compare_corners, detect_corners
-from myraceengineer.engineer import RaceEngineer, speak_amount, speak_lap_time
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.laps import LapDetector
 from myraceengineer.live import LiveSession
 from myraceengineer.telemetry.simulated import SimulatedSource

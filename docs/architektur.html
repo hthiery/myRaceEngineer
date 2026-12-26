@@ -277,7 +277,7 @@
 </tbody>
 </table></div>
 <h3 id="renningenieur-und-stimme">Renningenieur und Stimme</h3>
-<p><code>RaceEngineer</code> (<code>engineer.py</code>) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.</p>
+<p><code>RaceEngineer</code> (<code>engineer.py</code>) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Texte stehen in <code>phrases.py</code>. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.</p>
 <p>Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:</p>
 <div class="scroll"><table>
 <thead>
@@ -505,7 +505,7 @@
 <ol>
 <li>Rohwert in <code>iracing.py</code> und <code>simulated.py</code> liefern</li>
 <li>Beobachter schreiben, der daraus Ereignisse macht, und in <code>LiveSession</code> einhängen</li>
-<li><code>on_…()</code> in <code>engineer.py</code> mit Texten auf Deutsch und Englisch ergänzen</li>
+<li><code>on_…()</code> in <code>engineer.py</code> ergänzen, die Texte auf Deutsch und Englisch in <code>phrases.py</code></li>
 <li>Ansageart in <code>settings.py</code> eintragen, dazu ein Schritt in <code>migrations.py</code></li>
 <li>Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen</li>
 </ol>
@@ -521,7 +521,6 @@
 <ul>
 <li><strong>Speichern in der Telemetrie-Schleife:</strong> <code>SessionRecorder</code> schreibt die Runde am Ende jeder Runde direkt in der Schleife und unter dem Lock der Session. Ein langsames Laufwerk hält die Verarbeitung so lange auf.</li>
 <li><strong><code>session.json</code> wird direkt überschrieben:</strong> Einstellungen und Bestzeiten entstehen erst in einer Nebendatei und ersetzen dann das Original. Die Sitzungsdatei einer laufenden Aufzeichnung nicht, ein Absturz genau beim Schreiben kann sie beschädigen.</li>
-<li><strong><code>engineer.py</code> ist groß:</strong> Entscheidungen und alle Texte beider Sprachen stehen in einer Datei mit rund 1900 Zeilen.</li>
 <li><strong>iRacing nur unter Windows:</strong> Unter Linux laufen Dashboard, Demo, Analyse und Stimme.</li>
 </ul>
     </section>
