@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -10,7 +11,7 @@ import pytest
 from myraceengineer import devlog, devtools
 from myraceengineer.devtools import ALERTS, CALLOUTS, DevError
 from myraceengineer.garage61 import Garage61Service
-from myraceengineer.runtime import Runtime
+from myraceengineer.runtime import Runtime, voice_tester
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -264,6 +265,33 @@ def test_on_air_reaches_the_live_view(runtime):
     assert runtime.fast_snapshot()["on_air"] is False  # nicht jede Sprachausgabe kennt den Wert
     runtime.controller.speaker.on_air = True
     assert runtime.fast_snapshot()["on_air"] is runtime.snapshot()["on_air"] is True
+
+
+def test_radio_check_without_a_session_is_on_air(runtime):
+    playing, done, said = threading.Event(), threading.Event(), []
+
+    class Voice:
+        on_air = False
+
+        def say(self, text, priority=1, upset=False):
+            said.append(text)
+            self.on_air = True
+            playing.set()
+
+        def wait_idle(self):
+            done.wait(5)
+
+        def close(self):
+            self.on_air = False
+
+    voice_test = voice_tester(runtime.store, lambda voice: Voice())
+    runtime.voice_test = voice_test
+    assert runtime.snapshot()["on_air"] is False
+    voice_test()
+    assert playing.wait(5) and runtime.snapshot()["on_air"] is True
+    done.set()
+    wait_for(lambda: not runtime.snapshot()["on_air"])
+    assert said == ["Funkcheck."]
 
 
 def test_live_view_knows_whether_voice_is_enabled(runtime):

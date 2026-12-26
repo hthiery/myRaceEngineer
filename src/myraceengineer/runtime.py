@@ -28,7 +28,9 @@ from myraceengineer.voice.speaker import NullSpeaker
 
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
-    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen."""
+    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen. test.on_air() sagt, ob diese gerade zu hören ist."""
+    own: list = []
+
     def test(text: str | None = None, upset: bool = False) -> None:
         v = store.get()["voice"]
         text = text or address("Funkcheck." if v["lang"] == "de" else "Radio check.", v["driver"], end=True)
@@ -39,14 +41,18 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
 
         def run() -> None:
             tmp = factory(v)
+            own.append(tmp)
             try:
                 tmp.say(text, priority=3, upset=upset)
                 if hasattr(tmp, "wait_idle"):
                     tmp.wait_idle()
             finally:
+                own.remove(tmp)
                 tmp.close()
 
         threading.Thread(target=run, name="voice-test", daemon=True).start()
+
+    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))
     return test
 
 
@@ -130,8 +136,8 @@ class Runtime:
 
     @property
     def on_air(self) -> bool:
-        """Gerade ist eine Ansage zu hören."""
-        return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False))
+        """Gerade ist eine Ansage zu hören, auch eine Testansage ohne Session."""
+        return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False)) or self.voice_test.on_air()
 
     def fast_snapshot(self) -> dict:
         live = self._live
