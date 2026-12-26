@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
+
+from myraceengineer.files import write_json
 
 FILE = "pitlanes.json"  # im Ordner der Aufzeichnungen
 
@@ -32,6 +33,4 @@ class PitLanes:
             return
         data = {**self._read(), track: ends}
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        part = self.path.with_suffix(".tmp")
-        part.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(part, self.path)
+        write_json(self.path, data)

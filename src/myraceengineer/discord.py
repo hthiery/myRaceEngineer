@@ -24,6 +24,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from myraceengineer.events import DiscordEvent
+from myraceengineer.files import write_json
 
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 SCOPES = ("rpc", "rpc.voice.read")
@@ -350,11 +351,7 @@ def save_token(path: Path | None, client_id: str, token: dict) -> None:
     if path is None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.unlink(missing_ok=True)
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-        json.dump({"client_id": client_id, **token}, f, indent=2)
-    os.replace(tmp, path)
+    write_json(path, {"client_id": client_id, **token}, private=True)
 
 
 def connect(client_id: str, secret: str, path: Path | None, ask: Callable[[], bool] = lambda: True,
