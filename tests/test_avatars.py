@@ -97,3 +97,26 @@ def test_link_and_server(tmp_path, asked):
     finally:
         srv.stop()
         link.close()
+
+
+def test_own_picture(tmp_path, asked):
+    store = SettingsStore(None)
+    store.update({"discord": {"client_id": "123456789012345678", "client_secret": "geheim1234"}})
+    link = discord.DiscordLink(store, None, lambda e: None)
+    client = discord.Client.__new__(discord.Client)
+    client.channel, client.user_id = {"id": "1", "name": "Box"}, "5"
+    client.members = {uid: discord._member({"user": {"id": uid, "username": name, "avatar": OLD}}) for uid, name in (("5", "ich"), ("6", "fremd"))}
+    try:
+        for _ in range(3):
+            link._meet(client)
+            settle(link.avatars)
+        link._set("ok", client=client)
+        assert asked == [("5", OLD)] and [bool(m["avatar"]) for m in link.status()["members"]] == [True, False]
+        assert link.people() == [{"id": "6", "name": "fremd"}]  # man selbst wird nicht als Freund vorgeschlagen
+        store.update({"friends": {"list": [{"iracing_name": "Ana"}]}})
+        assert link.avatars.url("5")  # Änderungen an den Freunden lassen es stehen
+        store.update({"discord": {"client_id": "", "client_secret": ""}})
+        link._meet(client)  # die alte Verbindung läuft noch einen Moment
+        assert link.avatars.urls() == {}
+    finally:
+        link.close()

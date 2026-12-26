@@ -1161,7 +1161,7 @@ function renderDiscord(d) {
     return li;
   }));
 }
-/** Profilbild eines Freundes; der Name steht immer daneben. */
+/** Profilbild eines Freundes oder das eigene; der Name steht immer daneben. */
 function avatarImg(src) { return el("img", { class: "dc-avatar", src, alt: "", width: 24, height: 24, onerror: (e) => { e.target.hidden = true; } }); }
 function discordChannel(d) { return !d.in_channel ? t("dc.none") : d.channel || t("dc.call"); }
 

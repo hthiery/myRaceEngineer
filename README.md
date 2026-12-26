@@ -163,7 +163,7 @@ src/myraceengineer/
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
-    avatars.py              Profilbilder zugeordneter Freunde
+    avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)

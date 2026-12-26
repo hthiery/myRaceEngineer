@@ -1,4 +1,4 @@
-"""Profilbilder aus Discord, nur für Personen aus der Freundesliste.
+"""Profilbilder aus Discord, nur für Personen aus der Freundesliste und den Fahrer selbst.
 
 Die Bilder kommen von cdn.discordapp.com und liegen danach als <ID>-<Kennung>.png im Ordner, damit sie
 auch ohne Discord zu sehen sind. Wer nicht mehr zugeordnet ist, dessen Bild wird gelöscht.

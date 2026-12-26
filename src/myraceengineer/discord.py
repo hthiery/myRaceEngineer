@@ -414,7 +414,8 @@ class DiscordLink:
         self._status: dict = {"state": "off"}
         self._people: dict[str, dict] = {}  # wer seit dem Start im Sprachkanal war: ID -> Person, nur im Speicher
         self.avatars = Avatars(path.parent / "discord-avatars" if path else None)
-        self.avatars.keep(self._friend_ids(store.get()))
+        self._own: str | None = None  # eigene ID, bekannt sobald angemeldet
+        self.avatars.keep(self._pictured(store.get()))
         self._thread: threading.Thread | None = None
         store.subscribe(self._on_settings)
         if store.get()["discord"]["enabled"]:
@@ -438,12 +439,17 @@ class DiscordLink:
                 self._store.update({"friends": {"list": new}})
             except (OSError, ValueError) as exc:
                 print(f"Freundesliste nicht ergänzt: {exc}")
-        ids = self._friend_ids(self._store.get())
-        self.avatars.want({uid: m["avatar"] for uid, m in self._people.items() if uid in ids})
+        settings = self._store.get()
+        own = client.user_id if settings["discord"]["client_id"] else None  # Zugang gerade entfernt
+        new_user, self._own = own != self._own, own
+        ids = self._pictured(settings)
+        if new_user:
+            self.avatars.keep(ids)
+        self.avatars.want({uid: m["avatar"] for uid, m in {**self._people, **client.members}.items() if uid in ids})
 
-    @staticmethod
-    def _friend_ids(settings: dict) -> set[str]:
-        return {f["discord_id"] for f in settings["friends"]["list"] if f["discord_id"]}
+    def _pictured(self, settings: dict) -> set[str]:
+        """Wessen Profilbild gezeigt wird: zugeordnete Freunde und der Fahrer selbst."""
+        return {f["discord_id"] for f in settings["friends"]["list"] if f["discord_id"]} | ({self._own} if self._own else set())
 
     def reconnect(self) -> None:
         """Von Hand neu verbinden; Discord darf dabei um Zustimmung fragen."""
@@ -460,12 +466,15 @@ class DiscordLink:
 
     def _on_settings(self, old: dict, new: dict) -> None:
         if old["friends"] != new["friends"]:
-            self.avatars.keep(self._friend_ids(new))
+            self.avatars.keep(self._pictured(new))
         keys = ("enabled", "client_id", "client_secret")
         before, after = old["discord"], new["discord"]
         if any(before[k] != after[k] for k in keys):
-            if self._path and not (after["client_id"] and after["client_secret"]):
-                self._path.unlink(missing_ok=True)
+            if not (after["client_id"] and after["client_secret"]):
+                if self._path:
+                    self._path.unlink(missing_ok=True)
+                self._own = None
+                self.avatars.keep(self._pictured(new))
             self._set("connecting" if after["enabled"] else "off")
             self._may_ask = True
             self._start()
