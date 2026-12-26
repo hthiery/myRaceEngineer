@@ -110,6 +110,8 @@ def _move_old(new: Folders) -> Folders:
     if moved:
         print(f"Daten aus {old.settings.parent} übernommen, Einstellungen jetzt in {new.settings.parent}")
     for folder in (old.settings.parent, home):
+        if Path.cwd().is_relative_to(folder.resolve()):
+            break  # Linux löscht auch das aktuelle Verzeichnis, danach scheitert Path.cwd()
         try:
             folder.rmdir()  # nur wenn leer
         except OSError:
