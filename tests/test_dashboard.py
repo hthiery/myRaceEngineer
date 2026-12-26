@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.error
 import urllib.request
 
@@ -146,3 +147,11 @@ def test_live_stream_ends_with_server(recorded_session):
     srv._stopping.set()
     assert list(events) == []
     srv.httpd.server_close()
+
+
+def test_taken_port_is_refused(tmp_path):
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        with pytest.raises(OSError):
+            DashboardServer(tmp_path, port=other.getsockname()[1])
