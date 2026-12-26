@@ -77,17 +77,6 @@
           <p class="muted" data-i18n="ir.garage"></p>
         </section>
         <div id="start-ir" class="notice" role="status" data-ir-status hidden></div>
-        <section id="demo-offer" class="card" aria-labelledby="start-demo" hidden>
-          <h2 id="start-demo" data-i18n="demo.title"></h2>
-          <div class="demo-offer">
-            <label class="small" for="demo-track" data-i18n="demo.track"></label>
-            <select id="demo-track"></select>
-            <label class="small" for="demo-scenario" data-i18n="demo.scenario"></label>
-            <select id="demo-scenario"></select>
-            <button type="button" class="btn btn-primary" id="demo-start" data-i18n="demo.start"></button>
-            <span class="small" data-i18n="demo.hint"></span>
-          </div>
-        </section>
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
         <span id="demo-running"></span>
@@ -704,6 +693,7 @@
 
         <fieldset role="tabpanel" id="set-panel-dashboard" aria-labelledby="set-tab-dashboard" data-settings-panel="dashboard">
           <div class="set-dashboard">
+          <div class="set-dashboard-side">
           <section class="card set-col" id="set-display">
           <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.display"></span></h2>
             <div class="form-grid">
@@ -722,6 +712,17 @@
               </label>
             </div>
           </section>
+          <section class="card set-col" id="set-demo" hidden>
+          <h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg><span data-i18n="demo.title"></span></h2>
+            <div class="form-grid">
+              <label><span data-i18n="demo.track"></span> <select id="demo-track"></select></label>
+              <label><span data-i18n="demo.scenario"></span> <select id="demo-scenario"></select></label>
+            </div>
+            <div><button type="button" class="btn" id="demo-start" data-i18n="demo.start"></button></div>
+            <p id="demo-start-error" class="error-text" role="alert" hidden></p>
+            <p id="demo-hint" class="small muted" role="status"></p>
+          </section>
+          </div>
           <section class="card set-col" id="set-alerts">
           <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></div>
           <div class="table-wrap">
