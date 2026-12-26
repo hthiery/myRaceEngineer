@@ -61,7 +61,7 @@ TEXT = {
         "decimal": ",",
         "join": ", ",
         "ready": "Funk steht. Viel Erfolg.",
-        "radio_check": "Funk steht. Ich höre dich laut und deutlich.",  # ganze Sätze: ein einzelnes Wort klingt abgehackt
+        "radio_check": "Funk steht. Ich kann dich laut und deutlich hören.",  # ganze Sätze: ein einzelnes Wort klingt abgehackt
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
@@ -568,8 +568,8 @@ VARIANTS = {
         "fuel_laps": ["Sprit reicht für {laps} Runden.", "Im Tank sind noch {laps} Runden."],
         "fuel_low": ["Sprit wird knapp, nur noch {laps} Runden."],
         "ready": ["Funkcheck. Ich bin bereit, viel Erfolg.", "Funk ist an. Gute Fahrt.", "Funk steht. Dann mal los."],
-        "radio_check": ["Verbindung steht. Wir hören dich gut.", "Laut und deutlich. Wir sind bereit.",
-                        "Die Box hört dich. Alles klar hier."],
+        "radio_check": ["Verbindung steht. Wir können dich hören.", "Laut und deutlich. Wir sind startklar.",
+                        "Die Box hört dich. Alles klar."],  # weiches Ende: nach „t“ entstünde vor dem Namen eine Pause
     },
     "en": {
         "sector_even": ["Sector {n}: same pace.", "Sector {n}: no change.", "Sector {n}: on target."],
