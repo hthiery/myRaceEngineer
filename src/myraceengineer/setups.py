@@ -13,6 +13,7 @@ import math
 import re
 
 from myraceengineer.analysis import SessionStore, _same_combo, lap_stats
+from myraceengineer.recorder import read_session
 from myraceengineer.telemetry.models import TelemetrySample
 
 WHEELS = {"LF": "LeftFront", "RF": "RightFront", "LR": "LeftRear", "RR": "RightRear"}
@@ -182,7 +183,7 @@ def overview(store: SessionStore, session_id: str | None = None) -> dict:
     """Alle aufgezeichneten Setups für Auto und Strecke der Session (ohne Angabe: der neuesten)."""
     metas = []
     for s in store.list_sessions():
-        meta = json.loads((store.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+        meta = read_session(store.base_dir / s["id"])
         if meta.get("setups"):
             metas.append({**meta, "id": s["id"]})
     combos: list[dict] = []

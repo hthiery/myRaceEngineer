@@ -1,6 +1,7 @@
 """Persönliche Bestzeit über alle gespeicherten Sessions als Referenz."""
 
 import copy
+import json
 import shutil
 from dataclasses import replace
 from datetime import datetime
@@ -141,6 +142,50 @@ def test_alltime_keeps_only_the_fastest(tmp_path):
     assert len(folders) == 1 and len(list(folders[0].glob("*.csv"))) == 1
     (folders[0] / "session.json").write_text("kaputt", encoding="utf-8")
     assert SessionStore(tmp_path).alltime(META)["lap_time"] == min(times)  # aus den Sessions neu angelegt
+
+
+def edit_meta(folder, change):
+    file = folder / "session.json"
+    meta = json.loads(file.read_text(encoding="utf-8"))
+    change(meta)
+    file.write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_negative_lap_time_in_old_recordings_is_ignored(tmp_path):
+    sid, live = record(tmp_path, seed=1)
+    store = SessionStore(tmp_path)
+    store.alltime(META)
+    folder = next((tmp_path / "_alltime").iterdir())
+
+    def break_last(meta):
+        meta["laps"][-1].update(lap_time=-2382.5, valid=True, complete=True)
+        meta["best_lap"] = -2382.5
+    edit_meta(tmp_path / sid, break_last)
+    edit_meta(folder, break_last)
+
+    good = min(lap["lap_time"] for lap in live.laps[:-1] if lap["valid"])
+    assert store.alltime(META)["lap_time"] == good  # ersetzt auch die gespeicherte Allzeit-Bestzeit
+    assert json.loads((folder / "session.json").read_text(encoding="utf-8"))["best_lap"] == good
+    assert store.list_sessions()[0]["best_lap"] == good
+    detail = store.session_detail(sid)
+    assert detail["stats"]["average"] > 0 and not detail["laps"][-1]["valid"]
+    assert not store.load_lap(sid, live.laps[-1]["number"]).valid
+
+
+def test_overwritten_lap_is_no_personal_best(tmp_path):
+    """Nach einem Wechsel der Session zählt iRacing neu: gleiche Nummer, gleiche Datei, zwei Einträge."""
+    sid, live = record(tmp_path, seed=1)
+    number = min(live.laps, key=lambda lap: lap["lap_time"])["number"]
+
+    def earlier(meta):
+        entry = next(lap for lap in meta["laps"] if lap["number"] == number)
+        meta["laps"].insert(0, {**entry, "start_time": 1.0, "lap_time": 50.0})
+    edit_meta(tmp_path / sid, earlier)
+    store = SessionStore(tmp_path)
+    best = store.personal_best(META)
+    assert best["lap_time"] == live.best.lap_time
+    lap = store.load_lap(best["session"], best["number"])
+    assert (lap.lap_time, lap.start_time) == (live.best.lap_time, live.best.lap.start_time)
 
 
 def test_live_session_shows_and_saves_alltime(tmp_path):

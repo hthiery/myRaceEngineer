@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import threading
@@ -14,7 +13,7 @@ from pathlib import Path
 
 from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
-from myraceengineer.recorder import load_lap
+from myraceengineer.recorder import lap_entry, load_lap, read_session
 from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3
@@ -385,7 +384,7 @@ class SessionStore:
             meta_file = d / "session.json"
             if not meta_file.is_file():
                 continue
-            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            meta = read_session(d)
             sessions.append(
                 {
                     "id": d.name,
@@ -416,11 +415,12 @@ class SessionStore:
         for s in self.list_sessions():
             if s["id"] == exclude:
                 continue
-            other = json.loads((self.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+            other = read_session(self.base_dir / s["id"])
             if not _same_combo(meta, other):
                 continue
             for lap in other.get("laps", []):
-                if lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"]):
+                if (lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"])
+                        and lap_entry(other, lap.get("file")) is lap):  # sonst ist die Datei schon überschrieben
                     best = {"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"],
                             "started": other.get("started")}
         saved = self._saved_best(meta)
@@ -433,9 +433,9 @@ class SessionStore:
         base = self.base_dir / ALLTIME_DIR
         for file in sorted(base.glob("*/session.json")) if base.is_dir() else []:
             try:
-                other = json.loads(file.read_text(encoding="utf-8"))
+                other = read_session(file.parent)
                 lap = other["laps"][0]
-                if _same_combo(meta, other) and (file.parent / lap["file"]).is_file():
+                if lap.get("valid") and _same_combo(meta, other) and (file.parent / lap["file"]).is_file():
                     return {"session": f"{ALLTIME_DIR}/{file.parent.name}", "number": lap["number"],
                             "lap_time": lap["lap_time"], "started": other.get("started"),
                             "source": other.get("source"), "dir": file.parent}
@@ -456,7 +456,7 @@ class SessionStore:
 
     def _save_alltime(self, meta: dict, best: dict, folder: Path | None) -> None:
         source = self.base_dir / best["session"]
-        other = json.loads((source / "session.json").read_text(encoding="utf-8"))
+        other = read_session(source)
         entry = next(l for l in other["laps"] if l["number"] == best["number"] and l["lap_time"] == best["lap_time"])
         if folder is None:
             ids = f"{meta.get('track_id') or 0}_{meta.get('car_id') or 0}"
@@ -477,7 +477,7 @@ class SessionStore:
         for s in self.list_sessions():
             if s["id"] == exclude:
                 continue
-            other = json.loads((self.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+            other = read_session(self.base_dir / s["id"])
             if not _same_combo(meta, other):
                 continue
             usage += [(other.get("started") or s["id"], lap["number"], lap["fuel"])
@@ -493,7 +493,7 @@ class SessionStore:
             folder = next((d for d in (self.base_dir / ALLTIME_DIR).iterdir() if d.name == name), None)
             if folder is None:
                 raise KeyError(session_id)
-            return load_lap(folder / json.loads((folder / "session.json").read_text(encoding="utf-8"))["laps"][0]["file"])
+            return load_lap(folder / read_session(folder)["laps"][0]["file"])
         return load_lap(_lap_file(self.session_dir(session_id), number))
 
     def trace(self, session_id: str, number: int) -> LapTrace:
@@ -501,8 +501,8 @@ class SessionStore:
         if session_id.startswith(f"{ALLTIME_DIR}/"):
             return LapTrace.from_lap(self.load_lap(session_id, number))
         file = _lap_file(self.session_dir(session_id), number)
-        meta = json.loads((file.parent / "session.json").read_text(encoding="utf-8"))
-        entry = next((l for l in meta.get("laps", []) if l.get("file") == file.name), {})
+        meta = read_session(file.parent)
+        entry = lap_entry(meta, file.name) or {}
         return self._trace(file, _lap_state(file, entry))
 
     def _trace(self, file: Path, state: tuple) -> LapTrace:
@@ -511,7 +511,7 @@ class SessionStore:
     def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
         """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet."""
         d = self.session_dir(session_id)
-        meta = json.loads((d / "session.json").read_text(encoding="utf-8"))
+        meta = read_session(d)
         cuts = sector_cuts(sectors or meta.get("sector_starts") or DEFAULT_SECTORS)
         laps = []
         for entry in meta.get("laps", []):
@@ -552,7 +552,7 @@ def lap_stats(laps: list[dict], theoretical_best: float | None = None) -> dict:
     consistency: Standardabweichung der Rundenzeiten ohne Ausreißer (Runden mehr als 5 %
     über der Bestzeit, z. B. Verkehr), in Sekunden – je kleiner, desto gleichmäßiger.
     """
-    times = [l["lap_time"] for l in laps if l.get("valid") and l.get("lap_time")]
+    times = [l["lap_time"] for l in laps if l.get("valid") and (l.get("lap_time") or 0) > 0]
     fuel = [l["fuel"] for l in laps if l.get("fuel")]
     result = {"valid_laps": len(times), "average": None, "median": None, "consistency": None,
               "potential": None, "fuel_per_lap": sum(fuel) / len(fuel) if fuel else None,

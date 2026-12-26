@@ -138,11 +138,26 @@ def _opt(value: str | None, kind):
         return None
 
 
+def read_session(folder: Path) -> dict:
+    """Liest session.json. Ältere Aufzeichnungen können Runden mit negativer Zeit enthalten; die gelten als unvollständig."""
+    meta = json.loads((Path(folder) / "session.json").read_text(encoding="utf-8"))
+    laps = meta.get("laps") or []
+    if any((l.get("lap_time") or 0) < 0 for l in laps):
+        meta["laps"] = laps = [{**l, "lap_time": None, "complete": False, "valid": False} if (l.get("lap_time") or 0) < 0 else l
+                               for l in laps]
+        meta["best_lap"] = min((l["lap_time"] for l in laps if l.get("valid") and l.get("lap_time")), default=None)
+    return meta
+
+
+def lap_entry(meta: dict, file: str) -> dict | None:
+    """Eintrag zu einer Datei. Zählt iRacing nach einem Wechsel der Session neu, überschreibt die spätere Runde die frühere."""
+    return next((l for l in reversed(meta.get("laps", [])) if l.get("file") == file), None)
+
+
 def load_lap(file: Path) -> Lap:
     """Liest eine gespeicherte Runde wieder ein (Rundenzeit/Status aus session.json)."""
     file = Path(file)
-    meta = json.loads((file.parent / "session.json").read_text(encoding="utf-8"))
-    entry = next((l for l in meta["laps"] if l["file"] == file.name), None)
+    entry = lap_entry(read_session(file.parent), file.name)
     samples: list[TelemetrySample] = []
     with file.open(newline="", encoding="utf-8") as fh:
         for row in csv.DictReader(fh):

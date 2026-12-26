@@ -63,6 +63,20 @@ def test_pit_lap_is_not_valid():
     assert lap.complete and lap.pit and not lap.valid
 
 
+@pytest.mark.parametrize("pct", [0.001, 0.6])
+def test_session_change_near_the_line_is_no_lap(pct):
+    """Wechsel zum Rennen kurz vor Schluss einer Runde: Die Zeit springt zurück, das Auto steht hinter der Linie."""
+    det = LapDetector()
+    for t, p in ((2384.0, 0.99), (2385.0, 0.01), (2430.0, 0.5), (2481.0, 0.97)):
+        det.feed(sample(t, p))
+    assert det.feed(sample(5.0, pct, lap=0)) is None
+    assert det.current.start_time is None and len(det.current.samples) == 1
+    assert det.feed(sample(60.0, 0.98)) is None
+    assert not det.feed(sample(61.0, 0.02, lap=1)).complete
+    det.feed(sample(150.0, 0.98))
+    assert det.feed(sample(151.0, 0.02, lap=2)).lap_time == pytest.approx(90.0)
+
+
 def test_reference_delta_is_zero_against_itself():
     lap = run_laps(2)[0]
     ref = ReferenceLap(lap)

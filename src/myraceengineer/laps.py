@@ -31,7 +31,7 @@ class Lap:
     @property
     def valid(self) -> bool:
         """Vollständig, ohne Boxengasse und ohne Incident (z. B. Abkürzen) – taugt als Referenz."""
-        return self.complete and not self.pit and self.lap_time is not None and self.incidents == 0
+        return self.complete and not self.pit and self.lap_time is not None and self.lap_time > 0 and self.incidents == 0
 
 
 def _crossing_time(prev: TelemetrySample, nxt: TelemetrySample) -> float:
@@ -61,6 +61,10 @@ class LapDetector:
 
         if self.current is None:
             self._begin(s, start_time=s.session_time if s.lap_dist_pct < _START_TOLERANCE else None)
+        elif s.session_time < prev.session_time:
+            # Reset / neue Session: laufende Runde verwerfen. Zuerst prüfen: Der Sprung vom Rundenende in die
+            # Box oder Startaufstellung sieht sonst wie eine Zielüberfahrt aus und ergibt eine negative Zeit.
+            self._begin(s, start_time=None)
         elif self._crossed_line(prev, s):
             finished = self.current
             crossing = _crossing_time(prev, s)
@@ -68,9 +72,6 @@ class LapDetector:
                 finished.complete = True
                 finished.lap_time = crossing - finished.start_time
             self._begin(s, start_time=crossing)
-        elif s.session_time < prev.session_time:
-            # Reset / neue Session: laufende Runde verwerfen
-            self._begin(s, start_time=None)
 
         self.current.samples.append(s)
         self.current.pit |= s.on_pit_road

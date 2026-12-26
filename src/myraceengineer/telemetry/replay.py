@@ -7,7 +7,6 @@ Aufzeichnungen unterscheiden. Gegner, Sprit und Incidents sind simuliert.
 
 from __future__ import annotations
 
-import json
 import random
 import time
 from bisect import bisect_right
@@ -16,6 +15,7 @@ from dataclasses import replace
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.laps import Lap
+from myraceengineer.recorder import read_session
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.telemetry.simulated import LAUNCH_S, RACE_EVENTS, SIM_LAP_TIME, Scenario, SimulatedSource
 
@@ -34,7 +34,7 @@ def recorded_tracks(store: SessionStore) -> list[dict]:
     """Strecken (je Auto) mit mindestens einer gültigen Runde, zuletzt gefahrene zuerst."""
     combos: dict[tuple, dict] = {}
     for s in store.list_sessions():  # neueste zuerst
-        meta = json.loads((store.base_dir / s["id"] / "session.json").read_text(encoding="utf-8"))
+        meta = read_session(store.base_dir / s["id"])
         valid = [(lap["lap_time"], s["id"], lap["number"]) for lap in meta.get("laps", [])
                  if lap.get("valid") and lap.get("lap_time")]
         if not valid or not meta.get("track") or not meta.get("track_length_m"):
