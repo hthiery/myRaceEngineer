@@ -473,7 +473,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               <td>„Sektor 2: 3 Zehntel langsamer, insgesamt 5 Zehntel.“</td></tr>
             <tr><td><code>laps</code></td><td>Nach jeder gültigen Runde: Rundenzeit und Abstand zur bisherigen Bestzeit.</td>
               <td>„Runde 4: 1 Minute 29,3. Neue Bestzeit, 7 Zehntel schneller.“</td></tr>
-            <tr><td><code>corners</code></td><td>Nur im <a href="#modes">Coaching</a>: Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
+            <tr><td><code>corners</code></td><td>Von selbst nur im <a href="#modes">Coaching</a>, auf Knopfdruck in jedem Modus: Kurven-Tipps für die Kurven mit dem größten Zeitverlust gegenüber der Referenz
               (eigene Bestzeit oder <a href="#garage61">Garage61-Runde</a>), ab 0,1 s Verlust, höchstens 2 pro Runde.
               Standard: in der <b>nächsten Runde vor der Kurve</b>, so früh, dass der Tipp vor dem Bremspunkt der Referenz
               fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
@@ -586,7 +586,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               <td>“Sector 2: 3 tenths slower, 5 tenths overall.”</td></tr>
             <tr><td><code>laps</code></td><td>After every valid lap: lap time and gap to the previous best lap.</td>
               <td>“Lap 4: 1 minute 29.3. New best lap, 7 tenths faster.”</td></tr>
-            <tr><td><code>corners</code></td><td>Only in <a href="#modes">coaching</a>: corner tips for the corners where you lost the most time against the reference
+            <tr><td><code>corners</code></td><td>On their own only in <a href="#modes">coaching</a>, on demand in every mode: corner tips for the corners where you lost the most time against the reference
               (your best lap or a <a href="#garage61">Garage61 lap</a>), from 0.1 s loss, at most 2 per lap.
               By default in the <b>next lap before the corner</b>, early enough to finish speaking before the reference
               brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
@@ -738,9 +738,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
-            <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände, Wetter), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
-            <tr><td>Qualifying</td><td>Spalte „Quali“ (Standard: wie Training, ohne Discord), keine Kurven-Tipps</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
-            <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter)</td><td>immer eigene Bestzeit</td></tr>
+            <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände, Wetter), Kurven-Tipps nur auf Knopfdruck</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Qualifying</td><td>Spalte „Quali“ (Standard: wie Training, ohne Discord), Kurven-Tipps nur auf Knopfdruck</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter), Kurven-Tipps nur auf Knopfdruck</td><td>immer eigene Bestzeit</td></tr>
             <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Auto</td><td colspan="2">Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
               Training über das Qualifying ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
@@ -753,8 +753,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p><b>Urteil am Ende der Kurve</b> (wenn das Auto wieder fast geradeaus fährt): „Richtig gebremst“, „Zu viel gebremst, 7 km/h zu langsam“ oder „Zu wenig gebremst, 6 km/h zu schnell“.
           Verglichen wird das Tempo am Scheitel mit der Referenz; warst du in der Kurve schneller als sie, war die Bremsung richtig. Passt der
           Bremsdruck nicht zum Tempo, hörst du nur die Abweichung am Scheitel. Das Urteil entfällt, wenn die nächste Bremszone gleich kommt.</p>
-        <p><b>Tipp auf Knopfdruck:</b> Im Coaching kannst du jederzeit den Tipp für die nächste Kurve abfragen, auch wenn sie nicht zu den
-          angesagten gehört. Den Knopf legst du unter Einstellungen → Lenkradknöpfe mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
+        <p><b>Tipp auf Knopfdruck:</b> In jedem Modus kannst du den Tipp für die nächste Kurve abfragen, sobald du eine gültige Vergleichsrunde hast, auch wenn die Kurve nicht zu den
+          angesagten gehört. Von selbst kommen Tipps und das Ergebnis danach nur im Coaching. Den Knopf legst du unter Einstellungen → Lenkradknöpfe mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
           Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Es gehen die ersten 32 Knöpfe pro Gerät. In der
           Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
         <p><b>Vordermann und Hintermann auf Knopfdruck:</b> Zwei weitere Knöpfe sagen in jedem Modus sofort an, wer in der Wertung vor
@@ -773,9 +773,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
-            <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps, weather), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
-            <tr><td>Qualifying</td><td>“Quali” column (default: like practice, without Discord), no corner tips</td><td>your best lap or a Garage61 lap</td></tr>
-            <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather)</td><td>always your own best lap</td></tr>
+            <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps, weather), corner tips only on demand</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Qualifying</td><td>“Quali” column (default: like practice, without Discord), corner tips only on demand</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather), corner tips only on demand</td><td>always your own best lap</td></tr>
             <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Auto</td><td colspan="2">Race or qualifying when iRacing reports such a session, otherwise practice. You always pick coaching yourself. When the weekend moves
               from practice through qualifying to the race, the app follows within about 2 seconds.</td></tr>
@@ -788,8 +788,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p><b>Verdict at the end of the corner</b> (once the car is almost straight again): “Braking was right”, “Too much brake, 7 km/h too slow” or “Not enough brake, 6 km/h too fast”. It
           compares your apex speed with the reference; if you were quicker through the corner, the braking was right. If brake pressure does not
           explain the speed, you only hear the difference at the apex. The verdict is skipped when the next braking zone is close.</p>
-        <p><b>Tip on demand:</b> In coaching you can ask for the tip for the next corner at any time, even if it is not one of the announced
-          ones. Assign the button under Settings → Wheel buttons with “Assign button”: on the wheel, or a function, numpad or navigation key.
+        <p><b>Tip on demand:</b> In every mode you can ask for the tip for the next corner once there is a valid lap to compare with, even if the corner is not one of the announced
+          ones. Only in coaching do tips, and the result afterwards, come on their own. Assign the button under Settings → Wheel buttons with “Assign button”: on the wheel, or a function, numpad or navigation key.
           iRacing still receives the button. The first 32 buttons per device work. The live view also has a “Say the tip” button.</p>
         <p><b>Car ahead and behind on demand:</b> Two more buttons say right away, in every mode, who is ahead of or behind you in the
           standings and by how much, even if the “Gaps” callout is off. In a race this is the gap on track, otherwise the gap between

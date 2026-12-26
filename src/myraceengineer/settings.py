@@ -294,8 +294,8 @@ def _check_callouts(c: dict) -> None:
     for mode, kinds in c.items():
         if not isinstance(kinds, list) or any(k not in CALLOUT_KINDS for k in kinds):
             raise SettingsError(f"callouts.{mode}: Liste aus {', '.join(CALLOUT_KINDS)}")
-        # sortiert, ohne Doppelte; Kurven-Tipps sind im Coaching immer an, in Training und Qualifying gibt es sie nicht
-        c[mode] = [k for k in CALLOUT_KINDS if k in kinds and (k != "corners" or mode == "race")]
+        # sortiert, ohne Doppelte; Kurven-Tipps kommen nur im Coaching von selbst und sind dort immer an
+        c[mode] = [k for k in CALLOUT_KINDS if k in kinds and k != "corners"]
 
 
 def _check_app(a: dict) -> None:

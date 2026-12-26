@@ -1261,8 +1261,6 @@ function renderLive() {
   renderPit(s.pit);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
-  document.getElementById("live-ask-btn").hidden = s.mode !== "coaching";
-  if (s.mode !== "coaching") document.getElementById("live-ask-text").hidden = true;
   document.getElementById("live-briefing").hidden = !s.briefing_text;
   setText("live-briefing-text", s.briefing_text || "");
   renderIncidents(s);

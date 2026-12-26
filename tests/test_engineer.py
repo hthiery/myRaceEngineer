@@ -409,8 +409,26 @@ def test_ask_for_the_next_corner(base_lap):
     assert eng.ask_next_corner() == "Kurve 4: passt, weiter so."
     eng.on_sample(_sample(0.999), 0.1)
     assert eng.ask_next_corner().startswith("Kurve 1:") and 1 in eng._given_next  # über die Linie hinweg
-    eng.configure(callouts={"laps"})
-    assert "nur im Coaching" in eng.ask_next_corner()
+
+
+def test_ask_works_without_automatic_tips(base_lap):
+    """Außerhalb des Coachings: Tipp auf Knopfdruck, von selbst kommt weder Tipp noch Ergebnis."""
+    from dataclasses import replace
+
+    from myraceengineer.laps import ReferenceLap
+
+    eng, said = _engineer(set(), track_length_m=4000.0)
+    ref = ReferenceLap(base_lap)
+    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
+    corners = eng._reference_corners(ref)[1]
+    assert eng.pending_tips == [] and said == []
+    eng.on_sample(_sample(corners[1].apex_pct + 0.01), 0.1)
+    text = eng.ask_next_corner()
+    assert text.startswith("Kurve 3:") and said == [text] and not eng._given
+    for s in (s for s in base_lap.samples if s.lap_dist_pct > corners[1].apex_pct + 0.01):
+        eng.on_sample(replace(s, session_time=s.session_time - base_lap.start_time), 0.1)
+    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
+    assert said == [text]
 
 
 def test_tip_before_line_is_judged_in_the_next_lap(base_lap):

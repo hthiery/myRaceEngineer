@@ -416,13 +416,13 @@ class RaceEngineer:
             self._say(results, PRIO_CORNER, "result")
         if not lap.valid:
             self.pending_tips = []  # nach Box oder Incident nichts Altes wiederholen
-            if whole and coaching:
+            if whole:
                 self._tips_after_incident(lap, previous_best, reference or previous_best, given)
             return
         if "laps" in self.callouts:
             self._lap_callout(lap, previous_best, personal_best, results)
         corner_ref = reference or previous_best
-        if "corners" in self.callouts and corner_ref is not None:
+        if corner_ref is not None:  # auch ohne Tipps von selbst: der Knopf braucht den Vergleich
             self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
             if previous_best is not None and lap.lap_time > previous_best.lap_time * BOTCHED_LAP:
                 self.pending_tips = []
@@ -752,15 +752,13 @@ class RaceEngineer:
         return number in self._given_next or (number in self._given and number not in self._judged)
 
     def ask_next_corner(self) -> str:
-        """Auf Knopfdruck: Tipp für die nächste Kurve, auch wenn sie nicht zu den schlimmsten gehört."""
+        """Auf Knopfdruck, in jedem Modus: Tipp für die nächste Kurve, auch wenn sie nicht zu den schlimmsten gehört."""
         text = self._next_corner_text()
         self._say(text, PRIO_LAP, "corner", answer=True)
         return text
 
     def _next_corner_text(self) -> str:
         t, pct = self._t, self._prev_pct
-        if "corners" not in self.callouts:
-            return t["ask_mode"]
         if self._corner_cache is None or pct is None or not self._compared:
             return t["ask_no_data"]
         _, ref, corners = self._corner_cache
@@ -775,8 +773,9 @@ class RaceEngineer:
         r = self._compared.get(corner.number)
         if r is None:
             return t["ask_no_corner"]
-        (self._given if pct <= corner.apex_pct else self._given_next)[corner.number] = corner  # Ergebnis folgt
-        self._judged -= {corner.number} if pct <= corner.apex_pct else set()
+        if "corners" in self.callouts:  # nur im Coaching folgt das Ergebnis von selbst
+            (self._given if pct <= corner.apex_pct else self._given_next)[corner.number] = corner
+            self._judged -= {corner.number} if pct <= corner.apex_pct else set()
         parts = self._tip_parts(r) if r.time_loss >= EVEN_THRESHOLD else []
         if parts:
             return t["tip"].format(n=corner.number, tips=t["join"].join(parts))
@@ -1213,6 +1212,8 @@ class RaceEngineer:
 
     def _corner_callout(self, lap: Lap, reference: ReferenceLap, own_best: ReferenceLap | None = None) -> None:
         tips = self.corner_tips_for(lap, reference, own_best)
+        if "corners" not in self.callouts:
+            return
         t = self._t
         if self.corner_timing == "after":
             for r, parts in tips:

@@ -255,6 +255,7 @@ def test_mode_validation():
     assert validate({"callouts": {"race": ["laps", "sectors", "laps"]}})["callouts"]["race"] == ["sectors", "laps"]
     # Ältere Einstellungen mit Kurven-Tipps im Training bleiben lesbar
     assert validate({"callouts": {"training": ["laps", "corners"]}})["callouts"]["training"] == ["laps"]
+    assert validate({"callouts": {"race": ["fuel", "corners"]}})["callouts"]["race"] == ["fuel"]  # nur noch auf Knopfdruck
     assert validate({"callouts": {"coaching": ["fuel", "corners"]}})["callouts"]["coaching"] == ["fuel"]
     for bad in ({"mode": {"active": "quatsch"}}, {"callouts": {"coaching": ["quatsch"]}}, {"callouts": {"qualifying": "laps"}}, {"callouts": {"quatsch": []}}):
         with pytest.raises(SettingsError):
