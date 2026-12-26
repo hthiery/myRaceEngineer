@@ -10,7 +10,7 @@ myRaceEngineer ist ein Renningenieur für iRacing. Die Anwendung liest während 
 
 Diese Ziele prägen den Aufbau:
 
-- **Die Telemetrie wartet auf niemanden.** iRacing liefert 60 Messpunkte pro Sekunde. Sprechen und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.
+- **Die Telemetrie wartet auf niemanden.** iRacing liefert 60 Messpunkte pro Sekunde. Sprechen, Speichern und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.
 - **Alles geht auch ohne iRacing.** Simulator und aufgezeichnete Runden liefern dieselben Daten wie iRacing. So lassen sich Demo und Tests auch unter Linux ausführen.
 - **Wenig Abhängigkeiten.** Zur Laufzeit ist nur `pyirsdk` nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.
 - **Ein Fehler beendet nicht die Fahrt.** Fällt ein Nebendienst aus (Stimme, Garage 61, Discord), läuft der Rest weiter. Stürzt die Anwendung ab, startet ein Wächter sie neu.
@@ -115,7 +115,7 @@ Eine echte Session hat immer Vorrang: `begin()` beendet eine laufende Demo und s
 
 | Modul | Aufgabe |
 |---|---|
-| `recorder.py` | Schreibt eine CSV-Datei je Runde und `session.json` |
+| `recorder.py` | Schreibt eine CSV-Datei je Runde und `session.json`, während der Fahrt in einem eigenen Thread (`BackgroundRecorder`) |
 | `analysis.py`, `tracks.py` | Sektoren, Kurven, Rundenvergleich, offizielle Kurvennummern |
 | `garage61.py`, `imports.py` | Runden von Garage 61 laden oder aus Dateien importieren |
 | `discord.py` | Liest den Sprachkanal aus dem lokalen Discord-Client |
@@ -146,6 +146,8 @@ Die Entwickler-Seite (`devtools.py`, `dev.html`, `dev.js`) ist ein eigener Serve
 Die Tray-Anwendung läuft in zwei Prozessen: außen der Wächter, innen die eigentliche Anwendung. Dazu kommt je nach Stimme ein Sprachprozess. `mre live` läuft ohne Wächter.
 
 **Sperren.** `LiveSession` schützt ihren Zustand mit einem einzigen Lock. Die Telemetrie-Schleife schreibt darunter, Webserver und Knöpfe lesen darunter. Auch die Ereignisse gehen unter diesem Lock an den Ingenieur. Er darf deshalb nicht warten: `say()` reiht nur ein.
+
+**Aufzeichnung.** `LiveSession` reicht fertige Runden nur weiter, der Thread `recorder` speichert sie der Reihe nach. Danach prüft er, ob es eine neue Allzeit-Bestzeit ist. Am Ende einer Session wartet `Runtime` bis zu 10 Sekunden, bis alles gespeichert ist. Scheitert eine Runde, steht das im Protokoll, und die Aufzeichnung geht weiter.
 
 **Einstellungen.** `SettingsStore.get()` liefert eine Kopie. `update()` prüft, speichert und ruft danach die Abonnenten auf, und zwar in dem Thread, der die Änderung ausgelöst hat. Langes wie das Laden einer Garage-61-Runde startet der `LiveController` in einem eigenen Thread.
 
@@ -199,6 +201,5 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt. Eine Session 
 
 ## Bekannte Grenzen
 
-- **Speichern in der Telemetrie-Schleife:** `SessionRecorder` schreibt die Runde am Ende jeder Runde direkt in der Schleife und unter dem Lock der Session. Ein langsames Laufwerk hält die Verarbeitung so lange auf.
-- **`session.json` wird direkt überschrieben:** Einstellungen und Bestzeiten entstehen erst in einer Nebendatei und ersetzen dann das Original. Die Sitzungsdatei einer laufenden Aufzeichnung nicht, ein Absturz genau beim Schreiben kann sie beschädigen.
+- **Die letzte Runde kann bei einem Absturz fehlen:** Eine Runde wird erst nach der Ziellinie gespeichert. Stürzt die Anwendung in diesem Moment ab, geht sie verloren.
 - **iRacing nur unter Windows:** Unter Linux laufen Dashboard, Demo, Analyse und Stimme.

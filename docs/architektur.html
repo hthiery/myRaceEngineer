@@ -103,7 +103,7 @@
 <p><img alt="Kontext: myRaceEngineer und die Systeme ringsum" src="img/architektur-kontext.svg" /></p>
 <p>Diese Ziele prägen den Aufbau:</p>
 <ul>
-<li><strong>Die Telemetrie wartet auf niemanden.</strong> iRacing liefert 60 Messpunkte pro Sekunde. Sprechen und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.</li>
+<li><strong>Die Telemetrie wartet auf niemanden.</strong> iRacing liefert 60 Messpunkte pro Sekunde. Sprechen, Speichern und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.</li>
 <li><strong>Alles geht auch ohne iRacing.</strong> Simulator und aufgezeichnete Runden liefern dieselben Daten wie iRacing. So lassen sich Demo und Tests auch unter Linux ausführen.</li>
 <li><strong>Wenig Abhängigkeiten.</strong> Zur Laufzeit ist nur <code>pyirsdk</code> nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.</li>
 <li><strong>Ein Fehler beendet nicht die Fahrt.</strong> Fällt ein Nebendienst aus (Stimme, Garage 61, Discord), läuft der Rest weiter. Stürzt die Anwendung ab, startet ein Wächter sie neu.</li>
@@ -378,7 +378,7 @@
 <tbody>
 <tr>
 <td><code>recorder.py</code></td>
-<td>Schreibt eine CSV-Datei je Runde und <code>session.json</code></td>
+<td>Schreibt eine CSV-Datei je Runde und <code>session.json</code>, während der Fahrt in einem eigenen Thread (<code>BackgroundRecorder</code>)</td>
 </tr>
 <tr>
 <td><code>analysis.py</code>, <code>tracks.py</code></td>
@@ -443,6 +443,7 @@
 <p><img alt="Prozesse und Threads der Tray-Anwendung" src="img/architektur-prozesse.svg" /></p>
 <p>Die Tray-Anwendung läuft in zwei Prozessen: außen der Wächter, innen die eigentliche Anwendung. Dazu kommt je nach Stimme ein Sprachprozess. <code>mre live</code> läuft ohne Wächter.</p>
 <p><strong>Sperren.</strong> <code>LiveSession</code> schützt ihren Zustand mit einem einzigen Lock. Die Telemetrie-Schleife schreibt darunter, Webserver und Knöpfe lesen darunter. Auch die Ereignisse gehen unter diesem Lock an den Ingenieur. Er darf deshalb nicht warten: <code>say()</code> reiht nur ein.</p>
+<p><strong>Aufzeichnung.</strong> <code>LiveSession</code> reicht fertige Runden nur weiter, der Thread <code>recorder</code> speichert sie der Reihe nach. Danach prüft er, ob es eine neue Allzeit-Bestzeit ist. Am Ende einer Session wartet <code>Runtime</code> bis zu 10 Sekunden, bis alles gespeichert ist. Scheitert eine Runde, steht das im Protokoll, und die Aufzeichnung geht weiter.</p>
 <p><strong>Einstellungen.</strong> <code>SettingsStore.get()</code> liefert eine Kopie. <code>update()</code> prüft, speichert und ruft danach die Abonnenten auf, und zwar in dem Thread, der die Änderung ausgelöst hat. Langes wie das Laden einer Garage-61-Runde startet der <code>LiveController</code> in einem eigenen Thread.</p>
 <h3 id="waechter">Wächter</h3>
 <ul>
@@ -519,8 +520,7 @@
     <section>
 <h2 id="bekannte-grenzen">Bekannte Grenzen</h2>
 <ul>
-<li><strong>Speichern in der Telemetrie-Schleife:</strong> <code>SessionRecorder</code> schreibt die Runde am Ende jeder Runde direkt in der Schleife und unter dem Lock der Session. Ein langsames Laufwerk hält die Verarbeitung so lange auf.</li>
-<li><strong><code>session.json</code> wird direkt überschrieben:</strong> Einstellungen und Bestzeiten entstehen erst in einer Nebendatei und ersetzen dann das Original. Die Sitzungsdatei einer laufenden Aufzeichnung nicht, ein Absturz genau beim Schreiben kann sie beschädigen.</li>
+<li><strong>Die letzte Runde kann bei einem Absturz fehlen:</strong> Eine Runde wird erst nach der Ziellinie gespeichert. Stürzt die Anwendung in diesem Moment ab, geht sie verloren.</li>
 <li><strong>iRacing nur unter Windows:</strong> Unter Linux laufen Dashboard, Demo, Analyse und Stimme.</li>
 </ul>
     </section>
