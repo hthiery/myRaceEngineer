@@ -61,6 +61,7 @@ TEXT = {
         "decimal": ",",
         "join": ", ",
         "ready": "Funk steht. Viel Erfolg.",
+        "radio_check": "Funk steht. Ich kann dich laut und deutlich hören.",  # ganze Sätze: ein einzelnes Wort klingt abgehackt
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
@@ -316,6 +317,7 @@ TEXT = {
         "decimal": ".",
         "join": ", ",
         "ready": "Radio check. Good luck out there.",
+        "radio_check": "Radio is working. I hear you loud and clear.",
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
         "incident": "{cause}, now {total} {word}. Lap won't count.",
@@ -566,6 +568,8 @@ VARIANTS = {
         "fuel_laps": ["Sprit reicht für {laps} Runden.", "Im Tank sind noch {laps} Runden."],
         "fuel_low": ["Sprit wird knapp, nur noch {laps} Runden."],
         "ready": ["Funkcheck. Ich bin bereit, viel Erfolg.", "Funk ist an. Gute Fahrt.", "Funk steht. Dann mal los."],
+        "radio_check": ["Verbindung steht. Wir können dich hören.", "Laut und deutlich. Wir sind startklar.",
+                        "Die Box hört dich. Alles klar."],  # weiches Ende: nach „t“ entstünde vor dem Namen eine Pause
     },
     "en": {
         "sector_even": ["Sector {n}: same pace.", "Sector {n}: no change.", "Sector {n}: on target."],
@@ -609,6 +613,8 @@ VARIANTS = {
         "fuel_laps": ["Fuel is good for {laps} laps.", "{laps} laps of fuel left."],
         "fuel_low": ["Fuel is getting low, only {laps} laps left."],
         "ready": ["Radio check. Ready when you are.", "Radio is up. Have a good one.", "Radio check. Let's go."],
+        "radio_check": ["Connection is good. We can hear you.", "Loud and clear. We are ready.",
+                        "The pit wall hears you. All good here."],
     },
 }
 

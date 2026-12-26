@@ -19,6 +19,7 @@ from myraceengineer.feed import feed, make_engineer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
+from myraceengineer.phrases import Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
@@ -30,10 +31,13 @@ from myraceengineer.voice.speaker import NullSpeaker
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
     """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen. test.on_air() sagt, ob diese gerade zu hören ist."""
     own: list = []
+    phrases: dict[tuple[str, bool], Phrases] = {}  # merken sich den letzten Satz
 
     def test(text: str | None = None, upset: bool = False) -> None:
         v = store.get()["voice"]
-        text = text or address("Funkcheck." if v["lang"] == "de" else "Radio check.", v["driver"], end=True)
+        if not text:
+            key = (v["lang"], v["varied"])
+            text = address(phrases.setdefault(key, Phrases(*key))["radio_check"], v["driver"], end=True)
         speaker = current_speaker()
         if speaker is not None and not isinstance(speaker, NullSpeaker):
             speaker.say(text, priority=3, upset=upset)
