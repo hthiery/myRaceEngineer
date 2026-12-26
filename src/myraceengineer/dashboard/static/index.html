@@ -20,12 +20,16 @@
       <button type="button" id="quiet-now" class="quiet-now" data-i18n-title="live.quietEnd" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg><span data-i18n="live.quiet"></span></button>
       <div id="on-air" class="on-air" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><span data-i18n="live.onAir"></span></div>
     </div>
-    <div id="mode-switch" class="segmented" role="radiogroup" data-i18n-title="mode.title" hidden>
-      <button type="button" role="radio" data-mode="training" data-i18n="mode.training"></button>
-      <button type="button" role="radio" data-mode="qualifying" data-i18n="mode.qualifying"></button>
-      <button type="button" role="radio" data-mode="race" data-i18n="mode.race"></button>
-      <button type="button" role="radio" data-mode="coaching" data-i18n="mode.coaching"></button>
-      <button type="button" role="radio" data-mode="auto" data-i18n="mode.auto"></button>
+    <div id="mode-switch" class="segmented" role="group" data-i18n-title="mode.title" hidden>
+      <span id="mode-label" class="sr-only" data-i18n="mode.label"></span>
+      <select id="mode-select" aria-labelledby="mode-label">
+        <option value="" hidden></option>
+        <option value="auto"></option>
+        <option value="training" data-i18n="mode.training"></option>
+        <option value="qualifying" data-i18n="mode.qualifying"></option>
+        <option value="race" data-i18n="mode.race"></option>
+      </select>
+      <button type="button" id="mode-coaching" aria-pressed="false" data-i18n="mode.coaching"></button>
     </div>
     <div class="tools">
       <button id="lang-toggle" class="icon-btn" data-i18n-title="lang.toggle">DE</button>
