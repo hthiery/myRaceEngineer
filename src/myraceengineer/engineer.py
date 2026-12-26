@@ -94,7 +94,8 @@ COMMENT_AFTER_S = 2.5  # s nach dem Kontakt: erst das Auto wieder im Griff haben
 OWN_TEXT_SHARE = 0.5  # so oft kommt ein eigener Text statt eines eingebauten
 COMMENT_UNTIL_S = 8.0  # danach nicht mehr
 OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
-FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt
+FUEL_LOW_LAPS = 2.5  # darunter wird gewarnt, nach jeder Runde
+FUEL_EVERY_LAPS = 5  # sonst nur bei Neuem und spätestens nach so vielen Runden
 
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 EVEN_THRESHOLD = 0.05  # s
@@ -149,6 +150,15 @@ def spoken_name(name: str) -> str:
 def _effort(time_s: list[float], brake: list[float], a: int, b: int) -> float:
     """Bremsdruck mal Zeit zwischen zwei Messpunkten."""
     return sum(brake[i] * (time_s[i + 1] - time_s[i]) for i in range(a, min(b, len(time_s) - 1)))
+
+
+def _fuel_enough(fuel: dict) -> bool | None:
+    """Reicht der Sprit bis ins Ziel? None ohne bekanntes Ziel."""
+    return None if fuel.get("to_add") is None else fuel["to_add"] <= 0
+
+
+def _fuel_low(fuel: dict) -> bool:
+    return fuel["laps_left"] < FUEL_LOW_LAPS and not _fuel_enough(fuel)  # kurz vor dem Ziel ist wenig Sprit richtig
 
 
 def address(text: str, driver: str, end: bool = False) -> str:
@@ -215,6 +225,7 @@ class RaceEngineer:
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
         self.history: deque[dict] = deque(maxlen=history)
         self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
+        self._fuel_said: tuple[int, bool | None, float] | None = None  # letzte Spritansage: Runde, reicht es, Reichweite
         self.brake_cue = None  # Klang am Bremspunkt der Referenz (voice/cue.py), nur im Coaching
         self.brake_lead = 0.3
         self._brake_ref: ReferenceLap | None = None  # Runde, zu der _brake_points gehört
@@ -415,8 +426,8 @@ class RaceEngineer:
                 self.pending_tips = []
             else:
                 self._corner_callout(lap, corner_ref, previous_best)
-        if "fuel" in self.callouts and fuel:
-            self._fuel_callout(fuel)
+        if "fuel" in self.callouts and fuel and not self.quiet and self._fuel_news(lap.number, fuel) and self._fuel_callout(fuel):
+            self._fuel_said = lap.number, _fuel_enough(fuel), fuel["laps_left"]
 
     def _coach_brake(self, s: TelemetrySample, ref: ReferenceLap) -> None:
         """Im Coaching: Signal am Bremspunkt der Referenz und nach der Kurve ein Urteil über die Bremsung."""
@@ -1101,14 +1112,23 @@ class RaceEngineer:
         if events and "weather" in self.callouts:
             self._say(" ".join(self.weather_text(e, w) for e in events), PRIO_WEATHER, "weather")
 
-    def _fuel_callout(self, fuel: dict) -> None:
+    def _fuel_news(self, lap: int, fuel: dict) -> bool:
+        """Lohnt sich eine Spritansage? Beim ersten Wert, wenn es knapp ist, nach dem Tanken und wenn sich "reicht" ändert, sonst ab und zu."""
+        if self._fuel_said is None or fuel.get("laps_left") is None:
+            return True
+        said_lap, enough, left = self._fuel_said
+        return (_fuel_low(fuel) or _fuel_enough(fuel) != enough or fuel["laps_left"] > left + 1
+                or not 0 <= lap - said_lap < FUEL_EVERY_LAPS)  # kleinere Rundenzahl: neue Session
+
+    def _fuel_callout(self, fuel: dict) -> bool:
+        """Sprit ansagen; False, wenn es nichts zu sagen gab."""
         t = self._t
         if fuel.get("laps_left") is None:
-            return  # noch keine gemessene Runde
+            return False  # noch keine gemessene Runde
         if "pit" in self.callouts and pit_stage(fuel, 1.0) is not None:
-            return  # gleich kommt die Ansage zur Box, mit der Spritmenge
+            return False  # gleich kommt die Ansage zur Box, mit der Spritmenge
         laps = num(fuel["laps_left"], 1, self.lang)
-        low = fuel["laps_left"] < FUEL_LOW_LAPS
+        low = _fuel_low(fuel)
         text = t["fuel_low" if low else "fuel_laps"].format(laps=laps)
         if low:
             text = address(text, self.driver)
@@ -1116,6 +1136,7 @@ class RaceEngineer:
         if to_add is not None and (to_add > 0 or not low):
             text += " " + (t["fuel_ok"] if to_add <= 0 else t["fuel_short"].format(l=num(to_add, 1, self.lang)))
         self._say(text, PRIO_FUEL, "fuel")
+        return True
 
     def corner_tips_for(self, lap: Lap, reference: ReferenceLap,
                         own_best: ReferenceLap | None = None) -> list[tuple[CornerComparison, list[str]]]:

@@ -477,8 +477,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
               Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 5 m Unterschied oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
               <td>„Kurve 3: 10 Meter später bremsen, 6 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als vorher, Bremspunkt gut.“</td></tr>
-            <tr><td><code>fuel</code></td><td>Nach jeder Runde: Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
-              bis ins Ziel fehlen (mit 0,3 Runden Reserve). Unter 2,5 Runden kommt eine Warnung. Gemessen werden Runden ohne Box
+            <tr><td><code>fuel</code></td><td>Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
+              bis ins Ziel fehlen (mit 0,3 Runden Reserve). Angesagt wird, sobald der Verbrauch feststeht, wenn sich „reicht“ und „reicht nicht“ ändert, nach dem Tanken und sonst alle 5 Runden. Reicht es nicht bis ins Ziel, kommt unter 2,5 Runden nach jeder Runde eine Warnung. Gemessen werden Runden ohne Box
               und ohne Nachtanken, gemittelt über die letzten 5.</td>
               <td>„Sprit für 6,5 Runden. Bis ins Ziel fehlen 4,2 Liter.“</td></tr>
             <tr><td><code>contact</code></td><td>Ab Werk in allen Modi aus; der Ton ist trocken oder deftig; deftig spricht die Stimme schneller und aufgebrachter. Etwa 3 Sekunden nach einem Kontakt mit einem anderen Auto, sobald du wieder auf der Strecke bist.</td>
@@ -586,8 +586,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
               Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 5 m off, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
               <td>“Turn 3: brake 10 metres later, 6 km/h more at the apex.” … “Turn 3: 2 tenths better than before, good brake point.”</td></tr>
-            <tr><td><code>fuel</code></td><td>After every lap: range in laps and – in timed or lap races – how many litres are
-              missing to the finish (with 0.3 laps reserve). Below 2.5 laps you get a warning. Measured on laps without pit stop
+            <tr><td><code>fuel</code></td><td>Range in laps and – in timed or lap races – how many litres are
+              missing to the finish (with 0.3 laps reserve). It is announced once the consumption is known, when “enough” changes to “not enough” or back, after refuelling, and otherwise every 5 laps. If it does not last to the finish, you get a warning after every lap below 2.5 laps. Measured on laps without pit stop
               or refuelling, averaged over the last 5.</td>
               <td>“Fuel for 6.5 laps. 4.2 litres short to the finish.”</td></tr>
             <tr><td><code>contact</code></td><td>Off by default in all modes; the tone is dry or blunt; blunt is spoken faster and angrier. About 3 seconds after contact with another car, once you are back on track.</td>
