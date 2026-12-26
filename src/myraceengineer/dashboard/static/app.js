@@ -1593,6 +1593,8 @@ function fillSettings() {
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
   devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
+  const { version } = settingsUI.data;  // fehlt bei einem älteren Server
+  document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
 }
 

@@ -136,7 +136,6 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 /* fünf Modi, davon einer mit "Auto: Coaching": auf 1366 px soll die Kopfzeile einzeilig bleiben */
 @media (max-width: 1500px) {
   .topbar { column-gap: 14px; }
-  #app-version { display: inline-block; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 }
 .segmented:not([hidden]) + .tools { margin-left: 0 !important; }
 .tools { margin-left: auto; display: flex; gap: 6px; }
