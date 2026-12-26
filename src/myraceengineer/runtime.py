@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 from myraceengineer.analysis import SessionStore
@@ -16,6 +17,7 @@ from myraceengineer.discord import DiscordLink
 from myraceengineer.engineer import address
 from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
+from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
@@ -136,7 +138,9 @@ class Runtime:
     def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller
         if controller is not None:  # ohne Session spricht niemand
-            controller.engineer.on_discord(events)
+            known = self.store.get()["friends"]["list"]
+            friends = [find_discord(known, e.id, e.names or (e.name,)) for e in events]
+            controller.engineer.on_discord([replace(e, name=short_name(f) or e.name) if f else e for e, f in zip(events, friends)])
 
     @property
     def on_air(self) -> bool:

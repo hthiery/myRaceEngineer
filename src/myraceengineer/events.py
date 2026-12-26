@@ -141,3 +141,5 @@ class FriendLap:
 class DiscordEvent:
     kind: DiscordKind
     name: str = ""  # leer bei "channel": Kanal gewechselt
+    id: str = ""  # Discord-ID, nur bei "joined" und "left"
+    names: tuple[str, ...] = ()  # alle Namen, unter denen ein Freund zugeordnet sein kann

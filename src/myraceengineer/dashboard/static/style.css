@@ -385,13 +385,14 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 #fr-table { max-height: max(180px, calc(100vh - 500px)); overflow-y: auto; }
 #fr-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
 #fr-table :is(th, td) { padding: 4px 14px 4px 0; text-align: left; }
-#fr-table :is(th, td):is(:nth-child(5), :nth-child(6)) { text-align: center; }
+#fr-table :is(th, td):is(:nth-child(6), :nth-child(7)) { text-align: center; }
 #fr-table td label { display: block; padding: 6px; cursor: pointer; }
 #fr-table td label input { accent-color: var(--series-1); width: 16px; height: 16px; vertical-align: middle; }
 #fr-table input[type="text"] { width: 100%; min-width: 110px; }
-#fr-table :is(th, td):nth-child(1) { width: 18%; }
-#fr-table :is(th, td):nth-child(2) { width: 29%; }
-#fr-table :is(th, td):nth-child(4) { width: 20%; }
+#fr-table :is(th, td):nth-child(1) { width: 16%; }
+#fr-table :is(th, td):nth-child(2) { width: 23%; }
+#fr-table :is(th, td):nth-child(4) { width: 15%; }
+#fr-table :is(th, td):nth-child(5) { width: 19%; }
 #fr-table .fr-g61 { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .friend-icon { margin-right: 6px; color: var(--me); }
 .friend-add { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
@@ -745,6 +746,10 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #dc-members { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
 #dc-members li { flex: 0 1 auto; min-width: 3em; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; color: var(--text-secondary); }
 #dc-members .is-speaking { flex-shrink: 0; border-color: var(--good, #1a7f37); color: var(--text-primary); }
+.dc-avatar { width: 1.3em; height: 1.3em; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: -0.28em; }
+.fr-discord { display: flex; align-items: center; }
+.fr-avatar:empty { display: none; }
+.fr-avatar .dc-avatar { width: 26px; height: 26px; margin-right: 8px; vertical-align: middle; }
 #dc-members .icon { width: 1em; height: 1em; margin-left: 4px; }
 
 /* Am Rechner passt alles auf eine Bildschirmseite; nur lange Listen scrollen in sich */
