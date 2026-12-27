@@ -24,18 +24,50 @@ class Stint:
     driver: str  # "" = kein Fahrer eingetragen
     start: float
     end: float
-    early: bool = False  # nach Tankfüllung: endet wegen der Pflichtstopps, bevor der Tank leer ist
+    tank: bool = False  # endet, weil der Tank leer ist
 
 
 def plan(cfg: dict, total_s: float | None, tank_s: float | None = None, past: Sequence[Stint] = (),
          left_at: float | None = None) -> list[Stint]:
     """Stints des Rennens; leer, wenn es nichts zu planen gibt. cfg: Bereich "stints" der Einstellungen.
 
-    Der Rest zählt nur nach Tankfüllung, siehe _by_fuel()."""
+    tank_s: so lange reicht ein voller Tank, unbekannt gilt die eingetragene Stintlänge. past und left_at zählen nur, wenn
+    moves() stimmt: gefahrene Stints, und wann der Tank des laufenden leer ist."""
     if not total_s:
         return []
-    stints = _by_fuel(cfg, total_s, tank_s, past, left_at) if cfg["stint_by"] == "fuel" else _by_time(cfg, total_s)
+    if cfg["rows"]:
+        stints = _by_rows(cfg, total_s, tank_s, past, left_at)
+    else:
+        stints = _by_fuel(cfg, total_s, tank_s, past, left_at) if cfg["stint_by"] == "fuel" else _by_time(cfg, total_s)
     return stints if len(stints) > 1 else []
+
+
+def moves(cfg: dict) -> bool:
+    """Verschiebt sich der Rest des Plans, wenn ein Stint länger oder kürzer war? Nur feste Wechselzeiten bleiben stehen."""
+    return bool(cfg["rows"]) or cfg["stint_by"] == "fuel"
+
+
+def _tank(cfg: dict, tank_s: float | None) -> float:
+    return max(MIN_TANK_S, tank_s or cfg["stint_minutes"] * 60.0)
+
+
+def table(cfg: dict, tank_s: float | None = None, past: Sequence[Stint] = (), left_at: float | None = None) -> list[Stint]:
+    """Die selbst eingetragenen Stints hintereinander, ohne Rücksicht auf die Rennlänge."""
+    stints = list(past)
+    for i, row in enumerate(cfg["rows"][len(past):]):
+        start, tank = stints[-1].end if stints else 0.0, not row["minutes"]
+        end = start + (_tank(cfg, tank_s) if tank else row["minutes"] * 60.0)
+        stints.append(Stint(row["driver"], start, left_at if tank and i == 0 and left_at is not None else end, tank))
+    return stints
+
+
+def _by_rows(cfg: dict, total_s: float, tank_s: float | None, past: Sequence[Stint], left_at: float | None) -> list[Stint]:
+    """Wie table(), aber bis ins Ziel: Was danach käme, entfällt; reichen die Zeilen nicht, fährt der Letzte weiter."""
+    stints = [s for i, s in enumerate(table(cfg, tank_s, past, left_at)) if i < len(past) or s.start < total_s]
+    if len(stints) == len(past):  # mehr Stopps als Zeilen
+        stints.append(Stint(past[-1].driver, past[-1].end, total_s))
+    stints[-1] = replace(stints[-1], end=max(stints[-1].start, total_s))
+    return stints
 
 
 def _by_time(cfg: dict, total_s: float) -> list[Stint]:
@@ -57,21 +89,20 @@ def _by_time(cfg: dict, total_s: float) -> list[Stint]:
 
 
 def _by_fuel(cfg: dict, total_s: float, tank_s: float | None, past: Sequence[Stint], left_at: float | None) -> list[Stint]:
-    """Jeder Stint dauert, bis der Tank leer ist. tank_s: so lange reicht ein voller, unbekannt gilt die eingetragene Stintlänge.
-    past: gefahrene Stints, left_at: wann der Tank des laufenden leer ist."""
+    """Jeder Stint dauert, bis der Tank leer ist."""
     start = past[-1].end if past else 0.0
-    step = max(MIN_TANK_S, tank_s or cfg["stint_minutes"] * 60.0)
+    step = _tank(cfg, tank_s)
     first = start + step if left_at is None else left_at
-    ends, early = [], False
+    ends, tank = [], True
     while first < total_s:  # auch kurz vor dem Ziel: ohne Sprit geht es nicht weiter
         ends.append(first)
         first += step
     missing = cfg["stops"] - len(past)
     if missing > len(ends):  # mehr Pflichtstopps als Tankstopps: gleich lange, kürzere Stints
-        length, early = max(0.0, total_s - start) / (missing + 1), True
+        length, tank = max(0.0, total_s - start) / (missing + 1), False
         ends = [start + length * (i + 1) for i in range(missing)]
     edges = [start, *ends, max(start, total_s)]
-    return [*past, *(Stint(_driver(cfg["drivers"], len(past) + i), a, b, early) for i, (a, b) in enumerate(zip(edges, edges[1:])))]
+    return [*past, *(Stint(_driver(cfg["drivers"], len(past) + i), a, b, tank) for i, (a, b) in enumerate(zip(edges, edges[1:])))]
 
 
 def _driver(drivers: list[str], i: int) -> str:
@@ -101,7 +132,7 @@ class StintWatcher:
         self._key: tuple | None = None
         self._now = 0.0
         self._done = 0  # erledigte Wechsel und Stopps
-        self._past: list[Stint] = []  # nach Tankfüllung: so wurden die erledigten Stints wirklich gefahren
+        self._past: list[Stint] = []  # so wurden die erledigten Stints wirklich gefahren
         self._told: set[str] = set()
         self._was_in_pits = True  # wer in der Box losfährt, hat noch nicht gestoppt
 
@@ -115,33 +146,34 @@ class StintWatcher:
         self._now = t
         cfg = self.override or cfg
         entered, self._was_in_pits = in_pits and not self._was_in_pits, in_pits
-        by_fuel = cfg["stint_by"] == "fuel"
+        moving = moves(cfg)
         left_at = None if left_s is None or in_pits else t + left_s  # in der Box wird vielleicht noch getankt
 
         def planned() -> list[Stint]:
-            return plan(cfg, total_s, tank_s, self._past, left_at) if by_fuel else plan(cfg, total_s)
+            return plan(cfg, total_s, tank_s, self._past, left_at) if moving else plan(cfg, total_s)
 
         stints = planned() if cfg["enabled"] else []
         if not stints:
             self.view = None
-            if not (cfg["enabled"] and by_fuel):  # die Reichweite schwankt, der Plan kommt vielleicht gleich wieder
+            if not (cfg["enabled"] and moving):  # die Reichweite schwankt, der Plan kommt vielleicht gleich wieder
                 self._key = None
             return []
         events: list[StintEvent] = []
         if running:
             # Nur die Einstellungen: In Rennen nach Runden verschieben sich die Zeiten mit jeder Rundenzeit.
-            key = tuple(str(cfg[k]) for k in ("drivers", "stint_by", "stint_minutes", "change_minutes", "stops"))
+            key = tuple(str(cfg[k]) for k in ("drivers", "stint_by", "stint_minutes", "change_minutes", "stops", "rows"))
             if key != self._key:
-                self._key, self._told, self._past = key, set(), []
-                stints = plan(cfg, total_s, tank_s) or stints  # was schon vorbei ist, geht von vollen Tanks aus
-                self._done = sum(t > s.end + JOINED_LATE_S for s in stints[:-1])
-                if by_fuel:
+                replanned = self._key is not None and bool(cfg["rows"])
+                self._key, self._told = key, set()
+                if not replanned:  # sonst im Rennen umgeplant: gefahrene Stints bleiben, wie sie waren
+                    stints = plan(cfg, total_s, tank_s) or stints  # was schon vorbei ist, geht von vollen Tanks aus
+                    self._done = sum(t > s.end + JOINED_LATE_S for s in stints[:-1])
                     self._past = stints[:self._done]
                     stints = planned() or stints
                 if not self._done:
                     swap = next((b for a, b in zip(stints, stints[1:]) if self._swap(a, b)), None)
                     first = swap or stints[1]
-                    if swap or not by_fuel or cfg["stops"]:  # reine Tankstopps sagt schon die Boxenstrategie an
+                    if swap or not stints[0].tank or cfg["stops"]:  # reine Tankstopps sagt schon die Boxenstrategie an
                         events.append(StintEvent("plan", first.driver if swap else "", minutes=round(first.start / 60),
                                                  count=sum(self._swap(a, b) for a, b in zip(stints, stints[1:])) if swap else len(stints) - 1))
             self._done = min(self._done, len(stints) - 1)
@@ -160,17 +192,16 @@ class StintWatcher:
         now, after = stints[self._done], stints[self._done + 1]
         swap, window = self._swap(now, after), cfg["window_laps"] * lap
         # Als Stopp zählt jeder Boxenbesuch, als Fahrerwechsel erst einer in der zweiten Hälfte: vorher war es eine Reparatur.
-        # Nach Tankfüllung gilt das auch für den Tankstopp.
-        early_ok = not swap and (now.early or cfg["stint_by"] != "fuel")
+        # Bei Tankstopps und in der eigenen Tabelle gilt das immer, sonst verschöbe die Reparatur den ganzen Rest.
+        early_ok = not swap and not now.tank and not cfg["rows"]
         late_enough = early_ok or t >= min((now.start + now.end) / 2, now.end - window - lap)
         if late_enough and (entered or swap and same(driver, after.driver)):
             self._done += 1
             self._told = set()
-            if cfg["stint_by"] == "fuel":
-                self._past.append(replace(now, end=t))
+            self._past.append(replace(now, end=t))
             return []
         steps: list[tuple[StintKind, float]]
-        if driving and cfg["stint_by"] == "fuel" and not swap and not now.early:
+        if driving and now.tank and not swap:
             return []  # nur tanken: das sagt schon die Boxenstrategie an, mit der Menge
         if driving:
             steps = [("soon", now.end - window - lap), ("box", now.end - lap), ("late", now.end + window + lap / 2)]

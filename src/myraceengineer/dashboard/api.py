@@ -58,7 +58,7 @@ from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
-from myraceengineer.watchers.stints import applies, plan, same
+from myraceengineer.watchers.stints import applies, plan, same, table
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -347,9 +347,11 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     fits = not ids or applies(cfg, ids)
     known = live.get("race_length") if fits else None  # die Länge eines anderen Rennens hilft nicht
     total = cfg["race_minutes"] * 60 or known
-    tank = live.get("tank_time") if fits and cfg["stint_by"] == "fuel" else None
-    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank,
-            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, cfg["me"])} for x in plan(cfg, total, tank)]}
+    by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
+    tank = live.get("tank_time") if fits and by_tank else None
+    stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
+    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total,
+            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, cfg["me"])} for x in stints]}
 
 
 @route("GET", "update")

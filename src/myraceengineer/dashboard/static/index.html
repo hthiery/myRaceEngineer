@@ -971,13 +971,18 @@
               </div>
             </div>
             <section class="set-col" aria-labelledby="sp-preview-title">
-              <h3 id="sp-preview-title" data-i18n="sp.preview"></h3>
+              <h3 id="sp-preview-title" data-i18n="sp.table"></h3>
+              <p class="muted small" id="sp-mode"></p>
               <p class="muted" id="sp-note" role="status"></p>
               <button type="button" class="btn" id="sp-event" hidden></button>
               <div class="stint-table" tabindex="0"><table>
-                <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th></tr></thead>
+                <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
                 <tbody id="sp-rows"></tbody>
               </table></div>
+              <div class="stint-actions">
+                <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
+                <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
+              </div>
             </section>
           </div>
         </fieldset>

@@ -183,6 +183,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
     "change_minutes": [],  # feste Wechsel in Minuten seit dem Start, statt gleich langer Stints
+    "rows": [],  # selbst bearbeitete Tabelle: {"driver", "minutes"} je Stint, 0 Minuten = bis der Tank leer ist; leer = Plan berechnen
     "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
     "window_laps": 2,  # so viele Runden vor der letzten Runde kommt die erste Erinnerung
     "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID); 0 = für jedes Rennen
@@ -408,6 +409,12 @@ def _check_stints(s: dict) -> None:
     s["me"] = " ".join(s["me"].split())
     if s["me"] not in s["drivers"]:
         s["me"] = ""  # aus der Liste entfernt
+    rows = s["rows"]
+    if not isinstance(rows, list) or len(rows) > MAX_STINTS or not all(isinstance(r, dict) and set(r) == {"driver", "minutes"} for r in rows):
+        raise SettingsError(f"stints.rows: höchstens {MAX_STINTS} Stints mit driver und minutes erwartet")
+    if not all(isinstance(r["driver"], str) and len(r["driver"]) <= MAX_FRIEND_NAME for r in rows):
+        raise SettingsError(f"stints.rows: Name mit höchstens {MAX_FRIEND_NAME} Zeichen erwartet")
+    s["rows"] = [{"driver": " ".join(r["driver"].split()), "minutes": _int(r["minutes"], "stints.rows", 0, 600)} for r in rows]
     if s["stint_by"] not in ("time", "fuel"):
         raise SettingsError("stints.stint_by: time oder fuel")
     if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:

@@ -1761,7 +1761,8 @@ function fillStints(st) {
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
   field("stints.stint_by").value = st.stint_by;
-  showStintBy();
+  document.getElementById("sp-rows").replaceChildren(...(st.rows ?? []).map(stintRow));
+  setOwnStints(!!st.rows?.length);
   previewStints();
 }
 const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -1769,15 +1770,81 @@ function fillStintNames(me) {
   const names = [...new Set(stintNames())];
   field("stints.me").replaceChildren(el("option", { value: "", text: t("sp.nobody") }), ...names.map((value) => el("option", { value, text: value })));
   field("stints.me").value = names.includes(me) ? me : "";
+  for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
   return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(), me: field("stints.me").value,
+    ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
 }
+/** Eigene Tabelle (true) oder vom Server berechnet. Die Zeilen im Dokument sind der Stand, jede Änderung daran macht sie zur eigenen. */
+let ownStints = false;
+function setOwnStints(own) {
+  ownStints = own;
+  for (const key of ["stint_by", "change_minutes", "stops"]) field(`stints.${key}`).disabled = own;
+  document.getElementById("sp-auto").hidden = !own;
+  document.getElementById("sp-add").hidden = !settingsUI.data.settings.stints.rows;
+  document.getElementById("sp-mode").textContent = t(own ? "sp.own" : "sp.calculated");
+  showStintBy();
+  showStintButtons();
+}
+function fillStintDrivers(select, driver) {
+  const names = [...new Set([...stintNames(), driver])].filter(Boolean);
+  select.replaceChildren(el("option", { value: "", text: "–" }), ...names.map((value) => el("option", { value, text: value })));
+  select.value = driver;
+}
+/** minutes 0 = bis der Tank leer ist */
+function stintRow({ driver = "", minutes = 60 } = {}) {
+  const select = el("select", { "data-stint": "driver", "aria-label": t("sp.driver") });
+  fillStintDrivers(select, driver);
+  const by = el("select", { "data-stint": "by", "aria-label": t("sp.length") }, [el("option", { value: "time", text: t("sp.rowTime") }), el("option", { value: "fuel", text: t("sp.rowFuel") })]);
+  const length = el("input", { type: "number", min: 1, max: 600, required: true, "data-stint": "minutes", "aria-label": t("sp.rowMinutes"), value: minutes || Number(field("stints.stint_minutes").value) || 60 });
+  const showLength = () => { length.hidden = length.disabled = by.value === "fuel"; };
+  by.value = minutes ? "time" : "fuel";
+  by.addEventListener("input", showLength);
+  showLength();
+  const button = (cls, text, label, onclick) => el("button", { type: "button", class: `btn ${cls}`, text, title: t(label), "aria-label": t(label), onclick });
+  const move = (step) => (e) => {
+    const other = step < 0 ? row.previousElementSibling : row.nextElementSibling, pressed = e.currentTarget;
+    if (!other) return;
+    if (step < 0) other.before(row); else other.after(row);
+    stintsEdited();
+    (pressed.disabled ? row.querySelector(".btn-move:not(:disabled)") : pressed).focus();
+  };
+  const remove = () => {
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    row.remove();
+    stintsEdited();
+    (next?.querySelector(".btn-delete:not(:disabled)") ?? document.getElementById("sp-add")).focus();
+  };
+  const row = el("tr", {}, [el("td", { class: "num" }), el("td", { class: "num" }), el("td", {}, select), el("td", {}, [by, " ", length]),
+    el("td", {}, [button("btn-move", "↑", "sp.up", move(-1)), " ", button("btn-move", "↓", "sp.down", move(1)), " ", button("btn-delete", "×", "sp.remove", remove)])]);
+  return row;
+}
+const readStintRows = () => [...document.querySelectorAll("#sp-rows tr")].map((row) => {
+  const get = (key) => row.querySelector(`[data-stint="${key}"]`).value;
+  return { driver: get("driver"), minutes: get("by") === "fuel" ? 0 : Number(get("minutes")) || 1 };
+});
+/** Die letzte Zeile bleibt: ohne Zeilen gälte wieder der berechnete Plan. */
+function showStintButtons() {
+  const rows = [...document.querySelectorAll("#sp-rows tr")], locked = !settingsUI.data.settings.stints.rows;
+  rows.forEach((row, i) => {
+    const [up, down, remove] = row.querySelectorAll("button");
+    up.disabled = locked || !i;
+    down.disabled = locked || i === rows.length - 1;
+    remove.disabled = locked || rows.length < 2;
+    if (locked) for (const input of row.querySelectorAll("select, input")) input.disabled = true;
+  });
+  document.getElementById("sp-add").disabled = rows.length >= 40;
+}
+function stintsEdited() {
+  setOwnStints(true);
+  previewStints();
+}
 /** Nach Tankfüllung ist die Länge nur eine Schätzung, und feste Wechsel gibt es nicht. */
 function showStintBy() {
-  const fuel = field("stints.stint_by").value === "fuel", label = document.getElementById("sp-minutes");
+  const fuel = ownStints || field("stints.stint_by").value === "fuel", label = document.getElementById("sp-minutes");
   label.dataset.i18n = fuel ? "sp.estimate" : "sp.minutes";
   label.textContent = t(label.dataset.i18n);
   field("stints.change_minutes").closest("label").hidden = fuel;
@@ -1794,18 +1861,51 @@ async function previewStints() {
   take.hidden = !data?.event_id || data.event_fits && Number(field("stints.event_id").value) > 0;
   take.dataset.id = data?.event_id ?? "";
   take.textContent = t("sp.eventTake").replace("{id}", take.dataset.id);
-  note.textContent = problem || (data.event_fits === false ? t("sp.eventOther") :!Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
+  note.textContent = problem || (data.event_fits === false ? t("sp.eventOther") : ownStints ? ownStintsNote(rows, data.total) : !Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
     : !Number(field("stints.race_minutes").value) ? t("sp.fromSim").replace("{t}", fmtHours(data.race_length)) : "");
   if (!problem && rows.length && data.tank_time) note.textContent += ` ${t("sp.tank").replace("{m}", Math.round(data.tank_time / 60))}`;
   note.className = problem ? "error-text" : "muted";
-  document.getElementById("sp-rows").replaceChildren(...rows.map((r) => el("tr", { class: r.me ? "row-ref" : "" }, [
-    el("td", { class: "num", text: fmtHours(r.start) }), el("td", { class: "num", text: fmtHours(r.end) }), el("td", { text: r.driver || "–" })])));
+  if (problem) return;
+  const body = document.getElementById("sp-rows"), byFuel = field("stints.stint_by").value === "fuel";
+  if (!ownStints) {
+    body.replaceChildren(...rows.map((r) => stintRow({ driver: r.driver, minutes: byFuel ? 0 : Math.max(1, Math.round((r.end - r.start) / 60)) })));
+    showStintButtons();
+  }
+  [...body.rows].forEach((row, i) => {
+    const r = rows[i], after = !!data.total && r?.start >= data.total;
+    row.className = `${r?.me ? "row-ref" : ""}${after ? " is-after" : ""}`;
+    row.title = after ? t("sp.after") : "";
+    row.cells[0].textContent = r && !after ? fmtHours(r.start) : "–";
+    row.cells[1].textContent = r && !after ? fmtHours(Math.min(r.end, data.total || Infinity)) : "–";
+  });
+}
+/** Passt die eigene Tabelle zur Rennlänge? */
+function ownStintsNote(rows, total) {
+  const last = rows.at(-1);
+  if (!last || !total) return t("sp.ownNoLength");
+  if (last.end < total - 30) return t("sp.short").replace("{t}", fmtHours(last.end)).replace("{e}", fmtHours(total));
+  return rows.some((r) => r.start >= total) ? t("sp.long").replace("{e}", fmtHours(total)) : "";
 }
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
+  if (e.target.closest("#sp-rows")) setOwnStints(true);
   if (e.target === field("stints.stint_by")) showStintBy();
   if (e.target === field("stints.drivers")) fillStintNames(field("stints.me").value);
   clearTimeout(stintTimer);
   stintTimer = setTimeout(previewStints, 250);
+});
+document.getElementById("sp-add").addEventListener("click", () => {
+  const names = stintNames(), rows = readStintRows(), last = rows.at(-1);
+  const driver = names[(names.lastIndexOf(last?.driver ?? "") + 1) % (names.length || 1)] ?? "";  // der Nächste in der Reihe
+  const row = stintRow({ driver, minutes: last ? last.minutes : field("stints.stint_by").value === "fuel" ? 0 : Number(field("stints.stint_minutes").value) || 60 });
+  document.getElementById("sp-rows").append(row);
+  stintsEdited();
+  row.scrollIntoView({ block: "nearest" });
+  row.querySelector("select").focus();
+});
+document.getElementById("sp-auto").addEventListener("click", () => {
+  setOwnStints(false);
+  previewStints();
+  document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
 });
 document.getElementById("sp-event").addEventListener("click", (e) => {
   field("stints.event_id").value = e.currentTarget.dataset.id;

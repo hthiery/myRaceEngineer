@@ -161,11 +161,55 @@ def test_joining_late_by_tank():
     assert [(r["start"], r["state"]) for r in watcher.view["rows"]] == [(0, "done"), (3000, "now"), (5500, "next")]
 
 
+ROWS = {**CFG, "stops": 5, "rows": [{"driver": "Ingo R", "minutes": 30}, {"driver": "Ingo R", "minutes": 0}, {"driver": "Heiko T", "minutes": 20}]}
+
+
+def test_plan_from_own_rows():
+    assert times(ROWS, 7200) == [("Ingo R", 0), ("Ingo R", 30), ("Heiko T", 75)]  # Tank unbekannt: 45 min; Pflichtstopps zählen hier nicht
+    stints = plan(ROWS, 7200, 3000)
+    assert [(s.start, s.end, s.tank) for s in stints] == [(0, 1800, False), (1800, 4800, True), (4800, 7200, False)]  # der Letzte bis ins Ziel
+    assert times(ROWS, 1900) == [("Ingo R", 0), ("Ingo R", 30)] and plan(ROWS, 1700) == []
+
+
+def test_own_rows_move_with_the_stops():
+    watcher, said = drive({**ROWS, "rows": [ROWS["rows"][0], ROWS["rows"][2], ROWS["rows"][0]]}, pit_at=[300, 1900], until=2600)
+    assert kinds(said) == [(0, "plan"), (1500, "soon"), (1700, "box")]  # der frühe Stopp war eine Reparatur
+    assert [(r["driver"], r["start"], r["state"]) for r in watcher.view["rows"]] == [("Ingo R", 0, "done"), ("Heiko T", 1900, "now"), ("Ingo R", 3100, "next")]
+
+
+def test_tank_row_follows_the_fuel_left():
+    rows = [{"driver": "Ingo R", "minutes": 0}, {"driver": "Heiko T", "minutes": 20}]
+    assert kinds(drive({**ROWS, "rows": rows}, saved=200, until=3190)[1]) == [(0, "plan"), (2900, "soon"), (3100, "box")]
+
+
+def test_replanning_keeps_the_stints_already_driven():
+    watcher, _ = drive({**ROWS, "rows": [ROWS["rows"][0], ROWS["rows"][2]]}, pit_at=[1900], until=2500)
+    changed = {**ROWS, "rows": [{"driver": "Max M", "minutes": 5}, {"driver": "Heiko T", "minutes": 40}, {"driver": "Max M", "minutes": 60}]}
+    watcher.update(changed, 2500, 7200, 100.0, False, True)
+    assert [(r["driver"], r["start"], r["state"]) for r in watcher.view["rows"]] == [("Ingo R", 0, "done"), ("Heiko T", 1900, "now"), ("Max M", 4300, "next")]
+    watcher.update({**changed, "rows": changed["rows"][:1]}, 2510, 7200, 100.0, False, True)  # die laufende Zeile gelöscht
+    assert [r["state"] for r in watcher.view["rows"]] == ["done", "now"]
+
+
+def test_preview_of_own_rows(tmp_path):
+    server = DashboardServer(tmp_path, port=0, settings=SettingsStore(None), live_snapshot=lambda: {"tank_time": 3000.0})
+    server.start()
+    try:
+        def ask(**changes):
+            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**ROWS, **changes}).encode(), {"Content-Type": "application/json"}, method="POST")
+            return json.load(urllib.request.urlopen(request, timeout=5))
+        assert [(r["start"], r["end"]) for r in ask()["stints"]] == [(0, 1800), (1800, 4800), (4800, 6000)]  # auch ohne Rennlänge
+        short = ask(race_minutes=25)
+        assert short["total"] == 1500 and len(short["stints"]) == 3  # alle Zeilen, damit man sie bearbeiten kann
+    finally:
+        server.stop()
+
+
 def test_settings():
     st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "me": "Ingo R", "change_minutes": [90, 45, 45]}})["stints"]
     assert st["drivers"] == ["Ingo R", "Heiko T"] and st["me"] == "Ingo R" and st["change_minutes"] == [45, 90] and not st["enabled"]
     assert validate({"stints": {"drivers": ["A"], "me": "B"}})["stints"]["me"] == ""
-    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"enabled": 1}):
+    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"rows": [{"driver": "A"}]}, {"rows": [{"driver": "A", "minutes": 601}]}, {"rows": [{"driver": 1, "minutes": 5}]}, {"enabled": 1}):
         with pytest.raises(SettingsError):
             validate({"stints": bad})
 
