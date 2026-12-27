@@ -9,7 +9,8 @@ import pytest
 
 from myraceengineer.analysis import LapTrace, corner_exit
 from myraceengineer.controller import LiveController
-from myraceengineer.engineer import RaceEngineer, _main_gear
+from myraceengineer.callouts.coaching import _main_gear
+from myraceengineer.engineer import RaceEngineer
 from myraceengineer.laps import LapDetector, ReferenceLap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore

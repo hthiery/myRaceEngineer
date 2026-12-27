@@ -540,7 +540,7 @@ def test_mistake_is_judged_by_own_best_not_by_faster_driver(base_lap):
 
 
 def test_tip_is_finished_before_reference_brake_point(base_lap):
-    from myraceengineer.engineer import SPEECH_CHARS_PER_S
+    from myraceengineer.callouts.coaching import SPEECH_CHARS_PER_S
     from myraceengineer.laps import ReferenceLap
 
     ref = ReferenceLap(base_lap)
