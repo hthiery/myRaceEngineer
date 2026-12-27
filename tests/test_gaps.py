@@ -304,3 +304,40 @@ def test_no_gaps_when_everyone_qualifies_alone(session_type, seen, tmp_path):
 
 def close_texts():
     return [TEXT["de"]["close_behind"], *VARIANTS["de"].get("close_behind", ())]
+
+
+@pytest.mark.parametrize("practice_lap", [0, 12])
+def test_race_starts_fresh_after_practice(practice_lap):
+    """Runden und Abstände aus dem Training gelten im Rennen nicht: Startgetümmel still, danach wird gewarnt."""
+    base = replace(next(SimulatedSource().samples()), on_pit_road=False)
+    session = LiveSession()
+    session.gaps.traffic_gap = 2.0
+    session._gap_lap_time = lambda: 90.0
+
+    def drive(t, lap, pct, gap, pos):
+        session.process(replace(base, session_time=t, lap=lap, lap_dist_pct=pct))
+        before = session.gaps._close_warned
+        session.update_cars([car(0, lap, pct, pos), car(1, lap, pct - gap / 90, pos and pos + 1)], 0)
+        return session.gaps._close_warned and not before
+
+    for i in range(2):
+        drive(1000.0 + i, practice_lap + i, 0.5, 40.0, 0)
+    assert not drive(5.0, 0, 0.98, 0.5, 1)
+    assert not drive(20.0, 1, 0.1, 0.5, 1)
+    assert session.gaps.behind.trend is None and session.gaps.traffic_gap == 2.0
+    drive(100.0, 2, 0.1, 2.0, 1)
+    assert drive(110.0, 2, 0.2, 0.5, 1)
+
+
+def test_the_same_reference_again_keeps_the_delta():
+    """Jede geänderte Einstellung setzt die Referenz neu; Delta-Kurve und Kurvenvergleiche sollen das überstehen."""
+    session, laps = LiveSession(), []
+    for s in SimulatedSource(laps=1, realtime=False).samples():
+        if (lap := session.process(s)) is not None:
+            laps.append(lap)
+    session.set_external_reference(laps[0], {"source": "rival"})
+    ref, session._delta_trace = session.external, [(0.1, 0.2)]
+    session.set_external_reference(laps[0], {"source": "rival"})
+    assert session.external is ref and session._delta_trace
+    session.set_external_reference(None)
+    assert session.external is None and not session._delta_trace
