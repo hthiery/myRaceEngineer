@@ -15,6 +15,7 @@ API:
   POST /api/rivals/friend                         Diesen Fahrer in die Freundesliste aufnehmen: {"idx"}
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
+  POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
@@ -55,8 +56,9 @@ from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
-from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.watchers.stints import plan, same
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -334,6 +336,15 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
     settings.update(req.body)
     return _settings_view(srv, req)
+
+
+@route("POST", "stints/preview")
+def _stints_preview(srv: DashboardServer, req: Request) -> object:
+    """Plan vor dem Rennen; ohne eingetragene Rennlänge gilt die, die iRacing nennt."""
+    cfg = validate({"stints": req.body}, _settings(srv).get())["stints"]
+    known = srv.live_state().get("race_length")
+    total = cfg["race_minutes"] * 60 or known
+    return {"race_length": known, "stints": [{**asdict(x), "me": same(x.driver, cfg["me"])} for x in plan(cfg, total)]}
 
 
 @route("GET", "update")

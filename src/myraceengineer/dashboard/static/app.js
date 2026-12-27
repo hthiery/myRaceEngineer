@@ -1206,6 +1206,29 @@ function renderFast() {
   setText("live-elapsed", fmtTime(s.elapsed));
 }
 
+/** h:mm seit dem Start */
+const fmtHours = (sec) => `${Math.floor(Math.round(sec / 60) / 60)}:${String(Math.round(sec / 60) % 60).padStart(2, "0")}`;
+
+/** Stintplan im Rennen: wer fährt, wer als Nächstes, und in wie vielen Minuten. Steht auch da, während man auf seinen Stint wartet. */
+function renderStints(s) {
+  const box = document.getElementById("live-stints"), plan = s.stints;
+  box.hidden = !plan;
+  if (!plan) return;
+  const home = document.querySelector(s.connected ? "#live-content > .live-info" : "#start-session > .live-info");
+  if (home.nextElementSibling !== box) home.after(box);
+  const now = plan.rows.findIndex((r) => r.state === "now");
+  const minutes = plan.next_in == null ? null : Math.ceil(plan.next_in / 60);
+  const swap = plan.rows[now + 1]?.swap;
+  const text = minutes == null ? t("sp.last") : t(minutes < 0 ? "sp.overdue" : swap ? "sp.nextIn" : "sp.stopIn").replace("{m}", minutes);
+  setText("live-stints-next", text);
+  box.classList.toggle("is-due", minutes != null && minutes <= 2);
+  const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4), key = JSON.stringify([getLang(), rows]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...rows.map((r) => el("li", { class: `is-${r.state}${r.me ? " is-me" : ""}` }, [
+    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : fmtHours(r.start) }), ` ${r.driver || t("sp.stop")}`])));
+}
+
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
 function renderDiscord(d) {
   const box = document.getElementById("live-discord");
@@ -1246,6 +1269,7 @@ function renderLive() {
   const inSession = s.connected || beforeDriving(s);
   renderPresetWarning(inSession ? s.asetek : null);
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
+  renderStints(s);
   renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
@@ -1707,6 +1731,8 @@ function fillSettings() {
   loadDiscord();
   fillFriends(st.friends);
   fillAsetek(st.asetek);
+  fillStints(st.stints);
+  for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
   field("app.developer").checked = !!st.app.developer;
   field("app.update_check").checked = !!st.app.update_check;
   field("app.update_voice").checked = !!st.app.update_voice;
@@ -1722,6 +1748,56 @@ function fillSettings() {
   document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
 }
+
+/** Fehlt bei einem älteren Server: dann gibt es den Reiter nicht. */
+function fillStints(st) {
+  document.getElementById("set-tab-stints").hidden = !st;
+  for (const input of document.querySelectorAll("#set-panel-stints :is(input, select, textarea)")) input.disabled = !st;
+  if (!st) return;
+  field("stints.enabled").checked = st.enabled;
+  field("stints.drivers").value = st.drivers.join("\n");
+  fillStintNames(st.me);
+  for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
+  field("stints.change_minutes").value = st.change_minutes.join(", ");
+  previewStints();
+}
+const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
+function fillStintNames(me) {
+  const names = [...new Set(stintNames())];
+  field("stints.me").replaceChildren(el("option", { value: "", text: t("sp.nobody") }), ...names.map((value) => el("option", { value, text: value })));
+  field("stints.me").value = names.includes(me) ? me : "";
+}
+function collectStints() {
+  return { enabled: field("stints.enabled").checked, drivers: stintNames(), me: field("stints.me").value,
+    change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
+    ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
+}
+let stintTimer, stintRequest;
+/** Der Server rechnet: so zeigt die Vorschau genau den Plan, der im Rennen gilt. */
+async function previewStints() {
+  const request = stintRequest = {}, note = document.getElementById("sp-note");
+  let data, problem = "";
+  try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
+  if (request !== stintRequest) return;
+  const rows = data?.stints ?? [];
+  note.textContent = problem || (!Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
+    : !Number(field("stints.race_minutes").value) ? t("sp.fromSim").replace("{t}", fmtHours(data.race_length)) : "");
+  note.className = problem ? "error-text" : "muted";
+  document.getElementById("sp-rows").replaceChildren(...rows.map((r) => el("tr", { class: r.me ? "row-ref" : "" }, [
+    el("td", { class: "num", text: fmtHours(r.start) }), el("td", { class: "num", text: fmtHours(r.end) }), el("td", { text: r.driver || "–" })])));
+}
+document.getElementById("set-panel-stints").addEventListener("input", (e) => {
+  if (e.target === field("stints.drivers")) fillStintNames(field("stints.me").value);
+  clearTimeout(stintTimer);
+  stintTimer = setTimeout(previewStints, 250);
+});
+document.getElementById("sp-team").addEventListener("click", () => {
+  const names = stintNames(), team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name);
+  field("stints.drivers").value = [...names, ...team.filter((x) => !names.includes(x))].join("\n");
+  fillStintNames(field("stints.me").value);
+  setMessage(team.length ? "" : t("sp.teamNone"), !team.length);
+  previewStints();
+});
 
 /** Hauptschalter je Ansageart als erste Spalte der Tabellen; `muted` fehlt bei einem älteren Server. */
 function fillMasters(muted) {
@@ -1998,6 +2074,7 @@ function collectSettings() {
   };
   const shown = "lang" in display ? changedDisplay() : {};
   if (Object.keys(shown).length) payload.display = shown;
+  if (settingsUI.data.settings.stints) payload.stints = collectStints();
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();

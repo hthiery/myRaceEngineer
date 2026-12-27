@@ -25,8 +25,9 @@ MAX_CONTACT_TEXT = 200  # Zeichen
 MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
+MAX_STINTS = 40
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints")
 MODES = ("auto", "training", "qualifying", "race", "coaching")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
@@ -52,7 +53,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek", "session"],
         # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
         "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start"],
+                 "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start", "stints"],
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
         "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"],
     },
@@ -173,6 +174,17 @@ DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
     "formation": True,  # die Einführungsrunde beginnt gleich
     "pace_car": True,  # das Safety-Car fährt in die Box
     "display": True,  # Restzeit anstelle des Deltas
+}
+
+DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
+    "enabled": False,
+    "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
+    "me": "",  # welcher davon du bist
+    "stint_minutes": 60,
+    "change_minutes": [],  # feste Wechsel in Minuten seit dem Start, statt gleich langer Stints
+    "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
+    "window_laps": 2,  # so viele Runden vor der letzten Runde kommt die erste Erinnerung
+    "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
 }
 
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
@@ -383,6 +395,24 @@ def _check_start(s: dict) -> None:
     s["seconds"] = sorted({_int(x, "start.seconds", 5, 600) for x in s["seconds"]}, reverse=True)
 
 
+def _check_stints(s: dict) -> None:
+    _bools(s, "stints", ("enabled",))
+    names = s["drivers"]
+    if not isinstance(names, list) or len(names) > MAX_STINTS or not all(isinstance(n, str) and len(n) <= MAX_FRIEND_NAME for n in names):
+        raise SettingsError(f"stints.drivers: höchstens {MAX_STINTS} Namen mit {MAX_FRIEND_NAME} Zeichen erwartet")
+    s["drivers"] = [clean for n in names if (clean := " ".join(n.split()))]
+    if not isinstance(s["me"], str):
+        raise SettingsError("stints.me: Name erwartet")
+    s["me"] = " ".join(s["me"].split())
+    if s["me"] not in s["drivers"]:
+        s["me"] = ""  # aus der Liste entfernt
+    if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:
+        raise SettingsError(f"stints.change_minutes: Liste mit höchstens {MAX_STINTS} Zahlen erwartet")
+    s["change_minutes"] = sorted({_int(x, "stints.change_minutes", 1, 2880) for x in s["change_minutes"]})
+    for key, low, top in (("stint_minutes", 5, 600), ("stops", 0, MAX_STINTS), ("window_laps", 0, 10), ("race_minutes", 0, 2880)):
+        s[key] = _int(s[key], f"stints.{key}", low, top)
+
+
 def _check_friends(f: dict) -> None:
     f["list"] = _friends(f["list"])
 
@@ -472,6 +502,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "progress": _check_progress,
     "briefing": _check_briefing,
     "start": _check_start,
+    "stints": _check_stints,
     "friends": _check_friends,
     "asetek": _check_asetek,
     "discord": _check_discord,
