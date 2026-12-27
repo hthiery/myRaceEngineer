@@ -106,6 +106,7 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "open_browser": True,  # beim Start das Dashboard öffnen
     "developer": False,  # Entwickler-Seite auf eigenem Port, nur auf diesem Rechner (devtools.py)
     "update_check": True,  # auf GitHub nach einer neueren Version sehen (updates.py)
+    "update_voice": True,  # und sie einmal je Start ansagen, nie während einer Session
 }
 
 DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam

@@ -129,3 +129,32 @@ def test_asks_when_the_app_starts(tmp_path, monkeypatch, on):
         assert asked.wait(5 if on else 0.2) is on
     finally:
         rt.close()
+
+
+@pytest.mark.parametrize("change, session, restarted, spoken", [
+    ({}, False, None, 1), ({"app": {"update_voice": False}}, False, None, 0), ({"voice": {"enabled": False}}, False, None, 0),
+    ({}, True, None, 0), ({}, False, "crash", 0)])
+def test_new_version_is_announced_once(tmp_path, monkeypatch, change, session, restarted, spoken):
+    store = SettingsStore(None)
+    store.update({"voice": {"lang": "de"}})
+    store.update(change)
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: "", cache_dir=tmp_path / "g"), tmp_path / "s", tmp_path / "v", record=False)
+    said = []
+    rt.voice_test = said.append
+    monkeypatch.setattr(Runtime, "current", property(lambda self: object() if session else None))
+    rt.restarted = restarted
+    try:
+        rt._announce_update()
+        rt._announce_update()
+        assert said == ["Es gibt eine neue Version."] * spoken
+    finally:
+        rt.close()
+
+
+def test_only_the_check_itself_reports_a_new_version():
+    found = []
+    for by_button in (False, True):
+        settled(Updates(DEV, lambda: True, github(1), on_new=lambda: found.append(by_button)), now=by_button)
+        time.sleep(0.05)
+    settled(Updates(DEV, lambda: True, github(), on_new=lambda: found.append("aktuell")))
+    assert found == [False]

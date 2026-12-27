@@ -21,7 +21,7 @@ from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
-from myraceengineer.phrases import Phrases
+from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
@@ -90,7 +90,8 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
-        self.updates = Updates(version(), lambda: store.get()["app"]["update_check"])  # die Version, die jetzt läuft
+        self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
+        self._update_said = False
         self.buttons = make_watcher(self._bindings, self.press_button)
         if self.buttons is not None:
             self.buttons.start()
@@ -101,6 +102,15 @@ class Runtime:
         voice = self.store.get()["voice"]
         self.restarted = reason
         self.notice = _RESTARTED[voice["lang"]] if voice["enabled"] else None
+
+    def _announce_update(self) -> None:
+        """Neue Version einmal je Start ansagen: nicht beim Fahren und nicht nach einem Neustart wegen eines Fehlers."""
+        settings = self.store.get()
+        if (self._update_said or self.restarted or self.current is not None
+                or not (settings["voice"]["enabled"] and settings["app"]["update_voice"])):
+            return
+        self._update_said = True
+        self.voice_test(TEXT[settings["voice"]["lang"]]["update"])
 
     def take_notice(self) -> str | None:
         """Den Hinweis genau einmal herausgeben."""

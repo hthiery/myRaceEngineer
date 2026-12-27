@@ -1696,6 +1696,9 @@ function fillSettings() {
   fillAsetek(st.asetek);
   field("app.developer").checked = !!st.app.developer;
   field("app.update_check").checked = !!st.app.update_check;
+  field("app.update_voice").checked = !!st.app.update_voice;
+  field("app.update_voice").closest("label").hidden = !("update_voice" in st.app);
+  updateVoiceUsable();
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
   const devLink = document.getElementById("set-dev-link");
@@ -1972,7 +1975,8 @@ function collectSettings() {
           : "list" in input.dataset ? input.value.split(/[\s,;]+/).filter(Boolean).map(Number) : Number(input.value)];
       }))])),
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked,
-      ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}) } } : {}),
+      ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}),
+      ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,
@@ -2230,6 +2234,10 @@ function markIntegrations() {
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
+
+/** Ohne die Prüfung gibt es nichts anzusagen. */
+function updateVoiceUsable() { field("app.update_voice").disabled = !field("app.update_check").checked; }
+field("app.update_check").addEventListener("change", updateVoiceUsable);
 
 /** Läuft die neueste Version? Der Server fragt GitHub höchstens alle paar Stunden. */
 let updateTimer;
