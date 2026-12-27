@@ -221,7 +221,7 @@ EXPECTED = {
     "rain": (["Es fängt an zu regnen.", "Der Regen hat aufgehört."], {"wrong_dry"}),
     "traffic": (["Blaue Flagge", "Schnellere Klasse"], {"leader", "faster_class"}),
     "penalty": (["Strecke verlassen", "Kontakt", "Kontrolle verloren"], {"limit", "penalty"}),
-    "battle": (["Links!", "Immer noch links.", "Rechts!", "Drei nebeneinander", "Rechts frei.", ("Vordermann ", " vor dir "), ("Hintermann ", " hinter dir ")], set()),
+    "battle": (["Links!", "Immer noch links.", "Rechts!", "Drei nebeneinander", "Rechts frei.", ("Du bist an ", " direkt vor dir, ", " ist in Reichweite, "), ("Vordermann ", " vor dir fährt", " vor dir biegt"), ("Hintermann ", " hinter dir fährt", " hinter dir biegt")], set()),
     "flags": (["Gelbe Flagge! In ", "Gefahrenstelle, 300 Meter.", "Strecke wieder frei.", "Achtung, Trümmer", "Schwarze Flagge"],
               {"flag_yellow", "flag_blue", "flag_debris", "flag_black"}),
     "damage": (["Wasser zu heiß, 124 Grad!", "Leichter Schaden.", "Schaden am Auto", "Reparatur, 20 Sekunden."],
@@ -240,7 +240,7 @@ def test_scenarios_show_what_they_promise(name, recorded, recordings):
         source = ReplaySource.from_store(store, recorded_tracks(store)[0]["id"], realtime=False, seed=3, scenario=SCENARIOS[name])
     said, band = run_scenario(name, source)
     texts, kinds = EXPECTED[name]
-    found = [next((i for i, t in enumerate(said) if (t.startswith(x) if isinstance(x, str) else "Box" in t and any(y in t for y in x))), None)
+    found = [next((i for i, t in enumerate(said) if (t.startswith(x) if isinstance(x, str) else any(y in t for y in x))), None)
              for x in texts]
     assert None not in found and found == sorted(found), said
     assert kinds <= band

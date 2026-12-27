@@ -12,7 +12,7 @@ from myraceengineer.phrases import TEXT, VARIANTS
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
-from myraceengineer.watchers.gaps import CarState, GapTracker, best_lap_ranking
+from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, best_lap_ranking
 
 
 def car(idx, lap, pct, pos=0, cls=0, pit=False):
@@ -144,7 +144,6 @@ def test_engineer_gap_callouts():
     assert len(said) == 1  # im Training keine Abstandsansage pro Runde
     close = GapTracker()
     close.behind = None
-    from myraceengineer.watchers.gaps import Gap
     eng.on_gaps(status, close_behind=Gap(2, "2", "", 0.6, 0, None, 5))
     assert said[-1] == "Achtung, hinten dran, 0,6."
     eng.configure(callouts={"laps"})
@@ -341,3 +340,37 @@ def test_the_same_reference_again_keeps_the_delta():
     assert session.external is ref and session._delta_trace
     session.set_external_reference(None)
     assert session.external is None and not session._delta_trace
+
+
+def test_catching_the_car_ahead_is_told_once():
+    g = GapTracker()
+
+    def caught(gap, lap=3, rival=1, race=True, pit=False):
+        cars = [car(0, lap, 0.5, pos=2 if race else 0), car(rival, lap, 0.5 + gap / 100, pos=1 if race else 0, pit=pit)]
+        return g.update(cars, 0, 100.0).close_ahead
+
+    assert caught(3.0, lap=1) is None and caught(0.5, lap=1) is None  # Startgetümmel
+    assert caught(1.5) is None
+    assert caught(0.9).gap == pytest.approx(0.9)
+    assert caught(1.2) is None and caught(0.8) is None  # am Rand nicht flackern
+    assert caught(2.0) is None and caught(0.9) is not None  # abgerissen und wieder dran
+    assert caught(0.4, rival=2) is None and caught(0.8, rival=2) is None  # hat dich gerade überholt
+    assert caught(1.8, rival=2) is None and caught(0.7, rival=2, pit=True) is None  # er fährt an die Box
+    assert caught(0.7, rival=2) is not None
+    assert caught(3.0, race=False) is None and caught(0.5, race=False) is None  # nur im Rennen
+
+
+@pytest.mark.parametrize("lang, name, nickname, expected", [
+    ("de", "Lena Vogel", "", "Du bist an Vogel dran, 0,9."), ("de", "Lena Vogel", "Leni", "Du bist an Leni dran, 0,9."),
+    ("de", "", "", "Du bist am Vordermann dran, 0,9."), ("en", "Lena Vogel", "", "You've caught Vogel, 0.9.")])
+def test_caught_callout(lang, name, nickname, expected):
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"gaps"}, lang=lang)
+    status = {"race": True, "position": 4, "ahead": None, "behind": None}
+    gap = Gap(1, "1", name, 0.9, 0, None, 3, nickname)
+    eng.on_gaps(status, close_ahead=gap)
+    assert said == [expected]
+    eng.on_gaps(status, line=True, close_ahead=gap)  # an der Linie kommt der Abstand ohnehin
+    eng.configure(callouts={"laps"})
+    eng.on_gaps(status, close_ahead=gap)
+    assert said == [expected]
