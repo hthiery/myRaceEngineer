@@ -1,8 +1,8 @@
 """Prüft auf GitHub, ob die laufende Version die neueste ist. Installiert wird nichts.
 
 Ein Entwicklungsstand (0.3.1-dev.3+a7e002b) wird mit dem Branch main verglichen, eine feste Version (0.3.0)
-mit dem höchsten Tag. Von der App erfährt GitHub dabei höchstens den Commit. Gefragt wird erst, wenn eine Seite
-des Dashboards den Stand wissen will, und dann höchstens alle paar Stunden.
+mit dem höchsten Tag. Von der App erfährt GitHub dabei höchstens den Commit. Gefragt wird beim Start der App und
+später, wenn eine Seite des Dashboards den Stand wissen will, aber höchstens alle paar Stunden.
 """
 
 from __future__ import annotations
@@ -111,6 +111,8 @@ class Updates:
         except Exception as exc:  # kein Internet, zu viele Anfragen, unerwartete Antwort: später noch einmal
             print(f"Versionsprüfung: GitHub nicht erreichbar ({exc})")
             result, wait = {"state": "error"}, RETRY_S
+        if result["state"] == "outdated":
+            print(f"Neue Version auf GitHub: {result.get('latest') or result['main']['version']} (hier läuft {self.version})")
         with self._lock:
             if result["state"] != "error" or (self._result or {}).get("state") != "outdated":
                 self._result = result  # dass es etwas Neues gibt, stimmt auch ohne Internet noch

@@ -1,13 +1,17 @@
 """Versionsprüfung auf GitHub, ohne Netz."""
 
+import threading
 import time
 import urllib.error
 
 import pytest
 
 from myraceengineer.dashboard import DashboardServer
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsStore
 from myraceengineer.updates import Updates, check
+from myraceengineer.voice.speaker import NullSpeaker
 
 DEV = "0.3.1-dev.170+ec94329"
 
@@ -111,3 +115,17 @@ def test_api(tmp_path):
         assert server.handle_api("GET", "/api/update", {}, None) == {"state": "off", "busy": False}
     finally:
         server.httpd.server_close()
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_asks_when_the_app_starts(tmp_path, monkeypatch, on):
+    asked = threading.Event()
+    monkeypatch.setattr("myraceengineer.updates.fetch", lambda path: asked.set() or [])
+    store = SettingsStore(None)
+    store.update({"app": {"update_check": on}})
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: "", cache_dir=tmp_path / "g"), tmp_path / "s", tmp_path / "v", record=False)
+    try:
+        rt.open_dashboard("127.0.0.1", 0)
+        assert asked.wait(5 if on else 0.2) is on
+    finally:
+        rt.close()
