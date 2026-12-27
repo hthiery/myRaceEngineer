@@ -77,7 +77,7 @@ Diese Methoden sind freiwillig: `feed()` sucht sie mit `getattr`. Fehlt eine, en
 
 ### Renningenieur und Stimme
 
-`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Texte stehen in `phrases.py`. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
+`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Ansagen wandern nach und nach, nach Themen getrennt, in den Ordner `callouts/`; `RaceEngineer` fügt sie zusammen. Die Texte stehen in `phrases.py`. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
 
 Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:
 
@@ -187,7 +187,7 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt, unter Linux n
 
 1. Rohwert in `iracing.py` und `simulated.py` liefern
 2. Ereignis in `events.py` anlegen, Beobachter in `watchers/` schreiben, der es liefert, und in `LiveSession` einhängen
-3. `on_…()` in `engineer.py` ergänzen, die Texte auf Deutsch und Englisch in `phrases.py`
+3. `on_…()` in `engineer.py` oder der passenden Datei in `callouts/` ergänzen, die Texte auf Deutsch und Englisch in `phrases.py`
 4. Ansageart in `settings.py` eintragen, dazu ein Schritt in `migrations.py`
 5. Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen
 
