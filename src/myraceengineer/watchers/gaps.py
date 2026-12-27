@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 
 CLOSE_BEHIND = 0.8  # s: darunter "Auto direkt hinter dir"
 CLOSE_RESET = 1.5  # s: erst wenn der Abstand wieder größer ist, wird erneut gewarnt
+CLOSE_AHEAD = 1.0  # s: darunter bist du im Rennen am Vordermann dran
+AHEAD_RESET = 1.7  # s: erst wenn der Abstand wieder größer war, kommt die Meldung erneut
 TRAFFIC_GAP = 3.0  # s: so nah zählt ein Auto als Verkehr (Einstellung engineer.traffic_gap)
 TRAFFIC_RESET = 1.5  # s: erst so viel weiter weg wird dasselbe Auto erneut angesagt
 TRAFFIC_STEADY = 3  # Meldungen in Folge: Runde und Position springen an der Linie nicht immer gleichzeitig
@@ -59,6 +61,7 @@ class Gap:
     laps: int  # ganze Runden Abstand (überrundet / Überrundung)
     trend: float | None  # s pro Runde: positiv = Abstand wächst
     position: int
+    nickname: str = ""  # leer = kein Freund
 
     def as_dict(self) -> dict:
         return {"number": self.number, "name": self.name, "gap": self.gap, "laps": self.laps,
@@ -84,6 +87,7 @@ class GapUpdate:
     """Was sich mit neuen Positionen ergeben hat."""
     line: bool = False  # du bist über die Linie gefahren
     close_behind: Gap | None = None  # der Hintermann ist gerade nah herangekommen
+    close_ahead: Gap | None = None  # du bist gerade nah an den Vordermann herangekommen
     traffic: list[tuple[str, Traffic]] = field(default_factory=list)  # Seite und Auto, neu anzusagen
     pit_in: list[tuple[str, CarState]] = field(default_factory=list)  # Nachbarn, die gerade an die Box fahren
 
@@ -105,6 +109,7 @@ class GapTracker:
         self._at_line: dict[int, float] = {}
         self._trend: dict[int, float] = {}
         self._close_warned = False
+        self._chasing: tuple[int, bool] | None = None  # Vordermann und ob seine Meldung noch aussteht
         self._in_pit: dict[int, bool] = {}  # Auto -> zuletzt in der Boxengasse
         self._last_player_lap: int | None = None
         self._first_lap: int | None = None
@@ -172,9 +177,25 @@ class GapTracker:
                 events.close_behind = b
             elif b.gap > CLOSE_RESET:
                 self._close_warned = False
+        if self.race and ahead is not None and not (self._opening(me) or me.on_pit_road or ahead.on_pit_road):
+            events.close_ahead = self._caught(lap_time)
         self.nearby = self._nearby(me, others, lap_time)
         events.traffic = self._update_traffic(me, others, lap_time)
         return events
+
+    def _caught(self, lap_time: float) -> Gap | None:
+        """Der Vordermann, wenn du ihn gerade eingeholt hast. Wer schon nah ist, wenn er Vordermann wird, hat dich überholt."""
+        g = self.ahead
+        if g is None or g.laps or g.gap > lap_time / 2:  # auch Sprünge, wenn die Runden an der Linie kurz nicht stimmen
+            return None
+        if self._chasing is None or self._chasing[0] != g.idx:
+            self._chasing = g.idx, g.gap > CLOSE_AHEAD
+        elif g.gap > AHEAD_RESET:
+            self._chasing = g.idx, True
+        if not self._chasing[1] or not SIDE_BY_SIDE <= g.gap < CLOSE_AHEAD:
+            return None
+        self._chasing = g.idx, False
+        return g
 
     def _nearby(self, me: CarState, others: list[CarState], lap_time: float) -> list[dict]:
         """Weitere Autos bis NEARBY_S vor und hinter dir, nach dem Abstand auf der Strecke. role: "faster" (kommt von hinten und ist
