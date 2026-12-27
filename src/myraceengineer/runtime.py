@@ -41,8 +41,9 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
     playing = threading.Lock()  # solange die eigene Stimme spricht
     phrases: dict[tuple[str, bool], Phrases] = {}  # merken sich den letzten Satz
 
-    def test(text: str | None = None, upset: bool = False, queue: bool = False) -> bool:
+    def test(text: str | None = None, upset: bool = False, queue: bool = False, mood: str = "") -> bool:
         v = store.get()["voice"]
+        tone = {"upset": upset, **({"mood": mood} if mood else {})}
         speaker = current_speaker()
         live = speaker is not None and not isinstance(speaker, NullSpeaker)
         if (live and not queue and getattr(speaker, "busy", False)) or not playing.acquire(blocking=False):
@@ -52,7 +53,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
             text = address(phrases.setdefault(key, Phrases(*key))["radio_check"], v["driver"], end=True)
         if live:
             playing.release()
-            speaker.say(text, priority=3, upset=upset)
+            speaker.say(text, priority=3, **tone)
             return True
 
         def run() -> None:
@@ -60,7 +61,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
                 tmp = factory(v)
                 own.append(tmp)
                 try:
-                    tmp.say(text, priority=3, upset=upset)
+                    tmp.say(text, priority=3, **tone)
                     if hasattr(tmp, "wait_idle"):
                         tmp.wait_idle()
                 finally:

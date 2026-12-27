@@ -29,7 +29,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
-- Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
+- Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
