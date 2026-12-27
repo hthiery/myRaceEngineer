@@ -325,11 +325,8 @@ class DevServer:
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Frame-Options", "DENY")
-                try:
-                    self.end_headers()
-                    self.wfile.write(body)
-                except ConnectionError:
-                    self.close_connection = True  # Browser hat die Seite geschlossen oder neu geladen
+                self.end_headers()
+                self.wfile.write(body)
 
             def log_message(self, format: str, *args) -> None:  # noqa: A002
                 pass
