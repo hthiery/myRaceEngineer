@@ -16,6 +16,8 @@ API:
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
+  POST /api/stints/export                         Diese Eingaben als Datei zum Weitergeben
+  POST /api/stints/import                         Datei eines Teammitglieds prüfen: {"text"}; liefert den Plan, ohne zu speichern
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
@@ -49,7 +51,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import asetek, friends, iracing_check
+from myraceengineer import asetek, friends, iracing_check, stintfile
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -356,6 +358,20 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
     return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total, "me": me,
             "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, me)} for x in stints]}
+
+
+@route("POST", "stints/export")
+def _stints_export(srv: DashboardServer, req: Request) -> object:
+    return stintfile.pack(validate({"stints": req.body}, _settings(srv).get())["stints"])
+
+
+@route("POST", "stints/import")
+def _stints_import(srv: DashboardServer, req: Request) -> object:
+    text, settings = req.get("text"), _settings(srv).get()
+    if not isinstance(text, str):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "text erwartet")
+    stints = stintfile.unpack(text, settings)
+    return {"stints": stints, "me": in_plan(stints, settings)}
 
 
 @route("GET", "update")

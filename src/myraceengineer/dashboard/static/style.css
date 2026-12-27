@@ -1020,6 +1020,6 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .btn-move { width: 28px; padding: 3px 0; text-align: center; font-size: 15px; line-height: 1.2; color: var(--text-secondary); }
 .stint-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 #sp-mode { margin: 0; }
-#set-panel-stints h3, #sp-note { margin: 0; }
-#sp-note:empty { display: none; }
+#set-panel-stints h3, #sp-note, #sp-shared { margin: 0; }
+:is(#sp-note, #sp-shared):empty { display: none; }
 @media (min-width: 1240px) { #set-panel-stints .set-cols { column-gap: 32px; } }
