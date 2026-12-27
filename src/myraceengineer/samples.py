@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Any
 
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import (
@@ -184,9 +185,15 @@ def sample_text(name: str, settings: dict) -> str:
     return " ".join(said)
 
 
-def kind_sample(kind: str, step: int, settings: dict) -> tuple[str, bool]:
-    """Beispiel Nummer step (reihum) einer Ansageart und ob es aufgebracht klingt."""
+def sample_tone(name: str) -> dict[str, Any]:
+    """So klingt ein Beispiel; als Argumente für voice_test() und Speaker.say()."""
+    mood = {"prog_gained": "happy", "prog_lost": "sad"}.get(name)
+    return {"upset": True} if name.endswith("_strong") else {"mood": mood} if mood else {}
+
+
+def kind_sample(kind: str, step: int, settings: dict) -> tuple[str, dict[str, Any]]:
+    """Beispiel Nummer step (reihum) einer Ansageart und sein Klang."""
     name = KINDS[kind][step % len(KINDS[kind])]
     if kind == "contact":
         name += "_" + settings["engineer"]["contact_comments"]
-    return sample_text(name, settings), name.endswith("_strong")
+    return sample_text(name, settings), sample_tone(name)

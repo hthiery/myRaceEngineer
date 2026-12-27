@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Protocol
 
 from myraceengineer.voice.cue import linux_player
-from myraceengineer.voice.piper_worker import FILE_MARK, UPSET_MARK, spoken
+from myraceengineer.voice.piper_worker import FILE_MARK, TONES, split_tone, spoken
 
 # Eine Ansage, die länger als so viele Sekunden wartet, ist nicht mehr aktuell.
 DEFAULT_MAX_AGE = 8.0
@@ -49,15 +49,18 @@ def _split(text: str) -> list[str]:
 
 
 class Speaker(Protocol):
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False,
+            mood: str = "") -> None:
         """Ansage einreihen (höhere Priorität zuerst). Darf nicht blockieren. upset: aufgebracht sprechen. ttl: nach so
-        vielen Sekunden Warten verwerfen (z. B. "Auto links"). breaks: lange Ansage, zwischen deren Sätzen Wichtigeres drankommt."""
+        vielen Sekunden Warten verwerfen (z. B. "Auto links"). breaks: lange Ansage, zwischen deren Sätzen Wichtigeres drankommt.
+        mood: "happy" oder "sad" klingt erfreut oder enttäuscht (TONES)."""
 
     def close(self) -> None: ...
 
 
 class NullSpeaker:
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False,
+            mood: str = "") -> None:
         pass
 
     def close(self) -> None:
@@ -70,7 +73,8 @@ class PrintSpeaker:
     def __init__(self, stream=None) -> None:
         self.stream = stream or sys.stdout
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False,
+            mood: str = "") -> None:
         print(f"\n🔊 {text}", file=self.stream, flush=True)
 
     def close(self) -> None:
@@ -83,7 +87,8 @@ class CallbackSpeaker:
     def __init__(self, fn: Callable[[str, int], None]) -> None:
         self.fn = fn
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False,
+            mood: str = "") -> None:
         self.fn(text, priority)
 
     def close(self) -> None:
@@ -119,10 +124,18 @@ $s.Volume = __VOLUME__
 while ($true) {
   $line = [Console]::In.ReadLine()
   if ($line -eq $null) { break }
-  $upset = $line.StartsWith("`tUPSET`t")
-  if ($upset) { $line = $line.Substring(7); $s.Rate = [Math]::Min(10, __RATE__ + 2) }
-  if ($line.Length -gt 0) { [Console]::Out.WriteLine('PLAY'); [Console]::Out.Flush(); $s.Speak($line) }
-  if ($upset) { $s.Rate = __RATE__ }
+  $pitch = ''
+  if ($line.StartsWith("`tUPSET`t")) { $line = $line.Substring(7); $s.Rate = [Math]::Min(10, __RATE__ + 2) }
+  elseif ($line.StartsWith("`tHAPPY`t")) { $line = $line.Substring(7); $s.Rate = [Math]::Min(10, __RATE__ + 1); $pitch = '+15%' }
+  elseif ($line.StartsWith("`tSAD`t")) { $line = $line.Substring(5); $s.Rate = [Math]::Max(-10, __RATE__ - 1); $pitch = '-15%' }
+  if ($line.Length -gt 0) {
+    [Console]::Out.WriteLine('PLAY'); [Console]::Out.Flush()
+    if ($pitch) {
+      $xml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='" + $s.Voice.Culture.Name + "'><prosody pitch='$pitch'>" + [Security.SecurityElement]::Escape($line) + '</prosody></speak>'
+      try { $s.SpeakSsml($xml) } catch { $s.Speak($line) }
+    } else { $s.Speak($line) }
+  }
+  $s.Rate = __RATE__
   [Console]::Out.WriteLine('DONE')
   [Console]::Out.Flush()
 }
@@ -161,15 +174,17 @@ class _QueueSpeaker:
         self._thread = threading.Thread(target=self._run, name="speaker", daemon=True)
         self._thread.start()
 
-    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False) -> None:
+    def say(self, text: str, priority: int = 1, upset: bool = False, ttl: float | None = None, breaks: bool = False,
+            mood: str = "") -> None:
         if self._closed or not text.strip():
             return
         clean = " ".join(text.split())
         parts = _split(clean) if breaks else [clean]
+        tone = TONES.get("upset" if upset else mood)
         for part in parts:
             self._counter += 1
             wait = LONG_TEXT_TTL if ttl is None and len(parts) > 1 else ttl  # die hinteren Teile warten auf die vorderen
-            self._queue.put(_Item((-priority, self._counter), (UPSET_MARK if upset else "") + part, time.monotonic(), wait))
+            self._queue.put(_Item((-priority, self._counter), (tone.mark if tone else "") + part, time.monotonic(), wait))
 
     def drop_below(self, priority: int) -> None:
         """Was schon wartet und weniger wichtig ist, nicht mehr sprechen; die laufende Ansage redet aus."""
@@ -345,8 +360,9 @@ class EspeakSpeaker(_QueueSpeaker):
         loud = max(0, min(100, int(volume)))
         base = [exe, "-v", {"en": "en-us"}.get(lang, lang)]
         self._command = [*base, "-s", str(words), "-a", str(loud), "--stdin"]
-        self._upset_command = [*base, "-s", str(round(words * 1.2)), "-a", str(round(loud * 1.5)), "-p", "70",
-                               "--stdin"]
+        self._tones = {"upset": [*base, "-s", str(round(words * 1.2)), "-a", str(round(loud * 1.5)), "-p", "70", "--stdin"],
+                       "happy": [*base, "-s", str(round(words * 1.08)), "-a", str(loud), "-p", "65", "--stdin"],
+                       "sad": [*base, "-s", str(round(words * 0.88)), "-a", str(loud), "-p", "35", "--stdin"]}
         self._lang = lang
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
@@ -354,13 +370,14 @@ class EspeakSpeaker(_QueueSpeaker):
         super().__init__(max_age)
 
     def _speak(self, text: str) -> None:
+        tone, text = split_tone(text)
         with self._lock:
             if self._closed:
                 return
-            self._proc = subprocess.Popen(self._upset_command if text.startswith(UPSET_MARK) else self._command, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+            self._proc = subprocess.Popen(self._tones.get(tone, self._command), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                           stderr=subprocess.DEVNULL)
         self.on_air = True
-        self._proc.communicate(spoken(text.removeprefix(UPSET_MARK), self._lang).encode("utf-8"))
+        self._proc.communicate(spoken(text, self._lang).encode("utf-8"))
 
     def close(self) -> None:
         """Die laufende Ansage darf noch ausreden."""

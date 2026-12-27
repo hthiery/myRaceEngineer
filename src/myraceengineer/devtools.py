@@ -22,7 +22,7 @@ from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
 from myraceengineer.demo import FULL_RACE, SCENARIOS
-from myraceengineer.samples import CALLOUTS, sample_text
+from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
@@ -153,7 +153,7 @@ class DevTools:
             text = sample_text(kind, self.runtime.store.get())
         if not isinstance(text, str) or not text.strip() or len(text) > 500:
             raise DevError("Text fehlt oder ist zu lang")
-        if self.runtime.voice_test(text, upset=kind is not None and kind.endswith("_strong"), queue=True) is False:
+        if self.runtime.voice_test(text, queue=True, **sample_tone(kind or "")) is False:
             raise DevError("Es läuft noch eine Ansage")
         if (current := self.runtime.current) is not None:
             current[1].engineer.history.append({"time": time.time(), "kind": "info", "text": text})

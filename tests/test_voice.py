@@ -1,5 +1,7 @@
+import base64
 import json
 import re
+import subprocess
 import sys
 import time
 import wave
@@ -75,11 +77,14 @@ def test_espeak_on_linux(espeak):
     s.say("Box, box")
     s.say("-v ist Text")
     s.say("Aua!", upset=True)
-    assert s.wait_idle(5) and s.spoken == 3
+    s.say("Super!", mood="happy")
+    s.say("Schade.", mood="sad")
+    assert s.wait_idle(5) and s.spoken == 5
     s.close()
     assert (espeak / "log").read_text().splitlines() == [
         "-v en-us -s 175 -a 60 --stdin Box, box", "-v en-us -s 175 -a 60 --stdin -v ist Text",
-        "-v en-us -s 210 -a 90 -p 70 --stdin Aua!"]
+        "-v en-us -s 210 -a 90 -p 70 --stdin Aua!",
+        "-v en-us -s 189 -a 60 -p 65 --stdin Super!", "-v en-us -s 154 -a 60 -p 35 --stdin Schade."]
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Linux")
@@ -223,7 +228,7 @@ def test_settings_for_voice_effects():
 
 def test_upset_line_is_marked_and_louder():
     np = pytest.importorskip("numpy")
-    from myraceengineer.voice.piper_worker import UPSET_MARK, UPSET_PITCH, upset_effect
+    from myraceengineer.voice.piper_worker import TONES, UPSET_MARK, UPSET_PITCH, tone_effect
 
     lines = []
 
@@ -237,7 +242,35 @@ def test_upset_line_is_marked_and_louder():
     assert s.wait_idle(5)
     assert sorted(lines) == sorted([UPSET_MARK + "So nicht!", "Gut."])
     tone = 0.3 * np.sin(np.linspace(0, 200, 22050)) * np.linspace(0.2, 1, 22050)
-    out = upset_effect(tone)
+    out = tone_effect(tone, TONES["upset"])
     assert len(out) == pytest.approx(len(tone) / UPSET_PITCH, abs=2)  # schneller abgespielt = höher
     assert np.sqrt((out ** 2).mean()) > np.sqrt((tone ** 2).mean()) and abs(out).max() <= 1
-    assert len(upset_effect(np.zeros(1))) == 1
+    assert len(tone_effect(np.zeros(1), TONES["upset"])) == 1
+
+
+def test_happy_and_sad_differ_in_pitch_but_not_in_loudness():
+    np = pytest.importorskip("numpy")
+    from myraceengineer.voice.piper_worker import TONES, split_tone, tone_effect
+
+    tone = 0.3 * np.sin(np.linspace(0, 2000, 22050))
+    happy, sad = (tone_effect(tone, TONES[k]) for k in ("happy", "sad"))
+    assert len(happy) < len(tone) < len(sad)  # schneller abgespielt = höher, langsamer = tiefer
+    assert abs(happy).max() == pytest.approx(0.3, abs=0.01) and abs(sad).max() == pytest.approx(0.3, abs=0.01)
+    assert [split_tone(t.mark + "Text") for t in TONES.values()] == [(k, "Text") for k in TONES]
+    assert split_tone("Text") == ("", "Text")
+    script = speaker.build_ps_script()
+    assert all(t.mark.replace("\t", "`t") in script and f"Substring({len(t.mark)})" in script for t in TONES.values())
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-Sprachausgabe")
+def test_windows_voice_changes_pitch(tmp_path):
+    """Die Stimme muss das SSML annehmen, sonst klänge jede Ansage gleich; geschrieben wird in eine Datei statt auf die Lautsprecher."""
+    script = speaker.build_ps_script("en").replace("$s.SetOutputToDefaultAudioDevice()", f"$s.SetOutputToWaveFile('{tmp_path / 'x.wav'}')")
+    script = script.replace("catch { $s.Speak($line) }", "catch { [Console]::Out.WriteLine('SSML ' + $_) }")
+    lines = "\tHAPPY\tPlace gained <&> now P5.\n\tSAD\tPlace lost.\nBox.\n"
+    out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                          base64.b64encode(script.encode("utf-16-le")).decode()], input=lines.encode(), capture_output=True, timeout=60)
+    text = out.stdout.decode("utf-8", errors="replace")
+    if "READY" not in text:
+        pytest.skip("keine Stimme installiert")
+    assert "SSML" not in text and text.count("DONE") == 3
