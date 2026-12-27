@@ -250,3 +250,54 @@ def test_team_filter_and_chosen_reference(fake, sim_lap):
     # andere Strecke gespeichert → schnellste sichtbare Runde
     entry, _ = svc.chosen_reference(meta, {**g61, "lap_track": 1, "lap_id": "fast"})
     assert entry["id"] == "fast" and entry["driver"] == "Ana Fast"
+
+
+@pytest.mark.parametrize("answer", ["silence", "html", "cut"])
+def test_broken_answers_become_a_readable_error(answer):
+    done = threading.Event()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            if answer == "silence":
+                done.wait(5)
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", "13" if answer == "html" else "99")
+            self.end_headers()
+            self.wfile.write(b"<html></html>")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        service = Garage61Service(lambda: TOKEN, base_url=f"http://127.0.0.1:{server.server_port}")
+        client = Garage61Client(TOKEN, service.base_url, timeout=0.3)
+        with pytest.raises(Garage61Error):
+            client.me()
+        if answer != "silence":
+            assert service.status()["ok"] is False
+    finally:
+        done.set()
+        server.shutdown()
+        server.server_close()
+
+
+def test_unusable_telemetry_is_not_kept(tmp_path, sim_lap, monkeypatch):
+    service, answers = Garage61Service(lambda: TOKEN, cache_dir=tmp_path), ["<html>Login</html>", _csv_for(sim_lap)]
+    monkeypatch.setattr(Garage61Client, "lap_csv", lambda self, lap_id: answers.pop(0))
+    with pytest.raises(Garage61Error):
+        service.load_lap("abc", sim_lap.lap_time)
+    assert list(tmp_path.iterdir()) == []
+    assert service.load_lap("abc", sim_lap.lap_time).valid
+    assert service.load_lap("abc", sim_lap.lap_time).valid and answers == []  # aus dem Zwischenspeicher
+
+    (tmp_path / "abc.csv").write_text("LapDistPct,Sp", encoding="utf-8")  # beim Schreiben abgebrochen
+    answers.append(_csv_for(sim_lap))
+    assert service.load_lap("abc", sim_lap.lap_time).valid and answers == []
+
+
+def test_telemetry_without_distance():
+    with pytest.raises(Garage61Error, match="keine gefahrene Strecke"):
+        parse_lap_csv("LapDist,Speed\n" + "0,50\n" * 50, 90.0)

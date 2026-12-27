@@ -1,5 +1,6 @@
 """Discord-Anbindung gegen einen nachgebauten Client auf einem Unix-Socket."""
 
+import io
 import json
 import os
 import socket
@@ -7,6 +8,7 @@ import stat
 import struct
 import threading
 import time
+import urllib.error
 
 import pytest
 
@@ -182,6 +184,17 @@ def test_expired_or_revoked_token(fake, access, monkeypatch):
     calls = grants(monkeypatch, "gut")
     connect(access).close()
     assert [c["grant_type"] for c in calls] == ["authorization_code"]
+
+
+@pytest.mark.parametrize("status,code", [(503, None), (429, None), (400, "invalid_grant")])
+def test_only_a_refusal_is_final(monkeypatch, status, code):
+    """Ohne Fehlercode versucht DiscordLink es später noch einmal."""
+    def answer(*args, **kwargs):
+        raise urllib.error.HTTPError(discord.TOKEN_URL, status, "", None, io.BytesIO(b'{"error": "invalid_grant"}'))
+    monkeypatch.setattr(discord.urllib.request, "urlopen", answer)
+    with pytest.raises(discord.DiscordError) as err:
+        discord.request_token("123", "geheim", grant_type="refresh_token", refresh_token="alt")
+    assert err.value.code == code
 
 
 def test_refusal_ping_close_and_missing_client(fake, access, monkeypatch, tmp_path):

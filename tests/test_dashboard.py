@@ -184,3 +184,17 @@ def test_unknown_addresses_and_methods(tmp_path, method, path, status):
         assert exc.value.status == status
     finally:
         srv.httpd.server_close()
+
+
+def test_an_unexpected_error_still_gets_an_answer(tmp_path, monkeypatch, capsys):
+    """Ohne Antwort meldet die Seite, die Anwendung laufe nicht."""
+    def broken(srv, req):
+        raise OSError("Platte voll")
+    monkeypatch.setitem(api.ROUTES, ("GET", "sessions"), broken)
+    srv = DashboardServer(tmp_path, port=0)
+    try:
+        with pytest.raises(api.ApiError, match="Platte voll") as exc:
+            srv.handle_api("GET", "/api/sessions", {})
+        assert exc.value.status == 500 and "broken" in capsys.readouterr().err
+    finally:
+        srv.httpd.server_close()

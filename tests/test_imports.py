@@ -246,3 +246,8 @@ def test_import_api(tmp_path, lap):
         assert call("imports/delete", {"id": entry["id"]})[0] == 404
     finally:
         server.stop()
+
+
+def test_unreadable_csv_is_explained(tmp_path):
+    with pytest.raises(ImportFailed, match="Keine lesbare CSV"):
+        ImportStore(tmp_path).add("a.csv", 'Speed,LapDistPct\n"' + "x" * 200_000 + '"\n', META)
