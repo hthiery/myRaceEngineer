@@ -277,7 +277,7 @@
 </tbody>
 </table></div>
 <h3 id="renningenieur-und-stimme">Renningenieur und Stimme</h3>
-<p><code>RaceEngineer</code> (<code>engineer.py</code>) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Texte stehen in <code>phrases.py</code>. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.</p>
+<p><code>RaceEngineer</code> (<code>engineer.py</code>) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Ansagen wandern nach und nach, nach Themen getrennt, in den Ordner <code>callouts/</code>; <code>RaceEngineer</code> fügt sie zusammen. Die Texte stehen in <code>phrases.py</code>. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.</p>
 <p>Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:</p>
 <div class="scroll"><table>
 <thead>
@@ -506,7 +506,7 @@
 <ol>
 <li>Rohwert in <code>iracing.py</code> und <code>simulated.py</code> liefern</li>
 <li>Ereignis in <code>events.py</code> anlegen, Beobachter in <code>watchers/</code> schreiben, der es liefert, und in <code>LiveSession</code> einhängen</li>
-<li><code>on_…()</code> in <code>engineer.py</code> ergänzen, die Texte auf Deutsch und Englisch in <code>phrases.py</code></li>
+<li><code>on_…()</code> in <code>engineer.py</code> oder der passenden Datei in <code>callouts/</code> ergänzen, die Texte auf Deutsch und Englisch in <code>phrases.py</code></li>
 <li>Ansageart in <code>settings.py</code> eintragen, dazu ein Schritt in <code>migrations.py</code></li>
 <li>Beispielansage, Tabellenzeile im Dashboard und bei Bedarf einen Demo-Ablauf ergänzen</li>
 </ol>

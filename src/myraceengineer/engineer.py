@@ -16,12 +16,31 @@ Ansagen:
 from __future__ import annotations
 
 import random
-import time
 from bisect import bisect_left
-from collections import Counter, deque
+from collections import Counter
 from collections.abc import Sequence
 
 from myraceengineer import penalties
+from myraceengineer.callouts.base import (
+    PRIO_CORNER,
+    PRIO_DAMAGE,
+    PRIO_DISCORD,
+    PRIO_FLAG,
+    PRIO_FRIENDS,
+    PRIO_FUEL,
+    PRIO_INCIDENT,
+    PRIO_LAP,
+    PRIO_PIT,
+    PRIO_PROGRESS,
+    PRIO_REJOIN,
+    PRIO_SECTOR,
+    PRIO_SPOTTER,
+    PRIO_START,
+    PRIO_WEATHER,
+    address,
+    spoken_name,
+)
+from myraceengineer.callouts.neighbours import NeighbourCallouts
 from myraceengineer.discord import sayable_name
 from myraceengineer.analysis import (
     Corner,
@@ -39,7 +58,6 @@ from myraceengineer.events import (
     FriendEvent,
     FriendLap,
     HalfTime,
-    NeighbourPit,
     PitBox,
     PitEvent,
     PitExit,
@@ -63,32 +81,10 @@ from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start"})
 
-# Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
-QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin"})
-
-PRIO_DISCORD = 0
-PRIO_FRIENDS = 1
 MAX_FRIEND_TIMES = 3  # so viele Bestzeiten nennt die Ansage beim Start
-PRIO_SECTOR = 1
-PRIO_CORNER = 2
-PRIO_LAP = 3
-PRIO_FUEL = 2
-PRIO_INCIDENT = 3
-PRIO_GAP = 2
-PRIO_CLOSE = 3
-PRIO_WEATHER = 3
-PRIO_PIT = 4  # vor allem anderen: Tempolimit und Einfahrt dulden keinen Aufschub
-PRIO_SPOTTER = 6
-PRIO_FLAG = 5
-PRIO_START = 5
-PRIO_DAMAGE = 4
-PRIO_PROGRESS = 2
 PIT_SOON_TTL_S = 2.5  # danach steht die Ampel schon auf Grün
-PRIO_REJOIN = 5  # vor dem Boxenstopp: gleich bist du auf der Strecke
 REJOIN_TTL_S = 3.0  # s
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
-RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
-GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
 REPORT_WAIT_S = 0.5  # s, so lange auf den Grund von iRacing warten, falls er nach den Punkten kommt
 REPORT_AGE_S = 1.0  # s, so alt darf er sein, falls er vor den Punkten kam
@@ -146,13 +142,6 @@ def _tip_trigger(ref: LapTrace, start_pct: float, text: str, chars_per_s: float 
     return ref.pct[min(i, len(ref.pct) - 1)]
 
 
-def spoken_name(name: str) -> str:
-    """Nachname zum Ansagen; iRacing hängt bei gleichen Namen Ziffern an ("Max Muster2")."""
-    words = [w for w in (word.rstrip("0123456789") for word in name.split())
-             if w and w.lower().rstrip(".") not in ("jr", "sr", "ii", "iii", "iv")]
-    return words[-1] if words else ""
-
-
 def _effort(time_s: list[float], brake: list[float], a: int, b: int) -> float:
     """Bremsdruck mal Zeit zwischen zwei Messpunkten."""
     return sum(brake[i] * (time_s[i + 1] - time_s[i]) for i in range(a, min(b, len(time_s) - 1)))
@@ -176,21 +165,12 @@ def _fuel_low(fuel: dict) -> bool:
     return fuel["laps_left"] < FUEL_LOW_LAPS and not _fuel_enough(fuel)  # kurz vor dem Ziel ist wenig Sprit richtig
 
 
-def address(text: str, driver: str, end: bool = False) -> str:
-    """Fahrer mit Namen ansprechen, vor dem Satz oder am Ende vor dem Satzzeichen; ohne Namen unverändert.
-
-    Am Ende steht nach dem Komma ein geschütztes Leerzeichen: daran erkennt spoken() die Anrede und lässt die Sprechpause weg."""
-    if not driver:
-        return text
-    return f"{text[:-1]},\u00a0{driver}{text[-1]}" if end else f"{driver}, {text}"
-
-
 def _reported_cause(flags: int) -> str | None:
     """Grund aus der iRacing-Meldung; Berührungen ohne Strafpunkte zählen nicht."""
     return _REPORTED.get(flags & 0xFF) if flags >> 8 != 1 else None
 
 
-class RaceEngineer:
+class RaceEngineer(NeighbourCallouts):
     def __init__(
         self,
         speaker: Speaker,
@@ -204,15 +184,11 @@ class RaceEngineer:
         corner_timing: str = "before",
         corner_tips: int = 2,
     ) -> None:
-        if lang not in TEXT:
-            raise ValueError(f"Sprache nicht unterstützt: {lang}")
         unknown = set(callouts) - ALL_CALLOUTS
         if unknown:
             raise ValueError(f"Unbekannte Ansagen: {', '.join(sorted(unknown))}")
-        self.speaker = speaker
-        self.lang = lang
+        super().__init__(speaker, lang, callouts, history)
         self.sectors = sector_cuts(sectors)
-        self.callouts = frozenset(callouts)
         self.track_length_m = track_length_m
         self.track = track
         self.min_corner_loss = min_corner_loss
@@ -240,8 +216,6 @@ class RaceEngineer:
         self._chars_per_s = SPEECH_CHARS_PER_S
         self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
-        self.history: deque[dict] = deque(maxlen=history)
-        self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
         self._fuel_said: tuple[int, bool | None, float] | None = None  # letzte Spritansage: Runde, reicht es, Reichweite
         self.brake_cue = None  # Klang am Bremspunkt der Referenz (voice/cue.py), nur im Coaching
         self.brake_lead = 0.3
@@ -257,9 +231,6 @@ class RaceEngineer:
         self._brake_verdicts: dict[int, tuple[str, int]] = {}
         self.brake_feedback = True
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
-        self.driver = ""  # Name für die Anrede
-        self._varied = False
-        self._t = Phrases(lang, self._varied)
         self._prev_pct: float | None = None
         self._prev_incidents: int | None = None
         self._incident_rules: dict | None = None  # Grenzen für Strafen, siehe penalties.py
@@ -277,8 +248,6 @@ class RaceEngineer:
         self._incident_wait: tuple[float, str] | None = None  # Punkte da, Grund noch nicht: Zeit, abgeleiteter Grund
         self._incident_run: tuple[float, int] | None = None  # letzter Vorfall: Zeitpunkt, Punkte
         self._prev_lap: int | None = None
-        self.mode = "training"
-        self._ranking_said: tuple | None = None  # zuletzt angesagte Wertung
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
     def configure(
@@ -350,6 +319,9 @@ class RaceEngineer:
             self.driver = driver
         if speaker is not None:
             self.speaker = speaker
+
+    def _tip_soon(self, within: float) -> bool:
+        return self._prev_pct is not None and any(not tip[3] and (tip[0] - self._prev_pct) % 1.0 < within for tip in self.pending_tips)
 
     # --- Ereignisse aus der LiveSession ------------------------------------------
 
@@ -923,53 +895,6 @@ class RaceEngineer:
             parts.append(address(t["brief_end"], self.driver, end=True))
         return " ".join(parts)
 
-    def on_gaps(self, status: dict | None, line: bool = False, close_behind=None, close_ahead=None) -> None:
-        """Abstände: nach jeder eigenen Linienüberfahrt im Rennen, wenn jemand dicht auffährt und wenn du den Vordermann einholst."""
-        if "gaps" not in self.callouts or status is None:
-            return
-        t = self._t
-        coaching = self.mode == "coaching"
-        if close_behind is not None and (status["race"] or not coaching):
-            text = (t["close_behind_race"].format(gap=num(close_behind.gap, 1, self.lang))
-                    if status["race"] else t["close_behind"])
-            self._say(text, PRIO_CLOSE, "gap")
-        if close_ahead is not None and status["race"] and not line:  # an der Linie kommt der Abstand ohnehin
-            name = sayable_name(close_ahead.nickname) or spoken_name(close_ahead.name)
-            self._say(t["close_ahead" + ("" if name else "_nn")].format(name=name, gap=num(close_ahead.gap, 1, self.lang)),
-                      PRIO_GAP, "gap", ttl=5)
-        if not (line and status["race"]):
-            return
-        parts = [t["gap_pos"].format(p=status["position"])] if status.get("position") else []
-        parts += [self._race_gap(key, status[key], with_trend=not coaching)  # im Coaching kurz: die Tipps gehen vor
-                  for key in ("ahead", "behind") if status.get(key)]
-        if len(parts) > 1 or (parts and not status.get("position")):
-            self._say(" ".join(parts), PRIO_GAP, "gap")
-
-    def on_neighbour_pit(self, events: list[NeighbourPit]) -> bool:
-        """Im Rennen: Vorder- oder Hintermann fährt an die Box. True = angesagt."""
-        if "gaps" not in self.callouts or not events:
-            return False
-        parts = []
-        for e in events:
-            name = sayable_name(e.nickname) or spoken_name(e.name)
-            parts.append(self._t[f"pit_in_{e.side}" + ("" if name else "_nn")].format(name=name))
-        self._say(" ".join(parts), PRIO_GAP, "gap", ttl=15)
-        return True
-
-    def on_traffic(self, events: list) -> None:
-        """Autos außerhalb des Positionskampfs, siehe gaps.Traffic; von hinten ist es dringender."""
-        if "traffic" not in self.callouts:
-            return
-        t = self._t
-        for side, car in events:
-            if car.kind == "lapped":  # wer es ist und wie weit zurück; nah ist er ohnehin
-                name = sayable_name(car.nickname) or spoken_name(car.name)
-                laps = t["traffic_laps_1"] if car.laps == 1 else t["traffic_laps"].format(n=car.laps)
-                text = t["traffic_lapped" + ("" if name else "_nn")].format(name=name, laps=laps)
-            else:
-                text = t[f"traffic_{car.kind}"].format(gap=speak_amount(car.gap, self.lang))
-            self._say(text, PRIO_CLOSE if side == "behind" else PRIO_GAP, "gap")
-
     def on_spotter(self, events: list[str]) -> None:
         """Wer neben dir fährt, siehe spotter.Spotter. Veraltetes wird nicht mehr gesprochen."""
         if "spotter" in self.callouts:
@@ -1132,64 +1057,6 @@ class RaceEngineer:
                     parts.append(t["rejoin_more_1"] if e.more == 1 else t["rejoin_more"].format(n=e.more))
             self._say(" ".join(parts), PRIO_REJOIN, "rejoin", ttl=REJOIN_TTL_S)
 
-    def _race_gap(self, key: str, g: dict, with_trend: bool) -> str:
-        t = self._t
-        if g["laps"]:
-            gap = t["gap_lapped_1"] if g["laps"] == 1 else t["gap_lapped"].format(n=g["laps"])
-        else:
-            gap = num(g["gap"], 1, self.lang)
-        text = t[f"gap_{key}"].format(gap=gap, name=f"{name} " if (name := spoken_name(g["name"])) else "")
-        trend = g.get("trend")
-        if with_trend and trend is not None and abs(trend) >= GAP_TREND_MIN and not g["laps"]:
-            word = f"gap_{key}_{'closer' if trend < 0 else 'away'}"
-            text += t["join"] + t[word].format(amount=speak_amount(trend, self.lang))
-        return text + "."
-
-    def ask_neighbour(self, key: str, status: dict | None, ranking: dict | None) -> str:
-        """Auf Knopfdruck, in jedem Modus: Vordermann ("ahead") oder Hintermann ("behind") in der Wertung."""
-        t = self._t
-        race = bool(status and status["race"])
-        source = status if race else ranking
-        if source is None:
-            text = t["ask_no_time"]
-        elif source[key]:
-            g = source[key]
-            text = self._race_gap(key, g, with_trend=True) if race else t[f"rank_{key}"].format(
-                name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang))
-        else:  # im Rennen kann der Nachbar auch nur ausgestiegen sein
-            text = t[f"unseen_{key}" if race and not (key == "ahead" and source["position"] == 1) else f"nobody_{key}"]
-        if source is not None and source.get("position"):
-            text = t["gap_pos"].format(p=source["position"]) + " " + text
-        self._say(text, PRIO_LAP, "gap", answer=True)
-        return text
-
-    def on_ranking(self, r: dict | None) -> bool:
-        """Wertung nach Bestzeit (Training, Qualifying). False = gerade kein Platz dafür, später noch einmal.
-
-        Im Training nach jeder Runde, in der sich etwas geändert hat. Im Coaching kürzer und nur bei neuem
-        Platz oder neuer Bestzeit, und nicht kurz vor einem Kurven-Tipp.
-        """
-        if "gaps" not in self.callouts or r is None:
-            return True
-        coaching = self.mode == "coaching"
-        near = [(key, r[key]) for key in ("ahead", "behind") if r[key]]
-        now = (r["position"], round(r["best"], 3))
-        if not coaching:
-            now += tuple((g["idx"], round(g["gap"], 1)) for _, g in near)
-        if now == self._ranking_said or not near:
-            return True
-        if coaching and self._prev_pct is not None and any(
-                not tip[3] and (tip[0] - self._prev_pct) % 1.0 < RANKING_CLEAR_PCT for tip in self.pending_tips):
-            return False
-        self._ranking_said = now
-        t = self._t
-        parts = [t["gap_pos"].format(p=r["position"]) if coaching
-                 else t["rank_pos"].format(p=r["position"], n=r["count"])]
-        parts += [t[f"rank_{'short_' if coaching else ''}{key}"].format(
-            name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang)) for key, g in near]
-        self._say(" ".join(parts), PRIO_GAP, "gap")
-        return True
-
     def weather_text(self, event: str, w: dict) -> str:
         text = self._t[f"weather_{event}"].format(state=self._t["wetness"][w.get("wetness") or 0])
         if event.startswith("wrong"):
@@ -1319,20 +1186,3 @@ class RaceEngineer:
                 trace.lat_accel = own.lat_accel_at(trace.pct)
             self._corner_cache = (ref, trace, detect_corners(trace, track=self.track, track_length_m=self.track_length_m))
         return self._corner_cache[1], self._corner_cache[2]
-
-    def toggle_quiet(self) -> str:
-        """Funkstille an oder aus; gilt bis zum Ende der Session."""
-        self.quiet = not self.quiet
-        if self.quiet and (drop := getattr(self.speaker, "drop_below", None)):
-            drop(PRIO_PIT)  # was noch wartet, käme sonst danach
-        text = self._t["quiet_on" if self.quiet else "quiet_off"]
-        self._say(text, PRIO_PIT, "info", answer=True)
-        return text
-
-    def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False,
-             breaks: bool = False) -> None:
-        """answer: vom Fahrer verlangt, kommt auch bei Funkstille. breaks: Wichtigeres darf zwischen die Sätze."""
-        if self.quiet and not answer and kind not in QUIET_KINDS:
-            return
-        self.history.append({"time": time.time(), "kind": kind, "text": text})
-        self.speaker.say(text, priority, upset=upset, **({} if ttl is None else {"ttl": ttl}), **({"breaks": True} if breaks else {}))
