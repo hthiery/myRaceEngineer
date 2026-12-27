@@ -71,6 +71,9 @@ class Announcer:
         self._say(text, PRIO_PIT, "info", answer=True)
         return text
 
+    def _incident_word(self, n: int) -> str:
+        return self._t["incident_1" if n == 1 else "incidents_n"]
+
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False,
              breaks: bool = False) -> None:
         """answer: vom Fahrer verlangt, kommt auch bei Funkstille. breaks: Wichtigeres darf zwischen die Sätze."""
