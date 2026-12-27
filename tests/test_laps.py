@@ -107,3 +107,15 @@ def test_live_session_delta_ends_at_lap_time_difference():
     # Delta kurz vor der Linie ≈ Differenz der Rundenzeiten (Runde 1 ist Referenz)
     assert last_delta_before_line == pytest.approx(l2.lap_time - l1.lap_time, abs=0.05)
     assert session.best.lap_time == min(l1.lap_time, l2.lap_time, *(l.lap_time for l in finished[2:]))
+
+
+def test_rolling_back_over_the_line_is_no_lap():
+    """Dreher kurz hinter der Linie: Früher zählte das als gültige Runde von wenigen Sekunden und damit als Bestzeit."""
+    det = LapDetector()
+    laps = [det.feed(sample(t, p)) for t, p in ((9.5, 0.99), (10.5, 0.01), (11.0, 0.02), (12.0, 0.001), (12.5, 0.999), (13.5, 0.99), (15.0, 0.005))]
+    assert [l is not None for l in laps] == [False, True, False, False, False, False, False]
+    det.feed(sample(60.0, 0.5))
+    det.feed(sample(99.5, 0.99))
+    lap = det.feed(sample(100.5, 0.01, lap=2))
+    assert lap.valid and lap.lap_time == pytest.approx(90.0)  # ab der ersten Überfahrt
+    assert [s.lap_dist_pct for s in lap.samples] == [0.01, 0.02, 0.001, 0.005, 0.5, 0.99]

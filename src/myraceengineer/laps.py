@@ -54,6 +54,7 @@ class LapDetector:
     def __init__(self) -> None:
         self.current: Lap | None = None
         self._prev: TelemetrySample | None = None
+        self._behind = False  # rückwärts über die Linie gerollt, etwa nach einem Dreher
 
     def feed(self, s: TelemetrySample) -> Lap | None:
         finished: Lap | None = None
@@ -65,6 +66,11 @@ class LapDetector:
             # Reset / neue Session: laufende Runde verwerfen. Zuerst prüfen: Der Sprung vom Rundenende in die
             # Box oder Startaufstellung sieht sonst wie eine Zielüberfahrt aus und ergibt eine negative Zeit.
             self._begin(s, start_time=None)
+        elif (not s.on_pit_road and prev.lap_dist_pct < _START_TOLERANCE and s.lap_dist_pct > _END_TOLERANCE
+              and s.session_time - prev.session_time <= 1.0):  # kein Sprung
+            self._behind = True
+        elif self._behind and self._crossed_line(prev, s):
+            self._behind = False  # dieselbe Runde geht weiter, ihre Zeit läuft seit der ersten Überfahrt
         elif self._crossed_line(prev, s):
             finished = self.current
             crossing = _crossing_time(prev, s)
@@ -73,7 +79,8 @@ class LapDetector:
                 finished.lap_time = crossing - finished.start_time
             self._begin(s, start_time=crossing)
 
-        self.current.samples.append(s)
+        if not self._behind:
+            self.current.samples.append(s)
         self.current.pit |= s.on_pit_road
         self._prev = s
         return finished
@@ -86,6 +93,7 @@ class LapDetector:
 
     def _begin(self, s: TelemetrySample, start_time: float | None) -> None:
         self.current = Lap(number=s.lap, start_time=start_time)
+        self._behind = False
 
     @staticmethod
     def _crossed_line(prev: TelemetrySample, s: TelemetrySample) -> bool:
