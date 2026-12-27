@@ -77,7 +77,7 @@ Diese Methoden sind freiwillig: `feed()` sucht sie mit `getattr`. Fehlt eine, en
 
 ### Renningenieur und Stimme
 
-`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Die Ansagen wandern nach und nach, nach Themen getrennt, in den Ordner `callouts/`; `RaceEngineer` fügt sie zusammen. Die Texte stehen in `phrases.py`. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
+`RaceEngineer` (`engineer.py`) entscheidet, was wann gesagt wird, und formuliert auf Deutsch oder Englisch. Runden und Sektoren sagt er selbst an, alle übrigen Ansagen liegen nach Themen getrennt im Ordner `callouts/`; `RaceEngineer` fügt sie zusammen. Die Texte stehen in `phrases.py`. Bei Funkstille kommen nur noch Spotter, Flaggen, Schäden, Box und Boxenausfahrt, dazu Antworten auf Knopfdruck.
 
 Wartet mehr als eine Ansage, kommt die mit der höchsten Priorität zuerst:
 

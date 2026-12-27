@@ -5,7 +5,8 @@ from dataclasses import replace
 import pytest
 
 from myraceengineer.controller import LiveController
-from myraceengineer.engineer import RaceEngineer, spoken_name
+from myraceengineer.callouts.base import spoken_name
+from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import NeighbourPit
 from myraceengineer.live import LiveSession
 from myraceengineer.phrases import TEXT, VARIANTS
