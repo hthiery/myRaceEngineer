@@ -31,6 +31,8 @@ PRIO_DAMAGE = 4
 PRIO_PROGRESS = 2
 PRIO_REJOIN = 5  # vor dem Boxenstopp: gleich bist du auf der Strecke
 
+EVEN_THRESHOLD = 0.05  # s, darunter ist es gleich schnell
+
 
 def spoken_name(name: str) -> str:
     """Nachname zum Ansagen; iRacing hängt bei gleichen Namen Ziffern an ("Max Muster2")."""
