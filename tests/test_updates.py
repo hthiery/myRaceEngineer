@@ -30,7 +30,8 @@ def github(ahead=0, behind=0, tags=("0.3.0",), since_tag=170, code=None):
         if path.startswith("/compare/ec94329...main?"):
             if code:
                 raise urllib.error.HTTPError(path, code, "", None, None)
-            return {"ahead_by": ahead, "behind_by": behind, "base_commit": COMMIT}
+            assert path.endswith(("&page=2", f"&page={ahead}"))
+            return {"ahead_by": ahead, "behind_by": behind, "base_commit": COMMIT, "merge_base_commit": COMMIT, "commits": [COMMIT]}
         assert path == f"/compare/{tags[-1]}...abcdef0123456?per_page=1&page=2"
         return {"ahead_by": since_tag, "behind_by": 0}
     return ask
@@ -62,6 +63,15 @@ def test_says_what_is_new():
     assert check(DEV, github(tags=()))["main"]["version"] == "abcdef0"
 
 
+@pytest.mark.parametrize("ahead", [0, 3])
+def test_latest_comes_from_the_same_answer(ahead):
+    """Kurz nach einem Merge kennt GitHub unter /commits noch den vorigen Stand."""
+    def ask(path):
+        assert not path.startswith("/commits")
+        return github(ahead)(path)
+    assert check(DEV, ask)["main"]["version"] == "0.3.1-dev.170+abcdef0"
+
+
 def settled(updates, **kw):
     updates.status(**kw)
     for _ in range(200):
@@ -81,9 +91,10 @@ def test_asks_rarely_and_only_when_wanted(monkeypatch):
     assert settled(up, now=True)["state"] == "current" and len(asked) == once  # gerade erst gefragt
     monkeypatch.setattr("myraceengineer.updates.ASK_AGAIN_S", 0.0)
     answer[0] = github(2)
-    assert settled(up, now=True)["commits"] == 2 and len(asked) == 2 * once
+    assert settled(up, now=True)["commits"] == 2 and len(asked) > once
+    twice = len(asked)
     answer[0] = offline
-    assert settled(up, now=True)["commits"] == 2 and len(asked) == 2 * once + 1  # bleibt bekannt
+    assert settled(up, now=True)["commits"] == 2 and len(asked) == twice + 1  # bleibt bekannt
 
 
 def test_button_works_while_switched_off():

@@ -43,18 +43,15 @@ def _commit(found: dict) -> dict:
     return {"date": commit["committer"]["date"], "title": commit["message"].split("\n")[0][:200]}
 
 
-def _latest(ask: Callable[[str], object]) -> tuple[str | None, dict]:
-    """Höchster Tag und der Stand von main, mit der Version, die er in der App hätte."""
-    tags = {n: t["name"] for t in ask("/tags?per_page=100") if (n := _number(t["name"]))}
-    tag = tags[max(tags)] if tags else None
-    [head] = ask("/commits?sha=main&per_page=1")
+def _main(ask: Callable[[str], object], tag: str | None, head: dict) -> dict:
+    """Der Stand von main (head) mit der Version, die er in der App hätte."""
     name = head["sha"][:7]
     if tag is not None and (count := ask(f"/compare/{tag}...{head['sha']}{_SMALL}")["ahead_by"]):
-        major, minor, patch = max(tags)
+        major, minor, patch = _number(tag)
         name = f"{major}.{minor}.{patch + 1}-dev.{count}+{name}"
     elif tag is not None:
         name = tag.removeprefix("v")
-    return tag, {"version": name, **_commit(head)}
+    return {"version": name, **_commit(head)}
 
 
 def check(version: str, ask: Callable[[str], object]) -> dict:
@@ -62,21 +59,30 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
 
     state: "current", "outdated" (mit url, bei main auch commits), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar.
     """
-    tag, main = _latest(ask)
-    info = {"release": tag.removeprefix("v") if tag else None, "main": main, "date": None}
-    if (mine := _number(version)) is not None:
+    tags = {n: t["name"] for t in ask("/tags?per_page=100") if (n := _number(t["name"]))}
+    tag = tags[max(tags)] if tags else None
+    mine, m = _number(version), re.search(r"\+([0-9a-f]{7,40})(\.dirty)?$", version)
+    found = None
+    if mine is None and m is not None:
+        try:
+            found = ask(f"/compare/{m[1]}...main{_SMALL}")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:  # 404: den Commit gibt es nur auf diesem Rechner
+                raise
+    # GitHub antwortet auf verschiedene Fragen unterschiedlich aktuell: wo es geht, kommt main aus demselben Vergleich
+    if found is None:
+        [head] = ask("/commits?sha=main&per_page=1")
+    elif found["ahead_by"]:
+        head = ask(f"/compare/{m[1]}...main?per_page=1&page={found['ahead_by']}")["commits"][-1]
+    else:
+        head = found["merge_base_commit"]
+    info = {"release": tag.removeprefix("v") if tag else None, "main": _main(ask, tag, head), "date": None}
+    if mine is not None:
         if tag is None or _number(tag) <= mine:
             return {**info, "state": "current"}
         return {**info, "state": "outdated", "latest": info["release"], "url": f"{WEB}/releases/tag/{tag}"}
-    m = re.search(r"\+([0-9a-f]{7,40})(\.dirty)?$", version)
-    if m is None:
-        return {**info, "state": "unknown"}
-    try:
-        found = ask(f"/compare/{m[1]}...main{_SMALL}")
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:  # den Commit gibt es nur auf diesem Rechner
-            return {**info, "state": "unpublished"}
-        raise
+    if found is None:
+        return {**info, "state": "unknown" if m is None else "unpublished"}
     info["date"] = _commit(found["base_commit"])["date"]
     if found["ahead_by"]:
         return {**info, "state": "outdated", "commits": int(found["ahead_by"]), "url": f"{WEB}/compare/{m[1]}...main"}
