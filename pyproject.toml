@@ -75,7 +75,6 @@ module = [
     "myraceengineer.buttons",
     "myraceengineer.cli",
     "myraceengineer.controller",
-    "myraceengineer.dashboard.server",
     "myraceengineer.demo",
     "myraceengineer.devtools",
     "myraceengineer.discord",
