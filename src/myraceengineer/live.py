@@ -19,7 +19,7 @@ from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
-from myraceengineer.watchers.fuel import FuelTracker
+from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
@@ -27,9 +27,12 @@ from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
+from myraceengineer.watchers.stints import StintWatcher, applies
+from myraceengineer.watchers.teammate import TeammateWatcher
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
+RACING = 4  # irsdk_SessionState: das Rennen läuft
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
 
@@ -73,7 +76,10 @@ class LiveSession:
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.start = StartWatcher()
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")}  # setzt der LiveController
+        self.stints = StintWatcher()
+        self.teammate = TeammateWatcher()
+        self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
@@ -111,6 +117,8 @@ class LiveSession:
         self.last_seen = time.monotonic()
         finished = self.detector.feed(s)
         with self._lock:
+            if self.teammate.view is not None:  # du sitzt wieder selbst im Auto
+                self.teammate.clear()
             if self._last is not None and s.session_time < self._last.session_time:
                 self.gaps.new_session()
             if finished is not None:
@@ -364,6 +372,41 @@ class LiveSession:
                 self._race_total = info.get("time_total"), info.get("laps_total")
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
+    def update_stints(self, info: dict, driving: bool, tank_s: float | None = None) -> None:
+        """Stintplan fortschreiben, einmal pro Sekunde; auch wenn ein Teamkollege fährt (driving = False).
+        tank_s: so lange reicht ein voller Tank."""
+        with self._lock:
+            state, now = info.get("state"), info.get("time")
+            if not self.race or now is None or state is not None and state > RACING:
+                self.stints.clear()
+                self._green_at = None
+                return
+            running = state in (RACING, None)
+            if not running or self._green_at is None or now < self._green_at:
+                self._green_at = now
+            lap_time, total, remain = self._gap_lap_time(), info.get("time_total"), info.get("time_remain")
+            t = now - self._green_at
+            if total:
+                t = max(0.0, total - remain) if remain is not None and running else t
+            elif info.get("laps_total") and lap_time:
+                total = info["laps_total"] * lap_time
+            s = self._last if driving else None  # den Tankinhalt kennt nur, wer selbst fährt
+            left = time_to_empty(self.fuel.status(s), s.lap_dist_pct, lap_time) if s is not None else None
+            cfg = self.watch_cfg["stints"]
+            if not applies(cfg, info.get("event_ids") or ()):  # Plan für ein anderes Event
+                cfg = {**cfg, "enabled": False}
+            events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
+                                        info.get("car_driver") or "", running, tank_s, left)
+            if self.engineer is not None:
+                self.engineer.on_stints(events)
+
+    def update_waiting(self, info: dict, cars: tuple[list[CarState], int] | None) -> None:
+        """Einmal pro Sekunde, solange du nicht im Auto sitzt: Stand für die Warteansicht."""
+        with self._lock:
+            plan = self.stints.view
+            planned = plan is not None and any(r["driver"] for r in plan["rows"])
+            self.teammate.update(info, *(cars or ([], None)), planned)
+
     def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:
         """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""
         with self._lock:
@@ -511,6 +554,8 @@ class LiveSession:
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
                 "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
                 "start": self.start.view if self.watch_cfg["start"]["display"] else None,
+                "stints": self.stints.view,
+                "waiting": self.teammate.view,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,

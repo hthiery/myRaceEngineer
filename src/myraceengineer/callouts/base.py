@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections import deque
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from myraceengineer.phrases import TEXT, Phrases
@@ -62,6 +62,7 @@ class Announcer:
         self.mode = "training"
         self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
         self.history: deque[dict] = deque(maxlen=history)
+        self.behind: Callable[[], float] = lambda: 0.0  # s, die eine Demo beim Spulen noch aufholt; so lange bleibt es still
         self._varied = False
         self._t = Phrases(lang, self._varied)
 
@@ -83,7 +84,10 @@ class Announcer:
         mood: "happy" oder "sad" klingt erfreut oder enttäuscht."""
         if self.quiet and not answer and kind not in QUIET_KINDS:
             return
-        self.history.append({"time": time.time(), "kind": kind, "text": text})
+        behind = self.behind()
+        self.history.append({"time": time.time() - behind, "kind": kind, "text": text})
+        if behind:
+            return
         extra: dict[str, Any] = {} if ttl is None else {"ttl": ttl}
         if breaks:
             extra["breaks"] = True

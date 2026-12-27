@@ -105,11 +105,45 @@
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
         <span id="demo-running"></span>
-        <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
+        <div class="demo-buttons">
+          <button type="button" class="btn" data-demo-skip="-10" data-i18n="demo.back"></button>
+          <button type="button" class="btn" data-demo-skip="10" data-i18n="demo.forward"></button>
+          <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
+        </div>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
       <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+      <div id="live-stints" class="live-stints" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><b id="live-stints-next"></b><ol id="live-stints-rows"></ol></div>
+      <section id="live-team" class="live-team" aria-labelledby="team-driver" hidden>
+        <div class="live-info">
+          <span id="team-session"></span>
+          <span id="team-clock"></span>
+          <span id="team-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg> <span id="team-weather"></span></span>
+        </div>
+        <div class="team-top">
+          <div class="card team-turn" id="team-turn">
+            <span id="team-turn-label"></span>
+            <strong id="team-turn-in" class="num"></strong>
+            <span id="team-turn-at" class="num"></span>
+          </div>
+          <div class="card"><h2 id="team-driver"></h2><span id="team-where"></span></div>
+          <div class="card"><h2 data-i18n="live.position"></h2><strong id="team-pos" class="num"></strong></div>
+          <div class="card"><h2 id="team-remain-label"></h2><strong id="team-remain" class="num"></strong></div>
+        </div>
+        <div class="team-lists">
+          <section class="card" id="team-plan"><h2 data-i18n="team.plan"></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
+          <section class="card">
+            <h2 data-i18n="team.gaps"></h2>
+            <dl class="team-gaps">
+              <div><dt data-i18n="live.ahead"></dt><dd><strong id="team-ahead" class="num"></strong><span id="team-ahead-sub"></span></dd></div>
+              <div><dt data-i18n="live.behind"></dt><dd><strong id="team-behind" class="num"></strong><span id="team-behind-sub"></span></dd></div>
+            </dl>
+          </section>
+          <section class="card"><h2 id="team-laps-title"></h2><ol id="team-laps" class="team-rows"></ol></section>
+          <section class="card"><h2 data-i18n="live.callouts"></h2><ol id="team-callouts" class="callouts" tabindex="0"></ol></section>
+        </div>
+      </section>
       <div id="live-content" hidden>
         <div class="live-info">
           <span id="live-session"></span>
@@ -357,6 +391,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-dashboard" aria-controls="set-panel-dashboard" data-settings-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.tabDashboard"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-stints" aria-controls="set-panel-stints" data-settings-tab="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="set.tabStints"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
@@ -364,12 +399,18 @@
         </div>
 
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
-          <legend><h2 data-i18n="set.voice"></h2></legend>
+          <legend><h2 data-i18n="set.tabVoice"></h2></legend>
+          <div id="set-profile">
+            <div class="form-grid">
+              <label><span data-i18n="pf.name"></span><input type="text" name="profile.name" maxlength="60" autocomplete="off" spellcheck="false" data-i18n-placeholder="pf.auto"></label>
+              <label><span data-i18n="pf.id"></span><input type="text" name="profile.iracing_id" class="num" inputmode="numeric" maxlength="9" pattern=" *[0-9]* *" autocomplete="off" data-i18n-placeholder="pf.auto"></label>
+              <label><span data-i18n="set.driver"></span><input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint"></label>
+            </div>
+            <p class="muted small" id="pf-note" role="status"></p>
+            <button type="button" class="btn" id="pf-take" hidden></button>
+          </div>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
           <div class="form-grid">
-            <label><span data-i18n="set.driver"></span>
-              <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
-            </label>
             <label><span data-i18n="set.voiceLang"></span>
               <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
             </label>
@@ -538,6 +579,13 @@
                   <td><label><input type="checkbox" name="callouts.qualifying" value="contact" aria-labelledby="co-contact co-qualifying"></label></td>
                   <td><label><input type="checkbox" name="callouts.race" value="contact" aria-labelledby="co-contact co-race"></label></td>
                   <td><label><input type="checkbox" name="callouts.coaching" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-stints" data-i18n="set.calloutStints"></span></button></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="callouts.race" value="stints" aria-labelledby="co-stints co-race"></label></td>
+                  <td class="muted">–</td>
                 </tr>
                 <tr>
                   <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends" data-i18n-title="set.calloutFriendsHint"></span></button></th>
@@ -938,6 +986,44 @@
         </fieldset>
 
         <!-- Weitere Dienste: ein Reiter und ein Feld mit demselben Namen genügen -->
+        <fieldset class="card" role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
+          <legend><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></legend>
+          <div class="set-cols">
+            <div class="set-col">
+              <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
+              <div class="stint-drivers" role="group" aria-labelledby="sp-drivers-title">
+                <h3 id="sp-drivers-title" data-i18n="sp.drivers"></h3>
+                <ul id="sp-drivers"></ul>
+                <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/friends" data-i18n="set.tabFriends"></a></p>
+                <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
+              </div>
+              <div class="form-grid">
+                <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
+                <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
+                <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
+                <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
+                <label><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
+                <label data-i18n-title="sp.startHint"><span data-i18n="sp.start"></span><input type="text" name="stints.start_time" class="num" inputmode="numeric" maxlength="5" placeholder="19:30" pattern="([01]?[0-9]|2[0-3])[:.]?[0-5][0-9]" autocomplete="off"></label>
+                <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
+                <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
+              </div>
+            </div>
+            <section class="set-col" aria-labelledby="sp-preview-title">
+              <h3 id="sp-preview-title" data-i18n="sp.table"></h3>
+              <p class="muted small" id="sp-mode"></p>
+              <p class="muted" id="sp-note" role="status"></p>
+              <button type="button" class="btn" id="sp-event" hidden></button>
+              <div class="stint-table" tabindex="0"><table>
+                <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
+                <tbody id="sp-rows"></tbody>
+              </table></div>
+              <div class="stint-actions">
+                <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
+                <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
+              </div>
+            </section>
+          </div>
+        </fieldset>
         <fieldset role="tabpanel" id="set-panel-integrations" aria-labelledby="set-tab-integrations" data-settings-panel="integrations">
           <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-integrations">
             <button type="button" class="tab" role="tab" id="set-tab-iracing" aria-controls="set-panel-iracing" data-integration-tab="iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span>iRacing</span></button>

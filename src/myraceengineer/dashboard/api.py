@@ -15,10 +15,11 @@ API:
   POST /api/rivals/friend                         Diesen Fahrer in die Freundesliste aufnehmen: {"idx"}
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
+  POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
-  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
+  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"|"skip", "track": ID, "scenario": Ablauf, "seconds": vor/zurück} (nur Live)
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
@@ -55,8 +56,10 @@ from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
-from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view
+from myraceengineer.profile import in_plan
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.watchers.stints import applies, plan, same, table
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -124,6 +127,7 @@ class Request:
 Handler = Callable[["DashboardServer", Request], object]
 ROUTES: dict[tuple[str, str], Handler] = {}  # (Methode, Adresse ohne /api/); * steht für genau einen Teil
 # hier heißt es bei falscher Methode 405, sonst 404
+MAX_SKIP_S = 600  # so weit lässt sich die Demo auf einmal spulen
 ONLY_OTHER_METHOD = {"settings", "voice-test", "briefing", "demo", "next-corner", "button", "button/learn"}
 _G61_STATUS = {401: HTTPStatus.BAD_GATEWAY, 403: HTTPStatus.FORBIDDEN, 404: HTTPStatus.NOT_FOUND,
                429: HTTPStatus.TOO_MANY_REQUESTS}
@@ -336,6 +340,24 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
     return _settings_view(srv, req)
 
 
+@route("POST", "stints/preview")
+def _stints_preview(srv: DashboardServer, req: Request) -> object:
+    """Plan vor dem Rennen; ohne eingetragene Rennlänge gilt die, die iRacing nennt."""
+    settings = validate({"stints": req.body}, _settings(srv).get())
+    cfg = settings["stints"]
+    me = in_plan(cfg, settings)
+    live = srv.live_state()
+    ids = live.get("event_ids") or []
+    fits = not ids or applies(cfg, ids)
+    known = live.get("race_length") if fits else None  # die Länge eines anderen Rennens hilft nicht
+    total = cfg["race_minutes"] * 60 or known
+    by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
+    tank = live.get("tank_time") if fits and by_tank else None
+    stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
+    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total, "me": me,
+            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, me)} for x in stints]}
+
+
 @route("GET", "update")
 def _update(srv: DashboardServer, req: Request) -> object:
     return srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
@@ -496,8 +518,13 @@ def _demo_control(srv: DashboardServer, req: Request) -> object:
         srv.demo.start(track or None, scenario)
     elif action == "stop":
         srv.demo.stop()
+    elif action == "skip":
+        seconds = req.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not abs(seconds) <= MAX_SKIP_S:
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"seconds muss eine Zahl von -{MAX_SKIP_S} bis {MAX_SKIP_S} sein")
+        srv.demo.skip(seconds)
     else:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start' oder 'stop' sein")
+        raise ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start', 'stop' oder 'skip' sein")
     return srv.demo.status()
 
 

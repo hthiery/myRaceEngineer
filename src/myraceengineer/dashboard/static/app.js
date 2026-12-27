@@ -552,6 +552,7 @@ function renderClock() {
   setText("live-clock", text);
   setText("wait-clock", text);
   setText("start-clock", text);
+  setText("team-clock", text);
 }
 setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
@@ -590,7 +591,7 @@ function renderBestTimes(container, rows) {
 }
 
 /** Die Session ist verbunden, aber es kam noch keine Telemetrie. */
-const beforeDriving = (s) => !!(s?.available && !s.connected && s.track && !s.demo?.running);
+const beforeDriving = (s) => !!(s?.available && !s.connected && s.track && !s.demo?.running && !s.waiting);
 
 /** Art der Session in der eigenen Sprache; was iRacing sonst noch kennt, bleibt, wie es heißt. */
 function sessionTypeText(type) {
@@ -1119,7 +1120,7 @@ function showLive(s) {
   if (s.available && !s.connected && live.last?.connected && Date.now() < live.holdUntil) return;
   const joined = s.connected && !live.last?.connected;
   live.last = s;
-  renderSides(s.connected ? s.side : null);
+  renderSides(s.connected && !s.waiting ? s.side : null);
   renderOnAir(s.on_air);
   renderQuiet(s);
   if (joined) loadRivals();
@@ -1191,9 +1192,9 @@ document.getElementById("quiet-now").addEventListener("click", async () => {
 function renderFast() {
   live.frame = 0;
   const s = live.last;
-  renderSides(s?.connected ? s.side : null);
+  renderSides(s?.connected && !s.waiting ? s.side : null);
   renderOnAir(s?.on_air);
-  if (!s?.connected) return;
+  if (!s?.connected || s.waiting) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
   setText("live-delta", fmtDelta(s.delta, 2));
@@ -1204,6 +1205,107 @@ function renderFast() {
   if (here) { here.hidden = s.pct == null; here.style.left = `${(s.pct ?? 0) * 100}%`; }
   setText("live-lap", s.lap ?? "");
   setText("live-elapsed", fmtTime(s.elapsed));
+}
+
+/** h:mm seit dem Start */
+const fmtHours = (sec) => `${Math.floor(Math.round(sec / 60) / 60)}:${String(Math.round(sec / 60) % 60).padStart(2, "0")}`;
+
+/** Rennstart als "HH:MM", auch aus "1930", "19.30" oder "9:05"; "" solange er fehlt oder unvollständig ist.
+ *  Kein type="time": das zeigt je nach Sprache des Browsers AM/PM. */
+function stintStart() {
+  const hit = /^\s*([01]?\d|2[0-3])[:.]?([0-5]\d)\s*$/.exec(field("stints.start_time").value);
+  return hit ? `${hit[1].padStart(2, "0")}:${hit[2]}` : "";
+}
+/** Mit eingetragenem Rennstart die Uhrzeit, sonst h:mm seit dem Start */
+function fmtStint(sec) {
+  const [h, m] = stintStart().split(":").map(Number);
+  if (m == null) return fmtHours(sec);
+  const at = (h * 60 + m + Math.round(sec / 60)) % 1440;
+  return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
+}
+
+/** Uhrzeit zu einer Rennzeit des Stintplans. */
+const planClock = (plan, sec) => new Date(Date.now() + (sec - plan.at) * 1000)
+  .toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const TURN_SOON_MIN = 10;  // ab hier ist die Kachel hervorgehoben, wie bei der ersten Ansage
+
+/** Warteansicht: Ein Teamkollege fährt, oder du bist laut Stintplan noch nicht dran. */
+function renderTeam(s) {
+  const w = s.available ? s.waiting : null, box = document.getElementById("live-team");
+  box.hidden = !w;
+  if (!w) return;
+  setText("team-session", [s.track, s.car].filter(Boolean).join(", "));
+  const [weather, icon] = weatherText(s.weather);
+  document.getElementById("team-weather-row").hidden = !weather;
+  setIcon(document.querySelector("#team-weather-row use"), icon);
+  setText("team-weather", weather);
+  renderTurn(s.stints);
+  setText("team-driver", w.driver ? t("team.drives").replace("{name}", w.driver) : t("team.nobody"));
+  setText("team-where", !w.on_track ? t("team.notOnTrack") : w.in_pits ? t("team.inPits") : t("team.onTrack"));
+  setText("team-pos", w.position ? `P${w.position}${w.field ? ` / ${w.field}` : ""}` : "—");
+  const remain = sessionRemain(s);
+  setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
+  setText("team-remain", remain?.[1] ?? "—");
+  for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
+  setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", w.driver) : t("team.lapsNone"));
+  renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
+    l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
+  renderCallouts("team-callouts", s.callouts || []);
+}
+
+/** Wann du dran bist, und der Plan ab jetzt. */
+function renderTurn(plan) {
+  const now = plan ? plan.rows.findIndex((r) => r.state === "now") : -1, rows = plan?.rows.slice(now) ?? [];
+  const known = rows.some((r) => r.driver), mine = rows.find((r, i) => i && r.me), turn = known && rows[0].me;
+  const min = mine ? Math.ceil((mine.start - plan.at) / 60) : null;
+  document.getElementById("team-turn").classList.toggle("is-soon", turn || min != null && min <= TURN_SOON_MIN);
+  setText("team-turn-label", !known ? t("team.noPlan") : turn || mine ? t("team.yourTurn") : t("team.noTurn"));
+  setText("team-turn-in", turn ? t("team.turnNow") : !mine ? "—" : min <= 0 ? t("team.anyMoment")
+    : min < 60 ? t("team.inMin").replace("{m}", min) : t("team.inHours").replace("{h}", Math.floor(min / 60)).replace("{m}", String(min % 60).padStart(2, "0")));
+  setText("team-turn-at", !turn && min > 0 ? t("team.around").replace("{t}", planClock(plan, mine.start)) : "");
+  document.getElementById("team-plan").hidden = !plan;
+  if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), r.driver || t("sp.stop"), ""]), "");
+}
+
+function renderTeamGap(side, car) {
+  setText(`team-${side}`, !car ? "—" : car.laps ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps)) : `${fmtNumber(car.gap, 1)} s`);
+  const moving = car && !car.laps && car.trend != null && Math.abs(car.trend) >= 0.05, closer = moving && car.trend < 0;
+  const trend = moving ? el("small", { class: (side === "ahead") === closer ? "good-text" : "error-text",
+    text: ` ${t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1))}` }) : null;
+  document.getElementById(`team-${side}-sub`).replaceChildren(...(car ? [`#${car.number} ${car.name}`, trend].filter(Boolean) : []));
+}
+
+/** Zeilen [Klasse, links, Mitte, rechts]; neu gebaut nur, wenn sich etwas geändert hat. */
+function renderRows(id, rows, empty) {
+  const list = document.getElementById(id), key = JSON.stringify([getLang(), rows]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c]) => el("li", { class: cls }, [
+    el("span", { class: "num", text: a }), el("span", { class: "num", text: b }), el("span", { class: "num", text: c })]))
+    : [el("li", { class: "is-empty", text: empty })]));
+}
+
+/** Stintplan im Rennen: wer fährt, wer als Nächstes, und in wie vielen Minuten. Steht auch da, während man auf seinen Stint wartet. */
+function renderStints(s) {
+  const box = document.getElementById("live-stints"), plan = s.stints;
+  box.hidden = !plan || !!s.waiting;  // die Warteansicht zeigt ihn selbst
+  if (box.hidden) return;
+  const home = document.querySelector(s.connected ? "#live-content > .live-info" : "#start-session > .live-info");
+  if (home.nextElementSibling !== box) home.after(box);
+  const now = plan.rows.findIndex((r) => r.state === "now");
+  const minutes = plan.next_in == null ? null : Math.ceil(plan.next_in / 60);
+  const swap = plan.rows[now + 1]?.swap;
+  const text = minutes == null ? t("sp.last") : t(minutes < 0 ? "sp.overdue" : swap ? "sp.nextIn" : "sp.stopIn").replace("{m}", minutes);
+  setText("live-stints-next", text);
+  box.classList.toggle("is-due", minutes != null && minutes <= 2);
+  const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4);
+  const clock = (sec) => planClock(plan, sec);
+  const key = JSON.stringify([getLang(), rows.map((r) => [r.driver, r.me, r.state, clock(r.start)])]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...rows.map((r) => el("li", { class: `is-${r.state}${r.me ? " is-me" : ""}` }, [
+    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : clock(r.start) }), ` ${r.driver || t("sp.stop")}`])));
 }
 
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
@@ -1233,23 +1335,26 @@ function renderLive() {
   if (!s) return;
   document.getElementById("live-unavailable").hidden = s.available;
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
-  waiting.hidden = !s.available || s.connected;
+  waiting.hidden = !s.available || s.connected || !!s.waiting;
   if (wasHidden && !waiting.hidden) loadIracing();
   renderClock();
-  document.getElementById("live-content").hidden = !(s.available && s.connected);
+  document.getElementById("live-content").hidden = !(s.available && s.connected) || !!s.waiting;
   const demo = s.demo || { available: false, running: false };
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running")
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
   renderStartSession(s);
-  const inSession = s.connected || beforeDriving(s);
+  renderTeam(s);
+  const inSession = s.connected || beforeDriving(s) || !!s.waiting;
   renderPresetWarning(inSession ? s.asetek : null);
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
-  renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
+  renderStints(s);
+  const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet
+  renderAlerts((driving || s.alert_test) && s.alerts || [], driving && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
-  if (!s.available || !s.connected) return;
+  if (!s.available || !driving) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
   const remain = sessionRemain(s);
@@ -1567,6 +1672,7 @@ function showSettingsTab(name, focus = false) {
   const tab = usable.find((x) => x.dataset.settingsTab === (wanted ? "integrations" : name))
     || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
   selectTab(settingsTabs, tab);
+  if (tab.dataset.settingsTab === "stints" && settingsUI.data?.settings.stints) fillStintNames();  // Freunde oder Profil gerade geändert
   const inside = tab.dataset.settingsTab === "integrations";
   if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${inside ? integration.dataset.integrationTab : tab.dataset.settingsTab}`);
   if (inside) loadIracing();
@@ -1632,6 +1738,10 @@ function fillSettings() {
   field("voice.rate").value = st.voice.rate;
   field("voice.volume").value = st.voice.volume;
   field("voice.driver").value = st.voice.driver || "";
+  document.getElementById("set-profile").querySelectorAll("[name^=profile]").forEach((input) => { input.disabled = !st.profile; });
+  field("profile.name").value = st.profile?.name || "";
+  field("profile.iracing_id").value = st.profile?.iracing_id || "";
+  showProfile();
   field("voice.varied").checked = st.voice.varied !== false;
   field("voice.radio").checked = !!st.voice.radio;
   for (const [mode, kinds] of Object.entries(calloutsOf(st)))
@@ -1707,6 +1817,8 @@ function fillSettings() {
   loadDiscord();
   fillFriends(st.friends);
   fillAsetek(st.asetek);
+  fillStints(st.stints);
+  for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
   field("app.developer").checked = !!st.app.developer;
   field("app.update_check").checked = !!st.app.update_check;
   field("app.update_voice").checked = !!st.app.update_voice;
@@ -1722,6 +1834,219 @@ function fillSettings() {
   document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
 }
+
+/** Wer in iRacing angemeldet ist. Leere Felder füllt die App selbst, Abweichungen übernimmt nur der Knopf. */
+let iracingUser = null;
+function showProfile() {
+  const user = iracingUser;
+  const name = field("profile.name"), id = field("profile.iracing_id"), take = document.getElementById("pf-take");
+  const typing = [name, id].includes(document.activeElement);
+  if (user?.id && settingsUI.data?.settings.profile && !typing && !name.value.trim() && !id.value.trim()) [name.value, id.value] = [user.name, user.id];
+  const differs = !!user?.id && (Number(id.value) !== user.id || !!user.name && name.value.trim() !== user.name);
+  setText("pf-note", !user?.id ? t("pf.hint") : t("pf.seen").replace("{who}", () => [user.name, user.id].filter(Boolean).join(", ")));
+  take.hidden = !differs;
+  take.textContent = t("pf.take");
+}
+document.getElementById("pf-take").addEventListener("click", () => {
+  const user = iracingUser;
+  if (!user) return;
+  field("profile.name").value = user.name || field("profile.name").value;
+  field("profile.iracing_id").value = user.id;
+  showProfile();
+});
+/** Fehlt bei einem älteren Server: dann gibt es den Reiter nicht. */
+function fillStints(st) {
+  document.getElementById("set-tab-stints").hidden = !st;
+  for (const input of document.querySelectorAll("#set-panel-stints :is(input, select, textarea)")) input.disabled = !st;
+  if (!st) return;
+  field("stints.enabled").checked = st.enabled;
+  fillStintNames([...new Set(st.drivers)]);
+  for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
+  field("stints.change_minutes").value = st.change_minutes.join(", ");
+  field("stints.event_id").value = st.event_id || "";
+  field("stints.start_time").value = st.start_time ?? "";
+  field("stints.start_time").disabled = st.start_time == null;  // älterer Server
+  field("stints.stint_by").value = st.stint_by;
+  document.getElementById("sp-rows").replaceChildren(...(st.rows ?? []).map(stintRow));
+  setOwnStints(!!st.rows?.length);
+  previewStints();
+}
+const stintNames = () => [...document.querySelectorAll("#sp-drivers input:checked")].map((input) => input.value);
+const plainName = (name) => name.trim().replace(/\s+/g, " ").replace(/\d+$/, "").toLowerCase();  // iRacing nummeriert Namensvettern
+/** Zur Wahl stehen du selbst, die Teammitglieder aus der Freundesliste und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
+function fillStintNames(chosen = stintNames()) {
+  const me = field("profile.name").value.trim().replace(/\s+/g, " "), isMe = (name) => !!me && plainName(name) === plainName(me);
+  const team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name.replace(/\s+/g, " "));
+  const others = [...(me && !chosen.some(isMe) ? [me] : []), ...team].filter((name) => !chosen.includes(name));
+  const row = (name, checked) => {
+    const input = el("input", { type: "checkbox", value: name, checked });
+    const button = (text, label, step) => el("button", { type: "button", class: "btn btn-move", text, title: t(label), "aria-label": `${t(label)}: ${name}`, onclick: () => {
+      const names = stintNames(), at = names.indexOf(name);
+      names.splice(at + step, 0, ...names.splice(at, 1));
+      fillStintNames(names);
+      const moved = [...document.querySelectorAll("#sp-drivers li")][at + step].querySelectorAll("button");
+      (moved[step < 0 ? 0 : 1].disabled ? moved[step < 0 ? 1 : 0] : moved[step < 0 ? 0 : 1]).focus();
+      previewStints();
+    } });
+    const at = chosen.indexOf(name), up = button("↑", "sp.up", -1), down = button("↓", "sp.down", 1);
+    up.disabled = at === 0;
+    down.disabled = at === chosen.length - 1;
+    return el("li", {}, [el("label", {}, [input, el("span", { text: name }), isMe(name) ? el("span", { class: "muted small", text: t("sp.isYou") }) : ""]), ...(checked ? [up, down] : [])]);
+  };
+  document.getElementById("sp-drivers").replaceChildren(...chosen.map((name) => row(name, true)), ...[...new Set(others)].map((name) => row(name, false)));
+  for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
+}
+function collectStints() {
+  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
+    ...(settingsUI.data.settings.stints.start_time != null && { start_time: stintStart() }),
+    ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
+    change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
+    ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
+}
+/** Eigene Tabelle (true) oder vom Server berechnet. Die Zeilen im Dokument sind der Stand, jede Änderung daran macht sie zur eigenen. */
+let ownStints = false;
+function setOwnStints(own) {
+  ownStints = own;
+  for (const key of ["stint_by", "change_minutes", "stops"]) field(`stints.${key}`).disabled = own;
+  document.getElementById("sp-auto").hidden = !own;
+  document.getElementById("sp-add").hidden = !settingsUI.data.settings.stints.rows;
+  document.getElementById("sp-mode").textContent = t(own ? "sp.own" : "sp.calculated");
+  showStintBy();
+  showStintButtons();
+}
+function fillStintDrivers(select, driver) {
+  const names = [...new Set([...stintNames(), driver])].filter(Boolean);
+  select.replaceChildren(el("option", { value: "", text: "–" }), ...names.map((value) => el("option", { value, text: value })));
+  select.value = driver;
+}
+/** minutes 0 = bis der Tank leer ist */
+function stintRow({ driver = "", minutes = 60 } = {}) {
+  const select = el("select", { "data-stint": "driver", "aria-label": t("sp.driver") });
+  fillStintDrivers(select, driver);
+  const by = el("select", { "data-stint": "by", "aria-label": t("sp.length") }, [el("option", { value: "time", text: t("sp.rowTime") }), el("option", { value: "fuel", text: t("sp.rowFuel") })]);
+  const length = el("input", { type: "number", min: 1, max: 600, required: true, "data-stint": "minutes", "aria-label": t("sp.rowMinutes"), value: minutes || Number(field("stints.stint_minutes").value) || 60 });
+  const showLength = () => { length.hidden = length.disabled = by.value === "fuel"; };
+  by.value = minutes ? "time" : "fuel";
+  by.addEventListener("input", showLength);
+  showLength();
+  const button = (cls, text, label, onclick) => el("button", { type: "button", class: `btn ${cls}`, text, title: t(label), "aria-label": t(label), onclick });
+  const move = (step) => (e) => {
+    const other = step < 0 ? row.previousElementSibling : row.nextElementSibling, pressed = e.currentTarget;
+    if (!other) return;
+    if (step < 0) other.before(row); else other.after(row);
+    stintsEdited();
+    (pressed.disabled ? row.querySelector(".btn-move:not(:disabled)") : pressed).focus();
+  };
+  const remove = () => {
+    const next = row.nextElementSibling ?? row.previousElementSibling;
+    row.remove();
+    stintsEdited();
+    (next?.querySelector(".btn-delete:not(:disabled)") ?? document.getElementById("sp-add")).focus();
+  };
+  const row = el("tr", {}, [el("td", { class: "num" }), el("td", { class: "num" }), el("td", {}, select), el("td", {}, [by, " ", length]),
+    el("td", {}, [button("btn-move", "↑", "sp.up", move(-1)), " ", button("btn-move", "↓", "sp.down", move(1)), " ", button("btn-delete", "×", "sp.remove", remove)])]);
+  return row;
+}
+const readStintRows = () => [...document.querySelectorAll("#sp-rows tr")].map((row) => {
+  const get = (key) => row.querySelector(`[data-stint="${key}"]`).value;
+  return { driver: get("driver"), minutes: get("by") === "fuel" ? 0 : Number(get("minutes")) || 1 };
+});
+/** Die letzte Zeile bleibt: ohne Zeilen gälte wieder der berechnete Plan. */
+function showStintButtons() {
+  const rows = [...document.querySelectorAll("#sp-rows tr")], locked = !settingsUI.data.settings.stints.rows;
+  rows.forEach((row, i) => {
+    const [up, down, remove] = row.querySelectorAll("button");
+    up.disabled = locked || !i;
+    down.disabled = locked || i === rows.length - 1;
+    remove.disabled = locked || rows.length < 2;
+    if (locked) for (const input of row.querySelectorAll("select, input")) input.disabled = true;
+  });
+  document.getElementById("sp-add").disabled = rows.length >= 40;
+}
+function stintsEdited() {
+  setOwnStints(true);
+  previewStints();
+}
+/** Nach Tankfüllung ist die Länge nur eine Schätzung, und feste Wechsel gibt es nicht. */
+function showStintBy() {
+  const fuel = ownStints || field("stints.stint_by").value === "fuel", label = document.getElementById("sp-minutes");
+  label.dataset.i18n = fuel ? "sp.estimate" : "sp.minutes";
+  label.textContent = t(label.dataset.i18n);
+  field("stints.change_minutes").closest("label").hidden = fuel;
+}
+let stintTimer, stintRequest;
+/** Der Server rechnet: so zeigt die Vorschau genau den Plan, der im Rennen gilt. */
+async function previewStints() {
+  const request = stintRequest = {}, note = document.getElementById("sp-note");
+  let data, problem = "";
+  try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
+  if (request !== stintRequest) return;
+  const rows = data?.stints ?? [];
+  if (!problem) document.getElementById("sp-me").hidden = !!(data.me || field("profile.name").value.trim());
+  const take = document.getElementById("sp-event");
+  take.hidden = !data?.event_id || data.event_fits && Number(field("stints.event_id").value) > 0;
+  take.dataset.id = data?.event_id ?? "";
+  take.textContent = t("sp.eventTake").replace("{id}", take.dataset.id);
+  note.textContent = problem || (data.event_fits === false ? t("sp.eventOther") : ownStints ? ownStintsNote(rows, data.total) : !Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
+    : !Number(field("stints.race_minutes").value) ? t("sp.fromSim").replace("{t}", fmtHours(data.race_length)) : "");
+  if (!problem && rows.length && data.tank_time) note.textContent += ` ${t("sp.tank").replace("{m}", Math.round(data.tank_time / 60))}`;
+  note.className = problem ? "error-text" : "muted";
+  if (problem) return;
+  const body = document.getElementById("sp-rows"), byFuel = field("stints.stint_by").value === "fuel";
+  if (!ownStints) {
+    body.replaceChildren(...rows.map((r) => stintRow({ driver: r.driver, minutes: byFuel ? 0 : Math.max(1, Math.round((r.end - r.start) / 60)) })));
+    showStintButtons();
+  }
+  [...body.rows].forEach((row, i) => {
+    const r = rows[i], after = !!data.total && r?.start >= data.total;
+    row.className = `${r?.me ? "row-ref" : ""}${after ? " is-after" : ""}`;
+    row.title = after ? t("sp.after") : "";
+    row.cells[0].textContent = r && !after ? fmtStint(r.start) : "–";
+    row.cells[1].textContent = r && !after ? fmtStint(Math.min(r.end, data.total || Infinity)) : "–";
+  });
+}
+/** Passt die eigene Tabelle zur Rennlänge? */
+function ownStintsNote(rows, total) {
+  const last = rows.at(-1);
+  if (!last || !total) return t("sp.ownNoLength");
+  if (last.end < total - 30) return t(readStintRows().at(-1)?.minutes === 0 ? "sp.goesOn" : "sp.short").replace("{t}", fmtStint(last.end)).replace("{e}", fmtStint(total));
+  return rows.some((r) => r.start >= total) ? t("sp.long").replace("{e}", fmtStint(total)) : "";
+}
+document.getElementById("set-panel-stints").addEventListener("input", (e) => {
+  if (e.target.closest("#sp-rows")) setOwnStints(true);
+  if (e.target === field("stints.stint_by")) showStintBy();
+  if (e.target.closest("#sp-drivers")) {
+    const name = e.target.value;
+    fillStintNames();
+    [...document.querySelectorAll("#sp-drivers input")].find((input) => input.value === name)?.focus();
+  }
+  clearTimeout(stintTimer);
+  stintTimer = setTimeout(previewStints, 250);
+});
+document.getElementById("sp-add").addEventListener("click", () => {
+  const names = stintNames(), rows = readStintRows(), last = rows.at(-1);
+  const driver = names[(names.lastIndexOf(last?.driver ?? "") + 1) % (names.length || 1)] ?? "";  // der Nächste in der Reihe
+  const row = stintRow({ driver, minutes: last ? last.minutes : field("stints.stint_by").value === "fuel" ? 0 : Number(field("stints.stint_minutes").value) || 60 });
+  document.getElementById("sp-rows").append(row);
+  stintsEdited();
+  row.scrollIntoView({ block: "nearest" });
+  row.querySelector("select").focus();
+});
+document.getElementById("sp-auto").addEventListener("click", () => {
+  setOwnStints(false);
+  previewStints();
+  document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
+});
+for (const link of document.querySelectorAll("#set-panel-stints a[href^='#settings/']")) link.addEventListener("click", (e) => {
+  e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
+  showSettingsTab(link.hash.split("/")[1]);
+});
+field("stints.start_time").addEventListener("change", (e) => { e.target.value = stintStart() || e.target.value.trim(); });
+document.getElementById("sp-event").addEventListener("click", (e) => {
+  field("stints.event_id").value = e.currentTarget.dataset.id;
+  field("stints.event_id").focus();  // der Knopf verschwindet gleich
+  previewStints();
+});
 
 /** Hauptschalter je Ansageart als erste Spalte der Tabellen; `muted` fehlt bei einem älteren Server. */
 function fillMasters(muted) {
@@ -1998,6 +2323,8 @@ function collectSettings() {
   };
   const shown = "lang" in display ? changedDisplay() : {};
   if (Object.keys(shown).length) payload.display = shown;
+  if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
+  if (settingsUI.data.settings.stints) payload.stints = collectStints();
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
@@ -2084,6 +2411,11 @@ function showDiscord(box, d) {
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+async function loadIracingUser() {
+  try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
+  showProfile();
+}
+setInterval(() => { if (settingsUI.data && panelShown("set-panel-voice")) loadIracingUser(); }, 1000);
 
 /** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Die Startseite zeigt die Leiste und nur Fehler als Text. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];
@@ -2097,7 +2429,7 @@ function renderStage() {
   const stage = usable ? live.stage : null;
   const unsupported = Boolean(usable && live.unsupported && !s.connected);
   document.getElementById("view-live").dataset.stage = stage ?? "";
-  bar.hidden = !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
+  bar.hidden = !!s?.waiting || !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
   const key = `${getLang()}|${unsupported ? "unsupported" : stage}`;
   if (bar.hidden || bar.dataset.key === key) return;
   bar.dataset.key = key;
@@ -2373,6 +2705,18 @@ async function setDemo(action, button) {
 for (const action of ["start", "stop"]) {
   const button = document.getElementById(`demo-${action}`);
   button.addEventListener("click", () => setDemo(action, button));
+}
+for (const button of document.querySelectorAll("[data-demo-skip]")) {
+  button.addEventListener("click", async () => {
+    const error = document.getElementById("demo-error");
+    error.hidden = true;
+    try {
+      await sendJSON("/api/demo", "POST", { action: "skip", seconds: Number(button.dataset.demoSkip) });
+    } catch (err) {
+      error.textContent = String(err.message || err);
+      error.hidden = false;
+    }
+  });
 }
 document.getElementById("live-ask-btn").addEventListener("click", async () => {
   const box = document.getElementById("live-ask-text");

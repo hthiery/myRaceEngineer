@@ -4,10 +4,16 @@ Gefahren wird auf einer erfundenen Strecke oder mit eigenen aufgezeichneten Rund
 
 Die Demo nutzt die gespeicherten Einstellungen (Stimme, Ansagen, Modus), zeichnet aber nichts
 auf und fragt Garage61 nicht ab. Verbindet sich iRacing, wird sie beendet.
+
+Vorspulen rechnet die nächsten Sekunden ohne Wartezeit durch. Rückwärts kann die Simulation nicht laufen: Zum Zurückspulen
+beginnt derselbe Ablauf mit demselben Zufall neu und wird bis zur gewünschten Stelle durchgerechnet. Eingriffe von der
+Entwickler-Seite sind danach weg.
 """
 
 from __future__ import annotations
 
+import math
+import random
 import threading
 from collections.abc import Callable
 
@@ -70,14 +76,39 @@ class _NoGarage61:
         return None
 
 
+def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, laps: float) -> dict:
+    """Plan für die Demo, auch für die Quelle: in so vielen Runden übernimmt ein Teamkollege aus der Freundesliste, sonst ein erfundener."""
+    raw, lap = source.briefing_info(), session.best.lap_time if session.best else SIM_LAP_TIME
+    change = (raw["time_total"] - raw["time_remain"] + laps * lap) / 60
+    mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
+    me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
+    source.teammate = mate
+    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
+
+
 class _Run:
     def __init__(self, track: str | None = None, scenario: str = FULL_RACE) -> None:
         self.scenario = scenario
         self.track = track  # Aufzeichnung, None = erfundene Strecke
         self.stop = threading.Event()
-        self.live: tuple[LiveSession, LiveController] | None = None
+        self.seed = random.randrange(2**31)  # nach dem Zurückspulen soll dasselbe passieren
         self.source: SimulatedSource | None = None
+        self.history: _PracticeHistory | None = None
+        self.rewind: float | None = None  # s Sitzungszeit: dort neu beginnen
+        self._live: tuple[LiveSession, LiveController] | None = None
+        self._next: tuple[LiveSession, LiveController] | None = None  # holt nach dem Zurückspulen noch auf
         self.thread: threading.Thread | None = None
+
+    @property
+    def live(self) -> tuple[LiveSession, LiveController] | None:
+        """Bis der neue Durchlauf an der gewünschten Stelle ist, bleibt der alte sichtbar."""
+        ready, source = self._next, self.source  # mehrere Threads fragen gleichzeitig
+        if ready is not None and source is not None and not source.behind():
+            self._live, self._next = ready, None
+        return self._live
+
+    def show(self, session: LiveSession, controller: LiveController) -> None:
+        self._next = session, controller
 
 
 class DemoRunner:
@@ -86,7 +117,7 @@ class DemoRunner:
                  sessions: SessionStore | None = None) -> None:
         self.store = store
         self.speaker_factory = speaker_factory
-        self._source_factory = source_factory or (lambda: SimulatedSource(**RACE))
+        self._source_factory = source_factory
         self._sessions = sessions
         self._lock = threading.Lock()
         self._run: _Run | None = None
@@ -156,7 +187,28 @@ class DemoRunner:
             run, self._run = self._run, None
         if run is not None:
             run.stop.set()
+            if run.source is not None:
+                run.source.stopping = True  # fährt der Teamkollege, kommen keine Messpunkte
             run.thread.join(timeout=10)
+
+    def skip(self, seconds: float) -> None:
+        """Vor- oder (negativ) zurückspulen; mehrmals schnell nacheinander zählt zusammen."""
+        with self._lock:
+            run = self._run
+            if run is None or run.source is None or run.live is None:
+                return
+            source = run.source
+            if run.rewind is None and seconds >= 0 and not source.stopping:
+                for said in list(run.live[1].engineer.history):  # das ist dann schon länger her
+                    said["time"] -= seconds
+                source.skip_to = source.position + seconds
+                drop = getattr(run.live[1].speaker, "drop_below", None)
+                if drop is not None:
+                    drop(math.inf)  # was noch wartet, passt nicht mehr zur neuen Stelle
+                return
+            here = run.rewind if run.rewind is not None else source.position
+            run.rewind = max(0.0, here + seconds)
+            source.stopping = True
 
     def block(self) -> None:
         """Echte Telemetrie ist da: laufende Demo beenden und keine neue mehr zulassen."""
@@ -170,44 +222,65 @@ class DemoRunner:
             self._blocked = False
 
     def _drive(self, run: _Run) -> None:
-        source = controller = None
         try:
-            scenario = SCENARIOS.get(run.scenario)
-            if run.track is not None:
-                source = ReplaySource.from_store(self._sessions, run.track, scenario=scenario)
-            elif scenario is not None:
-                source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP))
-            else:
-                source = self._source_factory()
-            settings = self.store.get()
-            source.rename_nearby([f["iracing_name"] for f in settings["friends"]["list"] if f["callouts"] and f["iracing_name"]][:DEMO_FRIENDS])
-            run.source = source
-            info = source.session_info()
-            engineer = make_engineer(settings, info)
-            session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
-            history = _PracticeHistory(source)
-            if scenario is not None and scenario.start_pct:
-                history.seed(session)
-            controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
-                                        _NoGarage61(), history=history)
-            controller.start()
-            controller.announce_preset()
-            run.live = (session, controller)
-            print("\nSimulationsdemo gestartet")
-            for _ in feed(source, session, controller):
-                if run.stop.is_set():
-                    break
-            else:  # Rennen zu Ende: letzte Ansagen noch ausreden lassen
-                while not run.stop.is_set() and not getattr(controller.speaker, "wait_idle", lambda timeout: True)(0.2):
-                    pass
+            while self._play(run):
+                pass
         except Exception as exc:  # die Demo darf das Warten auf iRacing nie stören
             print(f"\nSimulationsdemo abgebrochen: {exc}")
         finally:
-            if controller is not None:
-                controller.close(abort=run.stop.is_set())
-            if source is not None:
-                source.close()
             with self._lock:
                 if self._run is run:
                     self._run = None
             print("\nSimulationsdemo beendet")
+
+    def _make_source(self, run: _Run) -> SimulatedSource:
+        scenario = SCENARIOS.get(run.scenario)
+        if run.track is not None:
+            return ReplaySource.from_store(self._sessions, run.track, scenario=scenario, seed=run.seed)
+        if scenario is not None:
+            return SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), seed=run.seed)
+        return self._source_factory() if self._source_factory is not None else SimulatedSource(**RACE, seed=run.seed)
+
+    def _play(self, run: _Run) -> bool:
+        """Ein Durchlauf, nach dem Zurückspulen ab run.rewind; True: noch einmal, es wurde zurückgespult."""
+        source = controller = None
+        try:
+            scenario, settings = SCENARIOS.get(run.scenario), self.store.get()
+            source = self._make_source(run)
+            source.rename_nearby([f["iracing_name"] for f in settings["friends"]["list"] if f["callouts"] and f["iracing_name"]][:DEMO_FRIENDS])
+            with self._lock:
+                source.skip_to, run.rewind = run.rewind or 0.0, None
+                run.source = source
+            info = source.session_info()
+            engineer = make_engineer(settings, info)
+            engineer.behind = source.behind
+            session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+            history = run.history = run.history or _PracticeHistory(source)
+            if scenario is not None and scenario.start_pct:
+                history.seed(session)
+            if scenario is not None and scenario.stint_change:
+                session.stints.override = demo_stints(source, session, settings, scenario.stint_change)
+            controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
+                                        _NoGarage61(), history=history)
+            controller.start()
+            controller.announce_preset()
+            run.show(session, controller)
+            if not source.skip_to:
+                print("\nSimulationsdemo gestartet")
+            for _ in feed(source, session, controller):
+                if run.stop.is_set() or run.rewind is not None:
+                    break
+            # Rennen zu Ende: letzte Ansagen noch ausreden lassen
+            while (not run.stop.is_set() and run.rewind is None
+                   and not getattr(controller.speaker, "wait_idle", lambda timeout: True)(0.2)):
+                pass
+            with self._lock:  # ab jetzt zählt kein Knopfdruck mehr für diesen Durchlauf
+                again = run.rewind is not None and not run.stop.is_set()
+                if not again:
+                    run.source = None
+            return again
+        finally:
+            if controller is not None:
+                controller.close(abort=run.stop.is_set() or run.rewind is not None)
+            if source is not None:
+                source.close()

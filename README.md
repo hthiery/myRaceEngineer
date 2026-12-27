@@ -29,6 +29,9 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
+- Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
+- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist
+- Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -65,7 +68,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
-- Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
+- Demo ohne iRacing, mit Vor- und Zurückspulen: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
 ## Stand
@@ -187,6 +190,7 @@ src/myraceengineer/
     alerts.py               Warnband der Live-Ansicht
     penalties.py            Incident-Grenzen
     briefing.py             Start-Briefing
+    profile.py              Wer du bist: voller Name und iRacing-ID
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
@@ -203,6 +207,8 @@ src/myraceengineer/
     watchers/contact.py     Wer hat wen getroffen
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
     watchers/start.py       Ablauf vor dem Rennstart
+    watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
+    watchers/teammate.py    Warteansicht: Platz, Abstände und Runden, während ein Teamkollege fährt
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
@@ -212,6 +218,7 @@ src/myraceengineer/
     callouts/friends.py     Ansagen zu Freunden und Discord
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
+    callouts/stints.py      Ansagen zum Stintplan
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil
     callouts/briefing.py    Start-Briefing und Wetter

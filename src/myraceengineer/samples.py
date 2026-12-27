@@ -24,6 +24,7 @@ from myraceengineer.events import (
     RejoinClear,
     Remaining,
     StartEvent,
+    StintEvent,
 )
 from myraceengineer.phrases import speak_amount, speak_lap_time
 from myraceengineer.telemetry.simulated import SimulatedSource
@@ -66,6 +67,10 @@ def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
         return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
     status = {"race": True, "position": 5, "ahead": car("Lena Vogel", 1.2, -0.3, 4), "behind": car("Tim Keller", 2.5, 0.2, 6)}
     return lambda e: e.on_gaps(status, **kwargs)
+
+
+def _stints(event: StintEvent) -> Callable[[RaceEngineer], None]:
+    return lambda e: e.on_stints([event])
 
 
 def _progress(event: ProgressEvent) -> Callable[[RaceEngineer], None]:
@@ -127,6 +132,9 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "prog_minutes": _progress(Remaining("minutes", 10)), "prog_laps": _progress(Remaining("laps", 3)), "prog_half": _progress(HalfTime(minutes=15)),
     "prog_gained": _progress(PlaceChange("gained", 1, 5)), "prog_lost": _progress(PlaceChange("lost", 2, 7)),
     "prog_summary": _progress(RaceSummary(position=5, gained=3)),
+    "st_plan": _stints(StintEvent("plan", "Tim Keller", minutes=60, count=3)), "st_soon": _stints(StintEvent("soon", "Tim Keller", laps=3)),
+    "st_box": _stints(StintEvent("box", "Tim Keller", laps=1)), "st_late": _stints(StintEvent("late", "Tim Keller")),
+    "st_stop": _stints(StintEvent("box", laps=1)), "st_heads_up": _stints(StintEvent("heads_up", minutes=10)), "st_ready": _stints(StintEvent("ready")),
     **{f"se_{k}": (lambda e, k=k: e.on_session_end(k)) for k in ("training", "qualifying", "race")},
     "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
     "as_needed": lambda e: e.announce_preset("GT3", ""),
@@ -161,6 +169,7 @@ KINDS = {
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
     "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
+    "stints": ("st_plan", "st_soon", "st_box", "st_late", "st_heads_up", "st_ready"),
     "session": ("se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }
