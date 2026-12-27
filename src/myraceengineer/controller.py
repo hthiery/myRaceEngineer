@@ -17,6 +17,7 @@ from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
 from myraceengineer.watchers.fuel import tank_time
+from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
 from myraceengineer.watchers.session_end import SessionEndWatcher
 from myraceengineer.watchers.stints import applies
@@ -251,8 +252,8 @@ class LiveController:
         if self._preset_waits:
             self.announce_preset()
 
-    def on_garage(self, raw: dict | None) -> None:
-        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter und Restzeit für die Seite, neue Freunde ansagen."""
+    def on_garage(self, raw: dict | None, cars: tuple[list[CarState], int] | None = None) -> None:
+        """Einmal pro Sekunde, solange man nicht im Auto sitzt: Wetter, Restzeit und Rennstand für die Seite, neue Freunde ansagen."""
         if not raw:
             return
         self._watch_end(raw, driving=False)
@@ -267,6 +268,7 @@ class LiveController:
         self._learn_profile(raw.get("user"))
         self.tank_time = self._tank_time(raw)
         self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
+        self.session.update_waiting(raw, cars)
         self.learn_friends()
 
     def _stints_apply(self, raw: dict) -> bool:

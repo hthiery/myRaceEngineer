@@ -6,7 +6,7 @@ import math
 import random
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -137,8 +137,8 @@ SCENARIOS = {
     "finish": Scenario(laps=3, race_laps=3, fuel_laps=4.5, start_pct=0.5, spacing=0.045),
     # Qualifying: Die Zeit läuft mitten in der Runde ab, vorbei ist es an der Linie
     "qualifying_end": Scenario(laps=2, race_laps=2, fuel_laps=4.5, start_pct=0.7, spacing=0.045, session_type="Open Qualify"),
-    # Teamrennen: Der Fahrerwechsel ist fällig, am Ende der Runde geht es an die Box
-    "stints": Scenario(laps=2, race_laps=20, fuel_laps=12.5, start_pct=0.2, spacing=0.045, stint_change=1.4, events=((45.0, "pit", None),)),
+    # Teamrennen: Der Fahrerwechsel ist fällig, am Ende der Runde geht es an die Box; danach fährt der Teamkollege, und du wartest
+    "stints": Scenario(laps=6, race_laps=20, fuel_laps=12.5, start_pct=0.2, spacing=0.045, stint_change=1.4, events=((45.0, "pit", None),)),
 }
 
 
@@ -252,6 +252,12 @@ class SimulatedSource:
         self._beside: str | None = None
         self._sent_in: dict[int, float] = {}  # per Ereignis an die Box geschickt: Gegner -> seine Fahrzeit dabei
         self._rejoin_car = False  # beim nächsten Boxenstopp kommt eins, wenn du hinausfährst
+        self.idle: Callable[[], None] | None = None  # wie bei IRacingSource: einmal pro Sekunde, solange du nicht fährst
+        self.stopping = False  # beendet samples() auch dann, wenn gerade keine Messpunkte kommen
+        self.teammate = ""  # übernimmt nach dem nächsten Boxenstopp das Auto
+        self._mate_lap: tuple[int, float | None] | None = None  # seine Runde und wann sie begann; None = du fährst
+        self._mate_times: list[float] = []
+        self._idle_due = 0.0
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
         self._limiter_late, self._limiter_until = limiter_late, 0.0
@@ -366,6 +372,8 @@ class SimulatedSource:
                 self._add_car(self._state[1] + pct + way + laps_up, t + until + REJOIN_GAP_S, lap_time, class_id, name)
         if self._pit == "out" and PIT_OUT <= pct < 0.5:
             self._pit, self._limiter_until = None, t + self._limiter_late
+            if self.teammate and self._mate_lap is None:
+                self._mate_lap, self._idle_due = (self._state[1], None), t
             if self._quit_at is not None and not self._exits:
                 self._quit_at = min(self._quit_at, t + EXIT_END_S)
             return speed, fuel
@@ -505,7 +513,7 @@ class SimulatedSource:
         incidents = 0
         incident_at = self._next_incident()
 
-        while True:
+        while not self.stopping:
             target = _target_kmh(pct) / 3.6 * form
             diff = target - speed
             # Begrenzte Beschleunigung / Verzögerung
@@ -522,7 +530,7 @@ class SimulatedSource:
             curvature = abs(math.sin(pct * math.pi * 7)) * (1 - min(1.0, speed / 70))
             steering = curvature * 0.6 * (1 if int(pct * 7) % 2 else -1)
 
-            yield self._bumped(TelemetrySample(
+            yield from self._seat(self._bumped(TelemetrySample(
                 session_time=t,
                 lap=lap,
                 lap_dist_pct=pct,
@@ -539,7 +547,7 @@ class SimulatedSource:
                 fuel_level=round(fuel, 4),
                 incidents=incidents,
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
-            ))
+            )))
             self._state, self._speed = (t, lap, pct), speed
             self._fuel_now = fuel
             if self._over(t, end):
@@ -568,6 +576,20 @@ class SimulatedSource:
                 if sleep > 0:
                     time.sleep(sleep)
 
+    def _seat(self, s: TelemetrySample) -> Iterator[TelemetrySample]:
+        """Fährt der Teamkollege, gibt es wie bei iRacing keine Messpunkte, nur einmal pro Sekunde idle()."""
+        if self._mate_lap is None:
+            yield s
+            return
+        lap, since = self._mate_lap
+        if s.lap != lap:
+            if since is not None:  # die erste Runde begann in der Box
+                self._mate_times.append(s.session_time - since)
+            self._mate_lap = s.lap, s.session_time
+        if self.idle is not None and s.session_time >= self._idle_due:
+            self._idle_due = s.session_time + 1.0
+            self.idle()
+
     def cars(self) -> tuple[list[CarState], int]:
         """Alle Autos zum Zeitpunkt des letzten Samples; Spieler hat Index 0."""
         t, lap, pct = self._state
@@ -593,7 +615,7 @@ class SimulatedSource:
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
                                  on_pit_road=idx in pits,
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
-                                 **(self._rival_laps(idx, int(p)) if idx else {})))
+                                 **(self._rival_laps(idx, int(p)) if idx else self._mate_laps())))
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
 
     def rename_nearby(self, names: list[str]) -> None:
@@ -603,6 +625,9 @@ class SimulatedSource:
         for i, name in zip(order, names):
             opponents[i] = (*opponents[i][:4], name)
         self._opponents = opponents
+
+    def _mate_laps(self) -> dict:
+        return {"last_lap": self._mate_times[-1], "best_lap": min(self._mate_times)} if self._mate_times else {}
 
     def _rival_laps(self, idx: int, lap: int) -> dict:
         """Letzte und beste Rundenzeit eines Gegners; erfunden um seine Durchschnittszeit, Boxenstopps fehlen darin."""
@@ -671,7 +696,7 @@ class SimulatedSource:
         return {
             "session_num": 0, "session_type": self._session_type, "event_ids": [], "user": None, **others,
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
-            "car_in_pits": self._pit in ("in", "stall", "out"), "car_driver": None,
+            "car_in_pits": self._pit in ("in", "stall", "out"), "car_driver": self.teammate if self._mate_lap is not None else None, "car_driver_id": None,
             "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,
             "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
             "grid_position": grid, "grid_class_position": class_grid,

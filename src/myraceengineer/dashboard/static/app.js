@@ -552,6 +552,7 @@ function renderClock() {
   setText("live-clock", text);
   setText("wait-clock", text);
   setText("start-clock", text);
+  setText("team-clock", text);
 }
 setInterval(() => { if (!document.hidden) renderClock(); }, 1000);
 
@@ -590,7 +591,7 @@ function renderBestTimes(container, rows) {
 }
 
 /** Die Session ist verbunden, aber es kam noch keine Telemetrie. */
-const beforeDriving = (s) => !!(s?.available && !s.connected && s.track && !s.demo?.running);
+const beforeDriving = (s) => !!(s?.available && !s.connected && s.track && !s.demo?.running && !s.waiting);
 
 /** Art der Session in der eigenen Sprache; was iRacing sonst noch kennt, bleibt, wie es heißt. */
 function sessionTypeText(type) {
@@ -1119,7 +1120,7 @@ function showLive(s) {
   if (s.available && !s.connected && live.last?.connected && Date.now() < live.holdUntil) return;
   const joined = s.connected && !live.last?.connected;
   live.last = s;
-  renderSides(s.connected ? s.side : null);
+  renderSides(s.connected && !s.waiting ? s.side : null);
   renderOnAir(s.on_air);
   renderQuiet(s);
   if (joined) loadRivals();
@@ -1191,9 +1192,9 @@ document.getElementById("quiet-now").addEventListener("click", async () => {
 function renderFast() {
   live.frame = 0;
   const s = live.last;
-  renderSides(s?.connected ? s.side : null);
+  renderSides(s?.connected && !s.waiting ? s.side : null);
   renderOnAir(s?.on_air);
-  if (!s?.connected) return;
+  if (!s?.connected || s.waiting) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
   setText("live-delta", fmtDelta(s.delta, 2));
@@ -1223,11 +1224,73 @@ function fmtStint(sec) {
   return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
 }
 
+/** Uhrzeit zu einer Rennzeit des Stintplans. */
+const planClock = (plan, sec) => new Date(Date.now() + (sec - plan.at) * 1000)
+  .toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+
+const TURN_SOON_MIN = 10;  // ab hier ist die Kachel hervorgehoben, wie bei der ersten Ansage
+
+/** Warteansicht: Ein Teamkollege fährt, oder du bist laut Stintplan noch nicht dran. */
+function renderTeam(s) {
+  const w = s.available ? s.waiting : null, box = document.getElementById("live-team");
+  box.hidden = !w;
+  if (!w) return;
+  setText("team-session", [s.track, s.car].filter(Boolean).join(", "));
+  const [weather, icon] = weatherText(s.weather);
+  document.getElementById("team-weather-row").hidden = !weather;
+  setIcon(document.querySelector("#team-weather-row use"), icon);
+  setText("team-weather", weather);
+  renderTurn(s.stints);
+  setText("team-driver", w.driver ? t("team.drives").replace("{name}", w.driver) : t("team.nobody"));
+  setText("team-where", !w.on_track ? t("team.notOnTrack") : w.in_pits ? t("team.inPits") : t("team.onTrack"));
+  setText("team-pos", w.position ? `P${w.position}${w.field ? ` / ${w.field}` : ""}` : "—");
+  const remain = sessionRemain(s);
+  setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
+  setText("team-remain", remain?.[1] ?? "—");
+  for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
+  setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", w.driver) : t("team.lapsNone"));
+  renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
+    l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
+  renderCallouts("team-callouts", s.callouts || []);
+}
+
+/** Wann du dran bist, und der Plan ab jetzt. */
+function renderTurn(plan) {
+  const now = plan ? plan.rows.findIndex((r) => r.state === "now") : -1, rows = plan?.rows.slice(now) ?? [];
+  const known = rows.some((r) => r.driver), mine = rows.find((r, i) => i && r.me), turn = known && rows[0].me;
+  const min = mine ? Math.ceil((mine.start - plan.at) / 60) : null;
+  document.getElementById("team-turn").classList.toggle("is-soon", turn || min != null && min <= TURN_SOON_MIN);
+  setText("team-turn-label", !known ? t("team.noPlan") : turn || mine ? t("team.yourTurn") : t("team.noTurn"));
+  setText("team-turn-in", turn ? t("team.turnNow") : !mine ? "—" : min <= 0 ? t("team.anyMoment")
+    : min < 60 ? t("team.inMin").replace("{m}", min) : t("team.inHours").replace("{h}", Math.floor(min / 60)).replace("{m}", String(min % 60).padStart(2, "0")));
+  setText("team-turn-at", !turn && min > 0 ? t("team.around").replace("{t}", planClock(plan, mine.start)) : "");
+  document.getElementById("team-plan").hidden = !plan;
+  if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), r.driver || t("sp.stop"), ""]), "");
+}
+
+function renderTeamGap(side, car) {
+  setText(`team-${side}`, !car ? "—" : car.laps ? (car.laps === 1 ? t("live.laps1") : t("live.lapsN").replace("{n}", car.laps)) : `${fmtNumber(car.gap, 1)} s`);
+  const moving = car && !car.laps && car.trend != null && Math.abs(car.trend) >= 0.05, closer = moving && car.trend < 0;
+  const trend = moving ? el("small", { class: (side === "ahead") === closer ? "good-text" : "error-text",
+    text: ` ${t(closer ? "live.gapCloser" : "live.gapAway").replace("{n}", fmtNumber(Math.abs(car.trend), 1))}` }) : null;
+  document.getElementById(`team-${side}-sub`).replaceChildren(...(car ? [`#${car.number} ${car.name}`, trend].filter(Boolean) : []));
+}
+
+/** Zeilen [Klasse, links, Mitte, rechts]; neu gebaut nur, wenn sich etwas geändert hat. */
+function renderRows(id, rows, empty) {
+  const list = document.getElementById(id), key = JSON.stringify([getLang(), rows]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c]) => el("li", { class: cls }, [
+    el("span", { class: "num", text: a }), el("span", { class: "num", text: b }), el("span", { class: "num", text: c })]))
+    : [el("li", { class: "is-empty", text: empty })]));
+}
+
 /** Stintplan im Rennen: wer fährt, wer als Nächstes, und in wie vielen Minuten. Steht auch da, während man auf seinen Stint wartet. */
 function renderStints(s) {
   const box = document.getElementById("live-stints"), plan = s.stints;
-  box.hidden = !plan;
-  if (!plan) return;
+  box.hidden = !plan || !!s.waiting;  // die Warteansicht zeigt ihn selbst
+  if (box.hidden) return;
   const home = document.querySelector(s.connected ? "#live-content > .live-info" : "#start-session > .live-info");
   if (home.nextElementSibling !== box) home.after(box);
   const now = plan.rows.findIndex((r) => r.state === "now");
@@ -1237,7 +1300,7 @@ function renderStints(s) {
   setText("live-stints-next", text);
   box.classList.toggle("is-due", minutes != null && minutes <= 2);
   const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4);
-  const clock = (sec) => new Date(Date.now() + (sec - plan.at) * 1000).toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const clock = (sec) => planClock(plan, sec);
   const key = JSON.stringify([getLang(), rows.map((r) => [r.driver, r.me, r.state, clock(r.start)])]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
@@ -1272,24 +1335,26 @@ function renderLive() {
   if (!s) return;
   document.getElementById("live-unavailable").hidden = s.available;
   const waiting = document.getElementById("live-waiting"), wasHidden = waiting.hidden;
-  waiting.hidden = !s.available || s.connected;
+  waiting.hidden = !s.available || s.connected || !!s.waiting;
   if (wasHidden && !waiting.hidden) loadIracing();
   renderClock();
-  document.getElementById("live-content").hidden = !(s.available && s.connected);
+  document.getElementById("live-content").hidden = !(s.available && s.connected) || !!s.waiting;
   const demo = s.demo || { available: false, running: false };
   document.getElementById("demo-running").textContent = t(demo.recorded ? "demo.runningRecorded" : "demo.running")
     + (demo.scenario && demo.scenario !== "race" ? ` ${t("demo.scenario")}: ${t(`demo.sc_${demo.scenario}`)}` : "");
   document.getElementById("demo-banner").hidden = !demo.running;
   renderWeather(s.connected ? s.weather : null);
   renderStartSession(s);
-  const inSession = s.connected || beforeDriving(s);
+  renderTeam(s);
+  const inSession = s.connected || beforeDriving(s) || !!s.waiting;
   renderPresetWarning(inSession ? s.asetek : null);
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
   renderStints(s);
-  renderAlerts((s.connected || s.alert_test) && s.alerts || [], s.connected && s.alert_slot);
+  const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet
+  renderAlerts((driving || s.alert_test) && s.alerts || [], driving && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
-  if (!s.available || !s.connected) return;
+  if (!s.available || !driving) return;
 
   document.getElementById("live-session").textContent = [s.track, s.car].filter(Boolean).join(", ");
   const remain = sessionRemain(s);
@@ -2364,7 +2429,7 @@ function renderStage() {
   const stage = usable ? live.stage : null;
   const unsupported = Boolean(usable && live.unsupported && !s.connected);
   document.getElementById("view-live").dataset.stage = stage ?? "";
-  bar.hidden = !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
+  bar.hidden = !!s?.waiting || !unsupported && (stage == null || stage >= IR_STEPS.length || (s.connected && stage < 3));  // eine der Antworten ist veraltet
   const key = `${getLang()}|${unsupported ? "unsupported" : stage}`;
   if (bar.hidden || bar.dataset.key === key) return;
   bar.dataset.key = key;

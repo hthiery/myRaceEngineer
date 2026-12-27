@@ -137,7 +137,7 @@ class ReplaySource(SimulatedSource):
         pending: list | None = None  # [Ticks bis zu den Punkten, (Punkte, Meldung, neben der Strecke)]
         next_wall = time.perf_counter()
         end: float | None = None
-        while True:
+        while not self.stopping:
             a, v = trace.at(elapsed / stretch)
             pct = min(v["lap_dist_pct"], 0.999999)
             report, off = 0, False
@@ -159,13 +159,13 @@ class ReplaySource(SimulatedSource):
             if launch < 1.0:  # aus dem Stand: Vollgas, vorher auf der Bremse
                 v.update(throttle=0.0 if standing else 1.0, brake=1.0 if standing else 0.0, lat_accel=0.0,
                          long_accel=0.0 if standing else free / LAUNCH_S)
-            yield self._bumped(TelemetrySample(
+            yield from self._seat(self._bumped(TelemetrySample(
                 session_time=t, lap=lap, lap_dist_pct=pct, speed=speed if speed < free else v["speed"] / stretch,
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
-            ))
+            )))
             self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed
             if self._over(t, end):
                 break

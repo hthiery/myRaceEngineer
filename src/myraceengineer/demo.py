@@ -71,11 +71,12 @@ class _NoGarage61:
 
 
 def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, laps: float) -> dict:
-    """Plan für die Demo: in so vielen Runden übernimmt ein Teamkollege aus der Freundesliste, sonst ein erfundener."""
+    """Plan für die Demo, auch für die Quelle: in so vielen Runden übernimmt ein Teamkollege aus der Freundesliste, sonst ein erfundener."""
     raw, lap = source.briefing_info(), session.best.lap_time if session.best else SIM_LAP_TIME
     change = (raw["time_total"] - raw["time_remain"] + laps * lap) / 60
     mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
     me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
+    source.teammate = mate
     return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
 
 
@@ -165,6 +166,8 @@ class DemoRunner:
             run, self._run = self._run, None
         if run is not None:
             run.stop.set()
+            if run.source is not None:
+                run.source.stopping = True  # fährt der Teamkollege, kommen keine Messpunkte
             run.thread.join(timeout=10)
 
     def block(self) -> None:

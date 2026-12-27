@@ -1,0 +1,80 @@
+from myraceengineer.demo import demo_stints
+from myraceengineer.feed import feed, make_engineer
+from myraceengineer.live import LiveSession
+from myraceengineer.controller import LiveController
+from myraceengineer.settings import SettingsStore
+from myraceengineer.telemetry.simulated import FUEL_PER_LAP, SCENARIOS, SIM_LAP_TIME, SimulatedSource
+from myraceengineer.voice.speaker import NullSpeaker
+from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.teammate import LAPS_SHOWN, TeammateWatcher, mate_driving
+
+ME = {"id": 7, "name": "Heiko T"}
+INGO = {"car_driver": "Ingo R", "car_driver_id": 8, "user": ME, "session_num": 2, "field_size": 20, "class_size": 12}
+
+
+def cars(lap=5, last=None, pct=0.5):
+    return [CarState(0, "7", "Ingo R", lap, pct, position=6, class_position=4, last_lap=last, class_lap_time=100.0),
+            CarState(1, "8", "Vorn", lap, pct + 0.02, position=5, class_position=3),
+            CarState(2, "9", "Hinten", lap, pct - 0.03, position=7, class_position=5)]
+
+
+def test_who_is_driving():
+    assert mate_driving(INGO)
+    assert not mate_driving({**INGO, "car_driver_id": 7}) and not mate_driving({**INGO, "car_driver": None})
+    assert mate_driving({**INGO, "user": {"id": 7, "name": ""}})  # deinen Namen kennt iRacing dann oft nicht
+    assert not mate_driving({"car_driver": "Heiko T", "user": ME})
+
+
+def test_position_gaps_and_laps_of_the_mate():
+    w = TeammateWatcher()
+    w.update({**INGO, "time": 10.0}, cars(last=99.0), 0, False)
+    assert w.view["driver"] == "Ingo R" and (w.view["position"], w.view["field"]) == (4, 12)
+    assert round(w.view["ahead"]["gap"], 1) == 2.0 and round(w.view["behind"]["gap"], 1) == 3.0
+    assert w.view["laps"] == []  # die 99,0 ist noch von dir
+    for i in range(8):
+        w.update({**INGO, "time": 100.0 + i}, cars(lap=6 + i, last=101.0 + i), 0, False)
+    assert len(w.view["laps"]) == LAPS_SHOWN and w.view["laps"][0] == {"lap": 12, "time": 108.0} and w.view["best"] == 101.0
+    w.update({**INGO, "car_driver": "Max", "car_driver_id": 9, "time": 200.0}, [], 0, False)
+    assert w.view["laps"] == [] and w.view["ahead"] is None and not w.view["on_track"]
+    w.update({**INGO, "car_driver": "Max", "car_driver_id": 9, "time": 201.0}, cars(lap=14, last=108.0), 0, False)
+    assert w.view["laps"] == []  # beim Wechsel war das Auto kurz weg, die Runde ist trotzdem nicht von Max
+
+
+def test_no_waiting_view_without_a_team():
+    w, alone = TeammateWatcher(), {**INGO, "car_driver": "Heiko T", "car_driver_id": 7, "time": 1.0}
+    w.update(alone, cars(), 0, False)
+    assert w.view is None
+    w.update(alone, cars(), 0, True)  # ausgestiegen, der Kollege sitzt noch nicht drin
+    assert w.view is not None and w.view["driver"] is None
+
+
+def test_mate_takes_over_in_the_demo_and_nothing_is_recorded_as_your_lap():
+    scenario, store = SCENARIOS["stints"], SettingsStore(None)
+    source = SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=1)
+    info = source.session_info()
+    engineer = make_engineer(store.get(), info)
+    live = LiveSession(info=info, engineer=engineer)
+    live.stints.override = demo_stints(source, live, store.get(), scenario.stint_change)
+    ctl = LiveController(store, live, engineer, info, lambda v: NullSpeaker())
+    ctl.start()
+    for _ in feed(source, live, ctl):
+        assert live.snapshot()["waiting"] is None
+    view = live.snapshot()["waiting"]
+    assert view["driver"] == "Tim Keller" and view["position"] and len(view["laps"]) >= 2
+    assert all(60 < x["time"] < 130 for x in view["laps"])
+    assert live.snapshot()["stints"]["rows"][2]["me"]
+    live.process(next(SimulatedSource(realtime=False, seed=1).samples()))  # du sitzt wieder im Auto
+    assert live.snapshot()["waiting"] is None
+    ctl.close()
+
+
+def test_demo_stops_while_the_mate_drives():
+    source = SimulatedSource(laps=50, realtime=False, seed=1)
+    source._mate_lap = (1, None)
+    calls = []
+
+    def idle():
+        calls.append(1)
+        source.stopping = len(calls) >= 5
+    source.idle = idle
+    assert list(source.samples()) == [] and len(calls) == 5

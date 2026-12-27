@@ -258,6 +258,7 @@ class IRacingSource:
             # Das eigene Auto, auch wenn im Teamrennen gerade ein anderer darin sitzt
             "car_in_pits": bool(_safe(lambda: ir["CarIdxOnPitRoad"][player])),
             "car_driver": next((d.get("UserName") for d in drivers if d.get("CarIdx") == player), None),
+            "car_driver_id": next((_to_int(d.get("UserID")) for d in drivers if d.get("CarIdx") == player), None),
             "grid_position": grid,
             "grid_class_position": grid_class,
             "field_size": len(drivers) or None,

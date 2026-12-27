@@ -111,6 +111,35 @@
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
       <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
       <div id="live-stints" class="live-stints" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><b id="live-stints-next"></b><ol id="live-stints-rows"></ol></div>
+      <section id="live-team" class="live-team" aria-labelledby="team-driver" hidden>
+        <div class="live-info">
+          <span id="team-session"></span>
+          <span id="team-clock"></span>
+          <span id="team-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg> <span id="team-weather"></span></span>
+        </div>
+        <div class="team-top">
+          <div class="card team-turn" id="team-turn">
+            <span id="team-turn-label"></span>
+            <strong id="team-turn-in" class="num"></strong>
+            <span id="team-turn-at" class="num"></span>
+          </div>
+          <div class="card"><h2 id="team-driver"></h2><span id="team-where"></span></div>
+          <div class="card"><h2 data-i18n="live.position"></h2><strong id="team-pos" class="num"></strong></div>
+          <div class="card"><h2 id="team-remain-label"></h2><strong id="team-remain" class="num"></strong></div>
+        </div>
+        <div class="team-lists">
+          <section class="card" id="team-plan"><h2 data-i18n="team.plan"></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
+          <section class="card">
+            <h2 data-i18n="team.gaps"></h2>
+            <dl class="team-gaps">
+              <div><dt data-i18n="live.ahead"></dt><dd><strong id="team-ahead" class="num"></strong><span id="team-ahead-sub"></span></dd></div>
+              <div><dt data-i18n="live.behind"></dt><dd><strong id="team-behind" class="num"></strong><span id="team-behind-sub"></span></dd></div>
+            </dl>
+          </section>
+          <section class="card"><h2 id="team-laps-title"></h2><ol id="team-laps" class="team-rows"></ol></section>
+          <section class="card"><h2 data-i18n="live.callouts"></h2><ol id="team-callouts" class="callouts" tabindex="0"></ol></section>
+        </div>
+      </section>
       <div id="live-content" hidden>
         <div class="live-info">
           <span id="live-session"></span>
