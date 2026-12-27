@@ -78,12 +78,15 @@ class Announcer:
         return self._t["incident_1" if n == 1 else "incidents_n"]
 
     def _say(self, text: str, priority: int, kind: str, upset: bool = False, ttl: float | None = None, answer: bool = False,
-             breaks: bool = False) -> None:
-        """answer: vom Fahrer verlangt, kommt auch bei Funkstille. breaks: Wichtigeres darf zwischen die Sätze."""
+             breaks: bool = False, mood: str = "") -> None:
+        """answer: vom Fahrer verlangt, kommt auch bei Funkstille. breaks: Wichtigeres darf zwischen die Sätze.
+        mood: "happy" oder "sad" klingt erfreut oder enttäuscht."""
         if self.quiet and not answer and kind not in QUIET_KINDS:
             return
         self.history.append({"time": time.time(), "kind": kind, "text": text})
         extra: dict[str, Any] = {} if ttl is None else {"ttl": ttl}
         if breaks:
             extra["breaks"] = True
+        if mood:
+            extra["mood"] = mood
         self.speaker.say(text, priority, upset=upset, **extra)

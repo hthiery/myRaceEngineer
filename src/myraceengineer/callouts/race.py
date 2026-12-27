@@ -53,6 +53,7 @@ class RaceCallouts(Announcer):
             return
         t = self._t
         for e in events:
+            mood = ""
             if isinstance(e, RaceSummary):
                 text = self._summary(e, best, incidents)
                 self._finish_told = True
@@ -63,7 +64,8 @@ class RaceCallouts(Announcer):
                 text = self._left(e.kind, e.n)
             else:
                 text = t[f"prog_{e.kind}" + ("_n" if e.n > 1 else "")].format(n=e.n, p=e.position)
-            self._say(text, PRIO_LAP if isinstance(e, RaceSummary) else PRIO_PROGRESS, "progress")
+                mood = "happy" if e.kind == "gained" else "sad"
+            self._say(text, PRIO_LAP if isinstance(e, RaceSummary) else PRIO_PROGRESS, "progress", mood=mood)
 
     def _left(self, unit: str, n: int) -> str:
         return self._t[f"prog_{unit}" + ("_1" if n == 1 else "")].format(n=n)

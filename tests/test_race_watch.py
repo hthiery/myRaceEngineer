@@ -219,7 +219,8 @@ def test_every_callout_has_a_sample_and_the_page_plays_them_in_turn(tmp_path):
             assert kind == "contact" or set(names) <= set(CALLOUTS)
             assert all(kind_sample(kind, i, store.get())[0] for i in range(len(names)))
     store.update({"engineer": {"contact_comments": "strong"}})
-    assert kind_sample("contact", 0, store.get())[1]
+    assert kind_sample("contact", 0, store.get())[1] == {"upset": True}
+    assert [kind_sample("progress", i, store.get())[1] for i in (2, 3, 4)] == [{}, {"mood": "happy"}, {"mood": "sad"}]
     server = DashboardServer(tmp_path, port=0, settings=store, voice_test=lambda text, upset=False: said.append(text))
     server.start()
     try:
@@ -272,6 +273,18 @@ def test_yellow_distance_counts_down_and_can_be_switched_off():
     assert round(live.fast_snapshot()["flag_metres"]) == round(live.snapshot()["flag_metres"]) == 200
     live.watch_cfg = {**live.watch_cfg, "flags": {**DEFAULTS["flags"], "distance": False}}
     assert live.watch_alerts()[0] == {"kind": "flag_yellow", "level": "yellow"} and live.fast_snapshot()["flag_metres"] is None
+
+
+def test_voice_sounds_happy_or_disappointed_only_about_places():
+    said = []
+
+    class Voice(CallbackSpeaker):
+        def say(self, text, priority=1, **kw):
+            said.append(kw.get("mood"))
+
+    e = RaceEngineer(Voice(None), callouts=ALL_CALLOUTS)
+    e.on_progress([PlaceChange("gained", 1, 4), PlaceChange("lost", 2, 6), HalfTime(minutes=10), RaceSummary(position=5, gained=1)])
+    assert said == ["happy", "sad", None, None]
 
 
 @pytest.mark.parametrize("lang", ["de", "en"])

@@ -400,12 +400,12 @@ def _voice_test(srv: DashboardServer, req: Request) -> object:
         if srv.settings is None or not isinstance(kind, str) or kind not in KINDS:
             raise ApiError(HTTPStatus.BAD_REQUEST, "Unbekannte Ansage")
         step = srv.sample_steps.get(kind, 0)
-        text, upset = kind_sample(kind, step, srv.settings.get())
+        text, tone = kind_sample(kind, step, srv.settings.get())
     else:
-        text, upset = req.get("text"), req.get("upset") is True
+        text, tone = req.get("text"), {"upset": True} if req.get("upset") is True else {}
         if text is not None and (not isinstance(text, str) or len(text) > 200):
             raise ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
-    if srv.voice_test(text, **({"upset": True} if upset else {})) is False:
+    if srv.voice_test(text, **tone) is False:
         return {"ok": False, "busy": True}
     if kind is None:
         return {"ok": True}

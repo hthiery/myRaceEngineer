@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import wave
+from dataclasses import dataclass
 
 from myraceengineer.voice.cue import play_wav
 
@@ -19,9 +20,31 @@ THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum 
 SENTENCE_PAUSE_S = 0.12
 FILE_MARK = "\tFILE\t"  # dahinter Pfad, Tabulator, Text
 
-UPSET_MARK = "\tUPSET\t"  # dahinter der Text: aufgebracht sprechen
-UPSET_SPEED = 1.18
+
+@dataclass(frozen=True)
+class Tone:
+    """Klang der Stimme gegenüber einer normalen Ansage."""
+
+    mark: str  # steht in der Zeile an den Sprechprozess vor dem Text
+    speed: float
+    pitch: float
+    lively: float = 0.8  # Schwankung der Lautlängen, 0.8 = wie sonst
+    loud: bool = False
+
+
+UPSET_MARK, HAPPY_MARK, SAD_MARK = "\tUPSET\t", "\tHAPPY\t", "\tSAD\t"
 UPSET_PITCH = 1.1
+TONES = {
+    "upset": Tone(UPSET_MARK, 1.18, UPSET_PITCH, 1.0, loud=True),
+    "happy": Tone(HAPPY_MARK, 1.1, 1.14, 1.0),
+    "sad": Tone(SAD_MARK, 0.86, 0.92, 0.6),
+}
+
+
+def split_tone(line: str) -> tuple[str, str]:
+    """Zeile an den Sprechprozess in Klang ("" = normal) und Text zerlegen."""
+    return next(((name, line.removeprefix(t.mark)) for name, t in TONES.items() if line.startswith(t.mark)), ("", line))
+
 
 # Aussprache: Schreibweisen, die Piper und eSpeak NG im Deutschen falsch lesen
 _SPOKEN_DE = [
@@ -55,13 +78,15 @@ def length_scale(rate: int) -> float:
     return 3 ** (-rate / 10)
 
 
-def upset_effect(audio):
-    """Höher und lauter, wie jemand, der sich aufregt; das Tempo gleicht render() aus."""
+def tone_effect(audio, tone: Tone):
+    """Tonlage ändern; das Tempo gleicht render() aus. loud: übersteuert, wie jemand, der sich aufregt."""
     import numpy as np
 
     if len(audio) < 2:
         return audio
-    audio = np.interp(np.arange(0, len(audio) - 1, UPSET_PITCH), np.arange(len(audio)), audio)
+    audio = np.interp(np.arange(0, len(audio) - 1, tone.pitch), np.arange(len(audio)), audio)
+    if not tone.loud:
+        return audio
     return np.tanh(2.2 * audio / max(1e-6, float(np.abs(audio).max()))) / np.tanh(2.2)
 
 
@@ -123,20 +148,20 @@ def main(argv: list[str]) -> int:
     voice.session = onnxruntime.InferenceSession(model, sess_options=options, providers=["CPUExecutionProvider"])
     config = SynthesisConfig(length_scale=length_scale(rate))
     # Höhere Tonlage entsteht durch schnelleres Abspielen, deshalb entsprechend länger berechnen
-    upset_config = SynthesisConfig(length_scale=length_scale(rate) / UPSET_SPEED * UPSET_PITCH,
-                                   noise_scale=0.9, noise_w_scale=1.0)
+    configs = {name: SynthesisConfig(length_scale=length_scale(rate) / t.speed * t.pitch, noise_scale=0.9 if t.loud else None,
+                                     noise_w_scale=t.lively) for name, t in TONES.items()}
 
-    def render(text: str, cue: bool = False, upset: bool = False) -> bytes:
+    def render(text: str, cue: bool = False, tone: str = "") -> bytes:
         parts, hz = [], 22050
-        for chunk in voice.synthesize(spoken(text, lang), upset_config if upset else config):
+        for chunk in voice.synthesize(spoken(text, lang), configs.get(tone, config)):
             hz = chunk.sample_rate
             parts += [chunk.audio_float_array, np.zeros(int(SENTENCE_PAUSE_S * hz))]
         audio = np.concatenate(parts) if parts else np.zeros(1)
         if cue:
             audio = trim(audio, hz)
-        if upset:
-            audio = upset_effect(audio)
-        return to_wav(radio_effect(audio, hz, 4.0 if upset else 2.5) if radio else audio, hz, volume)
+        if tone:
+            audio = tone_effect(audio, TONES[tone])
+        return to_wav(radio_effect(audio, hz, 4.0 if tone == "upset" else 2.5) if radio else audio, hz, volume)
 
     render("Funkcheck.")  # der erste Lauf ist der langsamste
     out = sys.stdout
@@ -153,11 +178,11 @@ def main(argv: list[str]) -> int:
                 pass
             print("DONE", flush=True, file=out)
             continue
-        upset = line.startswith(UPSET_MARK)
-        text = line.removeprefix(UPSET_MARK).strip()
+        tone, text = split_tone(line)
+        text = text.strip()
         if text:
             try:
-                data = render(text, upset=upset)
+                data = render(text, tone=tone)
                 print("PLAY", flush=True, file=out)
                 play(data)
             except (RuntimeError, OSError, subprocess.SubprocessError):  # kein Ausgabegerät: diese Ansage entfällt
