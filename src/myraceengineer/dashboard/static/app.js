@@ -1905,6 +1905,7 @@ function collectStints() {
 }
 /** Eigene Tabelle (true) oder vom Server berechnet. Die Zeilen im Dokument sind der Stand, jede Änderung daran macht sie zur eigenen. */
 let ownStints = false;
+const MAX_PLAN_BYTES = 12000;  // der Server nimmt höchstens 16 kB an
 function setOwnStints(own) {
   ownStints = own;
   for (const key of ["stint_by", "change_minutes", "stops"]) field(`stints.${key}`).disabled = own;
@@ -2040,6 +2041,41 @@ document.getElementById("sp-auto").addEventListener("click", () => {
 for (const link of document.querySelectorAll("#set-panel-stints a[href^='#settings/']")) link.addEventListener("click", (e) => {
   e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
   showSettingsTab(link.hash.split("/")[1]);
+});
+function showShared(text, error = false) {
+  const note = document.getElementById("sp-shared");
+  note.textContent = text;
+  note.className = error ? "error-text" : "muted";
+}
+/** Was gerade im Formular steht, auch ungespeichert, als Datei für die anderen im Team. */
+document.getElementById("sp-export").addEventListener("click", async () => {
+  try {
+    const plan = await sendJSON("/api/stints/export", "POST", collectStints());
+    const url = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" })), now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+    const link = el("a", { href: url, download: `${t("sp.fileName")}-${day}.json` });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showShared(t("sp.exported"));
+  } catch (err) {
+    showShared(String(err.message || err), true);
+  }
+});
+document.getElementById("sp-import").addEventListener("click", () => document.getElementById("sp-file").click());
+document.getElementById("sp-file").addEventListener("change", async (e) => {
+  const [file] = e.target.files;
+  if (!file) return;
+  try {
+    if (file.size > MAX_PLAN_BYTES) throw new Error("zu groß");
+    const { stints, me } = await sendJSON("/api/stints/import", "POST", { text: await file.text() });
+    fillStints(stints);
+    showShared(`${t("sp.imported")}${me ? "" : ` ${t("sp.importedNotYou")}`}`);
+  } catch {
+    showShared(t("sp.importBad").replace("{file}", file.name), true);
+  }
+  e.target.value = "";  // dieselbe Datei lässt sich noch einmal wählen
 });
 field("stints.start_time").addEventListener("change", (e) => { e.target.value = stintStart() || e.target.value.trim(); });
 document.getElementById("sp-event").addEventListener("click", (e) => {
@@ -2353,6 +2389,7 @@ async function saveSettings(payload) {
     modeUI.setting = settingsUI.data.settings.mode.active;
     renderMode();
     markIntegrations();
+    showShared("");
     setMessage(settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
     return true;
   } catch (err) {
