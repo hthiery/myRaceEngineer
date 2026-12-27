@@ -126,7 +126,7 @@ def test_next_stop_starts_afresh_and_reference_gives_the_time():
     again, _ = drive([(1, arriving(2.0), 0.01, {"position": 4})], watcher=w, t0=500.0)
     assert [e.kind for _, e in first] == [e.kind for _, e in again] and first[0][1].kind == "car"
     # Referenz: um die Linie wird doppelt so schnell gefahren, das Auto ist also früher da
-    fast = lambda p: 50 * p if p < 0.1 else 5 + (p - 0.1) * 100 if p < 0.9 else 85 + (p - 0.9) * 50
+    fast = lambda p: 50 * p if p < 0.1 else 5 + (p - 0.1) * 100 if p < 0.9 else 85 + (p - 0.9) * 50  # noqa: E731
     s = replace(BASE, session_time=0.0, lap=6, lap_dist_pct=EXIT, speed=LIMIT, on_pit_road=True)
     w = RejoinWatcher()
     w.update(s, INFO, [car(0, 6.04, 3, True), car(1, 6.0, 4)], 0, LAP, EXIT, True, fast)

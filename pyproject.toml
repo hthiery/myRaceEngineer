@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3"]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.17,<0.18", "mypy>=2.5,<2.6"]
 voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für die App
 
 [project.scripts]
@@ -35,3 +35,70 @@ myraceengineer = ["dashboard/static/*", "tray.png"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-n 6"  # parallel mit pytest-xdist (Extra "dev"); nacheinander mit -n 0
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "B", "PLE"]  # wahrscheinliche Fehler, kein Stil
+ignore = [
+    "E741",  # kurze Namen wie l sind hier gewollt
+    "B905",  # zip() ohne strict: ungleiche Längen sind oft Absicht
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B023"]  # Funktionen in Schleifen laufen hier immer sofort
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.11"
+ignore_missing_imports = true  # pyirsdk, piper und pystray bringen keine Typen mit
+
+# Noch nicht aufgeräumt: diese Module prüft mypy nicht. Wer eines bereinigt, streicht es hier; neue kommen nicht dazu.
+[[tool.mypy.overrides]]
+module = [
+    "myraceengineer.alerts",
+    "myraceengineer.analysis",
+    "myraceengineer.app",
+    "myraceengineer.avatars",
+    "myraceengineer.briefing",
+    "myraceengineer.buttons",
+    "myraceengineer.cli",
+    "myraceengineer.controller",
+    "myraceengineer.dashboard.server",
+    "myraceengineer.demo",
+    "myraceengineer.devtools",
+    "myraceengineer.discord",
+    "myraceengineer.engineer",
+    "myraceengineer.garage61",
+    "myraceengineer.imports",
+    "myraceengineer.laps",
+    "myraceengineer.live",
+    "myraceengineer.phrases",
+    "myraceengineer.recorder",
+    "myraceengineer.runtime",
+    "myraceengineer.samples",
+    "myraceengineer.settings",
+    "myraceengineer.setups",
+    "myraceengineer.telemetry.iracing",
+    "myraceengineer.telemetry.replay",
+    "myraceengineer.telemetry.simulated",
+    "myraceengineer.tray",
+    "myraceengineer.updates",
+    "myraceengineer.voice.cue",
+    "myraceengineer.watchdog",
+    "myraceengineer.watchers.damage",
+    "myraceengineer.watchers.flags",
+    "myraceengineer.watchers.friendwatch",
+    "myraceengineer.watchers.fuel",
+    "myraceengineer.watchers.gaps",
+    "myraceengineer.watchers.hazard",
+    "myraceengineer.watchers.pit",
+    "myraceengineer.watchers.progress",
+    "myraceengineer.watchers.rejoin",
+    "myraceengineer.watchers.session_end",
+    "myraceengineer.watchers.spotter",
+    "myraceengineer.watchers.start",
+    "myraceengineer.watchers.weather",
+]
+ignore_errors = true

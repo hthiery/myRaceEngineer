@@ -369,8 +369,8 @@ class IRacingSource:
             return None
         tyres = {}
         for wheel in WHEELS:
-            temps = [_opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"])) for pos in "LMR"]
-            tread = [_opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"])) for pos in "LMR"]
+            temps = [_opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"])) for pos in "LMR"]  # noqa: B023 (sofort aufgerufen)
+            tread = [_opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"])) for pos in "LMR"]  # noqa: B023
             if None in temps or None in tread:
                 return None
             if wheel[0] == "R":  # links am rechten Reifen ist innen

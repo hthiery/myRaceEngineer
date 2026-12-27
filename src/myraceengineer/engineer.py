@@ -19,6 +19,7 @@ import random
 import time
 from bisect import bisect_left
 from collections import Counter, deque
+from collections.abc import Sequence
 
 from myraceengineer import penalties
 from myraceengineer.discord import sayable_name
@@ -369,7 +370,7 @@ class RaceEngineer:
         self._say(self._t[f"mode_{mode}"], PRIO_LAP, "info")
 
     def on_sample(self, s: TelemetrySample, delta: float | None, reference: ReferenceLap | None = None) -> None:
-        prev_pct, prev_lap = self._prev_pct, self._prev_lap
+        prev_pct = self._prev_pct
         self._prev_pct, self._prev_lap = s.lap_dist_pct, s.lap
         self._track_lap(s, prev_pct)
         if s.incidents is not None:

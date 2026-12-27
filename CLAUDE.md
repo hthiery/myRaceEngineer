@@ -11,6 +11,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 .venv/bin/python -m pytest                                   # all tests, 6 workers by default (pytest-xdist); -n 0 runs them serially
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
+.venv/bin/ruff check && .venv/bin/mypy                       # linter and type check
 
 .venv/bin/mre app --no-browser          # full application (dashboard :8765, developer page :8766 if app.developer is on)
 .venv/bin/mre live --sim --fast --laps 5   # simulator without real time
@@ -18,7 +19,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 python -m build                         # wheel; the version comes from the last git tag (setuptools-scm)
 ```
 
-No linter is configured. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
+Ruff and mypy must pass; CI runs both. Modules listed under `[[tool.mypy.overrides]]` in `pyproject.toml` are not type-checked yet: remove a module there once it is clean, never add one. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
 
 ## Conventions
 

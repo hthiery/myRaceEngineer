@@ -197,7 +197,7 @@ Beim Start aus dem Quellcode liegt alles unter `data/` im Projekt, unter Linux n
 
 ## Tests
 
-`pytest` führt alle Tests parallel aus, ohne iRacing. Beobachter werden direkt mit Werten gefüttert, der Weg vom Simulator bis zur Ansage über die Demo-Abläufe (`tests/test_demo.py`). GitHub Actions wiederholt die Tests bei jedem Push unter Linux und Windows (`.github/workflows/tests.yml`).
+`pytest` führt alle Tests parallel aus, ohne iRacing. Beobachter werden direkt mit Werten gefüttert, der Weg vom Simulator bis zur Ansage über die Demo-Abläufe (`tests/test_demo.py`). GitHub Actions wiederholt die Tests bei jedem Push unter Linux und Windows (`.github/workflows/tests.yml`) und prüft den Code mit Ruff und mypy.
 
 ## Bekannte Grenzen
 
