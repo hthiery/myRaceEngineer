@@ -125,7 +125,7 @@ Eine echte Session hat immer Vorrang: `begin()` beendet eine laufende Demo und s
 
 ### Oberfläche
 
-`dashboard/server.py` liefert die Seite, eine JSON-API und den Datenstrom `/api/live/stream` (Server-Sent Events). Der Strom enthält drei Arten von Nachrichten:
+`dashboard/server.py` liefert die Seite, die JSON-API aus `dashboard/api.py` (je Adresse eine kleine Funktion) und den Datenstrom `/api/live/stream` (Server-Sent Events). Der Strom enthält drei Arten von Nachrichten:
 
 | Nachricht | Inhalt | Wann |
 |---|---|---|
@@ -133,7 +133,7 @@ Eine echte Session hat immer Vorrang: `begin()` beendet eine laufende Demo und s
 | `state` | der ganze Zustand | höchstens alle 0,25 s |
 | `ping` | Lebenszeichen | nach 2 s ohne andere Nachricht |
 
-`fast` und `state` werden nur gesendet, wenn sich etwas geändert hat. Die Liste aller API-Adressen steht am Anfang von `dashboard/server.py`.
+`fast` und `state` werden nur gesendet, wenn sich etwas geändert hat. Die Liste aller API-Adressen steht am Anfang von `dashboard/api.py`.
 
 Die Seite selbst besteht aus `index.html`, `app.js`, `i18n.js` und `style.css` unter `dashboard/static/`. Der Server liest sie bei jeder Anfrage neu: Änderungen an der Oberfläche brauchen nur ein Neuladen, Änderungen an Python einen Neustart. Eine neue Seite kann deshalb auf einen älteren Server treffen, und `app.js` muss mit fehlenden Feldern zurechtkommen.
 
