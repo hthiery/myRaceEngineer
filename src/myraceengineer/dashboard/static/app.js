@@ -1209,9 +1209,15 @@ function renderFast() {
 /** h:mm seit dem Start */
 const fmtHours = (sec) => `${Math.floor(Math.round(sec / 60) / 60)}:${String(Math.round(sec / 60) % 60).padStart(2, "0")}`;
 
+/** Rennstart als "HH:MM", auch aus "1930", "19.30" oder "9:05"; "" solange er fehlt oder unvollständig ist.
+ *  Kein type="time": das zeigt je nach Sprache des Browsers AM/PM. */
+function stintStart() {
+  const hit = /^\s*([01]?\d|2[0-3])[:.]?([0-5]\d)\s*$/.exec(field("stints.start_time").value);
+  return hit ? `${hit[1].padStart(2, "0")}:${hit[2]}` : "";
+}
 /** Mit eingetragenem Rennstart die Uhrzeit, sonst h:mm seit dem Start */
 function fmtStint(sec) {
-  const [h, m] = field("stints.start_time").value.split(":").map(Number);
+  const [h, m] = stintStart().split(":").map(Number);
   if (m == null) return fmtHours(sec);
   const at = (h * 60 + m + Math.round(sec / 60)) % 1440;
   return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
@@ -1827,7 +1833,7 @@ function fillStintNames(chosen = stintNames()) {
 }
 function collectStints() {
   return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
-    ...(settingsUI.data.settings.stints.start_time != null && { start_time: field("stints.start_time").value }),
+    ...(settingsUI.data.settings.stints.start_time != null && { start_time: stintStart() }),
     ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
@@ -1970,6 +1976,7 @@ for (const link of document.querySelectorAll("#set-panel-stints a[href^='#settin
   e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
   showSettingsTab(link.hash.split("/")[1]);
 });
+field("stints.start_time").addEventListener("change", (e) => { e.target.value = stintStart() || e.target.value.trim(); });
 document.getElementById("sp-event").addEventListener("click", (e) => {
   field("stints.event_id").value = e.currentTarget.dataset.id;
   field("stints.event_id").focus();  // der Knopf verschwindet gleich
