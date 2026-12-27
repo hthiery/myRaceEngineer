@@ -16,7 +16,7 @@ API:
   GET  /api/settings                              Einstellungen (Token maskiert)
   PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
   GET  /api/voices                                Installierte Windows-Stimmen
-  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart)
+  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
@@ -284,17 +284,18 @@ class DashboardServer:
                 if kind is not None:  # Beispiel zu einer Ansageart, bei jedem Aufruf das nächste
                     if self.settings is None or not isinstance(kind, str) or kind not in KINDS:
                         raise _ApiError(HTTPStatus.BAD_REQUEST, "Unbekannte Ansage")
-                    step = self._sample_steps[kind] = self._sample_steps.get(kind, -1) + 1
+                    step = self._sample_steps.get(kind, 0)
                     text, upset = kind_sample(kind, step, self.settings.get())
-                    self.voice_test(text, **({"upset": True} if upset else {}))
+                    if self.voice_test(text, **({"upset": True} if upset else {})) is False:
+                        return {"ok": False, "busy": True}
+                    self._sample_steps[kind] = step + 1
                     return {"ok": True, "text": text}
                 text = body.get("text") if isinstance(body, dict) else None
                 if text is not None and (not isinstance(text, str) or len(text) > 200):
                     raise _ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
-                if isinstance(body, dict) and body.get("upset") is True:
-                    self.voice_test(text, upset=True)
-                else:
-                    self.voice_test(text)
+                upset = isinstance(body, dict) and body.get("upset") is True
+                if self.voice_test(text, **({"upset": True} if upset else {})) is False:
+                    return {"ok": False, "busy": True}
                 return {"ok": True}
             if method == "POST" and parts == ["asetek"]:
                 if self.settings is None:

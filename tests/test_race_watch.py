@@ -229,6 +229,11 @@ def test_every_callout_has_a_sample_and_the_page_plays_them_in_turn(tmp_path):
         assert [play("spotter"), play("spotter")] == said == ["Car left!", "Car right!"]
         with pytest.raises(urllib.error.HTTPError):
             play("quatsch")
+        server.voice_test, free = lambda text, upset=False: False, server.voice_test  # es läuft noch eine Ansage
+        with pytest.raises(KeyError):
+            play("spotter")
+        server.voice_test = free
+        assert play("spotter") == kind_sample("spotter", 2, store.get())[0]  # kein Beispiel übersprungen
         page = urllib.request.urlopen(server.url, timeout=5).read().decode()
         assert all(f'data-callout="{kind}"' in page for kind in KINDS)
     finally:

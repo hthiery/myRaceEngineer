@@ -33,32 +33,44 @@ from myraceengineer.voice.speaker import NullSpeaker
 
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
-    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen. test.on_air() sagt, ob diese gerade zu hören ist."""
+    """Testansage: über die laufende Stimme, sonst mit einer kurzlebigen eigenen. test.on_air() sagt, ob diese gerade zu hören ist.
+
+    test() gibt False zurück und bleibt still, solange noch eine Ansage läuft. Mit queue=True reiht es sich bei der laufenden Stimme ein.
+    """
     own: list = []
+    playing = threading.Lock()  # solange die eigene Stimme spricht
     phrases: dict[tuple[str, bool], Phrases] = {}  # merken sich den letzten Satz
 
-    def test(text: str | None = None, upset: bool = False) -> None:
+    def test(text: str | None = None, upset: bool = False, queue: bool = False) -> bool:
         v = store.get()["voice"]
+        speaker = current_speaker()
+        live = speaker is not None and not isinstance(speaker, NullSpeaker)
+        if (live and not queue and getattr(speaker, "busy", False)) or not playing.acquire(blocking=False):
+            return False
         if not text:
             key = (v["lang"], v["varied"])
             text = address(phrases.setdefault(key, Phrases(*key))["radio_check"], v["driver"], end=True)
-        speaker = current_speaker()
-        if speaker is not None and not isinstance(speaker, NullSpeaker):
+        if live:
+            playing.release()
             speaker.say(text, priority=3, upset=upset)
-            return
+            return True
 
         def run() -> None:
-            tmp = factory(v)
-            own.append(tmp)
             try:
-                tmp.say(text, priority=3, upset=upset)
-                if hasattr(tmp, "wait_idle"):
-                    tmp.wait_idle()
+                tmp = factory(v)
+                own.append(tmp)
+                try:
+                    tmp.say(text, priority=3, upset=upset)
+                    if hasattr(tmp, "wait_idle"):
+                        tmp.wait_idle()
+                finally:
+                    own.remove(tmp)
+                    tmp.close()
             finally:
-                own.remove(tmp)
-                tmp.close()
+                playing.release()
 
         threading.Thread(target=run, name="voice-test", daemon=True).start()
+        return True
 
     test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))
     return test
@@ -109,8 +121,7 @@ class Runtime:
         if (self._update_said or self.restarted or self.current is not None
                 or not (settings["voice"]["enabled"] and settings["app"]["update_voice"])):
             return
-        self._update_said = True
-        self.voice_test(TEXT[settings["voice"]["lang"]]["update"])
+        self._update_said = self.voice_test(TEXT[settings["voice"]["lang"]]["update"]) is not False  # sonst nach der nächsten Prüfung
 
     def take_notice(self) -> str | None:
         """Den Hinweis genau einmal herausgeben."""

@@ -79,7 +79,8 @@ class App:
 
     def _announce_restart(self) -> None:
         if not self._stop.wait(NOTICE_DELAY) and (text := self.runtime.take_notice()) is not None:
-            self.runtime.voice_test(text)
+            while self.runtime.voice_test(text) is False and not self._stop.wait(1):
+                pass  # eine Testansage redet erst aus
 
     # --- Selbstprüfung -----------------------------------------------------------------
 
