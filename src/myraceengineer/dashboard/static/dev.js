@@ -27,6 +27,8 @@ const CALLOUTS = {
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
+const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
+  stint: "Fahrerwechsel", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
@@ -61,7 +63,8 @@ async function post(path, body, done) {
     const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    message(data.text ? `Angesagt: „${data.text}“` : done);
+    message(data.text ? `Angesagt: „${data.text}“${data.example ? " (Beispielrennen)" : ""}` : done);
+    if (data.heard) showHeard(body.text, data);
   } catch (err) {
     message(err.message || String(err), true);
   }
@@ -104,6 +107,12 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
   for (const [kind, text] of Object.entries(items)) button(row, text, () => post("/api/callout", { kind }));
 }
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
+function showHeard(said, { heard, text }) {
+  const names = heard.intents.map((x) => INTENTS[x] ?? x).join(" oder ");
+  const what = { sure: `Verstanden: ${names}`, ask: `Unsicher: ${names}`, no: "Verneint", unknown: "Nicht verstanden" }[heard.kind];
+  $("dev-heard").textContent = `„${said}“ → ${what}${heard.intents.length ? ` (${Math.round(heard.confidence * 100)} %)` : ""} → „${text}“`;
+}
+$("dev-hear").addEventListener("submit", (e) => { e.preventDefault(); const input = e.target.elements[0]; post("/api/hear", { text: input.value }); input.select(); });
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
 const simButtons = SIMULATE.map(([event, value, text]) => button("dev-simulate", text, () => post("/api/simulate", { event, value }, `Demo: ${text}`),
   event === "weather" ? (value === "wet" ? "rain" : "sun") : event === "car" ? ({ leader: "lapped", rejoin: "line-pit" }[value] ?? value) : SIM_ICONS[event]));

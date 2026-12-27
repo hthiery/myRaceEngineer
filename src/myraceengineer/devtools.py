@@ -11,6 +11,7 @@ import os
 import platform
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
@@ -21,9 +22,11 @@ from urllib.parse import urlparse
 from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS
-from myraceengineer.demo import FULL_RACE, SCENARIOS
+from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
+from myraceengineer.live import LiveSession, press
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
+from myraceengineer.understanding import Heard
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
 
@@ -78,6 +81,8 @@ class DevTools:
     def __init__(self, runtime) -> None:
         self.runtime = runtime
         self._alerts: dict[str, float] = {}  # Testmeldungen: Art -> Ende
+        self._example: LiveSession | None = None  # beantwortet Fragen und Knöpfe, solange nichts läuft
+        self._example_lock = threading.Lock()
 
     # --- Einblick --------------------------------------------------------------------
 
@@ -171,9 +176,36 @@ class DevTools:
         if action not in ACTIONS:
             raise DevError(f"Unbekannter Knopf: {action}")
         text = self.runtime.press_button(action)
-        if text is None:
-            raise DevError("Nur während einer Session oder Demo möglich")
-        return {"ok": True, "text": text}
+        if text is not None:
+            return {"ok": True, "text": text}
+        return {"ok": True, "example": True, "text": self._on_example(lambda session: press(session, action))}
+
+    def _on_example(self, ask: Callable[[LiveSession], str]) -> str:
+        """Ohne Session und Demo: ein Beispielrennen fragen und die Antwort mit der Teststimme sprechen."""
+        voice = self.runtime.store.get()["voice"]
+        with self._example_lock:
+            if self._example is None:
+                self._example = example_session(self.runtime.store.get())
+            self._example.engineer.configure(lang=voice["lang"], varied=voice["varied"], driver=voice["driver"])
+            text = ask(self._example)
+        self.runtime.voice_test(text, queue=True)  # spricht sie gerade noch, steht die Antwort nur auf der Seite
+        return text
+
+    def hear(self, text: object) -> dict:
+        """Getippte Frage, als wäre sie gesprochen; dazu, was die App verstanden hat."""
+        if not isinstance(text, str) or not text.strip() or len(text) > 200:
+            raise DevError("Text fehlt oder ist zu lang")
+        found: list[Heard] = []
+
+        def ask(session: LiveSession) -> str:
+            heard, answer = session.on_spoken(text)
+            found.append(heard)
+            return answer
+
+        current = self.runtime.current
+        answer = ask(current[0]) if current is not None else self._on_example(ask)
+        heard = found[0]
+        return {"ok": True, "text": answer, "example": current is None, "heard": {"kind": heard.kind, "intents": heard.intents, "confidence": round(heard.confidence, 2)}}
 
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
@@ -230,6 +262,8 @@ class DevTools:
             return self.simulate(body.get("event"), body.get("value"))
         if path == "/api/button":
             return self.button(body.get("action"))
+        if path == "/api/hear":
+            return self.hear(body.get("text"))
         if path == "/api/demo":
             return self.demo(body.get("running") is True, body.get("scenario", FULL_RACE))
         raise KeyError(path)

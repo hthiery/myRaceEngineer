@@ -1,0 +1,127 @@
+"""Frei formulierte Fragen verstehen, ohne Mikrofon."""
+
+
+import pytest
+
+from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.live import LiveSession
+from myraceengineer.phrases import TEXT
+from myraceengineer.understanding import INTENTS, Dialog, understand, words
+from myraceengineer.voice.speaker import CallbackSpeaker
+
+SAID = {
+    "de": {
+        "fuel": ["Wie viel Sprit hab ich noch?", "Reicht der Tank noch?", "Komm ich mit dem Benzin hin?", "Wie viele Runden noch mit dem Sprit?", "Muss ich nochmal tanken oder reicht der Sprit?",
+                 "Wie ist der Spritstand", "Sag mal, wie lange hält der Sprit denn noch?", "Wie weit komme ich mit dem Tank", "Ist genug Kraftstoff drin?", "Muss ich noch tanken?"],
+        "position": ["Auf welchem Platz bin ich?", "Welche Position hab ich gerade?", "Wo liege ich im Rennen?", "Der Wievielte bin ich?", "Wo bin ich gerade?", "Platz?"],
+        "last_lap": ["Wie war die letzte Runde?", "Was war meine Rundenzeit?", "Sag mir die Zeit der letzten Runde", "Wie war die Runde?", "Wie schnell war die letzte Runde?", "Was bin ich für eine Zeit gefahren?"],
+        "time_left": ["Wie lange noch?", "Wie viele Runden noch?", "Wie lange geht das Rennen noch?", "Wie viel Zeit ist noch übrig?", "Wann ist das Rennen zu Ende?", "Wie viele Runden sind es noch?", "Ist das Rennen bald vorbei?"],
+        "ahead": ["Wer ist vor mir?", "Wie groß ist der Abstand nach vorne?", "Wie weit ist der Vordermann weg?", "Was macht der vor mir?"],
+        "behind": ["Wer ist hinter mir?", "Wie weit ist der hinter mir weg?", "Kommt von hinten jemand?", "Abstand zum Hintermann"],
+        "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
+        "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?"],
+        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden"],
+        "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig"],
+        "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen"],
+    },
+    "en": {
+        "fuel": ["How much fuel do I have left?", "Is the fuel enough?", "How many laps of fuel are left?", "Will I make it with this tank?", "Do I need to refuel?"],
+        "position": ["What position am I in?", "Where am I?", "What place am I?"],
+        "last_lap": ["How was my last lap?", "What was my lap time?", "Tell me the last lap"],
+        "time_left": ["How long to go?", "How many laps left?", "How much time is left?"],
+        "ahead": ["Who is ahead of me?", "What's the gap to the car in front?", "How far is the guy ahead?"],
+        "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
+        "corner": ["Any tip for the next corner?", "What about the next turn?"],
+        "stint": ["When is the driver change?", "When am I up?", "Who drives next?", "How long is my stint?"],
+        "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
+        "quiet_off": ["You can talk again", "End radio silence"],
+        "pit": ["Change the tyres", "Don't refuel", "No repairs"],
+    },
+}
+MISHEARD = {"Wie viel Spritt": "fuel", "wer ist mein vorder mann": "ahead", "hinter Mann": "behind", "nächste Kurwe": "corner", "Auf welcher Posizion": "position",
+            "wann ist Fahrer Wechsel": "stint", "letzte Runte": "last_lap", "Funk stille": "quiet_on"}
+
+
+@pytest.mark.parametrize(("lang", "intent", "text"), [(lang, i, t) for lang, all_ in SAID.items() for i, texts in all_.items() for t in texts])
+def test_free_wording(lang, intent, text):
+    heard = understand(text, lang)
+    assert (heard.kind, heard.intents) == ("sure", (intent,)), heard
+
+
+@pytest.mark.parametrize(("text", "intent"), MISHEARD.items())
+def test_misheard_words_are_asked_or_understood_but_never_something_else(text, intent):
+    heard = understand(text, "de")
+    assert heard.kind != "unknown" and heard.intents == (intent,), heard
+
+
+@pytest.mark.parametrize("text", ["", "?!", "Äh", "Hallo", "Wie wird das Wetter?", "Mir ist warm", "Danke dir", "Ich habe Hunger", "Das war knapp", "Mist, verbremst",
+                                  "Ich geh gleich schlafen", "Was gibt es zu essen", "Der spinnt doch", "Ja", "Nein"])
+def test_other_talk_is_not_guessed(text):
+    assert understand(text, "de").kind == "unknown"
+
+
+def test_two_topics_are_asked_back_and_one_word_settles_it():
+    dialog = Dialog()
+    heard = dialog.hear("Wie ist der Abstand?", "de", 0)
+    assert heard.kind == "ask" and set(heard.intents) == {"ahead", "behind"}
+    assert dialog.hear("hinten", "de", 3).intents == ("behind",)
+    assert dialog.hear("Hat der Vordermann noch genug Sprit?", "de", 5).kind == "ask"
+    assert dialog.hear("nein", "de", 6).kind == "no"
+    assert dialog.hear("nein", "de", 7).kind == "unknown"  # die Rückfrage ist erledigt
+
+
+def test_yes_confirms_only_while_the_question_is_open():
+    for later, kind in ((5, "sure"), (60, "unknown")):
+        dialog = Dialog()
+        assert dialog.hear("Wie schnell?", "de", 0).kind == "ask"
+        assert dialog.hear("ja genau", "de", later).kind == kind
+    dialog = Dialog()
+    dialog.hear("Wie schnell?", "de", 0)
+    assert dialog.hear("Nein, wie viel Sprit?", "de", 1).intents == ("fuel",)  # gleich das Richtige gesagt
+
+
+def test_languages_and_texts_match():
+    assert INTENTS["de"].keys() == INTENTS["en"].keys()
+    for lang, intents in INTENTS.items():
+        assert all(f"it_{i}" in TEXT[lang] for i in intents)
+        assert all(words(p) for hints in intents.values() for _, phrases in hints for p in phrases)
+
+
+def session(lang="de"):
+    said = []
+    return LiveSession(engineer=RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), lang=lang, callouts=ALL_CALLOUTS)), said
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_every_intent_answers_even_without_data(lang):
+    for intent, texts in SAID[lang].items():
+        live, said = session(lang)
+        heard, answer = live.on_spoken(texts[0])
+        assert heard.intents == (intent,) and answer and said == [answer] and "{" not in answer
+
+
+def test_spoken_silence_does_not_toggle():
+    live, said = session()
+    assert live.on_spoken("Sei ruhig")[1] == live.on_spoken("Funkstille")[1] == "Funkstille." and live.engineer.quiet
+    assert live.on_spoken("Wer ist vor mir?")[1] in said  # Antworten kommen trotzdem
+    live.on_spoken("Du darfst wieder reden")
+    live.on_spoken("Du darfst wieder reden")
+    assert not live.engineer.quiet
+
+
+def test_answers():
+    eng = session()[0].engineer
+    fuel = {"laps_left": 7.42, "level": 20.0, "to_add": 3.0}
+    assert eng.answer_fuel(fuel) == "Sprit für 7,4 Runden. Bis ins Ziel fehlen 3,0 Liter."
+    assert eng.answer_fuel({**fuel, "to_add": 0}).endswith("Reicht bis ins Ziel.") and eng.answer_fuel({**fuel, "to_add": None}) == "Sprit für 7,4 Runden."
+    assert eng.answer_fuel({**fuel, "laps_left": None}).startswith("Im Tank sind 20 Liter.")
+    assert eng.answer_last_lap(90.4, 90.0) == "Letzte Runde 1 Minute 30,4. 4 Zehntel hinter deiner Bestzeit."
+    assert eng.answer_last_lap(90.0, 90.0).endswith("Das ist deine Bestzeit.")
+    assert [eng.answer_time_left(*x) for x in ((1500, None), (20, None), (900, 5), (900, 1), (None, None))] == [
+        "Noch 25 Minuten.", "Noch etwa eine Minute.", "Noch 5 Runden.", "Das ist die letzte Runde.", "Diese Session hat kein festes Ende."]
+    after = {"driver": "Tim Muster", "me": False, "swap": True, "state": "next"}
+    plan = {"rows": [after], "next_in": 1200.0}
+    assert eng.answer_stint(plan) == "Noch 20 Minuten, dann Fahrerwechsel auf Tim."
+    assert eng.answer_stint({**plan, "rows": [{**after, "me": True}]}) == "Noch 20 Minuten, dann du übernimmst."
+    assert eng.answer_stint({**plan, "rows": [{**after, "swap": False}]}) == "Noch 20 Minuten, dann Boxenstopp."
+    assert eng.answer_stint({"rows": [], "next_in": None}) == "Es kommt kein Wechsel mehr."

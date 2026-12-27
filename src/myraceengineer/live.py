@@ -15,6 +15,7 @@ from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.understanding import Dialog, Heard
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
@@ -67,6 +68,7 @@ class LiveSession:
         self.delta: float | None = None
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
+        self.dialog = Dialog()  # gesprochene Fragen und Rückfragen
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
@@ -447,6 +449,41 @@ class LiveSession:
                 return ""
             return self.engineer.ask_neighbour(which, self.gaps.status(), best_lap_ranking(self.rivals.rows()))
 
+    def on_spoken(self, text: str) -> tuple[Heard, str]:
+        """Frei formulierte Frage oder Befehl des Fahrers; liefert, was verstanden wurde, und die Antwort."""
+        with self._lock:
+            engineer = self.engineer
+            if engineer is None:
+                return Heard("unknown"), ""
+            heard = self.dialog.hear(text, engineer.lang, time.monotonic())
+            if heard.kind == "ask":
+                return heard, engineer.ask_back(heard.intents)
+            if heard.kind != "sure":
+                return heard, engineer.reply("hear_ok" if heard.kind == "no" else "hear_unknown")
+            return heard, self._answer(heard.intents[0], engineer)
+
+    def _answer(self, intent: str, engineer: RaceEngineer) -> str:
+        s, gaps = self._last, self.gaps.status()
+        if intent in ("ahead", "behind"):
+            return engineer.ask_neighbour(intent, gaps, best_lap_ranking(self.rivals.rows()))
+        if intent == "corner":
+            return engineer.ask_next_corner()
+        if intent in ("quiet_on", "quiet_off"):  # gesagt ist gesagt: kein Umschalten wie beim Knopf
+            return engineer.set_quiet(intent == "quiet_on")
+        if intent == "fuel":
+            return engineer.answer_fuel(self.fuel.status(s))
+        if intent == "position":
+            ranking = None if gaps and gaps["race"] else best_lap_ranking(self.rivals.rows())
+            return engineer.answer_position((ranking or gaps or {}).get("position"))
+        if intent == "last_lap":
+            return engineer.answer_last_lap(self.last_lap.lap_time if self.last_lap else None, self.best.lap_time if self.best else None)
+        if intent == "time_left":
+            seconds, laps = (s.session_time_remain, s.session_laps_remain) if s else self._remain
+            return engineer.answer_time_left(seconds, laps)
+        if intent == "stint":
+            return engineer.answer_stint(self.stints.view)
+        return engineer.reply("hear_not_yet")
+
     def _gap_lap_time(self) -> float | None:
         """Rundenzeit zum Umrechnen von Runden in Sekunden; vor der ersten Runde geschätzt."""
         if self.best is not None:
@@ -560,3 +597,10 @@ class LiveSession:
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
                 **summary,
             }
+
+
+def press(session: LiveSession, action: str) -> str:
+    """Knopf am Lenkrad: "corner", "ahead", "behind" oder "quiet"."""
+    if action == "quiet":
+        return session.toggle_quiet()
+    return session.ask_next_corner() if action == "corner" else session.ask_neighbour(action)

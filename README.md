@@ -220,12 +220,14 @@ src/myraceengineer/
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
     callouts/stints.py      Ansagen zum Stintplan
+    callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil
     callouts/briefing.py    Start-Briefing und Wetter
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
+    understanding.py        Frei formulierte Fragen und Befehle verstehen (Vorstufe der Spracheingabe)
     buttons.py              Lenkradknöpfe und Tasten für Abfragen und Funkstille
     voice/                  Sprachausgabe und Bremssignal
   Analyse und Daten
