@@ -189,7 +189,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "rows": [],  # selbst bearbeitete Tabelle: {"driver", "minutes"} je Stint, 0 Minuten = bis der Tank leer ist; leer = Plan berechnen
     "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
     "window_laps": 2,  # so viele Runden vor der letzten Runde kommt die erste Erinnerung
-    "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID); 0 = für jedes Rennen
+    "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID) oder diese Liga (LeagueID); 0 = für jedes Rennen
     "start_time": "",  # Rennstart als HH:MM Ortszeit, nur für die Uhrzeiten in der Tabelle; leer = Zeit seit dem Start
     "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
 }

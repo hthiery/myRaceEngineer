@@ -347,7 +347,7 @@ def test_plan_for_one_event_only():
 
 def test_event_ids_from_iracing():
     source = IRacingSource.__new__(IRacingSource)
-    for weekend, expected in (({"SubSessionID": 11, "SessionID": 22}, [11, 22]), ({"SubSessionID": 0, "SessionID": 0}, []), (None, [])):
+    for weekend, expected in (({"SubSessionID": 11, "SessionID": 22}, [11, 22]), ({"SubSessionID": 11, "SessionID": 22, "LeagueID": 33}, [11, 22, 33]), ({"SubSessionID": 0, "SessionID": 0, "LeagueID": 0}, []), (None, [])):
         source._ir = {"WeekendInfo": weekend}
         assert source._event_ids() == expected
 

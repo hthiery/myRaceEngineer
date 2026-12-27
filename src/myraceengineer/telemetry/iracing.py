@@ -204,9 +204,10 @@ class IRacingSource:
         return rows
 
     def _event_ids(self) -> list[int]:
-        """Nummern des Events: zuerst die des eigenen Splits (SubSessionID), dann die aller Splits (SessionID). Offline leer."""
+        """Nummern des Events: zuerst die des eigenen Splits (SubSessionID), dann die aller Splits (SessionID)
+        und die der Liga (LeagueID). Offline leer."""
         weekend = self._ir["WeekendInfo"] or {}
-        return [n for key in ("SubSessionID", "SessionID") if (n := _to_int(weekend.get(key)))]
+        return [n for key in ("SubSessionID", "SessionID", "LeagueID") if (n := _to_int(weekend.get(key)))]
 
     def briefing_info(self) -> dict | None:
         """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
