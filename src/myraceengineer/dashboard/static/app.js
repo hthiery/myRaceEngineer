@@ -1695,6 +1695,9 @@ function fillSettings() {
   fillFriends(st.friends);
   fillAsetek(st.asetek);
   field("app.developer").checked = !!st.app.developer;
+  field("app.update_check").checked = !!st.app.update_check;
+  document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
+  checkUpdate();
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
   devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
@@ -1968,7 +1971,8 @@ function collectSettings() {
         return [key, input.type === "checkbox" ? input.checked
           : "list" in input.dataset ? input.value.split(/[\s,;]+/).filter(Boolean).map(Number) : Number(input.value)];
       }))])),
-    ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked } } : {}),
+    ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked,
+      ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,
@@ -2226,6 +2230,41 @@ function markIntegrations() {
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
+
+/** Läuft die neueste Version? Der Server fragt GitHub höchstens alle paar Stunden. */
+let updateTimer;
+async function checkUpdate(now = false) {
+  clearTimeout(updateTimer);
+  const up = await (now ? sendJSON("/api/update", "POST", {}) : getJSON("/api/update")).catch(() => null);
+  clearTimeout(updateTimer);
+  if (up?.busy) updateTimer = setTimeout(checkUpdate, 1000);
+  const badge = document.getElementById("app-update"), link = document.getElementById("update-link");
+  const outdated = up?.state === "outdated";
+  const text = !up || up.busy && !outdated ? t("update.busy")
+    : outdated ? (up.latest ? t("update.release").replace("{v}", up.latest) : t(up.commits === 1 ? "update.commit" : "update.commits").replace("{n}", up.commits))
+      : t(`update.${up.state}`);
+  badge.hidden = !outdated;
+  badge.title = outdated ? text : "";
+  setText("update-state", text);
+  setClass("update-state", outdated ? "error-text" : up?.state === "current" ? "good-text" : "");
+  link.hidden = !outdated;
+  if (outdated) link.href = up.url;
+  const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");
+  setText("update-mine", up?.version ?? "–");
+  setText("update-mine-date", day(up?.date));
+  setText("update-main", up?.main?.version ?? "–");
+  setText("update-main-date", day(up?.main?.date));
+  setText("update-main-title", up?.main?.title ?? "");
+  setText("update-release", up?.release ?? "–");
+  setText("update-checked", up?.checked ? day(up.checked * 1000) : t("update.never"));
+}
+setInterval(() => { if (!document.hidden && !appDown) checkUpdate(); }, 30 * 60000);
+document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
+document.getElementById("app-update").addEventListener("click", (e) => {
+  if (!location.hash.startsWith("#settings") || form.hidden) return;
+  e.preventDefault();  // Eingaben bleiben erhalten
+  showSettingsTab("updates");
+});
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
   e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
@@ -2770,6 +2809,7 @@ onLangChange(() => {
   renderCompare(document.getElementById("compare-charts"));
   if (settingsUI.loaded) fillSettings();
   markIntegrations();
+  checkUpdate();
   renderMode();
   renderSetups();
   live.lapsKey = null;
@@ -2821,6 +2861,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").cat
 applyStatic();
 adoptBrowserSettings();
 markIntegrations();
+checkUpdate();
 
 (async () => {
   loadMode();

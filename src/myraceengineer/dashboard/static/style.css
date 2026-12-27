@@ -98,6 +98,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .brand { display: flex; align-items: center; gap: 6px; }
 .brand img { display: block; margin-block: -4px; }
 .brand small { margin-left: 2px; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+.app-update { padding: 1px 8px; border-radius: 999px; background: var(--me); color: var(--on-me); font-size: 12px; font-weight: 600; text-decoration: none; }
 .tabs { display: flex; gap: 4px; }
 .tab {
   background: none; border: 0; color: var(--text-secondary); font: inherit; font-weight: 600;
@@ -422,7 +423,8 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 @media (min-width: 1100px) {
   .settings-bar { flex-wrap: nowrap; }
   .settings-bar .settings-tabs { flex: 1 1 0; min-width: 0; gap: 0; }
-  .settings-bar .tab { padding-inline: clamp(5px, 0.7vw, 14px); }
+  .settings-bar .tab { padding-inline: clamp(4px, calc(2vw - 23px), 14px); }
+  .settings-bar .tab .icon { margin-right: 4px; }
 }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 20px; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
@@ -620,6 +622,14 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 #set-demo[hidden] { display: none; }
 #set-demo p { margin: 0; }
 @media (min-width: 1000px) { .set-dashboard { grid-template-columns: minmax(260px, 1fr) 3fr; } :is(#set-display, #set-demo) .form-grid { grid-template-columns: minmax(0, 1fr); } }
+#update-state { margin: 0; font-size: 18px; font-weight: 600; }
+.update-list { margin: 16px 0; }
+.update-list > div { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.update-list dt { color: var(--text-secondary); }
+.update-list dd { margin: 0; overflow-wrap: anywhere; }
+.update-title { display: block; }
+.update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+@media (max-width: 600px) { .update-list > div { grid-template-columns: minmax(0, 1fr); } }
 .set-integrations h2 { margin: 0; color: var(--text-primary); }
 .set-integrations thead th:first-child { padding-left: 0; }
 @media (min-width: 1240px) and (max-width: 1899px) { .set-integrations th:not(:first-child) { width: 13%; } }

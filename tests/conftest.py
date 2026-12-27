@@ -24,3 +24,14 @@ def silent_cues(monkeypatch):
     from myraceengineer.voice import cue
 
     monkeypatch.setattr(cue, "_play_file", lambda path: None)
+
+
+@pytest.fixture(autouse=True)
+def no_github(monkeypatch):
+    """Tests fragen nicht bei GitHub nach."""
+    from myraceengineer import updates
+
+    def offline(path):
+        raise OSError("kein Netz in Tests")
+
+    monkeypatch.setattr(updates, "fetch", offline)

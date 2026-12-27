@@ -27,6 +27,8 @@ from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.voice import list_voices
+from myraceengineer.updates import Updates
+from myraceengineer.version import version
 from myraceengineer.voice.speaker import NullSpeaker
 
 
@@ -88,6 +90,7 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
+        self.updates = Updates(version(), lambda: store.get()["app"]["update_check"])  # die Version, die jetzt läuft
         self.buttons = make_watcher(self._bindings, self.press_button)
         if self.buttons is not None:
             self.buttons.start()
@@ -178,7 +181,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, updates=self.updates, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()

@@ -105,6 +105,7 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "lan": False,  # Dashboard für andere Geräte im Netzwerk, ohne Passwort
     "open_browser": True,  # beim Start das Dashboard öffnen
     "developer": False,  # Entwickler-Seite auf eigenem Port, nur auf diesem Rechner (devtools.py)
+    "update_check": True,  # auf GitHub nach einer neueren Version sehen (updates.py)
 }
 
 DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
