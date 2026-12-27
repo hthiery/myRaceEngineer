@@ -294,6 +294,47 @@ def test_radio_check_without_a_session_is_on_air(runtime):
     assert len(said) == 1 and said[0] in (phrases.TEXT["de"]["radio_check"], *phrases.VARIANTS["de"]["radio_check"])
 
 
+def test_only_one_test_callout_at_a_time(runtime):
+    done, said = threading.Event(), []
+
+    class Voice:
+        busy = False
+
+        def say(self, text, priority=1, upset=False):
+            said.append(text)
+
+        def wait_idle(self):
+            done.wait(5)
+
+        def close(self):
+            pass
+
+    voice_test = voice_tester(runtime.store, lambda voice: Voice())
+    assert voice_test("eins") is True
+    assert voice_test("zwei") is False and voice_test("drei", queue=True) is False
+    done.set()
+    wait_for(lambda: len(said) > 1 or voice_test("vier") and False)
+    assert said == ["eins", "vier"]
+
+    def broken(voice):
+        raise OSError("keine Stimme")
+    voice_test = voice_tester(runtime.store, broken)
+    threading.excepthook, hook = lambda args: None, threading.excepthook
+    try:
+        assert voice_test("fünf")
+        tries = []
+        wait_for(lambda: any(tries) or tries.append(voice_test("sechs")))  # eine Stimme, die nicht startet, sperrt nicht für immer
+    finally:
+        time.sleep(0.1)
+        threading.excepthook = hook
+
+    live = Voice()
+    voice_test = voice_tester(runtime.store, None, lambda: live)
+    live.busy = True
+    assert voice_test("sieben") is False and voice_test("acht", queue=True) is True
+    assert said[-1] == "acht"
+
+
 def test_radio_check_varies_and_uses_the_name(runtime):
     said = []
 

@@ -153,7 +153,8 @@ class DevTools:
             text = sample_text(kind, self.runtime.store.get())
         if not isinstance(text, str) or not text.strip() or len(text) > 500:
             raise DevError("Text fehlt oder ist zu lang")
-        self.runtime.voice_test(text, upset=kind is not None and kind.endswith("_strong"))
+        if self.runtime.voice_test(text, upset=kind is not None and kind.endswith("_strong"), queue=True) is False:
+            raise DevError("Es läuft noch eine Ansage")
         if (current := self.runtime.current) is not None:
             current[1].engineer.history.append({"time": time.time(), "kind": "info", "text": text})
         return {"ok": True, "text": text}

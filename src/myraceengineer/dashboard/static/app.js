@@ -2490,18 +2490,24 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
 document.getElementById("set-voice-test").addEventListener("click", async () => {
   if (!(await saveSettings(collectSettings()))) return;
   try {
-    await sendJSON("/api/voice-test", "POST", {});
+    const { busy } = await sendJSON("/api/voice-test", "POST", {});
+    if (busy) setMessage(t("set.voiceBusy"));
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
 });
+/** Was gerade gesagt wird, höchstens eine Zeile lang: sonst bekommt die Seite einen Rollbalken. */
+function showPlaying(text, busy) {
+  const short = text?.length > 90 ? `${text.slice(0, 90).trimEnd()} …` : text;
+  setMessage(busy ? t("set.voiceBusy") : t("set.contactPlaying").replace("{text}", () => short));
+}
 /** Beispiel zu einer Ansage; jeder weitere Klick spielt das nächste. */
 form.addEventListener("click", async (e) => {
   const button = e.target.closest("[data-callout]");
   if (!button) return;
   try {
-    const { text } = await sendJSON("/api/voice-test", "POST", { callout: button.dataset.callout });
-    setMessage(t("set.contactPlaying").replace("{text}", () => text));
+    const { text, busy } = await sendJSON("/api/voice-test", "POST", { callout: button.dataset.callout });
+    showPlaying(text, busy);
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
@@ -2523,8 +2529,8 @@ document.getElementById("set-contact-play").addEventListener("click", async () =
   area.setSelectionRange(start, start + lines[i].length);  // zeigen, welcher Text gerade läuft
   const text = lines[i].trim().replaceAll("{nummer}", "9").replaceAll("{number}", "9").replaceAll("{name}", "Sommer");
   try {
-    await sendJSON("/api/voice-test", "POST", { text, upset: field("engineer.contact_comments").value === "strong" });
-    setMessage(t("set.contactPlaying").replace("{text}", () => text));
+    const { busy } = await sendJSON("/api/voice-test", "POST", { text, upset: field("engineer.contact_comments").value === "strong" });
+    showPlaying(text, busy);
   } catch (err) {
     setMessage(String(err.message || err), true);
   }
