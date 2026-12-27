@@ -25,12 +25,9 @@ from myraceengineer.callouts.base import (
     PRIO_CORNER,
     PRIO_DAMAGE,
     PRIO_FLAG,
-    PRIO_FUEL,
     PRIO_INCIDENT,
     PRIO_LAP,
-    PRIO_PIT,
     PRIO_PROGRESS,
-    PRIO_REJOIN,
     PRIO_SECTOR,
     PRIO_SPOTTER,
     PRIO_START,
@@ -39,6 +36,7 @@ from myraceengineer.callouts.base import (
     spoken_name,
 )
 from myraceengineer.callouts.friends import FriendCallouts
+from myraceengineer.callouts.pit import PitCallouts
 from myraceengineer.callouts.neighbours import NeighbourCallouts
 from myraceengineer.analysis import (
     Corner,
@@ -53,13 +51,8 @@ from myraceengineer.analysis import (
 from myraceengineer.events import (
     DamageEvent,
     HalfTime,
-    PitBox,
-    PitEvent,
-    PitExit,
     ProgressEvent,
     RaceSummary,
-    RejoinCar,
-    RejoinClear,
     Remaining,
     SessionKind,
     StartEvent,
@@ -69,15 +62,11 @@ from myraceengineer.phrases import TEXT, Phrases, num, speak_amount, speak_lap_t
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 from myraceengineer.watchers.contact import ContactJudge, Verdict
-from myraceengineer.watchers.fuel import FUEL_LOW_LAPS
-from myraceengineer.watchers.pit import stage as pit_stage
 from myraceengineer.watchers.weather import RAIN_MIN, VERDICTS
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start"})
 
-PIT_SOON_TTL_S = 2.5  # danach steht die Ampel schon auf Grün
-REJOIN_TTL_S = 3.0  # s
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
 INCIDENT_RUN_S = 3.0  # s, so lange gehören Punkte zum selben Vorfall
 REPORT_WAIT_S = 0.5  # s, so lange auf den Grund von iRacing warten, falls er nach den Punkten kommt
@@ -89,7 +78,6 @@ COMMENT_AFTER_S = 2.5  # s nach dem Kontakt: erst das Auto wieder im Griff haben
 OWN_TEXT_SHARE = 0.5  # so oft kommt ein eigener Text statt eines eingebauten
 COMMENT_UNTIL_S = 8.0  # danach nicht mehr
 OFF_TRACK_S = 3.0  # s, so lange nach dem Verlassen der Strecke gilt sie als Grund
-FUEL_EVERY_LAPS = 5  # solange der Sprit nicht knapp ist: nur bei Neuem und spätestens nach so vielen Runden
 
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 EVEN_THRESHOLD = 0.05  # s
@@ -150,21 +138,12 @@ def _main_gear(gears: list[float]) -> int | None:
     return gear if n >= GEAR_SHARE * known.total() else None
 
 
-def _fuel_enough(fuel: dict) -> bool | None:
-    """Reicht der Sprit bis ins Ziel? None ohne bekanntes Ziel."""
-    return None if fuel.get("to_add") is None else fuel["to_add"] <= 0
-
-
-def _fuel_low(fuel: dict) -> bool:
-    return fuel["laps_left"] < FUEL_LOW_LAPS and not _fuel_enough(fuel)  # kurz vor dem Ziel ist wenig Sprit richtig
-
-
 def _reported_cause(flags: int) -> str | None:
     """Grund aus der iRacing-Meldung; Berührungen ohne Strafpunkte zählen nicht."""
     return _REPORTED.get(flags & 0xFF) if flags >> 8 != 1 else None
 
 
-class RaceEngineer(NeighbourCallouts, FriendCallouts):
+class RaceEngineer(NeighbourCallouts, FriendCallouts, PitCallouts):
     def __init__(
         self,
         speaker: Speaker,
@@ -210,7 +189,6 @@ class RaceEngineer(NeighbourCallouts, FriendCallouts):
         self._chars_per_s = SPEECH_CHARS_PER_S
         self._pit_lap = False  # laufende Runde mit Boxengasse (z. B. Outlap)
         self._sector_delta: tuple[int, float] | None = (0, 0.0)  # letzte Sektorgrenze und Delta dort
-        self._fuel_said: tuple[int, bool | None, float] | None = None  # letzte Spritansage: Runde, reicht es, Reichweite
         self.brake_cue = None  # Klang am Bremspunkt der Referenz (voice/cue.py), nur im Coaching
         self.brake_lead = 0.3
         self._brake_ref: ReferenceLap | None = None  # Runde, zu der _brake_points gehört
@@ -419,8 +397,8 @@ class RaceEngineer(NeighbourCallouts, FriendCallouts):
                 self.pending_tips = []
             else:
                 self._corner_callout(lap, corner_ref, previous_best)
-        if "fuel" in self.callouts and fuel and not self.quiet and self._fuel_news(lap.number, fuel) and self._fuel_callout(fuel):
-            self._fuel_said = lap.number, _fuel_enough(fuel), fuel["laps_left"]
+        if fuel:
+            self.on_fuel(lap.number, fuel)
 
     def _coach_brake(self, s: TelemetrySample, ref: ReferenceLap) -> None:
         """Im Coaching: Signal am Bremspunkt der Referenz und nach der Kurve ein Urteil über die Bremsung."""
@@ -959,45 +937,6 @@ class RaceEngineer(NeighbourCallouts, FriendCallouts):
             parts.append(t["sum_incidents"].format(n=incidents, word=self._incident_word(incidents)) if incidents else t["sum_clean"])
         return " ".join(parts)
 
-    def on_pit(self, events: list[PitEvent | PitBox | PitExit]) -> None:
-        """Boxenstrategie und Boxengasse, siehe pit.PitWatcher."""
-        if "pit" not in self.callouts:
-            return
-        t = self._t
-        for e in events:
-            if isinstance(e, PitExit):
-                parts = [t["pit_position"].format(p=e.position)] if e.position else []
-                if e.short is not None:
-                    parts.append(t["fuel_short"].format(l=e.short) if e.short else t["fuel_ok"])
-            elif isinstance(e, PitBox):
-                parts = [t["pit_box"], t["pit_full"] if e.full else t["pit_litres"].format(l=e.litres)]
-                if e.position:
-                    parts.append(t["pit_rejoin"].format(p=e.position))
-            else:
-                key = f"pit_{e.kind}_m" if e.kind in ("approach", "box_again") and e.metres else f"pit_{e.kind}"
-                late = speak_amount(e.seconds, self.lang) if e.kind == "limiter_late" else None
-                parts = [t[key].format(v=e.limit, n=e.seconds, m=e.metres, late=late)]
-            if parts:
-                soon = e.kind.startswith("soon") or e.kind in ("entry_mark", "limiter_off")
-                self._say(" ".join(parts), PRIO_PIT, "pit", ttl=PIT_SOON_TTL_S if soon else None)
-
-    def on_rejoin(self, events: list[RejoinClear | RejoinCar]) -> None:
-        """Boxenausfahrt frei oder wer kommt, siehe rejoin.RejoinWatcher. Veraltetes wird nicht mehr gesprochen."""
-        if "rejoin" not in self.callouts:
-            return
-        t = self._t
-        for e in events:
-            if isinstance(e, RejoinClear):
-                parts = [t["rejoin_clear_again" if e.again else "rejoin_clear"]]
-            else:
-                parts = [t["rejoin_beside"] if e.gap < 0.5 else t["rejoin_car"].format(gap=speak_amount(e.gap, self.lang))]
-                if e.role:  # nur im Rennen
-                    key = "rejoin_rival_p" if e.role == "rival" and e.position else f"rejoin_{e.role}"
-                    parts.append(t[key].format(name=spoken_name(e.name), p=e.position))
-                if e.more:
-                    parts.append(t["rejoin_more_1"] if e.more == 1 else t["rejoin_more"].format(n=e.more))
-            self._say(" ".join(parts), PRIO_REJOIN, "rejoin", ttl=REJOIN_TTL_S)
-
     def weather_text(self, event: str, w: dict) -> str:
         text = self._t[f"weather_{event}"].format(state=self._t["wetness"][w.get("wetness") or 0])
         if event.startswith("wrong"):
@@ -1010,32 +949,6 @@ class RaceEngineer(NeighbourCallouts, FriendCallouts):
         """Ereignisse aus weather.WeatherWatcher in einer Ansage zusammenfassen."""
         if events and "weather" in self.callouts:
             self._say(" ".join(self.weather_text(e, w) for e in events), PRIO_WEATHER, "weather")
-
-    def _fuel_news(self, lap: int, fuel: dict) -> bool:
-        """Lohnt sich eine Spritansage? Beim ersten Wert, wenn es knapp ist, nach dem Tanken und wenn sich "reicht" ändert, sonst ab und zu."""
-        if self._fuel_said is None or fuel.get("laps_left") is None:
-            return True
-        said_lap, enough, left = self._fuel_said
-        return (_fuel_low(fuel) or _fuel_enough(fuel) != enough or fuel["laps_left"] > left + 1
-                or not 0 <= lap - said_lap < FUEL_EVERY_LAPS)  # kleinere Rundenzahl: neue Session
-
-    def _fuel_callout(self, fuel: dict) -> bool:
-        """Sprit ansagen; False, wenn es nichts zu sagen gab."""
-        t = self._t
-        if fuel.get("laps_left") is None:
-            return False  # noch keine gemessene Runde
-        if "pit" in self.callouts and pit_stage(fuel, 1.0) is not None:
-            return False  # gleich kommt die Ansage zur Box, mit der Spritmenge
-        laps = num(fuel["laps_left"], 1, self.lang)
-        low = _fuel_low(fuel)
-        text = t["fuel_low" if low else "fuel_laps"].format(laps=laps)
-        if low:
-            text = address(text, self.driver)
-        to_add = fuel.get("to_add")
-        if to_add is not None and (to_add > 0 or not low):
-            text += " " + (t["fuel_ok"] if to_add <= 0 else t["fuel_short"].format(l=num(to_add, 1, self.lang)))
-        self._say(text, PRIO_FUEL, "fuel")
-        return True
 
     def corner_tips_for(self, lap: Lap, reference: ReferenceLap,
                         own_best: ReferenceLap | None = None) -> list[tuple[CornerComparison, list[str]]]:

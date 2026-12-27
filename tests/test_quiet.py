@@ -3,7 +3,8 @@
 import threading
 import time
 
-from myraceengineer.engineer import ALL_CALLOUTS, PRIO_LAP, PRIO_PIT, PRIO_SPOTTER, RaceEngineer
+from myraceengineer.callouts.base import PRIO_LAP, PRIO_PIT, PRIO_SPOTTER
+from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.voice.speaker import CallbackSpeaker, _Item, _QueueSpeaker
 
 
