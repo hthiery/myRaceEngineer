@@ -986,46 +986,64 @@
         </fieldset>
 
         <!-- Weitere Dienste: ein Reiter und ein Feld mit demselben Namen genügen -->
-        <fieldset class="card" role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
-          <legend><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></legend>
+        <fieldset role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
+          <section class="card stint-main">
+            <div class="tip-head"><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></div>
+            <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
+            <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
+          </section>
           <div class="set-cols">
-            <div class="set-col">
-              <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
-              <div class="stint-drivers" role="group" aria-labelledby="sp-drivers-title">
-                <h3 id="sp-drivers-title" data-i18n="sp.drivers"></h3>
+            <div class="stint-stack">
+              <section class="card set-col" role="group" aria-labelledby="sp-drivers-title">
+                <h2 id="sp-drivers-title" data-i18n="sp.drivers"></h2>
                 <ul id="sp-drivers"></ul>
                 <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/friends" data-i18n="set.tabFriends"></a></p>
                 <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
-              </div>
-              <div class="form-grid">
-                <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
-                <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
-                <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
-                <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
-                <label><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
-                <label data-i18n-title="sp.startHint"><span data-i18n="sp.start"></span><input type="text" name="stints.start_time" class="num" inputmode="numeric" maxlength="5" placeholder="19:30" pattern="([01]?[0-9]|2[0-3])[:.]?[0-5][0-9]" autocomplete="off"></label>
-                <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
-                <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
-              </div>
+              </section>
+              <section class="card set-col" role="group" aria-labelledby="sp-race-title">
+                <h2 id="sp-race-title" data-i18n="sp.cardRace"></h2>
+                <div class="form-grid">
+                  <label data-i18n-title="sp.startHint"><span data-i18n="sp.start"></span><input type="text" name="stints.start_time" class="num" inputmode="numeric" maxlength="5" placeholder="19:30" pattern="([01]?[0-9]|2[0-3])[:.]?[0-5][0-9]" autocomplete="off"></label>
+                  <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
+                  <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
+                </div>
+                <button type="button" class="btn" id="sp-event" hidden></button>
+              </section>
+              <section class="card set-col" role="group" aria-labelledby="sp-rules-title">
+                <h2 id="sp-rules-title" data-i18n="sp.cardRules"></h2>
+                <div class="form-grid">
+                  <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
+                  <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
+                  <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
+                  <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
+                </div>
+              </section>
             </div>
-            <section class="set-col" aria-labelledby="sp-preview-title">
-              <h3 id="sp-preview-title" data-i18n="sp.table"></h3>
-              <p class="muted small" id="sp-mode"></p>
-              <p class="muted" id="sp-note" role="status"></p>
-              <button type="button" class="btn" id="sp-event" hidden></button>
-              <div class="stint-table" tabindex="0"><table>
-                <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
-                <tbody id="sp-rows"></tbody>
-              </table></div>
-              <div class="stint-actions">
-                <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
-                <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
-                <button type="button" class="btn" id="sp-export" data-i18n="sp.export" data-i18n-title="sp.exportHint"></button>
-                <button type="button" class="btn" id="sp-import" data-i18n="sp.import" data-i18n-title="sp.importHint"></button>
-                <input type="file" id="sp-file" accept=".json" hidden>
-              </div>
-              <p class="muted" id="sp-shared" role="status"></p>
-            </section>
+            <div class="stint-stack">
+              <section class="card set-col" aria-labelledby="sp-preview-title">
+                <h2 id="sp-preview-title" data-i18n="sp.table"></h2>
+                <p class="muted small" id="sp-mode"></p>
+                <p class="muted" id="sp-note" role="status"></p>
+                <div class="stint-table" tabindex="0"><table>
+                  <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
+                  <tbody id="sp-rows"></tbody>
+                </table></div>
+                <div class="stint-actions">
+                  <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
+                  <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
+                </div>
+              </section>
+              <section class="card set-col" role="group" aria-labelledby="sp-share-title">
+                <h2 id="sp-share-title" data-i18n="sp.cardShare"></h2>
+                <p class="muted small" data-i18n="sp.shareHint"></p>
+                <div class="stint-actions">
+                  <button type="button" class="btn" id="sp-export" data-i18n="sp.export" data-i18n-title="sp.exportHint"></button>
+                  <button type="button" class="btn" id="sp-import" data-i18n="sp.import" data-i18n-title="sp.importHint"></button>
+                  <input type="file" id="sp-file" accept=".json" hidden>
+                </div>
+                <p class="muted" id="sp-shared" role="status"></p>
+              </section>
+            </div>
           </div>
         </fieldset>
         <fieldset role="tabpanel" id="set-panel-integrations" aria-labelledby="set-tab-integrations" data-settings-panel="integrations">

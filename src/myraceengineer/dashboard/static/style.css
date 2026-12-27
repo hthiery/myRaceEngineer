@@ -1002,13 +1002,18 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #set-profile { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 #pf-note { margin: 8px 0 0; }
 #pf-take { margin-top: 8px; }
-.stint-drivers { display: flex; flex-direction: column; gap: 6px; }
-.stint-drivers p { margin: 0; }
-#sp-drivers { max-height: 24vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.stint-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-block: 8px; }
+.stint-window { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); }
+.stint-window input { width: 4.6em; }
+.stint-stack { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.stint-stack .card { margin: 0; }
+.stint-stack p { margin: 0; }
+.stint-stack .set-col .form-grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px 16px; margin: 0; }
+#sp-drivers { max-height: 17vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 #sp-drivers li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 #sp-drivers label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 #sp-drivers .btn-move { flex: none; }
-.stint-table { max-height: 46vh; overflow-y: auto; }
+.stint-table { max-height: 26vh; overflow-y: auto; }
 .stint-table :is(th, td) { text-align: left; }
 .stint-table :is(th, td) { padding: 3px 6px; }
 .stint-table :is(th, td):nth-child(-n+2) { width: 3.6em; }
@@ -1018,8 +1023,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .stint-table td:last-child { width: 100px; white-space: nowrap; text-align: right; }
 .stint-table tr.is-after { opacity: 0.55; }
 .btn-move { width: 28px; padding: 3px 0; text-align: center; font-size: 15px; line-height: 1.2; color: var(--text-secondary); }
+.stint-stack #sp-event { align-self: flex-start; }
+.stint-stack .card:has(#sp-shared:not(:empty)) > .small { display: none; }  /* die Rückmeldung ersetzt den Hinweis */
 .stint-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-#sp-mode { margin: 0; }
-#set-panel-stints h3, #sp-note, #sp-shared { margin: 0; }
 :is(#sp-note, #sp-shared):empty { display: none; }
-@media (min-width: 1240px) { #set-panel-stints .set-cols { column-gap: 32px; } }
+@media (min-width: 1240px) { #set-panel-stints .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
