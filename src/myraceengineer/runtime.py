@@ -187,6 +187,7 @@ class Runtime:
         self.server.start()
         self.store.subscribe(self._on_settings)
         self._sync_dev(self.store.get()["app"]["developer"])
+        self.updates.status()  # gleich beim Start nachsehen, falls eingeschaltet
         return self.server
 
     def _on_settings(self, old: dict, new: dict) -> None:

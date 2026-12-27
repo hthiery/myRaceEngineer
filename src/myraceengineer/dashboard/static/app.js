@@ -2245,6 +2245,8 @@ async function checkUpdate(now = false) {
       : t(`update.${up.state}`);
   badge.hidden = !outdated;
   badge.title = outdated ? text : "";
+  document.getElementById("live-update").hidden = !outdated;
+  setText("live-update-text", text);
   setText("update-state", text);
   setClass("update-state", outdated ? "error-text" : up?.state === "current" ? "good-text" : "");
   link.hidden = !outdated;
