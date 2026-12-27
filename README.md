@@ -62,6 +62,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
 - Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
+- Hinweis in der Titelleiste, wenn es auf GitHub eine neuere Version gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, gespeicherte Daten löschen
 - Demo ohne iRacing: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
@@ -157,6 +158,7 @@ src/myraceengineer/
     feed.py                 Verarbeitungsschleife Telemetrie -> Session
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
+    updates.py              Gibt es auf GitHub eine neuere Version?
     folders.py              Wo Einstellungen und Daten liegen (Windows, Linux, Entwicklung)
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern

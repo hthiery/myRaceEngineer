@@ -11,7 +11,7 @@
 </head>
 <body class="viz-root">
   <header class="topbar">
-    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small></div>
+    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/dashboard" data-i18n="update.badge" hidden></a></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
       <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
@@ -796,6 +796,7 @@
             <p id="demo-hint" class="small muted" role="status"></p>
           </section>
           </div>
+          <div class="set-dashboard-side">
           <section class="card set-col" id="set-alerts">
           <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></div>
           <div class="table-wrap">
@@ -877,6 +878,13 @@
             </table>
           </div>
           </section>
+          <section class="card set-col" id="set-update">
+          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span data-i18n="update.title"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-update"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-update" data-i18n="update.hint"></span></span></div>
+            <p role="status"><span id="update-state"></span> <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a></p>
+            <label class="check"><input type="checkbox" name="app.update_check"> <span data-i18n="update.auto"></span></label>
+            <div><button type="button" class="btn" id="update-now" data-i18n="update.now"></button></div>
+          </section>
+          </div>
           </div>
         </fieldset>
 

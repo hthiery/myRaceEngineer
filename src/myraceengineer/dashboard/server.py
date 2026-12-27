@@ -25,6 +25,7 @@ API:
   GET  /api/iracing                               Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie
   GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
+  GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
@@ -63,6 +64,7 @@ from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view
+from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.setups import compare_setups, overview
 from myraceengineer.webserver import WebServer
@@ -145,6 +147,7 @@ class DashboardServer:
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
         discord: DiscordLink | None = None,
+        updates: Updates | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -152,7 +155,8 @@ class DashboardServer:
         self.live_access = live_access  # (LiveSession, LiveController) der echten Session
         self._stopping = threading.Event()
         self.settings = settings
-        self.version = version()
+        self.updates = updates
+        self.version = updates.version if updates is not None else version()
         self.garage61 = garage61
         self._voices_fn = voices
         self._voices_cache: list[dict] | None = None
@@ -247,6 +251,8 @@ class DashboardServer:
                     return {"drivers": access[0].rivals.rows(known) if access else []}
                 if parts == ["settings"]:
                     return self._settings_view()
+                if parts == ["update"]:
+                    return self.updates.status() if self.updates is not None else {"state": "off", "busy": False}
                 if parts == ["discord"]:
                     return {**self.discord.status(), "people": self.discord.people(), "avatars": self.discord.avatars.urls()} if self.discord is not None else {"state": "off"}
                 if parts == ["iracing"]:
@@ -297,6 +303,8 @@ class DashboardServer:
                     raise _ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: loaded")
                 self.settings.update({"asetek": body})
                 return self._asetek()
+            if method == "POST" and parts == ["update"] and self.updates is not None:
+                return self.updates.status(now=True)
             if method == "POST" and parts == ["discord"]:
                 if self.discord is None:
                     raise _ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")

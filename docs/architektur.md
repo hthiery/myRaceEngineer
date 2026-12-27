@@ -121,7 +121,7 @@ Eine echte Session hat immer Vorrang: `begin()` beendet eine laufende Demo und s
 | `discord.py` | Liest den Sprachkanal aus dem lokalen Discord-Client |
 | `asetek.py`, `iracing_check.py` | Preset der Wheelbase, Prüfung der iRacing-Anbindung |
 | `folders.py` | Einzige Stelle, die entscheidet, wo Dateien liegen |
-| `storage.py`, `devlog.py`, `version.py` | Daten zählen und löschen, letzte Meldungen, Version |
+| `storage.py`, `devlog.py`, `version.py`, `updates.py` | Daten zählen und löschen, letzte Meldungen, Version, neuere Version auf GitHub |
 
 ### Oberfläche
 
