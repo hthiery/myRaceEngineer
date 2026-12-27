@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import json
 import sys
+import traceback
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
@@ -167,6 +168,11 @@ def handle(srv: DashboardServer, method: str, path: str, query: dict, body: obje
         raise ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
     except ValueError as exc:
         raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
+    except ApiError:
+        raise
+    except Exception as exc:  # ohne Antwort hielte die Seite die ganze Anwendung für beendet
+        traceback.print_exc()
+        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, f"Unerwarteter Fehler: {type(exc).__name__}: {exc}") from None
 
 
 # --- was mehrere Adressen brauchen ------------------------------------------------

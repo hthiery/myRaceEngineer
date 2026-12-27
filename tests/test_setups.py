@@ -92,8 +92,21 @@ def test_garage_reading_belongs_to_previous_setup_and_adds_hot_pressure():
     assert log.current == 1 and log.tyres[0]["setup"] == 0
     assert not log.on_setup(info(camber="-3.5 Grad", **used))
     log.on_sample(sample(False, 50))  # zurück in die Garage ohne Halt in der Box
-    assert log.on_setup(info(**used))
+    assert log.on_setup(info(**used | {"tread": "93%, 93%, 93%"}))
     assert log.current == 0 and log.tyres[1]["setup"] == 1
+
+
+def test_old_values_in_the_setup_sheet_are_no_new_stint():
+    log, used = SetupLog(), dict(temps="70C, 80C, 90C", tread="95%, 95%, 95%")
+    for _ in range(3):  # App unterwegs gestartet: im Blatt stehen noch die Reifen von früher
+        log.on_sample(sample(False, 50))
+        log.on_setup(info(**used))
+    assert log.tyres == []
+    assert log.on_setup(info(**used | {"tread": "90%, 90%, 90%"})) and len(log.tyres) == 1
+    for _ in range(3):  # wieder auf der Strecke
+        log.on_sample(sample(False, 50))
+        assert not log.on_setup(info(**used | {"tread": "90%, 90%, 90%"}))
+    assert len(log.tyres) == 1
 
 
 INFO = SessionInfo(track="Monza", car="GT3", track_length_m=5000, session_type="Practice")
