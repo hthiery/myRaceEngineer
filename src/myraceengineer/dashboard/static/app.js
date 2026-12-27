@@ -1759,6 +1759,7 @@ function fillStints(st) {
   fillStintNames(st.me);
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.change_minutes").value = st.change_minutes.join(", ");
+  field("stints.event_id").value = st.event_id || "";
   previewStints();
 }
 const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -1768,7 +1769,7 @@ function fillStintNames(me) {
   field("stints.me").value = names.includes(me) ? me : "";
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, drivers: stintNames(), me: field("stints.me").value,
+  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), drivers: stintNames(), me: field("stints.me").value,
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
 }
@@ -1780,7 +1781,11 @@ async function previewStints() {
   try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
   if (request !== stintRequest) return;
   const rows = data?.stints ?? [];
-  note.textContent = problem || (!Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
+  const take = document.getElementById("sp-event");
+  take.hidden = !data?.event_id || data.event_fits && Number(field("stints.event_id").value) > 0;
+  take.dataset.id = data?.event_id ?? "";
+  take.textContent = t("sp.eventTake").replace("{id}", take.dataset.id);
+  note.textContent = problem || (data.event_fits === false ? t("sp.eventOther") :!Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
     : !Number(field("stints.race_minutes").value) ? t("sp.fromSim").replace("{t}", fmtHours(data.race_length)) : "");
   note.className = problem ? "error-text" : "muted";
   document.getElementById("sp-rows").replaceChildren(...rows.map((r) => el("tr", { class: r.me ? "row-ref" : "" }, [
@@ -1790,6 +1795,11 @@ document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target === field("stints.drivers")) fillStintNames(field("stints.me").value);
   clearTimeout(stintTimer);
   stintTimer = setTimeout(previewStints, 250);
+});
+document.getElementById("sp-event").addEventListener("click", (e) => {
+  field("stints.event_id").value = e.currentTarget.dataset.id;
+  field("stints.event_id").focus();  // der Knopf verschwindet gleich
+  previewStints();
 });
 document.getElementById("sp-team").addEventListener("click", () => {
   const names = stintNames(), team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name);

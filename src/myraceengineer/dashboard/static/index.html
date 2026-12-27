@@ -470,13 +470,6 @@
                   <td class="muted">–</td>
                 </tr>
                 <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-stints" data-i18n="set.calloutStints"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="stints" aria-labelledby="co-stints co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
                   <th scope="row"><button type="button" class="co-test" data-callout="weather"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-weather"></use></svg><span id="co-weather" data-i18n="set.calloutWeather"></span></button></th>
                   <td><label><input type="checkbox" name="callouts.training" value="weather" aria-labelledby="co-weather co-training"></label></td>
                   <td><label><input type="checkbox" name="callouts.qualifying" value="weather" aria-labelledby="co-weather co-qualifying"></label></td>
@@ -547,6 +540,13 @@
                   <td><label><input type="checkbox" name="callouts.qualifying" value="contact" aria-labelledby="co-contact co-qualifying"></label></td>
                   <td><label><input type="checkbox" name="callouts.race" value="contact" aria-labelledby="co-contact co-race"></label></td>
                   <td><label><input type="checkbox" name="callouts.coaching" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
+                </tr>
+                <tr>
+                  <th scope="row"><button type="button" class="co-test" data-callout="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-stints" data-i18n="set.calloutStints"></span></button></th>
+                  <td class="muted">–</td>
+                  <td class="muted">–</td>
+                  <td><label><input type="checkbox" name="callouts.race" value="stints" aria-labelledby="co-stints co-race"></label></td>
+                  <td class="muted">–</td>
                 </tr>
                 <tr>
                   <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends" data-i18n-title="set.calloutFriendsHint"></span></button></th>
@@ -966,11 +966,13 @@
                 <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
                 <label><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
                 <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
+                <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
               </div>
             </div>
             <section class="set-col" aria-labelledby="sp-preview-title">
               <h3 id="sp-preview-title" data-i18n="sp.preview"></h3>
               <p class="muted" id="sp-note" role="status"></p>
+              <button type="button" class="btn" id="sp-event" hidden></button>
               <div class="stint-table" tabindex="0"><table>
                 <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th></tr></thead>
                 <tbody id="sp-rows"></tbody>

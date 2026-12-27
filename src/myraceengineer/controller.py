@@ -18,6 +18,7 @@ from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
 from myraceengineer.watchers.rivals import to_lap
 from myraceengineer.watchers.session_end import SessionEndWatcher
+from myraceengineer.watchers.stints import applies
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
@@ -76,6 +77,7 @@ class LiveController:
         self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
         self.race_length: float | None = None  # s, auch schon im Training bekannt; für die Vorschau des Stintplans
+        self.event_ids: list[int] = []  # Nummern des iRacing-Events, die des eigenen Splits zuerst
 
     # --- Start / Ende --------------------------------------------------------------
 
@@ -139,7 +141,7 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
-            "race_length": self.race_length,
+            "race_length": self.race_length, "event_ids": self.event_ids,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -156,6 +158,7 @@ class LiveController:
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         self.race_length = raw.get("race_time_total") or self.race_length
+        self.event_ids = raw.get("event_ids") or []
         self.session.update_stints(raw, driving=True)
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
         self.engineer.set_incident_rules(
@@ -245,11 +248,16 @@ class LiveController:
         self.weather = self._weather_watch.status(raw)
         kind = raw.get("session_type")
         # Beim Verbinden manchmal noch unbekannt; im Teamrennen kann das Rennen beginnen, während ein anderer im Auto sitzt
-        if kind is not None and (self.session_type is None or self.store.get()["stints"]["enabled"] and briefing.is_race(kind)):
+        if kind is not None and (self.session_type is None or self._stints_apply(raw) and briefing.is_race(kind)):
             self.set_session_type(raw["session_type"])
         self.race_length = raw.get("race_time_total") or self.race_length
+        self.event_ids = raw.get("event_ids") or []
         self.session.update_stints(raw, driving=False)
         self.learn_friends()
+
+    def _stints_apply(self, raw: dict) -> bool:
+        cfg = self.store.get()["stints"]
+        return cfg["enabled"] and applies(cfg, raw.get("event_ids") or ())
 
     def _watch_end(self, raw: dict, driving: bool) -> None:
         """Ansagen, wenn Training, Qualifying oder Rennen beendet ist."""

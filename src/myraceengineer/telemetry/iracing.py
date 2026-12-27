@@ -203,6 +203,11 @@ class IRacingSource:
             })
         return rows
 
+    def _event_ids(self) -> list[int]:
+        """Nummern des Events: zuerst die des eigenen Splits (SubSessionID), dann die aller Splits (SessionID). Offline leer."""
+        weekend = self._ir["WeekendInfo"] or {}
+        return [n for key in ("SubSessionID", "SessionID") if (n := _to_int(weekend.get(key)))]
+
     def briefing_info(self) -> dict | None:
         """Rohdaten fürs Start-Briefing: Sessionzustand, Startplatz, Sprit, Fahrhilfen, Wetter.
 
@@ -244,6 +249,7 @@ class IRacingSource:
             **grid_neighbours(places, drivers, player),
             "session_num": num,
             "session_type": session.get("SessionType"),
+            "event_ids": self._event_ids(),
             "state": _to_int(ir["SessionState"]),
             "speed": _opt_float(_safe(lambda: ir["Speed"])),
             "on_pit_road": bool(_safe(lambda: ir["OnPitRoad"])),

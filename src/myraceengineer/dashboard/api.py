@@ -58,7 +58,7 @@ from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
-from myraceengineer.watchers.stints import plan, same
+from myraceengineer.watchers.stints import applies, plan, same
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -342,9 +342,12 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
 def _stints_preview(srv: DashboardServer, req: Request) -> object:
     """Plan vor dem Rennen; ohne eingetragene Rennlänge gilt die, die iRacing nennt."""
     cfg = validate({"stints": req.body}, _settings(srv).get())["stints"]
-    known = srv.live_state().get("race_length")
+    live = srv.live_state()
+    ids = live.get("event_ids") or []
+    fits = not ids or applies(cfg, ids)
+    known = live.get("race_length") if fits else None  # die Länge eines anderen Rennens hilft nicht
     total = cfg["race_minutes"] * 60 or known
-    return {"race_length": known, "stints": [{**asdict(x), "me": same(x.driver, cfg["me"])} for x in plan(cfg, total)]}
+    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "stints": [{**asdict(x), "me": same(x.driver, cfg["me"])} for x in plan(cfg, total)]}
 
 
 @route("GET", "update")

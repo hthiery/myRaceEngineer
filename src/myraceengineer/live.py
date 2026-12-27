@@ -27,7 +27,7 @@ from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
-from myraceengineer.watchers.stints import StintWatcher
+from myraceengineer.watchers.stints import StintWatcher, applies
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
@@ -385,7 +385,10 @@ class LiveSession:
                 t = max(0.0, total - remain) if remain is not None and running else t
             elif info.get("laps_total") and lap_time:
                 total = info["laps_total"] * lap_time
-            events = self.stints.update(self.watch_cfg["stints"], t, total, lap_time, bool(info.get("car_in_pits")), driving,
+            cfg = self.watch_cfg["stints"]
+            if not applies(cfg, info.get("event_ids") or ()):  # Plan für ein anderes Event
+                cfg = {**cfg, "enabled": False}
+            events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
                                         info.get("car_driver") or "", running)
             if self.engineer is not None:
                 self.engineer.on_stints(events)

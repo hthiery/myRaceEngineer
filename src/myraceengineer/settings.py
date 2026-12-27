@@ -184,6 +184,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "change_minutes": [],  # feste Wechsel in Minuten seit dem Start, statt gleich langer Stints
     "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
     "window_laps": 2,  # so viele Runden vor der letzten Runde kommt die erste Erinnerung
+    "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID); 0 = für jedes Rennen
     "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
 }
 
@@ -409,7 +410,7 @@ def _check_stints(s: dict) -> None:
     if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:
         raise SettingsError(f"stints.change_minutes: Liste mit höchstens {MAX_STINTS} Zahlen erwartet")
     s["change_minutes"] = sorted({_int(x, "stints.change_minutes", 1, 2880) for x in s["change_minutes"]})
-    for key, low, top in (("stint_minutes", 5, 600), ("stops", 0, MAX_STINTS), ("window_laps", 0, 10), ("race_minutes", 0, 2880)):
+    for key, low, top in (("stint_minutes", 5, 600), ("stops", 0, MAX_STINTS), ("window_laps", 0, 10), ("race_minutes", 0, 2880), ("event_id", 0, 10**12)):
         s[key] = _int(s[key], f"stints.{key}", low, top)
 
 

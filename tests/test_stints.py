@@ -9,6 +9,7 @@ from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import StintEvent
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, validate
+from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 from myraceengineer.watchers.stints import StintWatcher, plan
@@ -100,7 +101,7 @@ def test_settings():
     st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "me": "Ingo R", "change_minutes": [90, 45, 45]}})["stints"]
     assert st["drivers"] == ["Ingo R", "Heiko T"] and st["me"] == "Ingo R" and st["change_minutes"] == [45, 90] and not st["enabled"]
     assert validate({"stints": {"drivers": ["A"], "me": "B"}})["stints"]["me"] == ""
-    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"enabled": 1}):
+    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"enabled": 1}):
         with pytest.raises(SettingsError):
             validate({"stints": bad})
 
@@ -143,6 +144,48 @@ def test_waiting_driver_hears_it_outside_the_car():
     ctl.on_garage({**raw, "state": 5, "time": 9000.0, "time_remain": 0.0})
     assert session.snapshot()["stints"] is None
     ctl.close()
+
+
+def test_plan_for_one_event_only():
+    store = SettingsStore(None)
+    info = SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Practice")
+    session = LiveSession(info=info, engineer=RaceEngineer(NullSpeaker()))
+    ctl = LiveController(store, session, session.engineer, info, lambda voice: NullSpeaker())
+    ctl.start()
+    raw = {"session_type": "Race", "session_num": 1, "time_total": 7200.0, "race_time_total": 7200.0, "laps_total": None, "state": 4, "time_remain": 4200.0}
+
+    def rows(event_id, ids, t):
+        store.update({"stints": {**CFG, "event_id": event_id}})
+        ctl.on_garage({**raw, "event_ids": ids, "time": t})
+        view = session.snapshot()["stints"]
+        return view and [r["state"] for r in view["rows"]]
+    try:
+        assert rows(99, [11, 22], 100.0) is None and rows(99, [], 101.0) is None
+        for i, (event_id, ids) in enumerate([(11, [11, 22]), (22, [11, 22]), (0, [11, 22]), (0, [])]):
+            assert rows(event_id, ids, 102.0 + i) == ["done", "now", "next"]  # auch mitten im Rennen nachgetragen
+            assert ctl.status()["event_ids"] == ids
+        assert ctl.status()["event_ids"] == []
+    finally:
+        ctl.close()
+
+
+def test_event_ids_from_iracing():
+    source = IRacingSource.__new__(IRacingSource)
+    for weekend, expected in (({"SubSessionID": 11, "SessionID": 22}, [11, 22]), ({"SubSessionID": 0, "SessionID": 0}, []), (None, [])):
+        source._ir = {"WeekendInfo": weekend}
+        assert source._event_ids() == expected
+
+
+def test_preview_knows_the_event(tmp_path):
+    server = DashboardServer(tmp_path, port=0, settings=SettingsStore(None), live_snapshot=lambda: {"race_length": 7200.0, "event_ids": [11, 22]})
+    server.start()
+    try:
+        for event_id, fits, length in ((0, True, 7200.0), (22, True, 7200.0), (99, False, None)):
+            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**CFG, "event_id": event_id}).encode(), {"Content-Type": "application/json"}, method="POST")
+            answer = json.load(urllib.request.urlopen(request, timeout=5))
+            assert (answer["event_id"], answer["event_fits"], answer["race_length"]) == (11, fits, length)
+    finally:
+        server.stop()
 
 
 def test_preview(tmp_path):

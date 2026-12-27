@@ -7,6 +7,7 @@ Fahrer, wann er an die Box muss, und der Wartende, wann er dran ist.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 
 from myraceengineer.events import StintEvent, StintKind
@@ -44,6 +45,11 @@ def plan(cfg: dict, total_s: float | None) -> list[Stint]:
         stints += [Stint(drivers[i % len(drivers)] if drivers else "", edges[i] + k * length, edges[i] + (k + 1) * length)
                    for k in range(n)]
     return stints if len(stints) > 1 else []
+
+
+def applies(cfg: dict, event_ids: Collection[int]) -> bool:
+    """Gilt der Plan in dieser Session? Ohne Event-ID in jedem Rennen. event_ids: ihre Nummern laut iRacing."""
+    return not cfg["event_id"] or cfg["event_id"] in event_ids
 
 
 def same(a: str, b: str) -> bool:
