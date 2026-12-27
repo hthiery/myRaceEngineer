@@ -247,6 +247,9 @@ class IRacingSource:
             "state": _to_int(ir["SessionState"]),
             "speed": _opt_float(_safe(lambda: ir["Speed"])),
             "on_pit_road": bool(_safe(lambda: ir["OnPitRoad"])),
+            # Das eigene Auto, auch wenn im Teamrennen gerade ein anderer darin sitzt
+            "car_in_pits": bool(_safe(lambda: ir["CarIdxOnPitRoad"][player])),
+            "car_driver": next((d.get("UserName") for d in drivers if d.get("CarIdx") == player), None),
             "grid_position": grid,
             "grid_class_position": grid_class,
             "field_size": len(drivers) or None,
@@ -254,6 +257,7 @@ class IRacingSource:
             "fuel_level": _opt_float(ir["FuelLevel"]),
             "laps_total": _session_laps(session.get("SessionLaps")),
             "time_total": _session_seconds(session.get("SessionTime")),
+            "race_time_total": next((_session_seconds(x.get("SessionTime")) for x in sessions if "race" in str(x.get("SessionType")).lower()), None),
             "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
             "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),
             "abs": _opt_float(_safe(lambda: ir["dcABS"])),

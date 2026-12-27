@@ -29,6 +29,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
+- Stintplan für Teamrennen: Fahrerfolge, Stintlänge oder feste Wechsel und Pflichtstopps, mit Vorschau; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel, Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -203,6 +204,7 @@ src/myraceengineer/
     watchers/contact.py     Wer hat wen getroffen
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
     watchers/start.py       Ablauf vor dem Rennstart
+    watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
@@ -212,6 +214,7 @@ src/myraceengineer/
     callouts/friends.py     Ansagen zu Freunden und Discord
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
+    callouts/stints.py      Ansagen zum Stintplan
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil
     callouts/briefing.py    Start-Briefing und Wetter

@@ -10,7 +10,7 @@ import pytest
 from myraceengineer.analysis import SessionStore
 from myraceengineer.controller import LiveController
 from myraceengineer.dashboard import DashboardServer
-from myraceengineer.demo import FULL_RACE, RACE, DemoRunner, DemoUnavailable, _PracticeHistory
+from myraceengineer.demo import FULL_RACE, RACE, DemoRunner, DemoUnavailable, _PracticeHistory, demo_stints
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder
@@ -204,6 +204,8 @@ def run_scenario(name, source=None, seed=1):
     live, history = LiveSession(info=info, engineer=engineer), _PracticeHistory(source)
     if scenario.start_pct:
         history.seed(live)
+    if scenario.stint_change:
+        live.stints.override = demo_stints(source, live, store.get(), scenario.stint_change)
     ctl = LiveController(store, live, engineer, info, lambda v: CallbackSpeaker(lambda t, _: said.append(t)), history=history)
     ctl.start()
     for i, _ in enumerate(feed(source, live, ctl)):
@@ -228,6 +230,7 @@ EXPECTED = {
                {"car_water", "car_repair_opt", "car_repair"}),
     "finish": (["Noch 2 Minuten.", "Weiße Flagge", "Ziel, Rennen beendet! Du bist P"], {"flag_white", "flag_checkered"}),
     "qualifying_end": (["Qualifying beendet."], set()),
+    "stints": (["Stintplan: 2 Fahrerwechsel", "Diese Runde an die Box, Fahrerwechsel auf Tim.", "Fertig, los!"], set()),
 }
 
 

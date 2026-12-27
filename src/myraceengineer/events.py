@@ -116,6 +116,8 @@ class SessionEnd:
 
 FriendKind = Literal["here", "gone", "back", "pit_in", "pit_out", "off", "up", "down"]
 StartKind = Literal["seconds", "ready", "formation", "pace_car", "soon"]
+# "plan" am Anfang; an den Fahrer: "soon", "box", "late"; an den Nächsten, der noch wartet: "heads_up", "ready"
+StintKind = Literal["plan", "soon", "box", "late", "heads_up", "ready"]
 DiscordKind = Literal["joined", "left", "speaking", "silent", "channel"]
 
 
@@ -125,6 +127,16 @@ class StartEvent:
     kind: StartKind
     seconds: int = 0  # nur bei "seconds"
     standing: bool = True  # stehender Start; sonst folgt die Einführungsrunde
+
+
+@dataclass(frozen=True, slots=True)
+class StintEvent:
+    """Stintplan, siehe stints.StintWatcher."""
+    kind: StintKind
+    driver: str = ""  # wer übernimmt; leer = nur ein Stopp
+    minutes: int = 0  # bis dahin, bei "plan" seit dem Start
+    laps: int = 0
+    count: int = 0  # nur bei "plan": wie viele Wechsel oder Stopps
 
 
 @dataclass(frozen=True, slots=True)

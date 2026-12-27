@@ -75,6 +75,7 @@ class LiveController:
         self._weather_watch = WeatherWatcher()
         self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
+        self.race_length: float | None = None  # s, auch schon im Training bekannt; für die Vorschau des Stintplans
 
     # --- Start / Ende --------------------------------------------------------------
 
@@ -138,6 +139,7 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
+            "race_length": self.race_length,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -153,6 +155,8 @@ class LiveController:
         self._watch_end(raw, driving=True)  # noch mit den Ansagen des alten Modus
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
+        self.race_length = raw.get("race_time_total") or self.race_length
+        self.session.update_stints(raw, driving=True)
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
         self.engineer.set_incident_rules(
             penalties.rules(limits, self.store.get()["engineer"]) if briefing.is_race(self.session_type) else None,
@@ -239,8 +243,12 @@ class LiveController:
         self._watch_end(raw, driving=False)
         self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
-        if self.session_type is None and raw.get("session_type") is not None:  # beim Verbinden manchmal noch unbekannt
+        kind = raw.get("session_type")
+        # Beim Verbinden manchmal noch unbekannt; im Teamrennen kann das Rennen beginnen, während ein anderer im Auto sitzt
+        if kind is not None and (self.session_type is None or self.store.get()["stints"]["enabled"] and briefing.is_race(kind)):
             self.set_session_type(raw["session_type"])
+        self.race_length = raw.get("race_time_total") or self.race_length
+        self.session.update_stints(raw, driving=False)
         self.learn_friends()
 
     def _watch_end(self, raw: dict, driving: bool) -> None:
@@ -373,7 +381,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
-        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
+        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start", "stints")}
         self.session.friends = [f for f in settings["friends"]["list"] if f["callouts"]]
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,

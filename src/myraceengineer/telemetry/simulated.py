@@ -85,6 +85,7 @@ class Scenario:
     spacing: float = 0.012  # Abstand der Gegner in Runden; größer = weniger Platzwechsel
     limiter_late: float = 0.0  # s nach der Boxenausfahrt, erst dann geht der Limiter aus
     session_type: str = "Race"
+    stint_change: float = 0.0  # Runden nach dem Beginn ist ein Fahrerwechsel geplant, siehe demo.py
     exits: tuple[str, ...] = ()  # jede Runde ein Boxenstopp, bei der Ausfahrt kommt: siehe EXIT_CARS, "clear" = niemand
 
     @property
@@ -136,6 +137,8 @@ SCENARIOS = {
     "finish": Scenario(laps=3, race_laps=3, fuel_laps=4.5, start_pct=0.5, spacing=0.045),
     # Qualifying: Die Zeit läuft mitten in der Runde ab, vorbei ist es an der Linie
     "qualifying_end": Scenario(laps=2, race_laps=2, fuel_laps=4.5, start_pct=0.7, spacing=0.045, session_type="Open Qualify"),
+    # Teamrennen: Der Fahrerwechsel ist fällig, am Ende der Runde geht es an die Box
+    "stints": Scenario(laps=2, race_laps=20, fuel_laps=12.5, start_pct=0.2, spacing=0.045, stint_change=1.4, events=((45.0, "pit", None),)),
 }
 
 
@@ -668,6 +671,7 @@ class SimulatedSource:
         return {
             "session_num": 0, "session_type": self._session_type, **others,
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
+            "car_in_pits": self._pit in ("in", "stall", "out"), "car_driver": None,
             "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,
             "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
             "grid_position": grid, "grid_class_position": class_grid,
@@ -675,6 +679,7 @@ class SimulatedSource:
             "fuel_level": round(self._fuel_now, 2),
             "laps_total": self._laps if race and self._race_seconds is None else None,
             "time_total": self._race_seconds and self._race_seconds + self._race_before,
+            "race_time_total": self._race_seconds and self._race_seconds + self._race_before if race else None,
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
             "time": t, "weather": self._weather(t),
             "time_remain": max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,

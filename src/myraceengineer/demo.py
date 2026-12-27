@@ -70,6 +70,15 @@ class _NoGarage61:
         return None
 
 
+def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, laps: float) -> dict:
+    """Plan für die Demo: in so vielen Runden übernimmt ein Teamkollege aus der Freundesliste, sonst ein erfundener."""
+    raw, lap = source.briefing_info(), session.best.lap_time if session.best else SIM_LAP_TIME
+    change = (raw["time_total"] - raw["time_remain"] + laps * lap) / 60
+    mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
+    me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
+    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1}
+
+
 class _Run:
     def __init__(self, track: str | None = None, scenario: str = FULL_RACE) -> None:
         self.scenario = scenario
@@ -188,6 +197,8 @@ class DemoRunner:
             history = _PracticeHistory(source)
             if scenario is not None and scenario.start_pct:
                 history.seed(session)
+            if scenario is not None and scenario.stint_change:
+                session.stints.override = demo_stints(source, session, settings, scenario.stint_change)
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
                                         _NoGarage61(), history=history)
             controller.start()
