@@ -135,6 +135,7 @@ Ein `data/` mit eigenen Daten im aktuellen Verzeichnis geht vor, `--config` und 
 pytest
 ruff check   # wahrscheinliche Fehler
 mypy         # Typen
+pytest --cov # Testabdeckung, am wenigsten geprüfte Dateien zuerst
 ```
 
 ## Paket bauen

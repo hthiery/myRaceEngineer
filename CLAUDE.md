@@ -12,6 +12,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
 .venv/bin/ruff check && .venv/bin/mypy                       # linter and type check
+.venv/bin/python -m pytest --cov                             # with coverage, least covered files first
 
 .venv/bin/mre app --no-browser          # full application (dashboard :8765, developer page :8766 if app.developer is on)
 .venv/bin/mre live --sim --fast --laps 5   # simulator without real time
