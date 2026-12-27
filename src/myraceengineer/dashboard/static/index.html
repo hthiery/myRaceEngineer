@@ -11,7 +11,7 @@
 </head>
 <body class="viz-root">
   <header class="topbar">
-    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/dashboard" data-i18n="update.badge" hidden></a></div>
+    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/updates" data-i18n="update.badge" hidden></a></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
       <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
@@ -357,6 +357,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
           </div>
         </div>
@@ -796,7 +797,6 @@
             <p id="demo-hint" class="small muted" role="status"></p>
           </section>
           </div>
-          <div class="set-dashboard-side">
           <section class="card set-col" id="set-alerts">
           <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg><span data-i18n="set.tabAlerts"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-alerts"><span data-i18n="alertset.hint"></span></span></span></div>
           <div class="table-wrap">
@@ -878,13 +878,6 @@
             </table>
           </div>
           </section>
-          <section class="card set-col" id="set-update">
-          <div class="tip-head"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span data-i18n="update.title"></span></h2><span class="tip"><button type="button" aria-labelledby="tip-update"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-update" data-i18n="update.hint"></span></span></div>
-            <p role="status"><span id="update-state"></span> <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a></p>
-            <label class="check"><input type="checkbox" name="app.update_check"> <span data-i18n="update.auto"></span></label>
-            <div><button type="button" class="btn" id="update-now" data-i18n="update.now"></button></div>
-          </section>
-          </div>
           </div>
         </fieldset>
 
@@ -1036,6 +1029,21 @@
             <div class="notice" role="status" data-as-status></div>
             <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
           </fieldset>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-updates" aria-labelledby="set-tab-updates" data-settings-panel="updates">
+          <legend><h2 data-i18n="set.tabUpdates"></h2></legend>
+          <p id="update-state" role="status"></p>
+          <dl class="update-list">
+            <div><dt data-i18n="update.mine"></dt><dd><b id="update-mine"></b> <span id="update-mine-date" class="muted"></span></dd></div>
+            <div><dt data-i18n="update.main"></dt><dd><b id="update-main"></b> <span id="update-main-date" class="muted"></span><span id="update-main-title" class="update-title"></span></dd></div>
+            <div><dt data-i18n="update.lastRelease"></dt><dd><b id="update-release"></b></dd></div>
+            <div><dt data-i18n="update.checked"></dt><dd id="update-checked"></dd></div>
+          </dl>
+          <div class="update-actions"><button type="button" class="btn" id="update-now" data-i18n="update.now"></button>
+            <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a></div>
+          <label class="check"><input type="checkbox" name="app.update_check"> <span data-i18n="update.auto"></span></label>
+          <p class="small muted" data-i18n="update.hint"></p>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">

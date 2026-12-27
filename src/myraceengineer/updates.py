@@ -1,7 +1,7 @@
 """Prüft auf GitHub, ob die laufende Version die neueste ist. Installiert wird nichts.
 
 Ein Entwicklungsstand (0.3.1-dev.3+a7e002b) wird mit dem Branch main verglichen, eine feste Version (0.3.0)
-mit dem höchsten Tag. An GitHub geht dabei nur der Commit bzw. nichts. Gefragt wird erst, wenn eine Seite
+mit dem höchsten Tag. Von der App erfährt GitHub dabei höchstens den Commit. Gefragt wird erst, wenn eine Seite
 des Dashboards den Stand wissen will, und dann höchstens alle paar Stunden.
 """
 
@@ -21,8 +21,9 @@ WEB = f"https://github.com/{REPO}"
 MAX_BYTES = 2 * 1024 * 1024
 KEEP_S = 6 * 3600.0  # so lange gilt eine Antwort
 RETRY_S = 600.0  # nach einem Fehler, etwa ohne Internet
-ASK_AGAIN_S = 20.0  # auch auf Knopfdruck nicht öfter: GitHub erlaubt 60 Anfragen pro Stunde
+ASK_AGAIN_S = 60.0  # auch auf Knopfdruck nicht öfter: GitHub erlaubt 60 Anfragen pro Stunde, eine Prüfung braucht bis zu 4
 
+_SMALL = "?per_page=1&page=2"  # Seite 2: ohne die geänderten Dateien, die sonst Hunderte Kilobyte ausmachen
 _RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 
 
@@ -37,27 +38,49 @@ def _number(text: str) -> tuple[int, ...] | None:
     return tuple(map(int, m.groups())) if m else None
 
 
+def _commit(found: dict) -> dict:
+    commit = found["commit"]
+    return {"date": commit["committer"]["date"], "title": commit["message"].split("\n")[0][:200]}
+
+
+def _latest(ask: Callable[[str], object]) -> tuple[str | None, dict]:
+    """Höchster Tag und der Stand von main, mit der Version, die er in der App hätte."""
+    tags = {n: t["name"] for t in ask("/tags?per_page=100") if (n := _number(t["name"]))}
+    tag = tags[max(tags)] if tags else None
+    [head] = ask("/commits?sha=main&per_page=1")
+    name = head["sha"][:7]
+    if tag is not None and (count := ask(f"/compare/{tag}...{head['sha']}{_SMALL}")["ahead_by"]):
+        major, minor, patch = max(tags)
+        name = f"{major}.{minor}.{patch + 1}-dev.{count}+{name}"
+    elif tag is not None:
+        name = tag.removeprefix("v")
+    return tag, {"version": name, **_commit(head)}
+
+
 def check(version: str, ask: Callable[[str], object]) -> dict:
-    """state: "current", "outdated" (mit url, bei main auch commits), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar."""
+    """Läuft das Neueste? Dazu die letzte feste Version (release) und der Stand von main.
+
+    state: "current", "outdated" (mit url, bei main auch commits), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar.
+    """
+    tag, main = _latest(ask)
+    info = {"release": tag.removeprefix("v") if tag else None, "main": main, "date": None}
     if (mine := _number(version)) is not None:
-        tags = {n: t["name"] for t in ask("/tags?per_page=100") if (n := _number(t["name"]))}
-        newest = max(tags, default=mine)
-        if newest <= mine:
-            return {"state": "current"}
-        return {"state": "outdated", "latest": ".".join(map(str, newest)), "url": f"{WEB}/releases/tag/{tags[newest]}"}
+        if tag is None or _number(tag) <= mine:
+            return {**info, "state": "current"}
+        return {**info, "state": "outdated", "latest": info["release"], "url": f"{WEB}/releases/tag/{tag}"}
     m = re.search(r"\+([0-9a-f]{7,40})(\.dirty)?$", version)
     if m is None:
-        return {"state": "unknown"}
+        return {**info, "state": "unknown"}
     try:
-        # Seite 2: ohne die geänderten Dateien, die sonst Hunderte Kilobyte ausmachen
-        found = ask(f"/compare/{m[1]}...main?per_page=1&page=2")
+        found = ask(f"/compare/{m[1]}...main{_SMALL}")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:  # den Commit gibt es nur auf diesem Rechner
-            return {"state": "unpublished"}
+            return {**info, "state": "unpublished"}
         raise
+    info["date"] = _commit(found["base_commit"])["date"]
     if found["ahead_by"]:
-        return {"state": "outdated", "commits": int(found["ahead_by"]), "url": f"{WEB}/compare/{m[1]}...main"}
-    return {"state": "unpublished" if found["behind_by"] or m[2] else "current"}
+        return {**info, "state": "outdated", "commits": int(found["ahead_by"]), "url": f"{WEB}/compare/{m[1]}...main"}
+    return {**info, "state": "unpublished" if found["behind_by"] or m[2] else "current"}
 
 
 class Updates:
@@ -65,6 +88,7 @@ class Updates:
         self.version, self._enabled, self._ask = version, enabled, ask
         self._lock = threading.Lock()
         self._result: dict | None = None
+        self.checked: float | None = None  # letzte Antwort, Unixzeit
         self._asked = self._due = float("-inf")
         self._busy = self._by_hand = False
 
@@ -79,7 +103,7 @@ class Updates:
             if not self._busy and (on and clock >= self._due or now and clock - self._asked >= ASK_AGAIN_S):
                 self._busy, self._asked = True, clock
                 threading.Thread(target=self._run, name="updates", daemon=True).start()
-            return {**(self._result or {"state": "unknown"}), "busy": self._busy, "version": self.version}
+            return {**(self._result or {"state": "unknown"}), "busy": self._busy, "version": self.version, "checked": self.checked}
 
     def _run(self) -> None:
         try:
@@ -90,4 +114,6 @@ class Updates:
         with self._lock:
             if result["state"] != "error" or (self._result or {}).get("state") != "outdated":
                 self._result = result  # dass es etwas Neues gibt, stimmt auch ohne Internet noch
+                if result["state"] != "error":
+                    self.checked = time.time()
             self._due, self._busy = time.monotonic() + wait, False

@@ -1696,7 +1696,7 @@ function fillSettings() {
   fillAsetek(st.asetek);
   field("app.developer").checked = !!st.app.developer;
   field("app.update_check").checked = !!st.app.update_check;
-  document.getElementById("set-update").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
+  document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
   const devLink = document.getElementById("set-dev-link");
   devLink.parentElement.hidden = !settingsUI.data.dev_url;
@@ -2249,13 +2249,21 @@ async function checkUpdate(now = false) {
   setClass("update-state", outdated ? "error-text" : up?.state === "current" ? "good-text" : "");
   link.hidden = !outdated;
   if (outdated) link.href = up.url;
+  const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");
+  setText("update-mine", up?.version ?? "–");
+  setText("update-mine-date", day(up?.date));
+  setText("update-main", up?.main?.version ?? "–");
+  setText("update-main-date", day(up?.main?.date));
+  setText("update-main-title", up?.main?.title ?? "");
+  setText("update-release", up?.release ?? "–");
+  setText("update-checked", up?.checked ? day(up.checked * 1000) : t("update.never"));
 }
 setInterval(() => { if (!document.hidden && !appDown) checkUpdate(); }, 30 * 60000);
 document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
 document.getElementById("app-update").addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
   e.preventDefault();  // Eingaben bleiben erhalten
-  showSettingsTab("dashboard");
+  showSettingsTab("updates");
 });
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
