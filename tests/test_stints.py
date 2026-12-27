@@ -207,9 +207,10 @@ def test_preview_of_own_rows(tmp_path):
 
 
 def test_settings():
+    assert validate({"stints": {"start_time": "19:45"}})["stints"]["start_time"] == "19:45" and DEFAULTS["stints"]["start_time"] == ""
     st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "change_minutes": [90, 45, 45]}})["stints"]
     assert st["drivers"] == ["Ingo R", "Heiko T"] and st["change_minutes"] == [45, 90] and not st["enabled"]
-    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"rows": [{"driver": "A"}]}, {"rows": [{"driver": "A", "minutes": 601}]}, {"rows": [{"driver": 1, "minutes": 5}]}, {"enabled": 1}):
+    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"start_time": "24:00"}, {"start_time": "9:5"}, {"start_time": None}, {"rows": [{"driver": "A"}]}, {"rows": [{"driver": "A", "minutes": 601}]}, {"rows": [{"driver": 1, "minutes": 5}]}, {"enabled": 1}):
         with pytest.raises(SettingsError):
             validate({"stints": bad})
 

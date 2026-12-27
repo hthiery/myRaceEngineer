@@ -1209,6 +1209,14 @@ function renderFast() {
 /** h:mm seit dem Start */
 const fmtHours = (sec) => `${Math.floor(Math.round(sec / 60) / 60)}:${String(Math.round(sec / 60) % 60).padStart(2, "0")}`;
 
+/** Mit eingetragenem Rennstart die Uhrzeit, sonst h:mm seit dem Start */
+function fmtStint(sec) {
+  const [h, m] = field("stints.start_time").value.split(":").map(Number);
+  if (m == null) return fmtHours(sec);
+  const at = (h * 60 + m + Math.round(sec / 60)) % 1440;
+  return `${String(Math.floor(at / 60)).padStart(2, "0")}:${String(at % 60).padStart(2, "0")}`;
+}
+
 /** Stintplan im Rennen: wer fährt, wer als Nächstes, und in wie vielen Minuten. Steht auch da, während man auf seinen Stint wartet. */
 function renderStints(s) {
   const box = document.getElementById("live-stints"), plan = s.stints;
@@ -1222,11 +1230,13 @@ function renderStints(s) {
   const text = minutes == null ? t("sp.last") : t(minutes < 0 ? "sp.overdue" : swap ? "sp.nextIn" : "sp.stopIn").replace("{m}", minutes);
   setText("live-stints-next", text);
   box.classList.toggle("is-due", minutes != null && minutes <= 2);
-  const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4), key = JSON.stringify([getLang(), rows]);
+  const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4);
+  const clock = (sec) => new Date(Date.now() + (sec - plan.at) * 1000).toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const key = JSON.stringify([getLang(), rows.map((r) => [r.driver, r.me, r.state, clock(r.start)])]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren(...rows.map((r) => el("li", { class: `is-${r.state}${r.me ? " is-me" : ""}` }, [
-    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : fmtHours(r.start) }), ` ${r.driver || t("sp.stop")}`])));
+    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : clock(r.start) }), ` ${r.driver || t("sp.stop")}`])));
 }
 
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
@@ -1783,6 +1793,8 @@ function fillStints(st) {
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
+  field("stints.start_time").value = st.start_time ?? "";
+  field("stints.start_time").disabled = st.start_time == null;  // älterer Server
   field("stints.stint_by").value = st.stint_by;
   document.getElementById("sp-rows").replaceChildren(...(st.rows ?? []).map(stintRow));
   setOwnStints(!!st.rows?.length);
@@ -1815,6 +1827,7 @@ function fillStintNames(chosen = stintNames()) {
 }
 function collectStints() {
   return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
+    ...(settingsUI.data.settings.stints.start_time != null && { start_time: field("stints.start_time").value }),
     ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
@@ -1917,16 +1930,16 @@ async function previewStints() {
     const r = rows[i], after = !!data.total && r?.start >= data.total;
     row.className = `${r?.me ? "row-ref" : ""}${after ? " is-after" : ""}`;
     row.title = after ? t("sp.after") : "";
-    row.cells[0].textContent = r && !after ? fmtHours(r.start) : "–";
-    row.cells[1].textContent = r && !after ? fmtHours(Math.min(r.end, data.total || Infinity)) : "–";
+    row.cells[0].textContent = r && !after ? fmtStint(r.start) : "–";
+    row.cells[1].textContent = r && !after ? fmtStint(Math.min(r.end, data.total || Infinity)) : "–";
   });
 }
 /** Passt die eigene Tabelle zur Rennlänge? */
 function ownStintsNote(rows, total) {
   const last = rows.at(-1);
   if (!last || !total) return t("sp.ownNoLength");
-  if (last.end < total - 30) return t("sp.short").replace("{t}", fmtHours(last.end)).replace("{e}", fmtHours(total));
-  return rows.some((r) => r.start >= total) ? t("sp.long").replace("{e}", fmtHours(total)) : "";
+  if (last.end < total - 30) return t("sp.short").replace("{t}", fmtStint(last.end)).replace("{e}", fmtStint(total));
+  return rows.some((r) => r.start >= total) ? t("sp.long").replace("{e}", fmtStint(total)) : "";
 }
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target.closest("#sp-rows")) setOwnStints(true);

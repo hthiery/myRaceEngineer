@@ -190,6 +190,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
     "window_laps": 2,  # so viele Runden vor der letzten Runde kommt die erste Erinnerung
     "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID); 0 = für jedes Rennen
+    "start_time": "",  # Rennstart als HH:MM Ortszeit, nur für die Uhrzeiten in der Tabelle; leer = Zeit seit dem Start
     "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
 }
 
@@ -420,6 +421,8 @@ def _check_stints(s: dict) -> None:
     if not all(isinstance(r["driver"], str) and len(r["driver"]) <= MAX_FRIEND_NAME for r in rows):
         raise SettingsError(f"stints.rows: Name mit höchstens {MAX_FRIEND_NAME} Zeichen erwartet")
     s["rows"] = [{"driver": " ".join(r["driver"].split()), "minutes": _int(r["minutes"], "stints.rows", 0, 600)} for r in rows]
+    if not isinstance(s["start_time"], str) or not re.fullmatch(r"(([01][0-9]|2[0-3]):[0-5][0-9])?", s["start_time"]):
+        raise SettingsError("stints.start_time: Uhrzeit als HH:MM erwartet")
     if s["stint_by"] not in ("time", "fuel"):
         raise SettingsError("stints.stint_by: time oder fuel")
     if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:
