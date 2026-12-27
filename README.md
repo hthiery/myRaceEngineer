@@ -209,6 +209,7 @@ src/myraceengineer/
     events.py               Ereignisse der Beobachter für den Renningenieur
     engineer.py             RaceEngineer: was wann angesagt wird
     callouts/base.py        Gemeinsames aller Ansagen: Sprechen, Funkstille, Verlauf, Vorrang
+    callouts/friends.py     Ansagen zu Freunden und Discord
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
