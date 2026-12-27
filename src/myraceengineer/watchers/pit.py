@@ -59,7 +59,7 @@ class PitWatcher:
         self._me: CarState | None = None
         self._lap_time: float | None = None
         self._was_on_road: bool | None = None
-        self._entered = self._left = -math.inf
+        self._entered = self._left = self._now = -math.inf
         self._fuel_in: float | None = None
         self._approached = self._exit_told = True
         self._limiter_left = 0  # so oft darf noch an den Limiter erinnert werden
@@ -146,11 +146,12 @@ class PitWatcher:
                called: bool = False) -> list[PitEvent | PitBox | PitExit]:
         """Mehrmals pro Sekunde; liefert, was der Renningenieur sagen soll. called: eine Flagge ruft dich an die Box."""
         now = s.session_time
-        if now < max(self._entered, self._left, self._speeding_at):  # neue Session
+        if now < self._now:  # neue Session
             kept = self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock
             self.__init__()
             self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock = kept
             self._clock.stop()
+        self._now = now
         if self._was_on_road is not None and self._pct is not None and self._was_on_road != s.on_pit_road:
             self._learn_end("in" if s.on_pit_road else "out", self._pct, s.lap_dist_pct, own=True)
         self._pct = s.lap_dist_pct

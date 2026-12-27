@@ -431,3 +431,11 @@ def test_runtime_keeps_the_pit_lane_for_the_next_session(tmp_path):
     assert live.pit.entry_pct == pytest.approx(0.95, abs=0.003) and live.pit.exit_pct == pytest.approx(0.04, abs=0.003)
     r.end()
     r.close()
+
+
+def test_new_session_resets_even_without_a_stop():
+    """Zwei Rennen nacheinander, im ersten nie an der Box: Der Hinweis auf den Stopp kommt auch im zweiten."""
+    w = PitWatcher()
+    for start in (1000.0, 10.0):
+        assert "next" in kinds(w.update(sample(start, pct=0.5), {}, fuel(2.0, 8.0), True))
+        assert "next" not in kinds(w.update(sample(start + 1, pct=0.51), {}, fuel(2.0, 8.0), True))

@@ -1,10 +1,12 @@
 import json
 import os
 import socket
+import struct
 import threading
 import time
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -15,6 +17,7 @@ from myraceengineer.runtime import Runtime, voice_tester
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.webserver import WebServer
 
 
 @pytest.fixture
@@ -357,3 +360,31 @@ def test_live_view_knows_whether_voice_is_enabled(runtime):
     for enabled in (True, False):
         runtime.store.update({"voice": {"enabled": enabled}})
         assert runtime.snapshot()["voice"] is enabled
+
+
+def test_a_closed_browser_leaves_no_error(runtime, capfd):
+    """Wer die Seite schließt oder neu lädt, bevor die Antwort da ist, soll das Protokoll nicht füllen."""
+    server = runtime.open_dashboard("127.0.0.1", 0)
+    try:
+        for _ in range(5):
+            with socket.create_connection(("127.0.0.1", server.port)) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii" if os.name == "posix" else "hh", 1, 0))
+                s.sendall(b"GET /app.js HTTP/1.1\r\nHost: x\r\n\r\n" * 20)
+        time.sleep(0.3)
+    finally:
+        runtime.close_dashboard()
+    assert "Traceback" not in capfd.readouterr().err
+
+
+def test_other_server_errors_are_still_logged(capfd):
+    server = WebServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        for error in (ConnectionResetError("weg"), ValueError("echter Fehler")):
+            try:
+                raise error
+            except type(error):
+                server.handle_error(None, ("127.0.0.1", 1))
+    finally:
+        server.server_close()
+    err = capfd.readouterr().err
+    assert "echter Fehler" in err and "ConnectionResetError" not in err

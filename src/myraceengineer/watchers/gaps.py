@@ -109,6 +109,16 @@ class GapTracker:
         self._last_player_lap: int | None = None
         self._first_lap: int | None = None
 
+    def new_session(self) -> None:
+        """Training -> Rennen: Runden zählen neu, Abstände und Warnungen von vorher gelten nicht mehr."""
+        traffic_gap = self.traffic_gap
+        self.__init__()  # type: ignore[misc]
+        self.traffic_gap = traffic_gap
+
+    def _opening(self, me: CarState) -> bool:
+        """Erste Runde: Im Startgetümmel sind alle nah, und die Runden stimmen noch nicht."""
+        return self._first_lap is None or me.lap <= (max(self._first_lap, 1) if self.race else self._first_lap)
+
     def update(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> GapUpdate:
         """Neue Positionen aller Autos; liefert Ereignisse für den Renningenieur."""
         events = GapUpdate()
@@ -156,7 +166,7 @@ class GapTracker:
             self._first_lap = me.lap
 
         b = self.behind
-        if b is not None and b.laps == 0 and me.lap > self._first_lap and not me.on_pit_road:  # nicht im Startgetümmel
+        if b is not None and b.laps == 0 and not self._opening(me) and not me.on_pit_road:
             if SIDE_BY_SIDE <= b.gap < CLOSE_BEHIND and not self._close_warned:
                 self._close_warned = True
                 events.close_behind = b
@@ -177,7 +187,7 @@ class GapTracker:
             side, dist, kind = _traffic_kind(me, c)
             if dist * lap_time > NEARBY_S:
                 continue
-            if not self.race or me.lap <= self._first_lap:  # im Startgetümmel stimmen die Runden noch nicht
+            if not self.race or self._opening(me):
                 kind = None
             rival = kind is None and c.class_id == me.class_id  # fährt um eine Position in deiner Klasse
             sides[side].append({"idx": c.idx, "number": c.number, "name": c.name, "side": side, "gap": dist * lap_time,
@@ -192,7 +202,7 @@ class GapTracker:
             return []
         traffic: dict[str, Traffic | None] = {"behind": None, "ahead": None}
         near: dict[tuple[int, str], tuple[str, Traffic]] = {}
-        if me.lap > self._first_lap:  # nicht im Startgetümmel
+        if not self._opening(me):
             for c in others:
                 side, dist, kind = _traffic_kind(me, c)
                 if not self.race and kind != "faster_class":  # Runden und Plätze sagen dort nichts aus

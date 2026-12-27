@@ -111,6 +111,8 @@ class LiveSession:
         self.last_seen = time.monotonic()
         finished = self.detector.feed(s)
         with self._lock:
+            if self._last is not None and s.session_time < self._last.session_time:
+                self.gaps.new_session()
             if finished is not None:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
@@ -424,6 +426,9 @@ class LiveSession:
 
     def set_external_reference(self, lap: Lap | None, info: dict | None = None) -> None:
         """Externe Referenzrunde setzen (None = wieder eigene Bestzeit)."""
+        now = self.external
+        if (now.lap if now is not None else None) is lap and (lap is None or self.external_info == info):
+            return  # dieselbe: Kurve des Deltas und Kurvenvergleiche bleiben
         ref = ReferenceLap(lap) if lap is not None else None
         with self._lock:
             self.external = ref
