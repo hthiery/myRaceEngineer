@@ -182,6 +182,11 @@ class _QueueSpeaker:
         return not self._closed and (not self._thread.is_alive()
                                      or (since is not None and time.monotonic() - since > STUCK_AFTER))
 
+    @property
+    def busy(self) -> bool:
+        """Eine Ansage läuft oder wartet."""
+        return not self.broken and self._queue.unfinished_tasks > 0
+
     def _speak(self, text: str) -> None:
         raise NotImplementedError
 
