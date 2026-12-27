@@ -22,9 +22,20 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]"
-      - run: ruff check --output-format github
-      - run: mypy
+      - name: Ruff
+        shell: bash  # mit pipefail: ein Fund lässt den Schritt scheitern
+        run: |
+          ruff check --output-format github  || true  # Hinweise direkt an den Zeilen
+          { echo "## Ruff"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          ruff check --output-format concise 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: mypy
         if: always()
+        shell: bash
+        run: |
+          { echo "## mypy"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          mypy 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
   tests:
     strategy:
       fail-fast: false
@@ -32,6 +43,9 @@ jobs:
         os: [ubuntu-latest]
         python: ["3.11", "3.13", "3.14", "3.15"]
         include:
+          - os: ubuntu-latest  # gibt es oben schon; hier kommt nur die Abdeckung dazu
+            python: "3.13"
+            coverage: true
           - os: windows-latest
             python: "3.13"
           - os: windows-latest
@@ -48,4 +62,10 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: python -m pip install -e ".[dev]" numpy  # numpy: Tests des Funkeffekts
-      - run: python -m pytest -n auto --dist loadfile -rs
+      - run: python -m pytest -n auto --dist loadfile -rs ${{ matrix.coverage && '--cov --cov-report=' || '' }}
+      - name: Testabdeckung
+        if: matrix.coverage
+        run: |
+          echo "## Testabdeckung: $(coverage report --format=total) %" >> "$GITHUB_STEP_SUMMARY"
+          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          coverage report

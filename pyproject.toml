@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.17,<0.18", "mypy>=2.5,<2.6"]
+dev = ["pytest>=8", "pytest-xdist>=3", "pytest-cov>=6", "ruff>=0.17,<0.18", "mypy>=2.5,<2.6"]
 voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für die App
 
 [project.scripts]
@@ -35,6 +35,16 @@ myraceengineer = ["dashboard/static/*", "tray.png"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-n 6"  # parallel mit pytest-xdist (Extra "dev"); nacheinander mit -n 0
+
+[tool.coverage.run]
+source_pkgs = ["myraceengineer"]
+branch = true
+
+[tool.coverage.report]
+skip_covered = true
+skip_empty = true
+sort = "Cover"  # am wenigsten geprüfte Dateien zuerst
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]
 
 [tool.ruff]
 target-version = "py311"
