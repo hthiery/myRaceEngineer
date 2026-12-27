@@ -1,0 +1,578 @@
+"""JSON-API des Dashboards: Jede Adresse hat eine kleine Funktion, @route trägt sie in ROUTES ein.
+
+API:
+  GET  /api/sessions                              Liste aller Sessions
+  GET  /api/sessions/<id>?sectors=3               Runden, Sektorzeiten, theoretische Bestzeit
+  GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
+  GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
+  GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
+  GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
+  GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
+  GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
+  GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
+  POST /api/rivals/reference                      Runde eines Fahrers als Referenz, nur im Speicher: {"idx"}, null = beenden
+  POST /api/rivals/save                           Diese Runde dauerhaft speichern: {"idx"}
+  POST /api/rivals/friend                         Diesen Fahrer in die Freundesliste aufnehmen: {"idx"}
+  GET  /api/settings                              Einstellungen (Token maskiert)
+  PUT  /api/settings                              Einstellungen ändern (JSON, auch teilweise)
+  GET  /api/voices                                Installierte Windows-Stimmen
+  POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
+  POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
+  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
+  GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
+  GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
+  POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
+  GET  /api/iracing                               Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie
+  GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
+                                                  POST {"loaded": NAME} bestätigt das geladene Preset
+  GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
+  GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  POST /api/next-corner                           Tipp für die nächste Kurve ansagen
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
+  POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
+  POST /api/imports/delete                        Importierte Runde löschen: {"id"}
+  GET  /api/garage61/drivers                      Fahrer der eigenen Garage61-Teams mit iRacing-Name und ID
+  GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
+  GET  /api/garage61/laps?session=<id>            Schnellste Garage61-Runden für Auto/Strecke der Session
+  GET  /api/garage61/laps/<lapId>?lap_time=<s>    Kanäle einer Garage61-Runde über die Distanz
+  GET  /api/garage61/compare?session=<id>&b=<n>&lap=<lapId>&lap_time=<s>   Delta eigene Runde gegen Garage61
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Any
+
+from myraceengineer import asetek, friends, iracing_check
+from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
+from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
+from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
+from myraceengineer.garage61 import Garage61Error, Garage61Service
+from myraceengineer.imports import find_session, is_import
+from myraceengineer.samples import KINDS, kind_sample
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view
+from myraceengineer.setups import compare_setups, overview
+
+if TYPE_CHECKING:
+    from myraceengineer.dashboard.server import DashboardServer
+
+
+class ApiError(Exception):
+    def __init__(self, status: HTTPStatus, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _int_param(query: dict, name: str, default: int | None = None, lo: int = 1, hi: int = 5000) -> int:
+    raw = query.get(name, [None])[0]
+    if raw is None:
+        if default is None:
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' fehlt")
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' muss eine Zahl sein") from None
+    if not lo <= value <= hi:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' außerhalb {lo}..{hi}")
+    return value
+
+
+def _float_param(query: dict, name: str, lo: float, hi: float) -> float:
+    raw = query.get(name, [None])[0]
+    if raw is None:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' fehlt")
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' muss eine Zahl sein") from None
+    if not lo <= value <= hi:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' außerhalb {lo}..{hi}")
+    return value
+
+
+def _str_param(query: dict, name: str) -> str:
+    value = query.get(name, [None])[0]
+    if not value:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"Parameter '{name}' fehlt")
+    return value
+
+
+@dataclass(frozen=True)
+class Request:
+    query: dict = field(default_factory=dict)
+    body: object = None
+    args: tuple[str, ...] = ()  # was in der Adresse an der Stelle von * steht
+
+    def get(self, name: str, default: Any = None) -> Any:
+        """Feld aus dem JSON-Objekt; default auch, wenn etwas anderes geschickt wurde."""
+        return self.body.get(name, default) if isinstance(self.body, dict) else default
+
+    def texts(self, *names: str) -> dict[str, str]:
+        """Diese Felder als Text; ein fehlendes ist leer."""
+        values = {n: v for n in names if isinstance(v := self.get(n, ""), str)}
+        if not isinstance(self.body, dict) or len(values) < len(names):
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"Erwartet: {', '.join(names)}")
+        return values
+
+
+Handler = Callable[["DashboardServer", Request], object]
+ROUTES: dict[tuple[str, str], Handler] = {}  # (Methode, Adresse ohne /api/); * steht für genau einen Teil
+# hier heißt es bei falscher Methode 405, sonst 404
+ONLY_OTHER_METHOD = {"settings", "voice-test", "briefing", "demo", "next-corner", "button", "button/learn"}
+_G61_STATUS = {401: HTTPStatus.BAD_GATEWAY, 403: HTTPStatus.FORBIDDEN, 404: HTTPStatus.NOT_FOUND,
+               429: HTTPStatus.TOO_MANY_REQUESTS}
+
+
+def route(method: str, path: str) -> Callable[[Handler], Handler]:
+    def add(handler: Handler) -> Handler:
+        ROUTES[method, path] = handler
+        return handler
+    return add
+
+
+def _find(method: str, parts: list[str]) -> tuple[Handler, tuple[str, ...]] | None:
+    exact = ROUTES.get((method, "/".join(parts)))
+    if exact is not None and "*" not in parts:
+        return exact, ()
+    for (m, path), handler in ROUTES.items():
+        pattern = path.split("/")
+        if m == method and "*" in pattern and len(pattern) == len(parts) and all(p in ("*", x) for p, x in zip(pattern, parts)):
+            return handler, tuple(x for p, x in zip(pattern, parts) if p == "*")
+    return None
+
+
+def handle(srv: DashboardServer, method: str, path: str, query: dict, body: object = None) -> object:
+    """Anfrage beantworten; was schiefgeht, wird zum ApiError mit dem passenden Status."""
+    parts = [p for p in path.split("/") if p][1:]  # ohne "api"
+    found = _find(method, parts)
+    if found is None:
+        if method != "GET" and "/".join(parts) in ONLY_OTHER_METHOD:
+            raise ApiError(HTTPStatus.METHOD_NOT_ALLOWED, "Methode nicht erlaubt")
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    handler, args = found
+    try:
+        return handler(srv, Request(query, body, args))
+    except DemoUnavailable as exc:
+        raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
+    except SettingsError as exc:
+        raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+    except Garage61Error as exc:
+        raise ApiError(_G61_STATUS.get(exc.status or 0, HTTPStatus.BAD_GATEWAY), str(exc)) from None
+    except KeyError as exc:
+        raise ApiError(HTTPStatus.NOT_FOUND, f"Nicht gefunden: {exc.args[0]}") from None
+    except ValueError as exc:
+        raise ApiError(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc)) from None
+
+
+# --- was mehrere Adressen brauchen ------------------------------------------------
+
+
+def _settings(srv: DashboardServer) -> SettingsStore:
+    if srv.settings is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Einstellungen nicht verfügbar")
+    return srv.settings
+
+
+def _access(srv: DashboardServer) -> tuple | None:
+    """(LiveSession, LiveController) der echten Session."""
+    return srv.live_access() if srv.live_access is not None else None
+
+
+def _imports(srv: DashboardServer) -> Any:
+    if srv.garage61 is None or srv.garage61.imports is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Import nicht verfügbar")
+    return srv.garage61.imports
+
+
+def _session_meta(srv: DashboardServer, session_id: str) -> dict:
+    path = srv.store.session_dir(session_id) / "session.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+# --- Auswertung -------------------------------------------------------------------
+
+
+@route("GET", "sessions")
+def _sessions(srv: DashboardServer, req: Request) -> object:
+    return srv.store.list_sessions()
+
+
+@route("GET", "sessions/*")
+def _session(srv: DashboardServer, req: Request) -> object:
+    sectors = _int_param(req.query, "sectors", DEFAULT_SECTORS, 1, 20) if "sectors" in req.query else None
+    return srv.store.session_detail(req.args[0], sectors)
+
+
+@route("GET", "sessions/*/laps/*")
+def _lap(srv: DashboardServer, req: Request) -> object:
+    points = _int_param(req.query, "points", 500, 10, 5000)
+    sid, lap = req.args
+    try:
+        number = int(lap)
+    except ValueError:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Rundennummer muss eine Zahl sein") from None
+    trace = srv.store.trace(sid, number)
+    return {"lap_time": trace.lap_time, **trace.resample(points)}
+
+
+@route("GET", "compare")
+def _compare(srv: DashboardServer, req: Request) -> object:
+    session_a = _str_param(req.query, "session")
+    session_b = req.query.get("session_b", [session_a])[0]
+    a = srv.store.trace(session_a, _int_param(req.query, "a"))
+    b = srv.store.trace(session_b, _int_param(req.query, "b"))
+    points = _int_param(req.query, "points", 500, 10, 5000)
+    return {"lap_time_a": a.lap_time, "lap_time_b": b.lap_time, **compare(a, b, points)}
+
+
+@route("GET", "setups")
+def _setups(srv: DashboardServer, req: Request) -> object:
+    return overview(srv.store, req.query.get("session", [None])[0])
+
+
+@route("GET", "setups/compare")
+def _setups_compare(srv: DashboardServer, req: Request) -> object:
+    found = {s["id"]: s for s in overview(srv.store, _str_param(req.query, "session"))["setups"]}
+    return compare_setups(found[_str_param(req.query, "a")], found[_str_param(req.query, "b")])
+
+
+# --- Live und Fahrer der Session --------------------------------------------------
+
+
+@route("GET", "live")
+def _live(srv: DashboardServer, req: Request) -> object:
+    return srv.live_state()
+
+
+@route("GET", "rivals")
+def _rivals(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    known = srv.settings.get()["friends"]["list"] if srv.settings is not None else None
+    return {"drivers": access[0].rivals.rows(known) if access else []}
+
+
+def _rival(srv: DashboardServer, req: Request, optional: bool = False) -> tuple[Any, Any, Any]:
+    """Session, Controller und der gewählte Fahrer (None nur, wenn optional)."""
+    access = _access(srv)
+    if access is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+    idx = req.get("idx")
+    if isinstance(idx, bool) or not (isinstance(idx, int) or (idx is None and optional)):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: idx")
+    session, controller = access
+    return session, controller, idx
+
+
+@route("POST", "rivals/reference")
+def _rival_reference(srv: DashboardServer, req: Request) -> object:
+    _, controller, idx = _rival(srv, req, optional=True)
+    try:
+        controller.use_rival(idx)
+    except KeyError:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Von diesem Fahrer gibt es noch keine Runde") from None
+    return {"ok": True}
+
+
+@route("POST", "rivals/save")
+def _rival_save(srv: DashboardServer, req: Request) -> object:
+    session, _, idx = _rival(srv, req)
+    try:
+        driver, lap = session.rivals.lap(idx)
+    except KeyError:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Von diesem Fahrer gibt es noch keine Runde") from None
+    entry = _imports(srv).add_recorded(lap, asdict(session.info), driver)
+    session.rivals.mark_saved(idx, lap, entry["id"])
+    return entry
+
+
+@route("POST", "rivals/friend")
+def _rival_friend(srv: DashboardServer, req: Request) -> object:
+    session, _, idx = _rival(srv, req)
+    driver = next((d for d in session.rivals.drivers() if d["idx"] == idx and not d.get("me")), None)
+    if driver is None or srv.settings is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Dieser Fahrer ist nicht mehr in der Session")
+    srv.settings.update({"friends": {"list": friends.add(srv.settings.get()["friends"]["list"], driver)}})
+    return {"ok": True}
+
+
+# --- Einstellungen und Anbindungen ------------------------------------------------
+
+
+@route("GET", "settings")
+def _settings_view(srv: DashboardServer, req: Request) -> object:
+    settings = _settings(srv)
+    return {
+        "settings": public_view(settings.get()),
+        "callout_kinds": CALLOUT_KINDS,
+        "live": srv.live_snapshot is not None,
+        "voice_test": srv.voice_test is not None,
+        "buttons": srv.buttons is not None,
+        "button_keys": sys.platform == "win32",  # Tasten der Tastatur gehen nur dort
+        "button_labels": {a: describe(settings.get()["engineer"][key]) for a, key in ACTIONS.items()},
+        "iracing": sys.platform == "win32",  # die Anbindung gibt es nur dort
+        "dev_url": srv.dev_url(),
+        "version": srv.version,
+        "path": str(settings.path) if settings.path else None,
+    }
+
+
+@route("PUT", "settings")
+def _settings_change(srv: DashboardServer, req: Request) -> object:
+    settings = _settings(srv)
+    if not isinstance(req.body, dict):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
+    settings.update(req.body)
+    return _settings_view(srv, req)
+
+
+@route("GET", "update")
+def _update(srv: DashboardServer, req: Request) -> object:
+    return srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
+
+
+@route("POST", "update")
+def _update_now(srv: DashboardServer, req: Request) -> object:
+    if srv.updates is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    return srv.updates.status(now=True)
+
+
+@route("GET", "discord")
+def _discord(srv: DashboardServer, req: Request) -> object:
+    if srv.discord is None:
+        return {"state": "off"}
+    return {**srv.discord.status(), "people": srv.discord.people(), "avatars": srv.discord.avatars.urls()}
+
+
+@route("POST", "discord")
+def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
+    if srv.discord is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    srv.discord.reconnect()
+    return {"ok": True}
+
+
+@route("GET", "iracing")
+def _iracing(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    return iracing_check.check(access[0] if access else None, available=srv.live_access is not None)
+
+
+@route("GET", "asetek")
+def _asetek(srv: DashboardServer, req: Request) -> object:
+    settings = _settings(srv)
+    live = srv.live_snapshot() if srv.live_snapshot is not None else {}
+    return asetek.status(settings.get()["asetek"], live.get("car"))  # das Auto steht fest, sobald die Session steht, auch vor dem Einsteigen
+
+
+@route("POST", "asetek")
+def _asetek_loaded(srv: DashboardServer, req: Request) -> object:
+    settings = _settings(srv)
+    if not isinstance(req.body, dict) or req.body.keys() != {"loaded"}:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Erwartet: loaded")
+    settings.update({"asetek": req.body})
+    return _asetek(srv, req)
+
+
+# --- Ansagen, Knöpfe und Demo -----------------------------------------------------
+
+
+@route("GET", "voices")
+def _voices(srv: DashboardServer, req: Request) -> object:
+    if srv.voices is None:
+        return []
+    if srv.voices_cache is None:
+        srv.voices_cache = srv.voices()
+    return srv.voices_cache
+
+
+@route("POST", "voice-test")
+def _voice_test(srv: DashboardServer, req: Request) -> object:
+    if srv.voice_test is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Sprachausgabe nicht verfügbar")
+    kind = req.get("callout")
+    if kind is not None:  # Beispiel zu einer Ansageart, bei jedem Aufruf das nächste
+        if srv.settings is None or not isinstance(kind, str) or kind not in KINDS:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Unbekannte Ansage")
+        step = srv.sample_steps.get(kind, 0)
+        text, upset = kind_sample(kind, step, srv.settings.get())
+    else:
+        text, upset = req.get("text"), req.get("upset") is True
+        if text is not None and (not isinstance(text, str) or len(text) > 200):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Text zu lang")
+    if srv.voice_test(text, **({"upset": True} if upset else {})) is False:
+        return {"ok": False, "busy": True}
+    if kind is None:
+        return {"ok": True}
+    srv.sample_steps[kind] = step + 1
+    return {"ok": True, "text": text}
+
+
+@route("POST", "briefing")
+def _briefing(srv: DashboardServer, req: Request) -> object:
+    if srv.briefing is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    text = srv.briefing()
+    if text is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Noch kein Start-Briefing – erst in der Startaufstellung")
+    return {"ok": True, "text": text}
+
+
+@route("POST", "next-corner")
+def _next_corner(srv: DashboardServer, req: Request) -> object:
+    text = srv.ask_corner() if srv.ask_corner is not None else None
+    if text is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+    return {"ok": True, "text": text}
+
+
+def _buttons(srv: DashboardServer) -> tuple[ButtonWatcher, SettingsStore]:
+    if srv.buttons is None or srv.settings is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Knöpfe sind hier nicht lesbar")
+    return srv.buttons, srv.settings
+
+
+def _button_action(req: Request) -> str:
+    action = req.get("action", "corner")
+    if action not in ACTIONS:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(ACTIONS)} sein")
+    return action
+
+
+@route("POST", "button")
+def _button(srv: DashboardServer, req: Request) -> object:
+    buttons, _ = _buttons(srv)
+    text = buttons.press(_button_action(req))
+    if text is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+    return {"ok": True, "text": text}
+
+
+@route("POST", "button/learn")
+def _button_learn(srv: DashboardServer, req: Request) -> object:
+    buttons, settings = _buttons(srv)
+    if req.get("cancel") is True:
+        buttons.cancel_learn()
+        return {"ok": True}
+    action = _button_action(req)
+    binding = buttons.learn()
+    if binding is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Kein Knopf erkannt")
+    engineer = settings.get()["engineer"]  # ein Knopf gehört immer nur zu einer Ansage
+    freed = {key: "" for key in ACTIONS.values() if engineer[key] == binding}
+    settings.update({"engineer": {**freed, ACTIONS[action]: binding}})
+    return _settings_view(srv, req)
+
+
+@route("GET", "demo")
+def _demo(srv: DashboardServer, req: Request) -> object:
+    if srv.demo is None:
+        return {"tracks": [], "scenarios": []}
+    return {"tracks": srv.demo.tracks(), "scenarios": [FULL_RACE, *SCENARIOS]}
+
+
+@route("POST", "demo")
+def _demo_control(srv: DashboardServer, req: Request) -> object:
+    if srv.demo is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    action = req.get("action")
+    if action == "start":
+        track, scenario = req.get("track"), req.get("scenario", FULL_RACE)
+        if track is not None and not isinstance(track, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "track muss eine ID aus GET /api/demo sein")
+        if not isinstance(scenario, str):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "scenario muss einer aus GET /api/demo sein")
+        srv.demo.start(track or None, scenario)
+    elif action == "stop":
+        srv.demo.stop()
+    else:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start' oder 'stop' sein")
+    return srv.demo.status()
+
+
+# --- Importe und Garage61 ---------------------------------------------------------
+
+
+@route("GET", "imports")
+def _imports_list(srv: DashboardServer, req: Request) -> object:
+    sid = req.query.get("session", [""])[0]
+    if not sid:
+        return {"laps": _imports(srv).list()}
+    meta = _session_meta(srv, sid)
+    return {"laps": _imports(srv).list(meta), "personal_best": srv.store.personal_best(meta, exclude=sid)}
+
+
+@route("POST", "imports")
+def _imports_add(srv: DashboardServer, req: Request) -> object:
+    fields = req.texts("session", "filename", "text", "driver")
+    imports, sid = _imports(srv), fields["session"]
+    selected = {"id": sid, **_session_meta(srv, sid)} if sid else None
+    others = ({"id": s["id"], **_session_meta(srv, s["id"])} for s in srv.store.list_sessions())
+    meta = find_session(fields["filename"], selected, others)
+    return {**imports.add(fields["filename"], fields["text"], meta, fields["driver"]), "session": meta.get("id")}
+
+
+@route("POST", "imports/delete")
+def _imports_delete(srv: DashboardServer, req: Request) -> object:
+    lap_id = req.texts("id")["id"]
+    _imports(srv).delete(lap_id)
+    access = _access(srv)
+    if access:
+        access[0].rivals.forget_saved(lap_id)
+    return {"ok": True}
+
+
+def _garage61(srv: DashboardServer, lap_id: str = "") -> Garage61Service:
+    """Mit Token; für importierte Runden geht es ohne."""
+    if srv.garage61 is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Garage61 nicht verfügbar")
+    if not srv.garage61.configured and not is_import(lap_id):
+        raise ApiError(HTTPStatus.CONFLICT, "Kein Garage61-Token eingetragen")
+    return srv.garage61
+
+
+@route("GET", "garage61/status")
+def _garage61_status(srv: DashboardServer, req: Request) -> object:
+    if srv.garage61 is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Garage61 nicht verfügbar")
+    return srv.garage61.status(force=req.query.get("refresh", ["0"])[0] == "1")
+
+
+@route("GET", "garage61/drivers")
+def _garage61_drivers(srv: DashboardServer, req: Request) -> object:
+    return _garage61(srv).team_drivers()
+
+
+@route("GET", "garage61/laps")
+def _garage61_laps(srv: DashboardServer, req: Request) -> object:
+    garage61 = _garage61(srv)
+    meta = _session_meta(srv, _str_param(req.query, "session"))
+    g61 = srv.settings.get()["garage61"] if srv.settings else {"drivers": "visible", "team": ""}
+    return garage61.reference_laps(meta, drivers=g61["drivers"], team=g61["team"])
+
+
+@route("GET", "garage61/laps/*")
+def _garage61_lap(srv: DashboardServer, req: Request) -> object:
+    lap_id = req.args[0]
+    garage61 = _garage61(srv, lap_id)
+    lap_time = _float_param(req.query, "lap_time", 1, 3600)
+    points = _int_param(req.query, "points", 500, 10, 5000)
+    trace = LapTrace.from_lap(garage61.load_lap(lap_id, lap_time))
+    return {"lap_time": trace.lap_time, **trace.resample(points)}
+
+
+@route("GET", "garage61/compare")
+def _garage61_compare(srv: DashboardServer, req: Request) -> object:
+    garage61 = _garage61(srv, req.query.get("lap", [""])[0])
+    sid = _str_param(req.query, "session")
+    meta = _session_meta(srv, sid)
+    ref = LapTrace.from_lap(garage61.load_lap(
+        _str_param(req.query, "lap"), _float_param(req.query, "lap_time", 1, 3600), meta.get("track_length_m")))
+    own = srv.store.trace(sid, _int_param(req.query, "b"))
+    points = _int_param(req.query, "points", 500, 10, 5000)
+    return {"lap_time_a": ref.lap_time, "lap_time_b": own.lap_time, **compare(ref, own, points)}

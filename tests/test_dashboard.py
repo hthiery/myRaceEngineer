@@ -1,11 +1,12 @@
 import json
+import re
 import socket
 import urllib.error
 import urllib.request
 
 import pytest
 
-from myraceengineer.dashboard import DashboardServer
+from myraceengineer.dashboard import DashboardServer, api
 
 
 @pytest.fixture
@@ -157,3 +158,29 @@ def test_taken_port_is_refused(tmp_path):
         other.listen()
         with pytest.raises(OSError):
             DashboardServer(tmp_path, port=other.getsockname()[1])
+
+
+def test_api_table_and_its_description_match():
+    """Jede Adresse steht in der Liste am Anfang von api.py, und die Liste nennt keine, die es nicht gibt."""
+    listed, path = set(), ""
+    for line in api.__doc__.splitlines():
+        if found := re.match(r"  (GET|PUT|POST) +/api/([^\s?\[]+)", line):
+            path = re.sub(r"<\w+>", "*", found[2])
+            listed.add((found[1], path))
+        if more := re.search(r"\bPOST (?:\{|fragt|verbindet)", line):
+            assert more and path
+            listed.add(("POST", path))
+    assert listed - {("GET", "live/stream")} == set(api.ROUTES)
+
+
+@pytest.mark.parametrize("method, path, status", [
+    ("GET", "/api/sessions/a/laps", 404), ("GET", "/api/sessions/*/laps/x", 400), ("GET", "/api", 404), ("GET", "/api/briefing", 404),
+    ("PUT", "/api/demo", 405), ("POST", "/api/settings", 405), ("POST", "/api/sessions", 404), ("POST", "/api/update", 404)])
+def test_unknown_addresses_and_methods(tmp_path, method, path, status):
+    srv = DashboardServer(tmp_path, port=0)
+    try:
+        with pytest.raises(api.ApiError) as exc:
+            srv.handle_api(method, path, {}, {})
+        assert exc.value.status == status
+    finally:
+        srv.httpd.server_close()

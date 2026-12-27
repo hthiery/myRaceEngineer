@@ -407,7 +407,7 @@
 </tbody>
 </table></div>
 <h3 id="oberflaeche">Oberfläche</h3>
-<p><code>dashboard/server.py</code> liefert die Seite, eine JSON-API und den Datenstrom <code>/api/live/stream</code> (Server-Sent Events). Der Strom enthält drei Arten von Nachrichten:</p>
+<p><code>dashboard/server.py</code> liefert die Seite, die JSON-API aus <code>dashboard/api.py</code> (je Adresse eine kleine Funktion) und den Datenstrom <code>/api/live/stream</code> (Server-Sent Events). Der Strom enthält drei Arten von Nachrichten:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -434,7 +434,7 @@
 </tr>
 </tbody>
 </table></div>
-<p><code>fast</code> und <code>state</code> werden nur gesendet, wenn sich etwas geändert hat. Die Liste aller API-Adressen steht am Anfang von <code>dashboard/server.py</code>.</p>
+<p><code>fast</code> und <code>state</code> werden nur gesendet, wenn sich etwas geändert hat. Die Liste aller API-Adressen steht am Anfang von <code>dashboard/api.py</code>.</p>
 <p>Die Seite selbst besteht aus <code>index.html</code>, <code>app.js</code>, <code>i18n.js</code> und <code>style.css</code> unter <code>dashboard/static/</code>. Der Server liest sie bei jeder Anfrage neu: Änderungen an der Oberfläche brauchen nur ein Neuladen, Änderungen an Python einen Neustart. Eine neue Seite kann deshalb auf einen älteren Server treffen, und <code>app.js</code> muss mit fehlenden Feldern zurechtkommen.</p>
 <p>Die Entwickler-Seite (<code>devtools.py</code>, <code>dev.html</code>, <code>dev.js</code>) ist ein eigener Server auf dem nächsten Port. Sie ist ab Werk aus.</p>
     </section>
