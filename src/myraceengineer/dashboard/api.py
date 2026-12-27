@@ -347,7 +347,9 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     fits = not ids or applies(cfg, ids)
     known = live.get("race_length") if fits else None  # die Länge eines anderen Rennens hilft nicht
     total = cfg["race_minutes"] * 60 or known
-    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "stints": [{**asdict(x), "me": same(x.driver, cfg["me"])} for x in plan(cfg, total)]}
+    tank = live.get("tank_time") if fits and cfg["stint_by"] == "fuel" else None
+    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank,
+            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, cfg["me"])} for x in plan(cfg, total, tank)]}
 
 
 @route("GET", "update")

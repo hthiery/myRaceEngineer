@@ -1,4 +1,5 @@
 import json
+import math
 import urllib.request
 
 import pytest
@@ -12,6 +13,7 @@ from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, vali
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
+from myraceengineer.watchers.fuel import tank_time, time_to_empty
 from myraceengineer.watchers.stints import StintWatcher, plan
 
 CFG = {**DEFAULTS["stints"], "enabled": True, "drivers": ["Ingo R", "Heiko T"], "me": "Ingo R", "stint_minutes": 45}
@@ -97,11 +99,73 @@ def test_plan_is_told_once_in_a_race_by_laps():
     assert [e.kind for e in said] == ["plan"]
 
 
+FUEL = {**CFG, "stint_by": "fuel", "change_minutes": [10]}  # feste Wechsel zählen dann nicht
+
+
+def test_plan_by_tank():
+    assert times(FUEL, 7200) == [("Ingo R", 0), ("Heiko T", 45), ("Ingo R", 90)]  # Verbrauch unbekannt: die Schätzung
+    assert [(s.driver, s.start) for s in plan(FUEL, 7200, 3000)] == [("Ingo R", 0), ("Heiko T", 3000), ("Ingo R", 6000)]
+    assert [s.start for s in plan({**FUEL, "drivers": []}, 7200, 3000)] == [0, 3000, 6000]
+    assert [s.start for s in plan(FUEL, 6050, 3000)] == [0, 3000, 6000]  # leer ist leer, auch kurz vor dem Ziel
+    assert [(s.driver, s.start) for s in plan({**FUEL, "stops": 3}, 7200, 3000)] == [("Ingo R", 0), ("Heiko T", 1800), ("Ingo R", 3600), ("Heiko T", 5400)]
+
+
+def test_time_to_empty():
+    fuel = {"laps_left": 5.5, "to_add": None}
+    assert time_to_empty(fuel, 0.5, 100.0) == 450 and time_to_empty({**fuel, "laps_left": 1.1}, 0.0, 100.0) == 100
+    assert time_to_empty({**fuel, "to_add": 0.0}, 0.5, 100.0) == math.inf and time_to_empty({**fuel, "laps_left": None}, 0.5, 100.0) is None
+    assert tank_time(60.0, 2.5, 100.0) == 2300 and tank_time(None, 2.5, 100.0) is None
+
+
+def drive(cfg, tank=3000, saved=0, pit_at=(), until=7200, driving=True):
+    """Rennen, in dem der Fahrer mit jeder Tankfüllung saved s weiter kommt als gedacht."""
+    watcher, said, full_at = StintWatcher(), [], 0
+    for t in range(0, until, 10):
+        in_pits = any(p <= t < p + 30 for p in pit_at)
+        full_at = t if in_pits else full_at
+        left = max(0, full_at + tank + saved - t) if driving else None
+        said += [(t, e) for e in watcher.update(cfg, t, 7200, 100.0, in_pits, driving, tank_s=tank, left_s=left)]
+    return watcher, said
+
+
+def test_change_moves_with_the_fuel_left():
+    assert kinds(drive(FUEL, until=2990)[1]) == [(0, "plan"), (2700, "soon"), (2900, "box")]
+    assert kinds(drive(FUEL, saved=200, until=3190)[1]) == [(0, "plan"), (2900, "soon"), (3100, "box")]
+    assert kinds(drive({**FUEL, "me": "Heiko T"}, driving=False, until=3000)[1]) == [(0, "plan"), (2400, "heads_up"), (2600, "ready")]
+    watcher, said = drive(FUEL, saved=200, pit_at=[3150], until=6200)
+    assert [(r["driver"], r["start"], r["state"]) for r in watcher.view["rows"]] == [("Ingo R", 0, "done"), ("Heiko T", 3150, "now"), ("Ingo R", 6370, "next")]
+    assert kinds(said)[3:] == [(6070, "soon")]  # nichts direkt nach dem Stopp
+
+
+def test_early_repair_is_no_change_and_refuelling_moves_it():
+    watcher, said = drive(FUEL, pit_at=[600], until=3500)
+    assert [r["state"] for r in watcher.view["rows"]] == ["now", "next", "later"] and kinds(said) == [(0, "plan"), (3320, "soon")]
+
+
+def test_stops_for_fuel_only_are_left_to_the_pit_callouts():
+    assert drive({**FUEL, "drivers": []}, pit_at=[2950, 5900])[1] == []
+    double = {**FUEL, "drivers": ["Ingo R", "Ingo R", "Heiko T"]}
+    watcher, said = drive(double, pit_at=[2950], until=5000)
+    assert kinds(said) == [(0, "plan")] and [r["driver"] for r in watcher.view["rows"]] == ["Ingo R", "Ingo R", "Heiko T"]
+    assert kinds(drive({**FUEL, "drivers": [], "stops": 3}, until=1790)[1])[1:] == [(1500, "soon"), (1700, "box")]  # der zusätzliche Pflichtstopp schon
+
+
+def test_more_stops_than_tanks_share_the_race_evenly():
+    watcher, _ = drive({**FUEL, "stops": 3}, pit_at=[1750], until=1900)
+    assert [(r["driver"], round(r["start"])) for r in watcher.view["rows"]] == [("Ingo R", 0), ("Heiko T", 1750), ("Ingo R", 3567), ("Heiko T", 5383)]
+
+
+def test_joining_late_by_tank():
+    watcher = StintWatcher()
+    assert watcher.update(FUEL, 4000, 7200, 100.0, False, True, tank_s=3000, left_s=1500) == []
+    assert [(r["start"], r["state"]) for r in watcher.view["rows"]] == [(0, "done"), (3000, "now"), (5500, "next")]
+
+
 def test_settings():
     st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "me": "Ingo R", "change_minutes": [90, 45, 45]}})["stints"]
     assert st["drivers"] == ["Ingo R", "Heiko T"] and st["me"] == "Ingo R" and st["change_minutes"] == [45, 90] and not st["enabled"]
     assert validate({"stints": {"drivers": ["A"], "me": "B"}})["stints"]["me"] == ""
-    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"enabled": 1}):
+    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"enabled": 1}):
         with pytest.raises(SettingsError):
             validate({"stints": bad})
 

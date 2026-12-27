@@ -180,6 +180,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "enabled": False,
     "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
     "me": "",  # welcher davon du bist
+    "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
     "change_minutes": [],  # feste Wechsel in Minuten seit dem Start, statt gleich langer Stints
     "stops": 0,  # Pflichtstopps; gibt es weniger Fahrerwechsel, kommen Stopps dazu
@@ -407,6 +408,8 @@ def _check_stints(s: dict) -> None:
     s["me"] = " ".join(s["me"].split())
     if s["me"] not in s["drivers"]:
         s["me"] = ""  # aus der Liste entfernt
+    if s["stint_by"] not in ("time", "fuel"):
+        raise SettingsError("stints.stint_by: time oder fuel")
     if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:
         raise SettingsError(f"stints.change_minutes: Liste mit höchstens {MAX_STINTS} Zahlen erwartet")
     s["change_minutes"] = sorted({_int(x, "stints.change_minutes", 1, 2880) for x in s["change_minutes"]})

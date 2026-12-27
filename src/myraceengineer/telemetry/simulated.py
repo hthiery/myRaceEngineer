@@ -676,7 +676,7 @@ class SimulatedSource:
             "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
             "grid_position": grid, "grid_class_position": class_grid,
             "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
-            "fuel_level": round(self._fuel_now, 2),
+            "fuel_level": round(self._fuel_now, 2), "tank": PIT_TANK,
             "laps_total": self._laps if race and self._race_seconds is None else None,
             "time_total": self._race_seconds and self._race_seconds + self._race_before,
             "race_time_total": self._race_seconds and self._race_seconds + self._race_before if race else None,

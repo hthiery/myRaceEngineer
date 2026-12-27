@@ -1760,6 +1760,8 @@ function fillStints(st) {
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
+  field("stints.stint_by").value = st.stint_by;
+  showStintBy();
   previewStints();
 }
 const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -1769,9 +1771,16 @@ function fillStintNames(me) {
   field("stints.me").value = names.includes(me) ? me : "";
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), drivers: stintNames(), me: field("stints.me").value,
+  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(), me: field("stints.me").value,
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
+}
+/** Nach Tankfüllung ist die Länge nur eine Schätzung, und feste Wechsel gibt es nicht. */
+function showStintBy() {
+  const fuel = field("stints.stint_by").value === "fuel", label = document.getElementById("sp-minutes");
+  label.dataset.i18n = fuel ? "sp.estimate" : "sp.minutes";
+  label.textContent = t(label.dataset.i18n);
+  field("stints.change_minutes").closest("label").hidden = fuel;
 }
 let stintTimer, stintRequest;
 /** Der Server rechnet: so zeigt die Vorschau genau den Plan, der im Rennen gilt. */
@@ -1787,11 +1796,13 @@ async function previewStints() {
   take.textContent = t("sp.eventTake").replace("{id}", take.dataset.id);
   note.textContent = problem || (data.event_fits === false ? t("sp.eventOther") :!Number(field("stints.race_minutes").value) && !data.race_length ? t("sp.noLength") : !rows.length ? t("sp.nothing")
     : !Number(field("stints.race_minutes").value) ? t("sp.fromSim").replace("{t}", fmtHours(data.race_length)) : "");
+  if (!problem && rows.length && data.tank_time) note.textContent += ` ${t("sp.tank").replace("{m}", Math.round(data.tank_time / 60))}`;
   note.className = problem ? "error-text" : "muted";
   document.getElementById("sp-rows").replaceChildren(...rows.map((r) => el("tr", { class: r.me ? "row-ref" : "" }, [
     el("td", { class: "num", text: fmtHours(r.start) }), el("td", { class: "num", text: fmtHours(r.end) }), el("td", { text: r.driver || "–" })])));
 }
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
+  if (e.target === field("stints.stint_by")) showStintBy();
   if (e.target === field("stints.drivers")) fillStintNames(field("stints.me").value);
   clearTimeout(stintTimer);
   stintTimer = setTimeout(previewStints, 250);

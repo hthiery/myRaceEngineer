@@ -16,6 +16,7 @@ from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, eff
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
+from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.rivals import to_lap
 from myraceengineer.watchers.session_end import SessionEndWatcher
 from myraceengineer.watchers.stints import applies
@@ -77,6 +78,8 @@ class LiveController:
         self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
         self.race_length: float | None = None  # s, auch schon im Training bekannt; für die Vorschau des Stintplans
+        self.tank_time: float | None = None  # s, so lange reicht ein voller Tank
+        self._usual: tuple[float | None, float | None] | None = None  # Verbrauch und Rundenzeit früherer Sessions
         self.event_ids: list[int] = []  # Nummern des iRacing-Events, die des eigenen Splits zuerst
 
     # --- Start / Ende --------------------------------------------------------------
@@ -141,7 +144,7 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
-            "race_length": self.race_length, "event_ids": self.event_ids,
+            "race_length": self.race_length, "event_ids": self.event_ids, "tank_time": self.tank_time,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -159,7 +162,8 @@ class LiveController:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         self.race_length = raw.get("race_time_total") or self.race_length
         self.event_ids = raw.get("event_ids") or []
-        self.session.update_stints(raw, driving=True)
+        self.tank_time = self._tank_time(raw)
+        self.session.update_stints(raw, driving=True, tank_s=self.tank_time)
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
         self.engineer.set_incident_rules(
             penalties.rules(limits, self.store.get()["engineer"]) if briefing.is_race(self.session_type) else None,
@@ -226,6 +230,12 @@ class LiveController:
             best = pb["lap_time"] if pb else None
         return best * 1.02 if best else None
 
+    def _tank_time(self, raw: dict) -> float | None:
+        if self._usual is None:
+            self._usual = self._fuel_per_lap(), self._lap_time()  # liest Dateien, deshalb nur einmal
+        fuel = self.session.fuel
+        return tank_time(raw.get("tank"), fuel.per_lap or self._usual[0], fuel.lap_time or self._usual[1])
+
     # --- Modus -----------------------------------------------------------------------
 
     def set_session_type(self, session_type: str | None) -> None:
@@ -252,7 +262,8 @@ class LiveController:
             self.set_session_type(raw["session_type"])
         self.race_length = raw.get("race_time_total") or self.race_length
         self.event_ids = raw.get("event_ids") or []
-        self.session.update_stints(raw, driving=False)
+        self.tank_time = self._tank_time(raw)
+        self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
         self.learn_friends()
 
     def _stints_apply(self, raw: dict) -> bool:

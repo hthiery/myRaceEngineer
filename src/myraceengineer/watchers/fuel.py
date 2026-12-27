@@ -70,6 +70,23 @@ class FuelTracker:
         return sum(self.lap_times) / len(self.lap_times) if self.lap_times else None
 
 
+def tank_time(tank: float | None, per_lap: float | None, lap_time: float | None) -> float | None:
+    """So viele Sekunden reicht ein voller Tank, in ganzen Runden."""
+    if not tank or not per_lap or not lap_time:
+        return None
+    return max(1, math.floor(tank / per_lap - RESERVE_LAPS)) * lap_time
+
+
+def time_to_empty(fuel: dict | None, lap_dist_pct: float, lap_time: float | None) -> float | None:
+    """Sekunden bis zum Ende der letzten Runde, für die der Sprit reicht; inf = bis ins Ziel. fuel: FuelTracker.status()."""
+    if fuel is None or fuel["laps_left"] is None or not lap_time:
+        return None
+    if fuel["to_add"] is not None and fuel["to_add"] <= 0:
+        return math.inf
+    rest = 1.0 - lap_dist_pct
+    return (rest + max(0, math.floor(fuel["laps_left"] - rest - RESERVE_LAPS))) * lap_time
+
+
 def fuel_used(lap: Lap) -> float | None:
     """Verbrauch einer vollständigen Runde ohne Box; None bei Nachtanken oder fehlenden Daten."""
     if not lap.samples or lap.pit or not lap.complete:

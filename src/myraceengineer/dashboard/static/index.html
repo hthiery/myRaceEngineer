@@ -961,7 +961,8 @@
                 </div>
               </div>
               <div class="form-grid">
-                <label><span data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
+                <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
+                <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
                 <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
                 <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
                 <label><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>

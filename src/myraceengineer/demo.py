@@ -76,7 +76,7 @@ def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, l
     change = (raw["time_total"] - raw["time_remain"] + laps * lap) / 60
     mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
     me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
-    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0}
+    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time"}
 
 
 class _Run:

@@ -261,6 +261,7 @@ class IRacingSource:
             "field_size": len(drivers) or None,
             "class_size": sum(1 for d in drivers if d.get("CarClassID") == my_class) or None,
             "fuel_level": _opt_float(ir["FuelLevel"]),
+            "tank": _tank(driver_info),
             "laps_total": _session_laps(session.get("SessionLaps")),
             "time_total": _session_seconds(session.get("SessionTime")),
             "race_time_total": next((_session_seconds(x.get("SessionTime")) for x in sessions if "race" in str(x.get("SessionType")).lower()), None),
@@ -311,7 +312,6 @@ class IRacingSource:
         if not self.connected:
             return None
         driver_info = ir["DriverInfo"] or {}
-        tank, share = _positive(driver_info.get("DriverCarFuelMaxLtr")), _positive(driver_info.get("DriverCarMaxFuelPct"))
         warnings = _to_int(_safe(lambda: ir["EngineWarnings"]))
         return {
             "limit": _parse_speed((ir["WeekendInfo"] or {}).get("TrackPitSpeedLimit")),
@@ -320,7 +320,7 @@ class IRacingSource:
             "in_stall": bool(_safe(lambda: ir["PlayerCarInPitStall"])),
             "service": bool(_safe(lambda: ir["PitstopActive"])),
             "stall_pct": _opt_float(driver_info.get("DriverPitTrkPct")),
-            "tank": tank * (share or 1.0) if tank else None,
+            "tank": _tank(driver_info),
             "work": _to_int(_safe(lambda: ir["PitSvFlags"])),  # irsdk_PitSvFlags: was noch zu tun ist
             "fuel_add": _opt_float(_safe(lambda: ir["PitSvFuel"])),  # l, die getankt werden sollen
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
@@ -423,6 +423,12 @@ def _remaining(value, unlimited: float) -> float | None:
 def _remaining_int(value, unlimited: int) -> int | None:
     v = _remaining(value, unlimited)
     return int(v) if v is not None else None
+
+
+def _tank(driver_info: dict) -> float | None:
+    """Tankgröße in l, mit der Begrenzung der Serie."""
+    tank, share = _positive(driver_info.get("DriverCarFuelMaxLtr")), _positive(driver_info.get("DriverCarMaxFuelPct"))
+    return tank * (share or 1.0) if tank else None
 
 
 def _to_int(value) -> int | None:

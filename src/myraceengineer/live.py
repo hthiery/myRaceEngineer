@@ -19,7 +19,7 @@ from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
-from myraceengineer.watchers.fuel import FuelTracker
+from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
@@ -368,8 +368,9 @@ class LiveSession:
                 self._race_total = info.get("time_total"), info.get("laps_total")
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
-    def update_stints(self, info: dict, driving: bool) -> None:
-        """Stintplan fortschreiben, einmal pro Sekunde; auch wenn ein Teamkollege fährt (driving = False)."""
+    def update_stints(self, info: dict, driving: bool, tank_s: float | None = None) -> None:
+        """Stintplan fortschreiben, einmal pro Sekunde; auch wenn ein Teamkollege fährt (driving = False).
+        tank_s: so lange reicht ein voller Tank."""
         with self._lock:
             state, now = info.get("state"), info.get("time")
             if not self.race or now is None or state is not None and state > RACING:
@@ -385,11 +386,13 @@ class LiveSession:
                 t = max(0.0, total - remain) if remain is not None and running else t
             elif info.get("laps_total") and lap_time:
                 total = info["laps_total"] * lap_time
+            s = self._last if driving else None  # den Tankinhalt kennt nur, wer selbst fährt
+            left = time_to_empty(self.fuel.status(s), s.lap_dist_pct, lap_time) if s is not None else None
             cfg = self.watch_cfg["stints"]
             if not applies(cfg, info.get("event_ids") or ()):  # Plan für ein anderes Event
                 cfg = {**cfg, "enabled": False}
             events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
-                                        info.get("car_driver") or "", running)
+                                        info.get("car_driver") or "", running, tank_s, left)
             if self.engineer is not None:
                 self.engineer.on_stints(events)
 
