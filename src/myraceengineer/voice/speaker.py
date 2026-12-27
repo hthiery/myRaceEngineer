@@ -213,7 +213,7 @@ class _QueueSpeaker:
                 self.on_air = False
                 self._queue.task_done()
 
-    def wait_idle(self, timeout: float = 30.0) -> bool:
+    def wait_idle(self, timeout: float = 120.0) -> bool:
         """Warten, bis alle eingereihten Ansagen gesprochen oder verworfen sind."""
         end = time.monotonic() + timeout
         while self._queue.unfinished_tasks and time.monotonic() < end:

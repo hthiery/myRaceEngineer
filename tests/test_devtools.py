@@ -1,6 +1,7 @@
 import json
 import os
 import socket
+import struct
 import threading
 import time
 import urllib.error
@@ -357,3 +358,17 @@ def test_live_view_knows_whether_voice_is_enabled(runtime):
     for enabled in (True, False):
         runtime.store.update({"voice": {"enabled": enabled}})
         assert runtime.snapshot()["voice"] is enabled
+
+
+def test_a_closed_browser_leaves_no_error(runtime, capfd):
+    """Wer die Seite schließt oder neu lädt, bevor die Antwort da ist, soll das Protokoll nicht füllen."""
+    server = runtime.open_dashboard("127.0.0.1", 0)
+    try:
+        for _ in range(5):
+            with socket.create_connection(("127.0.0.1", server.port)) as s:
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii" if os.name == "posix" else "hh", 1, 0))
+                s.sendall(b"GET /app.js HTTP/1.1\r\nHost: x\r\n\r\n" * 20)
+        time.sleep(0.3)
+    finally:
+        runtime.close_dashboard()
+    assert "Traceback" not in capfd.readouterr().err
