@@ -20,7 +20,7 @@ from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
 from myraceengineer.watchers.fuel import FuelTracker
-from myraceengineer.watchers.gaps import CarState, GapTracker, Traffic, best_lap_ranking
+from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
 from myraceengineer.watchers.progress import ProgressWatcher
@@ -218,7 +218,8 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(near, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
-                    self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind)
+                    self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind,
+                                          close_ahead=self._with_nickname(events.close_ahead, cars))
                     self.engineer.on_traffic(self._with_nicknames(events.traffic, cars))
                     self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
                 self._announce_ranking(events.line)
@@ -241,6 +242,11 @@ class LiveSession:
             self._rejoined = s.session_time
         spoken = "rejoin" in self.engineer.callouts and 0 <= s.session_time - self._rejoined < REJOIN_QUIET_S
         self.gaps.told = self.rejoin.told if spoken else set()
+
+    def _with_nickname(self, gap: Gap | None, cars: list[CarState]) -> Gap | None:
+        car = next((c for c in cars if gap is not None and c.idx == gap.idx), None)
+        friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name}) if car is not None else None
+        return replace(gap, nickname=friends.short_name(friend, gap.name)) if gap is not None and friend else gap
 
     def _with_nicknames(self, traffic: list[tuple[str, Traffic]], cars: list[CarState]) -> list[tuple[str, Traffic]]:
         """Freunde heißen in der Ansage so, wie sie in der Freundesliste stehen."""

@@ -923,8 +923,8 @@ class RaceEngineer:
             parts.append(address(t["brief_end"], self.driver, end=True))
         return " ".join(parts)
 
-    def on_gaps(self, status: dict | None, line: bool = False, close_behind=None) -> None:
-        """Abstände: nach jeder eigenen Linienüberfahrt im Rennen, und wenn jemand dicht auffährt."""
+    def on_gaps(self, status: dict | None, line: bool = False, close_behind=None, close_ahead=None) -> None:
+        """Abstände: nach jeder eigenen Linienüberfahrt im Rennen, wenn jemand dicht auffährt und wenn du den Vordermann einholst."""
         if "gaps" not in self.callouts or status is None:
             return
         t = self._t
@@ -933,6 +933,10 @@ class RaceEngineer:
             text = (t["close_behind_race"].format(gap=num(close_behind.gap, 1, self.lang))
                     if status["race"] else t["close_behind"])
             self._say(text, PRIO_CLOSE, "gap")
+        if close_ahead is not None and status["race"] and not line:  # an der Linie kommt der Abstand ohnehin
+            name = sayable_name(close_ahead.nickname) or spoken_name(close_ahead.name)
+            self._say(t["close_ahead" + ("" if name else "_nn")].format(name=name, gap=num(close_ahead.gap, 1, self.lang)),
+                      PRIO_GAP, "gap", ttl=5)
         if not (line and status["race"]):
             return
         parts = [t["gap_pos"].format(p=status["position"])] if status.get("position") else []
