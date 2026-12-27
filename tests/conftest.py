@@ -1,4 +1,5 @@
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -16,6 +17,22 @@ def recorded_session(tmp_path):
     for s in src.samples():
         live.process(s)
     return tmp_path, rec.path.name, live
+
+
+@pytest.fixture(autouse=True)
+def own_folders(tmp_path_factory, monkeypatch):
+    """Tests lesen und schreiben nie die echten Einstellungen und Daten, auch wenn sie keinen Ordner angeben."""
+    from myraceengineer import folders
+
+    base = tmp_path_factory.mktemp("rechner")
+    (base / "home").mkdir()
+    (base / "work").mkdir()
+    monkeypatch.setattr(Path, "home", lambda: base / "home")
+    monkeypatch.setenv("LOCALAPPDATA", str(base / "local"))
+    for name in ("CONFIG", "DATA", "STATE", "CACHE"):
+        monkeypatch.delenv(f"XDG_{name}_HOME", raising=False)
+    monkeypatch.setattr(folders, "_source_dir", lambda: None)  # sonst gilt data/ im Projektordner
+    monkeypatch.chdir(base / "work")
 
 
 @pytest.fixture(autouse=True)

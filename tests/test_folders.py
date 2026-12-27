@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,12 @@ def fill(base):
 
 def content(base):
     return {p.relative_to(base).as_posix(): p.read_text() for p in base.rglob("*") if p.is_file()} if base.is_dir() else {}
+
+
+def test_tests_never_use_the_real_folders(tmp_path_factory, platform):
+    base = tmp_path_factory.getbasetemp()
+    assert all(getattr(resolve(), f.name).is_relative_to(base) for f in fields(Folders))
+    assert Path.cwd().is_relative_to(base) and folders._old_home().is_relative_to(base)
 
 
 def test_windows_keeps_everything_in_one_folder(home, tmp_path, monkeypatch):
