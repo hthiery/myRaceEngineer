@@ -147,14 +147,14 @@ def test_own_texts(monkeypatch):
     e = engineer_module.RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)))
     texts = ["Na super, die {nummer}!", "{name} {kaputt} {0}", "Aua."]
     e.configure(contact_texts=texts)
-    monkeypatch.setattr(engineer_module.random, "random", lambda: 0.0)
+    monkeypatch.setattr("random.random", lambda: 0.0)
     for _ in range(40):
         e.comment_contact(Verdict("hit", "", "9", "Kai Sommer2", 1), "dry")
     assert set(said) == {"Na super, die 9!", "Sommer {kaputt} {0}", "Aua."}
     assert all(a != b for a, b in zip(said, said[1:]))  # nie zweimal hintereinander dasselbe
     e.comment_contact(Verdict("own", "", "9", "Kai Sommer"), "dry")
     assert said[-1] == "Das war deiner. Mehr Abstand."  # eigene Texte nur bei fremder Schuld
-    monkeypatch.setattr(engineer_module.random, "random", lambda: 0.9)
+    monkeypatch.setattr("random.random", lambda: 0.9)
     e.comment_contact(Verdict("hit", "", "9", "Kai Sommer", 1), "dry")
     assert said[-1] == "Der ist dir hinten reingefahren. Weiter, Kopf runter."
 

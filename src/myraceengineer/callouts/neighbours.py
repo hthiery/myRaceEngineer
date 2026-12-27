@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from typing import Any
 
 from myraceengineer.callouts.base import PRIO_CLOSE, PRIO_GAP, PRIO_LAP, Announcer, spoken_name
 from myraceengineer.discord import sayable_name
 from myraceengineer.events import NeighbourPit
 from myraceengineer.phrases import num, speak_amount
-from myraceengineer.voice.speaker import Speaker
 
 RANKING_CLEAR_PCT = 0.06  # Rundenanteil: im Coaching muss bis zum nächsten Tipp so viel Zeit sein
 GAP_TREND_MIN = 0.05  # s pro Runde, darunter keine Trendansage
 
 
 class NeighbourCallouts(Announcer):
-    def __init__(self, speaker: Speaker, lang: str, callouts: Iterable[str], history: int) -> None:
-        super().__init__(speaker, lang, callouts, history)
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
         self._ranking_said: tuple | None = None  # zuletzt angesagte Wertung
 
     def _tip_soon(self, within: float) -> bool:
