@@ -166,6 +166,7 @@ def test_pronunciation():
     assert spoken("Qualifying beendet.", "de") == "Quollifeiing beendet." and spoken("Qualifying is over.", "en") == "Qualifying is over."
     assert spoken("Rote Flagge, Session unterbrochen! 2 Sessions.", "de") == "Rote Flagge, Seschen unterbrochen! 2 Seschens."
     assert spoken("Red flag, session stopped!", "en") == "Red flag, session stopped!"
+    assert spoken("in iRacing ein.", "de") == "in Ei-Rejssing ein." and spoken("in iRacing.", "en") == "in iRacing."
     assert spoken("Good luck, Ingo!", "en") == "Good luck, Ingo!"
 
 

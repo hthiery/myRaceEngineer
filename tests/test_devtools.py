@@ -135,8 +135,6 @@ def test_all_saved_values_are_listed(runtime):
 def test_demo_can_be_influenced(runtime):
     with pytest.raises(DevError):
         runtime.dev.simulate("incidents", 1)
-    with pytest.raises(DevError):
-        runtime.dev.button("ahead")
     runtime.dev.demo(True)
     wait_for(lambda: runtime.current is not None and runtime.current[0].last_sample is not None)
     before = runtime.current[0].last_sample.incidents or 0
@@ -162,6 +160,46 @@ def test_injected_car_catches_up(kind):
     count = len(source._opponents)
     source.inject("car", kind)
     assert len(source._opponents) == count + 1
+
+
+def test_typed_question_is_answered(runtime):
+    runtime.demo.start()
+    wait_for(lambda: runtime.current is not None and runtime.current[0].last_sample is not None)
+    got = runtime.dev.post("/api/hear", {"text": "Wie viel Sprit hab ich noch?"})
+    assert not got["example"] and got["heard"]["intents"] == ("fuel",) and got["heard"]["kind"] == "sure" and "{" not in got["text"]
+    wait_for(lambda: got["text"] in runtime.said)
+    for bad in (None, 5, " ", "x" * 201):
+        with pytest.raises(DevError):
+            runtime.dev.hear(bad)
+
+
+@pytest.mark.parametrize(("lang", "questions", "gone"), [
+    ("de", ("Wie viel Sprit?", "Welcher Platz?", "Wie war die letzte Runde?", "Wie lange noch?", "Wer ist vor mir?", "Wer ist hinter mir?", "Tipp für die nächste Kurve", "Wann ist Fahrerwechsel?"),
+     ("ans_fuel_level", "ans_no_data", "ans_no_position", "ans_no_lap", "ans_no_end", "ask_no_time", "ask_no_data", "ans_no_stint")),
+    ("en", ("How much fuel?", "What position?", "How was my last lap?"), ("ans_no_data", "ans_no_position", "ans_no_lap"))])
+def test_questions_and_buttons_work_without_a_demo(runtime, lang, questions, gone):
+    runtime.store.update({"voice": {"lang": lang}})
+    answers = [runtime.dev.hear(q) for q in questions]
+    assert all(a["example"] and a["heard"]["kind"] == "sure" for a in answers)
+    assert not {a["text"] for a in answers} & {phrases.TEXT[lang][key] for key in gone}, answers  # echte Werte
+    wait_for(lambda: answers[0]["text"] in runtime.said)
+    assert all(runtime.dev.button(action)["text"] for action in ("corner", "ahead", "behind", "quiet"))
+    assert runtime.press_button("ahead") is None and runtime.current is None and not runtime.snapshot()["connected"]  # am Lenkrad und im Dashboard bleibt es still
+
+
+def test_example_remembers_its_question(runtime):
+    assert runtime.dev.hear("Wie ist der Abstand?")["heard"]["kind"] == "ask"
+    assert runtime.dev.hear("hinten")["heard"] == {"kind": "sure", "intents": ("behind",), "confidence": 1.0}
+
+
+def test_page_names_every_intent():
+    import re
+    from importlib import resources
+
+    from myraceengineer.understanding import INTENTS
+
+    script = resources.files("myraceengineer.dashboard").joinpath("static", "dev.js").read_text(encoding="utf-8")
+    assert set(re.findall(r'(\w+): "', script[script.index("const INTENTS"):script.index("const SIMULATE")])) == set(INTENTS["de"])
 
 
 def test_log_keeps_whole_lines(capsys):

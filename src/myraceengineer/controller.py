@@ -11,11 +11,12 @@ from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
-from myraceengineer.live import LiveSession
+from myraceengineer.live import LiveSession, press
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
+from myraceengineer.understanding import Heard
 from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
@@ -207,9 +208,11 @@ class LiveController:
 
     def on_button(self, action: str) -> str:
         """Festgelegter Knopf: "corner", "ahead", "behind" oder "quiet"."""
-        if action == "quiet":
-            return self.session.toggle_quiet()
-        return self.ask_next_corner() if action == "corner" else self.session.ask_neighbour(action)
+        return press(self.session, action)
+
+    def on_spoken(self, text: str) -> tuple[Heard, str]:
+        """Gesprochene Frage oder Befehl, schon als Text."""
+        return self.session.on_spoken(text)
 
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,

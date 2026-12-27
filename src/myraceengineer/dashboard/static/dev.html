@@ -60,12 +60,17 @@
     </section>
     <section class="wide">
       <h2>Selbst auslösen</h2>
+      <p class="muted small">Läuft keine Session oder Demo, antwortet ein Beispielrennen mit erfundenen Werten.</p>
       <div id="dev-own"><div>
       <h3>Eigener Text</h3>
       <form class="row" id="dev-say"><input type="text" maxlength="500" aria-label="Eigener Text" required> <button class="btn">Ansagen</button></form>
       </div><div>
       <h3>Knopfdruck am Lenkrad</h3>
       <div class="row" id="dev-buttons"></div>
+      </div><div>
+      <h3>Frage an den Renningenieur</h3>
+      <form class="row" id="dev-hear"><input type="text" maxlength="200" aria-label="Frage oder Befehl" placeholder="Reicht der Sprit noch?" required> <button class="btn">Fragen</button></form>
+      <p class="muted small" id="dev-heard" role="status">Frei formuliert und in der Sprache der Ansagen. Vorstufe der Spracheingabe, noch ohne Mikrofon.</p>
       </div></div>
     </section>
     </div>

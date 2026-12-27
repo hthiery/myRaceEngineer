@@ -21,6 +21,7 @@ from myraceengineer.callouts.base import (
 from myraceengineer.callouts.coaching import CORNER_TIMINGS, MIN_CORNER_LOSS, SPEECH_CHARS_PER_S, CoachingCallouts
 from myraceengineer.callouts.friends import FriendCallouts
 from myraceengineer.callouts.pit import PitCallouts
+from myraceengineer.callouts.questions import QuestionCallouts
 from myraceengineer.callouts.race import RaceCallouts
 from myraceengineer.callouts.stints import StintCallouts
 from myraceengineer.callouts.incidents import IncidentCallouts
@@ -36,7 +37,8 @@ ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "co
 LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
 
 
-class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts):
+class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts,
+                   QuestionCallouts):
     def __init__(
         self,
         speaker: Speaker,

@@ -1,0 +1,168 @@
+"""Versteht frei formulierte Fragen und Befehle: "Reicht der Tank noch?" und "Wie viel Sprit?" meinen dasselbe.
+
+Jede Absicht hat Hinweise mit Gewicht. Im Satz gefundene Hinweise zählen zusammen; ähnlich geschriebene Wörter zählen etwas
+weniger, denn die Spracherkennung verhört sich. Klar Erkanntes gilt sofort, Unsicheres wird nachgefragt, geraten wird nie.
+Reine Textverarbeitung: Mikrofon, Sprachausgabe und Session kennt dieses Modul nicht.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+
+SURE = 0.85  # ab hier wird sofort geantwortet
+MAYBE = 0.5  # ab hier wird nachgefragt
+CLOSE = 0.72  # so nah am Besten kommt auch der Zweite infrage
+SIMILAR = 0.8  # so ähnlich muss ein verhörtes Wort sein
+SIMILAR_JOINED = 0.9  # zwei zusammengezogene Wörter ähneln leichter zufällig etwas
+MIN_FUZZY = 5  # Zeichen; kürzere Wörter müssen genau stimmen
+MAX_GAP = 2
+GAP_QUALITY = 0.95
+ANSWER_S = 12.0  # so lange gilt eine Rückfrage
+
+# Absicht -> Hinweise (Gewicht, Wendungen). Von einem Hinweis zählt die beste Wendung.
+# 2 = das Thema selbst, 1 = eindeutige Wendung, darunter nur ein Anhaltspunkt; 3 = geht dem Thema vor.
+Hints = tuple[tuple[float, tuple[str, ...]], ...]
+INTENTS: dict[str, dict[str, Hints]] = {
+    "de": {
+        "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
+                 (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken")),
+                 (0.3, ("reicht", "reichen", "liter", "wie weit", "verbrauch", "leer", "komme ich", "komm ich"))),
+        "position": ((2, ("platz", "position", "platzierung", "rang", "der wievielte", "die wievielte", "wievielter bin")),
+                     (1, ("wo bin ich", "wo liege ich", "wo stehe ich", "wo lieg ich", "wo steh ich", "wie liege ich", "wie stehe ich"))),
+        "last_lap": ((2, ("letzte runde", "letzten runde", "rundenzeit", "letzte zeit", "vorige runde")),
+                     (1, ("war die runde", "war meine runde", "meine zeit", "gute runde", "wie schnell war ich", "zeit gefahren", "das eine runde")),
+                     (0.6, ("wie schnell", "wie gut war")), (0.2, ("runde", "zeit", "war"))),
+        "time_left": ((1, ("wie lange noch", "wie lang noch", "restzeit", "restliche zeit", "runden noch", "noch runden", "ende des rennens", "zu ende", "zeit noch",
+                           "noch zeit", "minuten noch", "noch minuten", "bis zum ende", "bis zum ziel", "bis ins ziel", "wie lange geht", "wie lange dauert", "wann ist schluss", "wann ist ende", "rennen vorbei")),
+                      (0.3, ("noch", "übrig", "wie lange"))),
+        "ahead": ((2, ("vor mir", "vordermann", "vorne", "vorn", "voraus", "vor uns")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
+        "behind": ((2, ("hinter mir", "hintermann", "hinten", "hinter uns", "verfolger")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
+        "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
+        "stint": ((2, ("stint", "stintplan", "fahrerwechsel", "bin ich dran", "ich dran", "löst mich ab", "ablösung", "nächste fahrer", "nächster fahrer",
+                       "wer fährt als nächstes", "wer fährt danach", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
+        "quiet_on": ((2, ("funkstille", "ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
+                          "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),),
+        "quiet_off": ((3, ("wieder reden", "wieder sprechen", "wieder ansagen", "rede wieder", "red wieder", "sprich wieder", "melde dich wieder", "darfst wieder",
+                           "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
+                           "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),),
+        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
+    },
+    "en": {
+        "fuel": ((2, ("fuel", "gas", "petrol", "tank")), (4.5, ("do i need to refuel", "do i have to refuel", "need fuel", "need more fuel")),
+                 (0.3, ("enough", "litres", "liters", "gallons", "how far", "empty", "consumption", "make it"))),
+        "position": ((2, ("position", "place", "placed", "rank")), (1, ("where am i", "how am i doing"))),
+        "last_lap": ((2, ("last lap", "lap time", "laptime", "previous lap", "last time")), (1, ("was that lap", "was my lap", "my time")),
+                     (0.6, ("how fast", "how quick")), (0.2, ("lap", "time", "was"))),
+        "time_left": ((1, ("how long", "time left", "laps left", "time remaining", "laps remaining", "laps to go", "time to go", "many laps", "much time",
+                           "much longer", "race over", "until the end", "to the end", "to the finish")), (0.3, ("left", "remaining", "still"))),
+        "ahead": ((2, ("ahead", "in front", "front of me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
+        "behind": ((2, ("behind", "chasing me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
+        "corner": ((2, ("corner", "turn", "chicane", "braking point", "hairpin")), (0.3, ("next", "tip", "brake"))),
+        "stint": ((2, ("stint", "stint plan", "driver change", "driver swap", "am i up", "my turn", "takes over", "taking over", "next driver", "who drives next", "when do i get out", "do i get out",
+                       "who is driving next")), (0.6, ("box", "pit", "pit stop")), (0.2, ("when",))),
+        "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
+        "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
+                           "come back", "unmute")),),
+        "pit": ((3, ("refuel", "add fuel", "fill up", "fill the tank", "tyres", "tires", "tyre", "tire", "repair", "repairs", "windscreen", "windshield")),),
+    },
+}
+# Sagen nichts über den Inhalt und stehen sonst mitten in einer Wendung ("sei mal ruhig")
+FILLERS = {"de": frozenset(("mal", "nochmal", "denn", "eigentlich", "doch", "jetzt", "gerade", "grad", "eben", "äh", "ähm")),
+           "en": frozenset(("just", "now", "currently", "uh", "um", "please"))}
+YES = {"de": ("ja", "jawohl", "genau", "richtig", "stimmt", "jo", "jep", "korrekt", "bitte"), "en": ("yes", "yeah", "yep", "correct", "right", "exactly", "please")}
+NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen"), "en": ("no", "nope", "wrong", "never", "forget", "cancel")}
+
+
+@dataclass(frozen=True)
+class Heard:
+    """sure: genau eine Absicht. ask: ein oder zwei Vorschläge zum Nachfragen. no: Rückfrage verneint. unknown: nichts erkannt."""
+
+    kind: str
+    intents: tuple[str, ...] = ()
+    confidence: float = 0.0
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+(?:'[^\W_]+)?", text.replace("’", "'").casefold())
+
+
+def _alike(heard: str, wanted: str) -> float:
+    """1 = dasselbe Wort, sonst die Ähnlichkeit; 0 = ein anderes."""
+    if heard == wanted:
+        return 1.0
+    if len(heard) < MIN_FUZZY or len(wanted) < MIN_FUZZY:
+        return 0.0
+    if heard.startswith(wanted):  # "Spritstand", "Kurvenausgang"
+        return 1.0
+    ratio = SequenceMatcher(None, heard, wanted, autojunk=False).ratio()
+    return ratio if ratio >= SIMILAR else 0.0
+
+
+def _from(phrase: list[str], heard: list[str], start: int) -> float:
+    """Wendung ab diesem Wort; insgesamt dürfen MAX_GAP Wörter dazwischenstehen ("Runden sind es noch")."""
+    quality, at, skipped = _alike(heard[start], phrase[0]), start, 0
+    for wanted in phrase[1:]:
+        if not quality:
+            return 0.0
+        options = [(_alike(h, wanted), -gap) for gap, h in enumerate(heard[at + 1:at + 2 + MAX_GAP - skipped])]
+        found, gap = max(options, default=(0.0, 0))
+        quality, at, skipped = min(quality, found), at + 1 - gap, skipped - gap
+    return quality * (GAP_QUALITY if skipped else 1.0)
+
+
+def _find(phrase: list[str], heard: list[str]) -> float:
+    """Wie gut die Wendung im Satz vorkommt; die Erkennung trennt auch Zusammengesetztes ("Vorder Mann")."""
+    best = max((_from(phrase, heard, i) for i in range(len(heard))), default=0.0)
+    if len(phrase) == 1 and best < 1:
+        joined = max((_alike(a + b, phrase[0]) for a, b in zip(heard, heard[1:])), default=0.0)
+        best = max(best, joined if joined >= SIMILAR_JOINED else 0.0)
+    return best
+
+
+def rank(text: str, lang: str) -> list[tuple[str, float, float]]:
+    """Alle infrage kommenden Absichten, die beste zuerst: (Absicht, Punkte zum Vergleichen, Sicherheit 0 bis 1)."""
+    heard, found = [w for w in words(text) if w not in FILLERS[lang]], []
+    for intent, hints in INTENTS[lang].items():
+        hits = sorted(((weight * quality, min(1.0, weight) * quality) for weight, phrases in hints
+                       if (quality := max(_find(words(p), heard) for p in phrases))), reverse=True)
+        if hits:
+            found.append((intent, sum(points for points, _ in hits), min(1.0, hits[0][1] + 0.5 * sum(sure for _, sure in hits[1:]))))
+    return sorted(found, key=lambda x: -x[1])
+
+
+def understand(text: str, lang: str) -> Heard:
+    ranked = [r for r in rank(text, lang) if r[2] >= MAYBE]
+    if not ranked:
+        return Heard("unknown")
+    intent, points, confidence = ranked[0]
+    rivals = [r[0] for r in ranked[1:] if r[1] >= CLOSE * points]
+    if rivals:
+        return Heard("ask", (intent, rivals[0]), confidence)
+    return Heard("sure" if confidence >= SURE else "ask", (intent,), confidence)
+
+
+class Dialog:
+    """Merkt sich die letzte Rückfrage, damit "ja", "nein" oder eines der beiden Themen als Antwort genügt."""
+
+    def __init__(self) -> None:
+        self._asked: tuple[str, ...] = ()
+        self._until = 0.0
+
+    def hear(self, text: str, lang: str, now: float) -> Heard:
+        asked = self._asked if now < self._until else ()
+        self._asked = ()
+        said = words(text)
+        result = understand(text, lang)
+        if asked and result.kind != "sure":
+            if said and said[0] in NO[lang]:
+                return Heard("no")
+            named = [r[0] for r in rank(text, lang) if r[0] in asked]
+            if len(asked) == 1 and (named or (said and said[0] in YES[lang])):
+                return Heard("sure", asked, 1.0)
+            if len(named) == 1:
+                return Heard("sure", (named[0],), 1.0)
+        if result.kind == "ask":
+            self._asked, self._until = result.intents, now + ANSWER_S
+        return result

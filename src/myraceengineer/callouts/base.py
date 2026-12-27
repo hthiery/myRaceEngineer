@@ -68,7 +68,10 @@ class Announcer:
 
     def toggle_quiet(self) -> str:
         """Funkstille an oder aus; gilt bis zum Ende der Session."""
-        self.quiet = not self.quiet
+        return self.set_quiet(not self.quiet)
+
+    def set_quiet(self, quiet: bool) -> str:
+        self.quiet = quiet
         if self.quiet and (drop := getattr(self.speaker, "drop_below", None)):
             drop(PRIO_PIT)  # was noch wartet, käme sonst danach
         text = self._t["quiet_on" if self.quiet else "quiet_off"]

@@ -86,6 +86,35 @@ def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, l
     return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
 
 
+EXAMPLE_LAPS = 3.4  # so weit ist das Beispielrennen: Bestzeit, Verbrauch, Abstände und Vergleich sind da
+
+
+def example_session(settings: dict) -> LiveSession:
+    """Stehengebliebenes Beispielrennen, in einem Zug durchgerechnet; spricht nicht und ändert sich nicht mehr."""
+    source = SimulatedSource(**{**RACE, "rain": False}, seed=1, realtime=False)
+    info = source.session_info()
+    session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=make_engineer(settings, info))
+    session.stints.override = demo_stints(source, session, settings, EXAMPLE_LAPS + 2)
+    source.rivals = session.rivals
+    session.race = True
+    last = float("-inf")
+    try:
+        for s in source.samples():
+            session.process(s)
+            if s.session_time - last >= 0.25:
+                last = s.session_time
+                if (cars := source.cars()) is not None:
+                    session.update_cars(*cars)
+                raw = source.briefing_info()
+                session.update_car_state(raw)
+                session.update_stints(raw, driving=True)
+            if s.lap + s.lap_dist_pct >= EXAMPLE_LAPS + 1:
+                break
+    finally:
+        source.close()
+    return session
+
+
 class _Run:
     def __init__(self, track: str | None = None, scenario: str = FULL_RACE) -> None:
         self.scenario = scenario
