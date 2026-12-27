@@ -159,6 +159,7 @@ def test_recorded_through_feed(tmp_path):
 
         def on_briefing_info(self, info): pass
         def set_session_type(self, kind): pass
+        def learn_friends(self): pass
 
     for _ in feed(src, session, Controller()):
         pass
