@@ -965,12 +965,15 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #live-stints-rows li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #live-stints-rows .is-now { color: var(--text-primary); }
 #live-stints-rows .is-me { font-weight: 600; }
-.stint-drivers textarea { width: 100%; resize: vertical; }
-.stint-drivers > div { align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.stint-drivers > div > p { margin: 0; }
 #set-profile { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 #pf-note { margin: 8px 0 0; }
 #pf-take { margin-top: 8px; }
+.stint-drivers { display: flex; flex-direction: column; gap: 6px; }
+.stint-drivers p { margin: 0; }
+#sp-drivers { max-height: 24vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+#sp-drivers li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+#sp-drivers label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+#sp-drivers .btn-move { flex: none; }
 .stint-table { max-height: 46vh; overflow-y: auto; }
 .stint-table :is(th, td) { text-align: left; }
 .stint-table :is(th, td) { padding: 3px 6px; }

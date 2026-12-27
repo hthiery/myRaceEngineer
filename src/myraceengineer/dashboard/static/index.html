@@ -958,13 +958,11 @@
           <div class="set-cols">
             <div class="set-col">
               <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
-              <div class="stint-drivers form-grid">
-                <label><span data-i18n="sp.drivers"></span><textarea name="stints.drivers" rows="6" spellcheck="false"></textarea></label>
-                <div>
-                  <p id="sp-me" role="status"></p>
-                  <button type="button" class="btn" id="sp-team" data-i18n="sp.team" data-i18n-title="sp.teamHint"></button>
-                  <p class="muted small" data-i18n="sp.driversHint"></p>
-                </div>
+              <div class="stint-drivers" role="group" aria-labelledby="sp-drivers-title">
+                <h3 id="sp-drivers-title" data-i18n="sp.drivers"></h3>
+                <ul id="sp-drivers"></ul>
+                <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/friends" data-i18n="set.tabFriends"></a></p>
+                <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
               </div>
               <div class="form-grid">
                 <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>

@@ -1591,6 +1591,7 @@ function showSettingsTab(name, focus = false) {
   const tab = usable.find((x) => x.dataset.settingsTab === (wanted ? "integrations" : name))
     || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
   selectTab(settingsTabs, tab);
+  if (tab.dataset.settingsTab === "stints" && settingsUI.data?.settings.stints) fillStintNames();  // Freunde oder Profil gerade geändert
   const inside = tab.dataset.settingsTab === "integrations";
   if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${inside ? integration.dataset.integrationTab : tab.dataset.settingsTab}`);
   if (inside) loadIracing();
@@ -1778,8 +1779,7 @@ function fillStints(st) {
   for (const input of document.querySelectorAll("#set-panel-stints :is(input, select, textarea)")) input.disabled = !st;
   if (!st) return;
   field("stints.enabled").checked = st.enabled;
-  field("stints.drivers").value = st.drivers.join("\n");
-  fillStintNames();
+  fillStintNames([...new Set(st.drivers)]);
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
@@ -1788,8 +1788,29 @@ function fillStints(st) {
   setOwnStints(!!st.rows?.length);
   previewStints();
 }
-const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
-function fillStintNames() {
+const stintNames = () => [...document.querySelectorAll("#sp-drivers input:checked")].map((input) => input.value);
+const plainName = (name) => name.trim().replace(/\s+/g, " ").replace(/\d+$/, "").toLowerCase();  // iRacing nummeriert Namensvettern
+/** Zur Wahl stehen du selbst, die Teammitglieder aus der Freundesliste und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
+function fillStintNames(chosen = stintNames()) {
+  const me = field("profile.name").value.trim().replace(/\s+/g, " "), isMe = (name) => !!me && plainName(name) === plainName(me);
+  const team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name.replace(/\s+/g, " "));
+  const others = [...(me && !chosen.some(isMe) ? [me] : []), ...team].filter((name) => !chosen.includes(name));
+  const row = (name, checked) => {
+    const input = el("input", { type: "checkbox", value: name, checked });
+    const button = (text, label, step) => el("button", { type: "button", class: "btn btn-move", text, title: t(label), "aria-label": `${t(label)}: ${name}`, onclick: () => {
+      const names = stintNames(), at = names.indexOf(name);
+      names.splice(at + step, 0, ...names.splice(at, 1));
+      fillStintNames(names);
+      const moved = [...document.querySelectorAll("#sp-drivers li")][at + step].querySelectorAll("button");
+      (moved[step < 0 ? 0 : 1].disabled ? moved[step < 0 ? 1 : 0] : moved[step < 0 ? 0 : 1]).focus();
+      previewStints();
+    } });
+    const at = chosen.indexOf(name), up = button("↑", "sp.up", -1), down = button("↓", "sp.down", 1);
+    up.disabled = at === 0;
+    down.disabled = at === chosen.length - 1;
+    return el("li", {}, [el("label", {}, [input, el("span", { text: name }), isMe(name) ? el("span", { class: "muted small", text: t("sp.isYou") }) : ""]), ...(checked ? [up, down] : [])]);
+  };
+  document.getElementById("sp-drivers").replaceChildren(...chosen.map((name) => row(name, true)), ...[...new Set(others)].map((name) => row(name, false)));
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
@@ -1877,12 +1898,7 @@ async function previewStints() {
   try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
   if (request !== stintRequest) return;
   const rows = data?.stints ?? [];
-  if (!problem) {
-    const own = settingsUI.data.settings.profile?.name || settingsUI.data.settings.voice.driver;
-    document.getElementById("sp-me").replaceChildren(...(data.me ? [t("sp.you").replace("{name}", () => data.me)] : own ? [t("sp.notListed").replace("{name}", () => own)]
-      : [t("sp.whoAreYou"), " ", el("a", { href: "#settings/voice", text: t("set.tabVoice") })]));
-  }
-  document.getElementById("sp-me").dataset.listed = data?.me ?? "";
+  if (!problem) document.getElementById("sp-me").hidden = !!(data.me || field("profile.name").value.trim());
   const take = document.getElementById("sp-event");
   take.hidden = !data?.event_id || data.event_fits && Number(field("stints.event_id").value) > 0;
   take.dataset.id = data?.event_id ?? "";
@@ -1915,7 +1931,11 @@ function ownStintsNote(rows, total) {
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target.closest("#sp-rows")) setOwnStints(true);
   if (e.target === field("stints.stint_by")) showStintBy();
-  if (e.target === field("stints.drivers")) fillStintNames();
+  if (e.target.closest("#sp-drivers")) {
+    const name = e.target.value;
+    fillStintNames();
+    [...document.querySelectorAll("#sp-drivers input")].find((input) => input.value === name)?.focus();
+  }
   clearTimeout(stintTimer);
   stintTimer = setTimeout(previewStints, 250);
 });
@@ -1933,18 +1953,13 @@ document.getElementById("sp-auto").addEventListener("click", () => {
   previewStints();
   document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
 });
+for (const link of document.querySelectorAll("#set-panel-stints a[href^='#settings/']")) link.addEventListener("click", (e) => {
+  e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
+  showSettingsTab(link.hash.split("/")[1]);
+});
 document.getElementById("sp-event").addEventListener("click", (e) => {
   field("stints.event_id").value = e.currentTarget.dataset.id;
   field("stints.event_id").focus();  // der Knopf verschwindet gleich
-  previewStints();
-});
-document.getElementById("sp-team").addEventListener("click", () => {
-  const names = stintNames(), team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name);
-  const me = settingsUI.data.settings.profile?.name;
-  if (me && !document.getElementById("sp-me").dataset.listed) team.unshift(me);
-  field("stints.drivers").value = [...names, ...team.filter((x) => !names.includes(x))].join("\n");
-  fillStintNames();
-  setMessage(team.length ? "" : t("sp.teamNone"), !team.length);
   previewStints();
 });
 
