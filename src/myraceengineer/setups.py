@@ -7,6 +7,7 @@ davon ist eingestellt, ein Teil ergibt sich daraus (Radlasten, Aero-Rechner) ode
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -113,6 +114,7 @@ class SetupLog:
         self._driven = False  # seit der letzten Reifenmessung auf der Strecke gewesen
         self._laps = 0
         self._stopped = False
+        self._sheet: dict | None = None  # Reifenwerte im Setup-Blatt, zuletzt gesehen
 
     def on_sample(self, s: TelemetrySample) -> None:
         if not s.on_pit_road:
@@ -151,8 +153,11 @@ class SetupLog:
         return True
 
     def _garage_reading(self, tyres: dict | None) -> bool:
-        if not tyres:
+        if not tyres or tyres == self._sheet:  # das Blatt behält die alten Werte, während man schon wieder fährt
             return False
+        self._sheet = copy.deepcopy(tyres)
+        if self.current is None:
+            return False  # Werte von vor dieser Session
         last = self.tyres[-1] if self.tyres else None
         if self._driven:
             self._add(tyres)

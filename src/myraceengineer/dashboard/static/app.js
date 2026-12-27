@@ -6,6 +6,7 @@ import { applyStatic, display, getLang, onLangChange, setLang, t } from "/i18n.j
 const decimal = (text) => (getLang() === "de" ? text.replace(".", ",") : text);
 function fmtTime(s) {
   if (s == null || !isFinite(s)) return "—";
+  s = Math.round(s * 1000) / 1000;  // zuerst runden, sonst wird aus 59,9996 „0:60,000“
   const m = Math.floor(s / 60);
   const sec = s - m * 60;
   return decimal(`${m}:${sec.toFixed(3).padStart(6, "0")}`);
@@ -164,7 +165,7 @@ class ChartGroup {
   setHover(x, evt, source) {
     this.hover = x;
     this.charts.forEach((c) => c.draw());
-    showTooltip(source.tooltipHtml(x), evt);
+    showTooltip(source.tooltipRows(x), evt);
   }
   clearHover() { this.hover = null; this.charts.forEach((c) => c.draw()); hideTooltip(); }
   redraw() { this.charts.forEach((c) => c.draw()); }
@@ -326,20 +327,22 @@ class LineChart {
     this.group.setHover(this.pxToX(px, L), e, this);
   }
 
-  tooltipHtml(x) {
+  tooltipRows(x) {
     const i = nearestIndex(this.x, x);
     const rows = this.series.map((s) => {
       const v = s.values[i];
       const val = this.opts.format ? this.opts.format(v) : fmtNumber(v, this.opts.digits);
-      return `<div class="tt-row"><span class="tt-name"><span class="legend-swatch" style="background:${cssVar(s.color)}"></span>${s.name}</span><span>${val}</span></div>`;
-    }).join("");
-    return `<div class="tt-head">${this.opts.title} · ${(this.x[i] * 100).toFixed(1)} %</div>${rows}`;
+      return el("div", { class: "tt-row" }, [
+        el("span", { class: "tt-name" }, [el("span", { class: "legend-swatch", style: `background:${cssVar(s.color)}` }), s.name]),
+        el("span", { text: val })]);
+    });
+    return [el("div", { class: "tt-head", text: `${this.opts.title} · ${(this.x[i] * 100).toFixed(1)} %` }), ...rows];
   }
 }
 
 const tooltip = document.getElementById("tooltip");
-function showTooltip(html, evt) {
-  tooltip.innerHTML = html;
+function showTooltip(rows, evt) {
+  tooltip.replaceChildren(...rows);  // kein innerHTML: Fahrernamen kommen von Garage61 oder aus Dateinamen
   tooltip.hidden = false;
   const pad = 14;
   const { width, height } = tooltip.getBoundingClientRect();
@@ -764,7 +767,9 @@ const analysis = {
 
 async function loadSessions(preferId) {
   const known = analysis.sessions.map((s) => s.id);
-  analysis.sessions = await getJSON("/api/sessions");
+  const sessions = await getJSON("/api/sessions");
+  if (!analysisOpen()) return;
+  analysis.sessions = sessions;
   // Inzwischen eine neue Session (z. B. neue Strecke)? Dann diese zeigen statt der alten Auswahl.
   const newest = analysis.sessions[0]?.id;
   if (known.length && preferId === analysis.sessionId && newest && !known.includes(newest)) preferId = newest;
@@ -782,24 +787,29 @@ async function loadSessions(preferId) {
   await loadSession(id);
 }
 
+/** Was erst nach dem Verlassen der Ansicht ankommt, darf weder Adresse noch Anzeige ändern. */
+const analysisOpen = () => location.hash.startsWith("#analysis");
+
 async function loadSession(id) {
   analysis.sessionId = id;
   const select = document.getElementById("sector-select");
   const wanted = analysis.sectors || "";  // leer: Sektoren der Strecke
   const detail = await getJSON(`/api/sessions/${encodeURIComponent(id)}${wanted && `?sectors=${wanted}`}`);
+  if (analysis.sessionId !== id || (analysis.sectors || "") !== wanted || !analysisOpen()) return;  // inzwischen anders gewählt
   select.options[0].disabled = !detail.sector_starts;
   select.value = wanted || (detail.sector_starts ? "" : String(detail.sector_count));
   analysis.detail = detail;
   const valid = detail.laps.filter((l) => l.valid);
   const keep = (n) => valid.some((l) => l.number === n);
-  if (!keep(analysis.a) || !keep(analysis.b) || analysis.a === analysis.b) {
+  const switched = analysis.g61Session !== id;  // Rundennummern gelten nur in ihrer Session
+  if (switched || !keep(analysis.a) || !keep(analysis.b) || analysis.a === analysis.b) {
     const best = valid.reduce((b, l) => (!b || l.lap_time < b.lap_time ? l : b), null);
     const other = [...valid].reverse().find((l) => l !== best);
     analysis.a = best?.number ?? null;
     analysis.b = other?.number ?? null;
   }
   if (location.hash !== `#analysis/${id}`) history.replaceState(null, "", `#analysis/${id}`);
-  if (analysis.g61Session !== id) {
+  if (switched) {
     analysis.g61Session = id;
     analysis.g61 = null;
     analysis.g61List = null;
@@ -832,6 +842,7 @@ function renderAnalysis() {
 }
 
 async function loadCompare() {
+  const request = analysis.request = {};  // nur die neueste Anfrage zählt, auch wenn eine ältere später fertig wird
   const { sessionId: id, a, b, g61 } = analysis;
   const chartsEl = document.getElementById("compare-charts");
   const errEl = document.getElementById("compare-error");
@@ -862,9 +873,11 @@ async function loadCompare() {
         getJSON(`/api/compare?session=${sid}&a=${a}&b=${b}&points=600`),
       ]);
     }
+    if (request !== analysis.request) return;
     analysis.compareData = { la, lb, cmp };
     renderCompare(chartsEl);
   } catch (err) {
+    if (request !== analysis.request) return;
     clear();
     errEl.textContent = String(err.message || err);
     errEl.hidden = false;
@@ -2455,6 +2468,14 @@ async function learnButton(action) {
   }
 }
 
+/** Nur die Knöpfe übernehmen: alles andere im Formular ist vielleicht noch nicht gespeichert. */
+function takeButtons(data) {
+  for (const key of Object.values(BUTTON_SETTINGS)) settingsUI.data.settings.engineer[key] = data.settings.engineer[key];
+  settingsUI.data.button_labels = data.button_labels;
+  settingsUI.data.ask_button_label = data.ask_button_label;
+  renderButtons();
+}
+
 for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListener("click", async () => {
   const hint = document.getElementById("set-ask-hint");
   const buttons = BUTTON_ROWS.map((r) => r.querySelector("[data-learn]"));
@@ -2463,10 +2484,7 @@ for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListene
   hint.textContent = t(settingsUI.data.button_keys === false ? "ask.pressAny" : "ask.press");
   try {
     const data = await learnButton(row.dataset.button);
-    for (const key of Object.values(BUTTON_SETTINGS)) settingsUI.data.settings.engineer[key] = data.settings.engineer[key];
-    settingsUI.data.button_labels = data.button_labels;
-    settingsUI.data.ask_button_label = data.ask_button_label;
-    renderButtons();
+    takeButtons(data);
     hint.textContent = t("ask.saved");
   } catch (err) {
     hint.textContent = `${err.message || err}.${err.status === 409 ? ` ${t("ask.failed")}` : ""}`; // 409: nichts erkannt
@@ -2477,7 +2495,11 @@ for (const row of BUTTON_ROWS) row.querySelector("[data-learn]").addEventListene
 for (const row of BUTTON_ROWS) {
   row.querySelector("[data-clear]").addEventListener("click", async () => {
     if (!await askConfirm(t("ask.confirmClear").replace("{name}", () => row.querySelector("b").textContent), t("ask.clear"))) return;
-    saveSettings({ engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } });
+    try {
+      takeButtons(await sendJSON("/api/settings", "PUT", { engineer: { [BUTTON_SETTINGS[row.dataset.button]]: "" } }));
+    } catch (err) {
+      setMessage(String(err.message || err), true);
+    }
   });
 }
 document.getElementById("live-briefing-repeat").addEventListener("click", async () => {
@@ -2583,7 +2605,7 @@ async function saveMode(mode) {
     modeUI.setting = data.settings.mode.active;
     // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
     modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
-    if (settingsUI.loaded) { settingsUI.data = data; fillSettings(); }
+    if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: ungespeicherte Eingaben blieben sonst nicht stehen
   } catch (err) {
     console.error(err);
   }
@@ -2617,11 +2639,15 @@ function simpleTable(heads, rows) {
 }
 
 async function loadSetups(session) {
+  const request = setupUI.request = {};
   const box = document.getElementById("setup-empty");
   const content = document.getElementById("setup-content");
   try {
-    setupUI.data = await getJSON("/api/setups" + (session ? `?session=${encodeURIComponent(session)}` : ""));
+    const data = await getJSON("/api/setups" + (session ? `?session=${encodeURIComponent(session)}` : ""));
+    if (request !== setupUI.request) return;  // inzwischen anders gewählt
+    setupUI.data = data;
   } catch (err) {
+    if (request !== setupUI.request) return;
     content.hidden = true;
     box.hidden = false;
     box.textContent = String(err.message || err);

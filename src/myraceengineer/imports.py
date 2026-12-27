@@ -268,7 +268,10 @@ def _to_csv(text: str) -> tuple[str, dict]:
         return _write(columns), _json_info(data)
     header = text.splitlines()[0]
     delimiter = max(",;\t", key=header.count)
-    rows = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if r]
+    try:
+        rows = [r for r in csv.reader(io.StringIO(text), delimiter=delimiter) if r]
+    except csv.Error:
+        raise ImportFailed("Keine lesbare CSV-Datei") from None
     if delimiter != ",":  # deutsche Schreibweise: Semikolon und Dezimalkomma
         rows = rows[:1] + [[v.replace(",", ".") for v in r] for r in rows[1:]]
     width = len(rows[0])

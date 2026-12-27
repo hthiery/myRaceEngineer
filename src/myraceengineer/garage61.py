@@ -12,6 +12,7 @@ Namen (iRacing-Kanalnamen und Varianten) und rechnet Einheiten um, wo das eindeu
 from __future__ import annotations
 
 import csv
+import http.client
 import io
 import json
 import math
@@ -22,6 +23,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from myraceengineer.files import write_text
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import TelemetrySample
 
@@ -79,10 +81,15 @@ class Garage61Client:
                 raise Garage61Error(_friendly(exc.code, message, retry), status=exc.code, code=code) from None
             except urllib.error.URLError as exc:
                 raise Garage61Error(f"Garage61 nicht erreichbar: {exc.reason}", code="network") from None
+            except (OSError, http.client.HTTPException):  # Zeit abgelaufen oder mitten in der Antwort abgebrochen
+                raise Garage61Error("Garage61 antwortet nicht", code="network") from None
         raise Garage61Error("Garage61: zu viele Anfragen", status=429, code="rate_limited")
 
     def _json(self, path: str, params: dict | None = None):
-        return json.loads(self._request(path, params).decode("utf-8"))
+        try:
+            return json.loads(self._request(path, params).decode("utf-8"))
+        except ValueError:  # z. B. die Anmeldeseite eines WLANs
+            raise Garage61Error("Unverständliche Antwort von Garage61", code="bad_json") from None
 
     # --- Endpunkte --------------------------------------------------------------
 
@@ -239,6 +246,8 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
     else:
         dist = col("dist")
         total = track_length_m or max(dist)
+        if total <= 0:
+            raise Garage61Error("Die Telemetrie enthält keine gefahrene Strecke", code="bad_csv")
         pct = [d / total for d in dist]
 
     throttle = col("throttle")
@@ -496,16 +505,21 @@ class Garage61Service:
         if self.imports is not None and str(lap_id).startswith("import-"):
             return self.imports.load(lap_id)
         _check_id(lap_id)
-        text = None
         cache = self.cache_dir / f"{lap_id}.csv" if self.cache_dir else None
         if cache and cache.is_file():
-            text = cache.read_text(encoding="utf-8")
-        if text is None:
-            text = self.client().lap_csv(lap_id)
-            if cache:
+            try:
+                return parse_lap_csv(cache.read_text(encoding="utf-8"), lap_time=lap_time, track_length_m=track_length_m)
+            except (Garage61Error, OSError, ValueError):
+                pass  # unvollständig gespeichert: neu laden
+        text = self.client().lap_csv(lap_id)
+        lap = parse_lap_csv(text, lap_time=lap_time, track_length_m=track_length_m)
+        if cache:  # erst jetzt: eine unbrauchbare Antwort bliebe sonst für immer
+            try:
                 cache.parent.mkdir(parents=True, exist_ok=True)
-                cache.write_text(text, encoding="utf-8")
-        return parse_lap_csv(text, lap_time=lap_time, track_length_m=track_length_m)
+                write_text(cache, text)
+            except OSError as exc:
+                print(f"Garage61-Runde nicht zwischengespeichert: {exc}")
+        return lap
 
     def fastest_reference(self, meta: dict, drivers: str = "visible", team: str = "") -> tuple[dict, Lap] | None:
         """Schnellste Runde mit sichtbarer Telemetrie laden, oder None."""

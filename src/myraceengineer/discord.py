@@ -168,6 +168,8 @@ def request_token(client_id: str, secret: str, **grant: str) -> dict:
             code, text = info.get("error"), info.get("error_description") or info.get("error")
         except (ValueError, AttributeError):
             code = text = None
+        if exc.code == 429 or exc.code >= 500:  # vorübergehend: ohne Fehlercode wird es später noch einmal versucht
+            raise DiscordError(f"discord.com ist gerade gestört (HTTP {exc.code})") from exc
         raise DiscordError(f"Discord lehnt die Anmeldung ab: {text or f'HTTP {exc.code}'}", code or exc.code) from exc
     except (OSError, ValueError, KeyError) as exc:
         raise DiscordError(f"Anmeldung bei discord.com nicht möglich: {exc}") from exc
