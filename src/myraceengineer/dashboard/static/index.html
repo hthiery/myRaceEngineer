@@ -366,12 +366,18 @@
         </div>
 
         <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
-          <legend><h2 data-i18n="set.voice"></h2></legend>
+          <legend><h2 data-i18n="set.tabVoice"></h2></legend>
+          <div id="set-profile">
+            <div class="form-grid">
+              <label><span data-i18n="pf.name"></span><input type="text" name="profile.name" maxlength="60" autocomplete="off" spellcheck="false" data-i18n-placeholder="pf.auto"></label>
+              <label><span data-i18n="pf.id"></span><input type="text" name="profile.iracing_id" class="num" inputmode="numeric" maxlength="9" pattern=" *[0-9]* *" autocomplete="off" data-i18n-placeholder="pf.auto"></label>
+              <label><span data-i18n="set.driver"></span><input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint"></label>
+            </div>
+            <p class="muted small" id="pf-note" role="status"></p>
+            <button type="button" class="btn" id="pf-take" hidden></button>
+          </div>
           <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
           <div class="form-grid">
-            <label><span data-i18n="set.driver"></span>
-              <input type="text" name="voice.driver" maxlength="30" data-i18n-placeholder="set.driverHint">
-            </label>
             <label><span data-i18n="set.voiceLang"></span>
               <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
             </label>
@@ -955,7 +961,7 @@
               <div class="stint-drivers form-grid">
                 <label><span data-i18n="sp.drivers"></span><textarea name="stints.drivers" rows="6" spellcheck="false"></textarea></label>
                 <div>
-                  <label><span data-i18n="sp.me"></span><select name="stints.me"></select></label>
+                  <p id="sp-me" role="status"></p>
                   <button type="button" class="btn" id="sp-team" data-i18n="sp.team" data-i18n-title="sp.teamHint"></button>
                   <p class="muted small" data-i18n="sp.driversHint"></p>
                 </div>

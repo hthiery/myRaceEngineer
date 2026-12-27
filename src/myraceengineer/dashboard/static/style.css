@@ -967,7 +967,10 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #live-stints-rows .is-me { font-weight: 600; }
 .stint-drivers textarea { width: 100%; resize: vertical; }
 .stint-drivers > div { align-self: start; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
-.stint-drivers > div > label { align-self: stretch; }
+.stint-drivers > div > p { margin: 0; }
+#set-profile { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+#pf-note { margin: 8px 0 0; }
+#pf-take { margin-top: 8px; }
 .stint-table { max-height: 46vh; overflow-y: auto; }
 .stint-table :is(th, td) { text-align: left; }
 .stint-table :is(th, td) { padding: 3px 6px; }

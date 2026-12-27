@@ -669,7 +669,7 @@ class SimulatedSource:
                 if abs(c.position - grid) == 1:
                     others["grid_ahead" if c.position < grid else "grid_behind"] = {"name": c.name, "user_id": c.user_id}
         return {
-            "session_num": 0, "session_type": self._session_type, "event_ids": [], **others,
+            "session_num": 0, "session_type": self._session_type, "event_ids": [], "user": None, **others,
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
             "car_in_pits": self._pit in ("in", "stall", "out"), "car_driver": None,
             "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,

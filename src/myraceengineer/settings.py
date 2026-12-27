@@ -57,6 +57,10 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
         "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"],
     },
+    "profile": {  # wer du bist; iRacing füllt leere Felder, siehe profile.py
+        "name": "",  # voller Name wie in iRacing
+        "iracing_id": 0,  # 0 = noch unbekannt
+    },
     "voice": {
         "enabled": True,
         "driver": "",  # so spricht der Renningenieur dich an; leer = ohne Namen
@@ -179,7 +183,6 @@ DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
 DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "enabled": False,
     "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
-    "me": "",  # welcher davon du bist
     "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
     "change_minutes": [],  # feste Wechsel in Minuten seit dem Start, statt gleich langer Stints
@@ -398,17 +401,19 @@ def _check_start(s: dict) -> None:
     s["seconds"] = sorted({_int(x, "start.seconds", 5, 600) for x in s["seconds"]}, reverse=True)
 
 
+def _check_profile(p: dict) -> None:
+    if not isinstance(p["name"], str) or len(p["name"]) > MAX_FRIEND_NAME or not p["name"].isprintable():
+        raise SettingsError(f"profile.name: höchstens {MAX_FRIEND_NAME} druckbare Zeichen")
+    p["name"] = " ".join(p["name"].split())
+    p["iracing_id"] = _int(p["iracing_id"], "profile.iracing_id", 0, 10**9)
+
+
 def _check_stints(s: dict) -> None:
     _bools(s, "stints", ("enabled",))
     names = s["drivers"]
     if not isinstance(names, list) or len(names) > MAX_STINTS or not all(isinstance(n, str) and len(n) <= MAX_FRIEND_NAME for n in names):
         raise SettingsError(f"stints.drivers: höchstens {MAX_STINTS} Namen mit {MAX_FRIEND_NAME} Zeichen erwartet")
     s["drivers"] = [clean for n in names if (clean := " ".join(n.split()))]
-    if not isinstance(s["me"], str):
-        raise SettingsError("stints.me: Name erwartet")
-    s["me"] = " ".join(s["me"].split())
-    if s["me"] not in s["drivers"]:
-        s["me"] = ""  # aus der Liste entfernt
     rows = s["rows"]
     if not isinstance(rows, list) or len(rows) > MAX_STINTS or not all(isinstance(r, dict) and set(r) == {"driver", "minutes"} for r in rows):
         raise SettingsError(f"stints.rows: höchstens {MAX_STINTS} Stints mit driver und minutes erwartet")
@@ -513,6 +518,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "progress": _check_progress,
     "briefing": _check_briefing,
     "start": _check_start,
+    "profile": _check_profile,
     "stints": _check_stints,
     "friends": _check_friends,
     "asetek": _check_asetek,

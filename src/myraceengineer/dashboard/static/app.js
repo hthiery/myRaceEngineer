@@ -1656,6 +1656,10 @@ function fillSettings() {
   field("voice.rate").value = st.voice.rate;
   field("voice.volume").value = st.voice.volume;
   field("voice.driver").value = st.voice.driver || "";
+  document.getElementById("set-profile").querySelectorAll("[name^=profile]").forEach((input) => { input.disabled = !st.profile; });
+  field("profile.name").value = st.profile?.name || "";
+  field("profile.iracing_id").value = st.profile?.iracing_id || "";
+  showProfile();
   field("voice.varied").checked = st.voice.varied !== false;
   field("voice.radio").checked = !!st.voice.radio;
   for (const [mode, kinds] of Object.entries(calloutsOf(st)))
@@ -1749,6 +1753,25 @@ function fillSettings() {
   updateOutputs();
 }
 
+/** Wer in iRacing angemeldet ist. Leere Felder füllt die App selbst, Abweichungen übernimmt nur der Knopf. */
+let iracingUser = null;
+function showProfile() {
+  const user = iracingUser;
+  const name = field("profile.name"), id = field("profile.iracing_id"), take = document.getElementById("pf-take");
+  const typing = [name, id].includes(document.activeElement);
+  if (user?.id && settingsUI.data?.settings.profile && !typing && !name.value.trim() && !id.value.trim()) [name.value, id.value] = [user.name, user.id];
+  const differs = !!user?.id && (Number(id.value) !== user.id || !!user.name && name.value.trim() !== user.name);
+  setText("pf-note", !user?.id ? t("pf.hint") : t("pf.seen").replace("{who}", () => [user.name, user.id].filter(Boolean).join(", ")));
+  take.hidden = !differs;
+  take.textContent = t("pf.take");
+}
+document.getElementById("pf-take").addEventListener("click", () => {
+  const user = iracingUser;
+  if (!user) return;
+  field("profile.name").value = user.name || field("profile.name").value;
+  field("profile.iracing_id").value = user.id;
+  showProfile();
+});
 /** Fehlt bei einem älteren Server: dann gibt es den Reiter nicht. */
 function fillStints(st) {
   document.getElementById("set-tab-stints").hidden = !st;
@@ -1756,7 +1779,7 @@ function fillStints(st) {
   if (!st) return;
   field("stints.enabled").checked = st.enabled;
   field("stints.drivers").value = st.drivers.join("\n");
-  fillStintNames(st.me);
+  fillStintNames();
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
@@ -1766,14 +1789,11 @@ function fillStints(st) {
   previewStints();
 }
 const stintNames = () => field("stints.drivers").value.split("\n").map((x) => x.trim().replace(/\s+/g, " ")).filter(Boolean);
-function fillStintNames(me) {
-  const names = [...new Set(stintNames())];
-  field("stints.me").replaceChildren(el("option", { value: "", text: t("sp.nobody") }), ...names.map((value) => el("option", { value, text: value })));
-  field("stints.me").value = names.includes(me) ? me : "";
+function fillStintNames() {
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(), me: field("stints.me").value,
+  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
     ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
@@ -1857,6 +1877,12 @@ async function previewStints() {
   try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
   if (request !== stintRequest) return;
   const rows = data?.stints ?? [];
+  if (!problem) {
+    const own = settingsUI.data.settings.profile?.name || settingsUI.data.settings.voice.driver;
+    document.getElementById("sp-me").replaceChildren(...(data.me ? [t("sp.you").replace("{name}", () => data.me)] : own ? [t("sp.notListed").replace("{name}", () => own)]
+      : [t("sp.whoAreYou"), " ", el("a", { href: "#settings/voice", text: t("set.tabVoice") })]));
+  }
+  document.getElementById("sp-me").dataset.listed = data?.me ?? "";
   const take = document.getElementById("sp-event");
   take.hidden = !data?.event_id || data.event_fits && Number(field("stints.event_id").value) > 0;
   take.dataset.id = data?.event_id ?? "";
@@ -1889,7 +1915,7 @@ function ownStintsNote(rows, total) {
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target.closest("#sp-rows")) setOwnStints(true);
   if (e.target === field("stints.stint_by")) showStintBy();
-  if (e.target === field("stints.drivers")) fillStintNames(field("stints.me").value);
+  if (e.target === field("stints.drivers")) fillStintNames();
   clearTimeout(stintTimer);
   stintTimer = setTimeout(previewStints, 250);
 });
@@ -1914,8 +1940,10 @@ document.getElementById("sp-event").addEventListener("click", (e) => {
 });
 document.getElementById("sp-team").addEventListener("click", () => {
   const names = stintNames(), team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name);
+  const me = settingsUI.data.settings.profile?.name;
+  if (me && !document.getElementById("sp-me").dataset.listed) team.unshift(me);
   field("stints.drivers").value = [...names, ...team.filter((x) => !names.includes(x))].join("\n");
-  fillStintNames(field("stints.me").value);
+  fillStintNames();
   setMessage(team.length ? "" : t("sp.teamNone"), !team.length);
   previewStints();
 });
@@ -2195,6 +2223,7 @@ function collectSettings() {
   };
   const shown = "lang" in display ? changedDisplay() : {};
   if (Object.keys(shown).length) payload.display = shown;
+  if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
   if (settingsUI.data.settings.stints) payload.stints = collectStints();
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
@@ -2282,6 +2311,11 @@ function showDiscord(box, d) {
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+async function loadIracingUser() {
+  try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
+  showProfile();
+}
+setInterval(() => { if (settingsUI.data && panelShown("set-panel-voice")) loadIracingUser(); }, 1000);
 
 /** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Die Startseite zeigt die Leiste und nur Fehler als Text. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];

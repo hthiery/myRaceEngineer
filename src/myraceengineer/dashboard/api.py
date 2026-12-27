@@ -56,6 +56,7 @@ from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.samples import KINDS, kind_sample
+from myraceengineer.profile import in_plan
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
 from myraceengineer.watchers.stints import applies, plan, same, table
@@ -341,7 +342,9 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
 @route("POST", "stints/preview")
 def _stints_preview(srv: DashboardServer, req: Request) -> object:
     """Plan vor dem Rennen; ohne eingetragene Rennlänge gilt die, die iRacing nennt."""
-    cfg = validate({"stints": req.body}, _settings(srv).get())["stints"]
+    settings = validate({"stints": req.body}, _settings(srv).get())
+    cfg = settings["stints"]
+    me = in_plan(cfg, settings)
     live = srv.live_state()
     ids = live.get("event_ids") or []
     fits = not ids or applies(cfg, ids)
@@ -350,8 +353,8 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
     tank = live.get("tank_time") if fits and by_tank else None
     stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
-    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total,
-            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, cfg["me"])} for x in stints]}
+    return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total, "me": me,
+            "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, me)} for x in stints]}
 
 
 @route("GET", "update")

@@ -17,6 +17,7 @@ from myraceengineer.watchers.fuel import tank_time, time_to_empty
 from myraceengineer.watchers.stints import StintWatcher, plan
 
 CFG = {**DEFAULTS["stints"], "enabled": True, "drivers": ["Ingo R", "Heiko T"], "me": "Ingo R", "stint_minutes": 45}
+SAVED = {k: v for k, v in CFG.items() if k != "me"}  # wer du bist, steht im Profil
 STOPS = {**CFG, "drivers": [], "stops": 1}
 
 
@@ -196,7 +197,7 @@ def test_preview_of_own_rows(tmp_path):
     server.start()
     try:
         def ask(**changes):
-            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**ROWS, **changes}).encode(), {"Content-Type": "application/json"}, method="POST")
+            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**{k: v for k, v in ROWS.items() if k != "me"}, **changes}).encode(), {"Content-Type": "application/json"}, method="POST")
             return json.load(urllib.request.urlopen(request, timeout=5))
         assert [(r["start"], r["end"]) for r in ask()["stints"]] == [(0, 1800), (1800, 4800), (4800, 6000)]  # auch ohne Rennlänge
         short = ask(race_minutes=25)
@@ -206,10 +207,9 @@ def test_preview_of_own_rows(tmp_path):
 
 
 def test_settings():
-    st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "me": "Ingo R", "change_minutes": [90, 45, 45]}})["stints"]
-    assert st["drivers"] == ["Ingo R", "Heiko T"] and st["me"] == "Ingo R" and st["change_minutes"] == [45, 90] and not st["enabled"]
-    assert validate({"stints": {"drivers": ["A"], "me": "B"}})["stints"]["me"] == ""
-    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"me": 5}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"rows": [{"driver": "A"}]}, {"rows": [{"driver": "A", "minutes": 601}]}, {"rows": [{"driver": 1, "minutes": 5}]}, {"enabled": 1}):
+    st = validate({"stints": {"drivers": [" Ingo  R ", "", "Heiko T"], "change_minutes": [90, 45, 45]}})["stints"]
+    assert st["drivers"] == ["Ingo R", "Heiko T"] and st["change_minutes"] == [45, 90] and not st["enabled"]
+    for bad in ({"drivers": "A"}, {"drivers": [1]}, {"change_minutes": [0]}, {"stint_minutes": 0}, {"stops": -1}, {"event_id": -1}, {"stint_by": "x"}, {"rows": [{"driver": "A"}]}, {"rows": [{"driver": "A", "minutes": 601}]}, {"rows": [{"driver": 1, "minutes": 5}]}, {"enabled": 1}):
         with pytest.raises(SettingsError):
             validate({"stints": bad})
 
@@ -234,7 +234,7 @@ def test_waiting_driver_hears_it_outside_the_car():
     """Du bist nur im Training gefahren; das Rennen beginnt, während der Teamkollege im Auto sitzt."""
     said = []
     store = SettingsStore(None)
-    store.update({"stints": {**CFG, "me": "Heiko T"}, "voice": {"varied": False}})
+    store.update({"stints": SAVED, "profile": {"name": "Heiko T"}, "voice": {"varied": False}})
     engineer = RaceEngineer(NullSpeaker())
     info = SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Practice")
     session = LiveSession(info=info, engineer=engineer)
@@ -263,7 +263,7 @@ def test_plan_for_one_event_only():
     raw = {"session_type": "Race", "session_num": 1, "time_total": 7200.0, "race_time_total": 7200.0, "laps_total": None, "state": 4, "time_remain": 4200.0}
 
     def rows(event_id, ids, t):
-        store.update({"stints": {**CFG, "event_id": event_id}})
+        store.update({"stints": {**SAVED, "event_id": event_id}})
         ctl.on_garage({**raw, "event_ids": ids, "time": t})
         view = session.snapshot()["stints"]
         return view and [r["state"] for r in view["rows"]]
@@ -289,7 +289,7 @@ def test_preview_knows_the_event(tmp_path):
     server.start()
     try:
         for event_id, fits, length in ((0, True, 7200.0), (22, True, 7200.0), (99, False, None)):
-            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**CFG, "event_id": event_id}).encode(), {"Content-Type": "application/json"}, method="POST")
+            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps({**SAVED, "event_id": event_id}).encode(), {"Content-Type": "application/json"}, method="POST")
             answer = json.load(urllib.request.urlopen(request, timeout=5))
             assert (answer["event_id"], answer["event_fits"], answer["race_length"]) == (11, fits, length)
     finally:
@@ -303,10 +303,10 @@ def test_preview(tmp_path):
         def ask(body):
             request = urllib.request.Request(server.url + "api/stints/preview", json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST")
             return json.load(urllib.request.urlopen(request, timeout=5))
-        assert ask(CFG)["stints"][1] == {"driver": "Heiko T", "start": 2700.0, "end": 5400.0, "me": False} and ask(CFG)["race_length"] == 7200.0
-        assert len(ask({**CFG, "race_minutes": 360})["stints"]) == 8
+        assert ask(SAVED)["stints"][1] == {"driver": "Heiko T", "start": 2700.0, "end": 5400.0, "me": False} and ask(SAVED)["race_length"] == 7200.0
+        assert len(ask({**SAVED, "race_minutes": 360})["stints"]) == 8
         with pytest.raises(urllib.error.HTTPError) as err:
-            ask({**CFG, "stops": -1})
+            ask({**SAVED, "stops": -1})
         assert err.value.code == 400
     finally:
         server.stop()

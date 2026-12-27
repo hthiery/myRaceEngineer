@@ -77,7 +77,7 @@ class LiveSession:
         self.start = StartWatcher()
         self.stints = StintWatcher()
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
-        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start", "stints")}  # setzt der LiveController
+        self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt

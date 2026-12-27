@@ -7,7 +7,7 @@ from dataclasses import replace
 import time
 from collections.abc import Callable
 
-from myraceengineer import alerts, asetek, briefing, friends, penalties
+from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
@@ -80,6 +80,7 @@ class LiveController:
         self.race_length: float | None = None  # s, auch schon im Training bekannt; für die Vorschau des Stintplans
         self.tank_time: float | None = None  # s, so lange reicht ein voller Tank
         self._usual: tuple[float | None, float | None] | None = None  # Verbrauch und Rundenzeit früherer Sessions
+        self.user: dict | None = None  # in iRacing angemeldet: {"id", "name"}
         self.event_ids: list[int] = []  # Nummern des iRacing-Events, die des eigenen Splits zuerst
 
     # --- Start / Ende --------------------------------------------------------------
@@ -144,7 +145,7 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
-            "race_length": self.race_length, "event_ids": self.event_ids, "tank_time": self.tank_time,
+            "race_length": self.race_length, "event_ids": self.event_ids, "tank_time": self.tank_time, "user": self.user,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -162,6 +163,7 @@ class LiveController:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         self.race_length = raw.get("race_time_total") or self.race_length
         self.event_ids = raw.get("event_ids") or []
+        self._learn_profile(raw.get("user"))
         self.tank_time = self._tank_time(raw)
         self.session.update_stints(raw, driving=True, tank_s=self.tank_time)
         limits = raw.get("incidents") if briefing.is_race(self.session_type) else None
@@ -262,6 +264,7 @@ class LiveController:
             self.set_session_type(raw["session_type"])
         self.race_length = raw.get("race_time_total") or self.race_length
         self.event_ids = raw.get("event_ids") or []
+        self._learn_profile(raw.get("user"))
         self.tank_time = self._tank_time(raw)
         self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
         self.learn_friends()
@@ -279,6 +282,17 @@ class LiveController:
         if end is not None:
             print(f"\n{MODE_NAMES[end.kind]} beendet")
             self.engineer.on_session_end(end.kind)
+
+    def _learn_profile(self, user: dict | None) -> None:
+        """Deinen Namen und deine ID aus iRacing übernehmen, soweit du sie nicht selbst eingetragen hast."""
+        self.user = user
+        known = self.store.get()["profile"]
+        new = profile.learn(known, user)
+        if new != known:
+            try:
+                self.store.update({"profile": new})
+            except (OSError, ValueError) as exc:  # darf die Fahrt nicht stören
+                print(f"\nProfil nicht ergänzt: {exc}")
 
     def learn_friends(self) -> None:
         """Von der Telemetrie-Schleife aufgerufen: Freunde in der Session ansagen und ihre IDs nachtragen."""
@@ -400,7 +414,8 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
-        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start", "stints")}
+        self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
+        self.session.watch_cfg["stints"] = {**settings["stints"], "me": profile.in_plan(settings["stints"], settings)}
         self.session.friends = [f for f in settings["friends"]["list"] if f["callouts"]]
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,

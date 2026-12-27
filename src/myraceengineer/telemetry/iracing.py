@@ -250,6 +250,7 @@ class IRacingSource:
             "session_num": num,
             "session_type": session.get("SessionType"),
             "event_ids": self._event_ids(),
+            "user": _user(driver_info),
             "state": _to_int(ir["SessionState"]),
             "speed": _opt_float(_safe(lambda: ir["Speed"])),
             "on_pit_road": bool(_safe(lambda: ir["OnPitRoad"])),
@@ -423,6 +424,14 @@ def _remaining(value, unlimited: float) -> float | None:
 def _remaining_int(value, unlimited: int) -> int | None:
     v = _remaining(value, unlimited)
     return int(v) if v is not None else None
+
+
+def _user(driver_info: dict) -> dict | None:
+    """Das angemeldete Konto, auch wenn im Teamrennen ein anderer im Auto sitzt; dann kennt iRacing den Namen oft nicht."""
+    user_id = _to_int(driver_info.get("DriverUserID"))
+    if not user_id or user_id < 0:
+        return None
+    return {"id": user_id, "name": next((d.get("UserName") or "" for d in driver_info.get("Drivers", []) if d.get("UserID") == user_id), "")}
 
 
 def _tank(driver_info: dict) -> float | None:

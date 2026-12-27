@@ -29,6 +29,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
+- Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
 - Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
@@ -188,6 +189,7 @@ src/myraceengineer/
     alerts.py               Warnband der Live-Ansicht
     penalties.py            Incident-Grenzen
     briefing.py             Start-Briefing
+    profile.py              Wer du bist: voller Name und iRacing-ID
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
