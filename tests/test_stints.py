@@ -178,6 +178,73 @@ def test_own_rows_move_with_the_stops():
     assert [(r["driver"], r["start"], r["state"]) for r in watcher.view["rows"]] == [("Ingo R", 0, "done"), ("Heiko T", 1900, "now"), ("Ingo R", 3100, "next")]
 
 
+def follow(cfg, who, pit_at=(), until=7200, tank=3000):
+    """who: ab wann laut iRacing wer im Auto sitzt."""
+    watcher, said = StintWatcher(), []
+    for t in range(0, until, 10):
+        name = [n for at, n in who if at <= t][-1]
+        in_pits = any(p <= t < p + 60 for p in pit_at)
+        said += [(t, e) for e in watcher.update(cfg, t, 7200, 100.0, in_pits, True, name, tank_s=tank)]
+    return watcher, said
+
+
+def stints_of(watcher):
+    return [(r["driver"][0], r["start"], r["state"]) for r in watcher.view["rows"]]
+
+
+TANKS = {**CFG, "rows": [{"driver": "Ingo R", "minutes": 0}, {"driver": "Heiko T", "minutes": 0}]}
+I, H = "Ingo R", "Heiko T"
+
+
+def test_tank_rows_go_on_until_the_finish():
+    assert [(s.driver, s.start) for s in plan(TANKS, 7200, 3000)] == [(I, 0), (H, 3000), (I, 6000)]  # Tank kürzer als gedacht: ein Stint mehr
+    assert len(plan(TANKS, 7200, 4000)) == 2
+
+
+@pytest.mark.parametrize("cfg", [TANKS, FUEL])
+def test_early_change_after_damage_moves_the_rest(cfg):
+    watcher, _ = follow(cfg, [(0, I), (630, H)], pit_at=[600], until=1000)
+    assert stints_of(watcher) == [("I", 0, "done"), ("H", 600, "now"), ("I", 3600, "next"), ("H", 6600, "later")]
+
+
+def test_early_change_with_equal_stints():
+    watcher, _ = follow(CFG, [(0, I), (630, H)], pit_at=[600], until=1000)
+    assert stints_of(watcher) == [("I", 0, "done"), ("H", 600, "now"), ("I", 3300, "next"), ("H", 6000, "later")]
+
+
+def test_repair_without_change_keeps_the_plan():
+    watcher, said = follow(TANKS, [(0, I)], pit_at=[600], until=2000)
+    assert stints_of(watcher) == [("I", 0, "now"), ("H", 3000, "next"), ("I", 6000, "later")] and kinds(said) == [(0, "plan")]
+
+
+def test_same_driver_goes_on_after_the_planned_change():
+    watcher, _ = follow({**TANKS, "rows": TANKS["rows"] * 2}, [(0, I)], pit_at=[2900], until=3100)
+    assert stints_of(watcher) == [("I", 0, "done"), ("I", 2900, "now"), ("H", 5900, "next")]
+
+
+def test_somebody_else_takes_over():
+    rows = [{"driver": n, "minutes": 30} for n in (I, H, "Max M", I)]
+    watcher, _ = follow({**TANKS, "rows": rows}, [(0, I), (1830, "Max M")], pit_at=[1800], until=2000)
+    assert stints_of(watcher) == [("I", 0, "done"), ("M", 1800, "now"), ("H", 3600, "next"), ("I", 5400, "later")]
+    watcher, _ = follow({**TANKS, "rows": rows}, [(0, H)], until=100)  # Startfahrer getauscht
+    assert stints_of(watcher)[:2] == [("H", 0, "now"), ("I", 1800, "next")]
+    watcher, _ = follow({**TANKS, "rows": rows}, [(0, "Unbekannt")], pit_at=[1800], until=2000)  # anders geschrieben: der Boxenbesuch zählt
+    assert stints_of(watcher)[:2] == [("I", 0, "done"), ("H", 1800, "now")]
+
+
+def test_unplanned_change_after_a_late_one_leaves_no_gap():
+    watcher, _ = follow(CFG, [(0, I), (2830, H), (3630, I)], pit_at=[2800, 3600], until=4000)
+    rows = watcher.view["rows"]
+    assert stints_of(watcher)[:3] == [("I", 0, "done"), ("H", 2800, "done"), ("I", 3600, "now")]
+    assert all(a["end"] == b["start"] for a, b in zip(rows, rows[1:]))
+
+
+def test_change_is_counted_once():
+    watcher, said = follow(TANKS, [(0, I), (2930, H)], pit_at=[2900], until=3300)
+    assert stints_of(watcher) == [("I", 0, "done"), ("H", 2900, "now"), ("I", 5900, "next")]
+    assert kinds(said) == [(0, "plan"), (2700, "soon")]
+
+
 def test_tank_row_follows_the_fuel_left():
     rows = [{"driver": "Ingo R", "minutes": 0}, {"driver": "Heiko T", "minutes": 20}]
     assert kinds(drive({**ROWS, "rows": rows}, saved=200, until=3190)[1]) == [(0, "plan"), (2900, "soon"), (3100, "box")]

@@ -1944,7 +1944,7 @@ async function previewStints() {
 function ownStintsNote(rows, total) {
   const last = rows.at(-1);
   if (!last || !total) return t("sp.ownNoLength");
-  if (last.end < total - 30) return t("sp.short").replace("{t}", fmtStint(last.end)).replace("{e}", fmtStint(total));
+  if (last.end < total - 30) return t(readStintRows().at(-1)?.minutes === 0 ? "sp.goesOn" : "sp.short").replace("{t}", fmtStint(last.end)).replace("{e}", fmtStint(total));
   return rows.some((r) => r.start >= total) ? t("sp.long").replace("{e}", fmtStint(total)) : "";
 }
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {

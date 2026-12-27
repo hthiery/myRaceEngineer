@@ -51,19 +51,35 @@ def _tank(cfg: dict, tank_s: float | None) -> float:
     return max(MIN_TANK_S, tank_s or cfg["stint_minutes"] * 60.0)
 
 
-def table(cfg: dict, tank_s: float | None = None, past: Sequence[Stint] = (), left_at: float | None = None) -> list[Stint]:
+def table(cfg: dict, tank_s: float | None = None) -> list[Stint]:
     """Die selbst eingetragenen Stints hintereinander, ohne Rücksicht auf die Rennlänge."""
-    stints = list(past)
-    for i, row in enumerate(cfg["rows"][len(past):]):
-        start, tank = stints[-1].end if stints else 0.0, not row["minutes"]
-        end = start + (_tank(cfg, tank_s) if tank else row["minutes"] * 60.0)
-        stints.append(Stint(row["driver"], start, left_at if tank and i == 0 and left_at is not None else end, tank))
+    stints: list[Stint] = []
+    for row in cfg["rows"]:
+        stints.append(_row_stint(cfg, row, stints[-1].end if stints else 0.0, tank_s))
     return stints
 
 
+def _row_stint(cfg: dict, row: dict, start: float, tank_s: float | None) -> Stint:
+    tank = not row["minutes"]
+    return Stint(row["driver"], start, start + (_tank(cfg, tank_s) if tank else row["minutes"] * 60.0), tank)
+
+
+def _row(cfg: dict, i: int) -> dict | None:
+    """Zeile i der Tabelle. Danach geht es von vorn los, wenn der letzte Stint nur einen Tank lang ist; sonst reicht er bis ins Ziel."""
+    rows = cfg["rows"]
+    if i < len(rows):
+        return rows[i]
+    return rows[i % len(rows)] if cfg.get("cycle") or not rows[-1]["minutes"] else None
+
+
 def _by_rows(cfg: dict, total_s: float, tank_s: float | None, past: Sequence[Stint], left_at: float | None) -> list[Stint]:
-    """Wie table(), aber bis ins Ziel: Was danach käme, entfällt; reichen die Zeilen nicht, fährt der Letzte weiter."""
-    stints = [s for i, s in enumerate(table(cfg, tank_s, past, left_at)) if i < len(past) or s.start < total_s]
+    """Die eigene Tabelle bis ins Ziel: Was danach käme, entfällt."""
+    stints = list(past)
+    while (row := _row(cfg, len(stints))) and (len(stints) == len(past) or stints[-1].end < total_s):
+        stint = _row_stint(cfg, row, stints[-1].end if stints else 0.0, tank_s)
+        if stint.tank and len(stints) == len(past) and left_at is not None:
+            stint = replace(stint, end=left_at)
+        stints.append(stint)
     if len(stints) == len(past):  # mehr Stopps als Zeilen
         stints.append(Stint(past[-1].driver, past[-1].end, total_s))
     stints[-1] = replace(stints[-1], end=max(stints[-1].start, total_s))
@@ -134,6 +150,10 @@ class StintWatcher:
         self._done = 0  # erledigte Wechsel und Stopps
         self._past: list[Stint] = []  # so wurden die erledigten Stints wirklich gefahren
         self._told: set[str] = set()
+        self._rows: list[dict] | None = None  # Tabelle, wie sie nach einem ungeplanten Wechsel gilt
+        self._cycle = False  # danach von vorn
+        self._driver = ""  # wer zuletzt im Auto saß, soweit er im Plan steht
+        self._entry: float | None = None  # seit wann das Auto in der Box ist
         self._was_in_pits = True  # wer in der Box losfährt, hat noch nicht gestoppt
 
     def update(self, cfg: dict, t: float, total_s: float | None, lap_time: float | None, in_pits: bool, driving: bool,
@@ -145,7 +165,16 @@ class StintWatcher:
             self.clear()
         self._now = t
         cfg = self.override or cfg
-        entered, self._was_in_pits = in_pits and not self._was_in_pits, in_pits
+        entered, left = in_pits and not self._was_in_pits, self._was_in_pits and not in_pits
+        self._was_in_pits = in_pits
+        if entered:
+            self._entry = t
+        # Nur die Einstellungen: In Rennen nach Runden verschieben sich die Zeiten mit jeder Rundenzeit.
+        key = tuple(str(cfg[k]) for k in ("drivers", "stint_by", "stint_minutes", "change_minutes", "stops", "rows"))
+        replanned = self._key is not None and bool(cfg["rows"])
+        if key != self._key:
+            self._rows = None
+        cfg = self._adapted(cfg)
         moving = moves(cfg)
         left_at = None if left_s is None or in_pits else t + left_s  # in der Box wird vielleicht noch getankt
 
@@ -160,10 +189,7 @@ class StintWatcher:
             return []
         events: list[StintEvent] = []
         if running:
-            # Nur die Einstellungen: In Rennen nach Runden verschieben sich die Zeiten mit jeder Rundenzeit.
-            key = tuple(str(cfg[k]) for k in ("drivers", "stint_by", "stint_minutes", "change_minutes", "stops", "rows"))
             if key != self._key:
-                replanned = self._key is not None and bool(cfg["rows"])
                 self._key, self._told = key, set()
                 if not replanned:  # sonst im Rennen umgeplant: gefahrene Stints bleiben, wie sie waren
                     stints = plan(cfg, total_s, tank_s) or stints  # was schon vorbei ist, geht von vollen Tanks aus
@@ -177,8 +203,16 @@ class StintWatcher:
                         events.append(StintEvent("plan", first.driver if swap else "", minutes=round(first.start / 60),
                                                  count=sum(self._swap(a, b) for a, b in zip(stints, stints[1:])) if swap else len(stints) - 1))
             self._done = min(self._done, len(stints) - 1)
-            if self._done < len(stints) - 1:
-                events += self._follow(cfg, stints, t, lap_time or DEFAULT_LAP_S, entered, driving, driver)
+            lap = lap_time or DEFAULT_LAP_S
+            if self._advance(cfg, stints, t, lap, entered, left, driver):
+                cfg, self._told = self._adapted(cfg), set()
+                moving, left_at = moves(cfg), None  # der Tankinhalt gehörte noch zum alten Stint
+                stints = planned() or stints
+                self._done = min(self._done, len(stints) - 1)
+            elif self._done < len(stints) - 1 and not in_pits:
+                events += self._remind(cfg, stints, t, lap, driving)
+        if left:
+            self._entry = None
         self._show(cfg, stints, t)
         return events
 
@@ -187,19 +221,71 @@ class StintWatcher:
         """Wechselt der Fahrer? Sonst ist es ein Stopp, und er fährt weiter."""
         return bool(after.driver) and not same(now.driver, after.driver)
 
-    def _follow(self, cfg: dict, stints: list[Stint], t: float, lap: float, entered: bool, driving: bool,
-                driver: str) -> list[StintEvent]:
+    def _adapted(self, cfg: dict) -> dict:
+        return cfg if self._rows is None else {**cfg, "rows": self._rows, "cycle": self._cycle}
+
+    def _advance(self, cfg: dict, stints: list[Stint], t: float, lap: float, entered: bool, left: bool, driver: str) -> bool:
+        """Ist der laufende Stint vorbei, oder sitzt ein anderer im Auto als geplant? Dann wird der Plan angepasst."""
+        now, after = stints[self._done], stints[self._done + 1] if self._done < len(stints) - 1 else None
+        swap, window = after is not None and self._swap(now, after), cfg["window_laps"] * lap
+        # Ohne Fahrernamen aus iRacing: Als Stopp zählt jeder Boxenbesuch, als Fahrerwechsel erst einer in der zweiten Hälfte, vorher
+        # war es eine Reparatur. Bei Tankstopps und in der Tabelle gilt das immer, sonst verschöbe die Reparatur den ganzen Rest.
+        came = t if self._entry is None else self._entry
+        late = not swap and not now.tank and not cfg["rows"] or came >= min((now.start + now.end) / 2, now.end - window - lap)
+        seated = next((n for n in (*cfg["drivers"], *(s.driver for s in stints)) if same(n, driver)), "")
+        before, self._driver = self._driver, seated or self._driver
+        if seated and not same(seated, now.driver):
+            changed = bool(before) and not same(before, seated)  # wirklich gewechselt, egal wie früh
+            if changed or late and after is not None and same(seated, after.driver):
+                self._finish(now, came)
+                if changed and not late and not moves(cfg):
+                    self._own_rows(cfg, stints)  # früher als geplant: die festen Zeiten passen nicht mehr
+            self._seat(cfg, stints, seated)
+            return True
+        if after is None or not late:
+            return False
+        if seated and swap:  # der Wechsel zeigt sich am Namen; fährt derselbe wieder los, hat er nur getankt
+            if not left or self._entry is None:
+                return False
+            self._finish(now, came)
+            self._seat(cfg, stints, seated)
+            return True
+        if entered:
+            self._finish(now, t)
+        return entered
+
+    def _finish(self, now: Stint, end: float) -> None:
+        start = self._past[-1].end if self._past else now.start  # bei festen Zeiten weicht der geplante Beginn ab
+        self._past.append(replace(now, start=start, end=max(start, end)))
+        self._done += 1
+
+    def _own_rows(self, cfg: dict, stints: list[Stint]) -> list[dict]:
+        """Den geltenden Plan als Tabelle festhalten, damit er sich ab hier verschieben lässt."""
+        if self._rows is None:
+            if cfg["rows"]:
+                self._rows, self._cycle = [dict(r) for r in cfg["rows"]], not cfg["rows"][-1]["minutes"]
+            else:
+                even = cfg["stint_by"] == "time" and not cfg["change_minutes"] and not cfg["stops"]
+                self._rows = [{"driver": s.driver, "minutes": 0 if s.tank or i == len(stints) - 1 and cfg["stint_by"] == "fuel" and not cfg["stops"]
+                               else cfg["stint_minutes"] if even else max(1.0, (s.end - s.start) / 60)} for i, s in enumerate(stints)]
+                self._cycle = even or cfg["stint_by"] == "fuel"
+                while self._cycle and len(self._rows) % len(cfg["drivers"]):  # ganze Runden, damit die Reihenfolge danach stimmt
+                    self._rows.append({"driver": _driver(cfg["drivers"], len(self._rows)), "minutes": self._rows[0]["minutes"]})
+        while len(self._rows) <= self._done:
+            self._rows.append(dict(_row({"rows": self._rows, "cycle": self._cycle}, len(self._rows)) or self._rows[-1]))
+        return self._rows
+
+    def _seat(self, cfg: dict, stints: list[Stint], driver: str) -> None:
+        """driver fährt den laufenden Stint. War er erst später dran, wird sein nächster Stint vorgezogen: So behält jeder seine Anzahl."""
+        if self._done < len(stints) and same(stints[self._done].driver, driver):
+            return
+        rows = self._own_rows(cfg, stints)
+        at = next((i for i in range(self._done, len(rows)) if same(rows[i]["driver"], driver)), None)
+        rows.insert(self._done, rows.pop(at) if at is not None else {"driver": driver, "minutes": rows[self._done]["minutes"]})
+
+    def _remind(self, cfg: dict, stints: list[Stint], t: float, lap: float, driving: bool) -> list[StintEvent]:
         now, after = stints[self._done], stints[self._done + 1]
         swap, window = self._swap(now, after), cfg["window_laps"] * lap
-        # Als Stopp zählt jeder Boxenbesuch, als Fahrerwechsel erst einer in der zweiten Hälfte: vorher war es eine Reparatur.
-        # Bei Tankstopps und in der eigenen Tabelle gilt das immer, sonst verschöbe die Reparatur den ganzen Rest.
-        early_ok = not swap and not now.tank and not cfg["rows"]
-        late_enough = early_ok or t >= min((now.start + now.end) / 2, now.end - window - lap)
-        if late_enough and (entered or swap and same(driver, after.driver)):
-            self._done += 1
-            self._told = set()
-            self._past.append(replace(now, end=t))
-            return []
         steps: list[tuple[StintKind, float]]
         if driving and now.tank and not swap:
             return []  # nur tanken: das sagt schon die Boxenstrategie an, mit der Menge
