@@ -49,12 +49,13 @@ def address(text: str, driver: str, end: bool = False) -> str:
 
 
 class Announcer:
-    def __init__(self, speaker: Speaker, lang: str, callouts: Iterable[str], history: int) -> None:
+    def __init__(self, speaker: Speaker, lang: str, callouts: Iterable[str], history: int, track_length_m: float | None = None) -> None:
         if lang not in TEXT:
             raise ValueError(f"Sprache nicht unterstützt: {lang}")
         self.speaker = speaker
         self.lang = lang
         self.callouts = frozenset(callouts)
+        self.track_length_m = track_length_m
         self.driver = ""  # Name für die Anrede
         self.mode = "training"
         self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
