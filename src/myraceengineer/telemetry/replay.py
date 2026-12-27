@@ -7,7 +7,6 @@ Aufzeichnungen unterscheiden. Gegner, Sprit und Incidents sind simuliert.
 
 from __future__ import annotations
 
-import random
 import time
 from bisect import bisect_right
 from collections.abc import Iterator

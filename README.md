@@ -133,6 +133,8 @@ Ein `data/` mit eigenen Daten im aktuellen Verzeichnis geht vor, `--config` und 
 
 ```powershell
 pytest
+ruff check   # wahrscheinliche Fehler
+mypy         # Typen
 ```
 
 ## Paket bauen

@@ -2,7 +2,6 @@
 
 import json
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 
@@ -77,7 +76,7 @@ def test_each_part_can_be_switched_off():
     assert set(sentences) == set(DEFAULTS["briefing"])
     everything = eng.briefing_text(b)
     assert all(s in everything for s in sentences.values())
-    for part, sentence in sentences.items():
+    for part in sentences:
         eng.configure(briefing_parts={part: False})
         text = eng.briefing_text(b)
         assert [k for k, s in sentences.items() if s not in text] == [part], text
