@@ -542,6 +542,7 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 }
 
 #view-live .demo-banner { margin: 0; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--grid); border-radius: 0; background: none; }
+.demo-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Live-Ansicht: ruhige Felder mit feiner Linie, das Wichtigste am größten */
 #live-content { --gap: 14px; --pad: 14px 18px; gap: var(--gap); font-size: 17px; }
 .icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }

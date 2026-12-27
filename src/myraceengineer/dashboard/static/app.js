@@ -2706,6 +2706,18 @@ for (const action of ["start", "stop"]) {
   const button = document.getElementById(`demo-${action}`);
   button.addEventListener("click", () => setDemo(action, button));
 }
+for (const button of document.querySelectorAll("[data-demo-skip]")) {
+  button.addEventListener("click", async () => {
+    const error = document.getElementById("demo-error");
+    error.hidden = true;
+    try {
+      await sendJSON("/api/demo", "POST", { action: "skip", seconds: Number(button.dataset.demoSkip) });
+    } catch (err) {
+      error.textContent = String(err.message || err);
+      error.hidden = false;
+    }
+  });
+}
 document.getElementById("live-ask-btn").addEventListener("click", async () => {
   const box = document.getElementById("live-ask-text");
   box.hidden = false;

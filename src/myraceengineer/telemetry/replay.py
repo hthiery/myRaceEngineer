@@ -182,7 +182,4 @@ class ReplaySource(SimulatedSource):
                 incident_at = self._next_incident()
                 end = self._end(t, lap)
             if self._realtime:
-                next_wall += dt
-                sleep = next_wall - time.perf_counter()
-                if sleep > 0:
-                    time.sleep(sleep)
+                next_wall = self._pace(next_wall + dt)

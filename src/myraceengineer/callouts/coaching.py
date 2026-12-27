@@ -454,7 +454,7 @@ class CoachingCallouts(Announcer):
         now = ref_trace.time_at(s.lap_dist_pct)
         waits = [(t - now) % ref_trace.lap_time for _, t, _ in self._brake_points]
         k = min(range(len(waits)), key=waits.__getitem__)
-        if self.brake_cue is not None:
+        if self.brake_cue is not None and not self.behind():
             self._cue_brake(s, self.brake_cue, k, waits[k])
         if self.brake_feedback or self.gear_feedback:
             self._judge_driving(ref_trace, s.lap_dist_pct, now, waits[k])

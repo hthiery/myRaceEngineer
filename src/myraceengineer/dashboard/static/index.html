@@ -105,7 +105,11 @@
       </div>
       <div id="demo-banner" class="notice demo-banner" role="status" hidden>
         <span id="demo-running"></span>
-        <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
+        <div class="demo-buttons">
+          <button type="button" class="btn" data-demo-skip="-15" data-i18n="demo.back"></button>
+          <button type="button" class="btn" data-demo-skip="15" data-i18n="demo.forward"></button>
+          <button type="button" class="btn" id="demo-stop" data-i18n="demo.stop"></button>
+        </div>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>

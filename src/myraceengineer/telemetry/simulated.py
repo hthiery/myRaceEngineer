@@ -138,7 +138,7 @@ SCENARIOS = {
     # Qualifying: Die Zeit läuft mitten in der Runde ab, vorbei ist es an der Linie
     "qualifying_end": Scenario(laps=2, race_laps=2, fuel_laps=4.5, start_pct=0.7, spacing=0.045, session_type="Open Qualify"),
     # Teamrennen: Der Fahrerwechsel ist fällig, am Ende der Runde geht es an die Box; danach fährt der Teamkollege, und du wartest
-    "stints": Scenario(laps=6, race_laps=20, fuel_laps=12.5, start_pct=0.2, spacing=0.045, stint_change=1.4, events=((45.0, "pit", None),)),
+    "stints": Scenario(laps=5, race_laps=20, fuel_laps=12.5, start_pct=0.2, spacing=0.045, stint_change=1.4, events=((45.0, "pit", None),)),
 }
 
 
@@ -254,6 +254,7 @@ class SimulatedSource:
         self._rejoin_car = False  # beim nächsten Boxenstopp kommt eins, wenn du hinausfährst
         self.idle: Callable[[], None] | None = None  # wie bei IRacingSource: einmal pro Sekunde, solange du nicht fährst
         self.stopping = False  # beendet samples() auch dann, wenn gerade keine Messpunkte kommen
+        self.skip_to = 0.0  # s Sitzungszeit: bis dahin ohne Wartezeit durchrechnen, siehe behind()
         self.teammate = ""  # übernimmt nach dem nächsten Boxenstopp das Auto
         self._mate_lap: tuple[int, float | None] | None = None  # seine Runde und wann sie begann; None = du fährst
         self._mate_times: list[float] = []
@@ -571,10 +572,25 @@ class SimulatedSource:
                 end = self._end(t, lap)
 
             if self._realtime:
-                next_wall += dt
-                sleep = next_wall - time.perf_counter()
-                if sleep > 0:
-                    time.sleep(sleep)
+                next_wall = self._pace(next_wall + dt)
+
+    @property
+    def position(self) -> float:
+        """Sitzungszeit in s; beim Spulen schon die Stelle, zu der es geht."""
+        return max(self.skip_to, self._state[0])
+
+    def behind(self) -> float:
+        """So viele Sekunden sind beim Spulen noch aufzuholen, sonst 0."""
+        return max(0.0, self.skip_to - self._state[0])
+
+    def _pace(self, due: float) -> float:
+        """Bis zum nächsten Messpunkt warten; liefert, wann er fällig war. Beim Spulen gibt es keine Wartezeit."""
+        now = time.perf_counter()
+        if self.behind():
+            return now
+        if due > now:
+            time.sleep(due - now)
+        return due
 
     def _seat(self, s: TelemetrySample) -> Iterator[TelemetrySample]:
         """Fährt der Teamkollege, gibt es wie bei iRacing keine Messpunkte, nur einmal pro Sekunde idle()."""

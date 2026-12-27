@@ -119,6 +119,8 @@ def test_demo_api(tmp_path, setup):
         assert post(server, {"action": "start", "scenario": "quatsch"})[0] == 404
         assert post(server, {"action": "start", "scenario": 3})[0] == 400
         assert post(server, {"action": "x"})[0] == 400
+        assert post(server, {"action": "skip", "seconds": -15})[0] == 200
+        assert [post(server, {"action": "skip", "seconds": x})[0] for x in (None, "15", True, 601)] == [400] * 4
         assert post(server, [])[0] == 400
         assert post(plain, {"action": "start"})[0] == 404
         demo.block()
@@ -340,3 +342,54 @@ def test_every_scenario_can_be_chosen():
     texts, dev = (static.joinpath(n).read_text(encoding="utf-8") for n in ("i18n.js", "dev.html"))
     for name in (FULL_RACE, *SCENARIOS):
         assert texts.count(f'"demo.sc_{name}"') == 2 and f'<option value="{name}">' in dev
+
+
+def test_skipping_forward_and_back(setup):
+    demo, _, said = setup
+    demo.skip(15)  # ohne Demo passiert nichts
+    demo.start(scenario="stints")
+    assert wait_for(lambda: demo.live is not None and demo.source.position > 0)
+    first = demo.live
+    before = len(said)
+    demo.skip(30), demo.skip(30)
+    assert demo.source.position >= 60
+    assert wait_for(lambda: not demo.source.behind())
+    assert demo.live is first and "Diese Runde an die Box" in str(list(first[1].engineer.history))
+    assert not [t for t in said[before:] if "Diese Runde an die Box" in t]  # übersprungen, also nicht gesprochen
+    times = [c["time"] for c in first[1].engineer.history]
+    assert times == sorted(times) and times[-1] - times[0] > 5  # nicht alle zur selben Uhrzeit
+
+    demo.skip(-15), demo.skip(-15)
+    assert demo.live is not None  # der alte Stand bleibt sichtbar, bis der neue so weit ist
+    assert wait_for(lambda: demo.live is not None and demo.live is not first)
+    assert demo.running and 25 < demo.source.position < 45
+    demo.skip(-600)
+    second = demo.live
+    assert wait_for(lambda: demo.live is not None and demo.live is not second and demo.source.position < 10)
+
+
+def test_the_same_demo_after_going_back(setup):
+    demo, _, _ = setup
+    demo.start()
+    assert wait_for(lambda: demo.live is not None)
+    demo.skip(200)
+    assert wait_for(lambda: not demo.source.behind())
+    old, laps = demo.live, [x["lap_time"] for x in demo.live[0].laps]
+    demo.skip(-5)
+    assert wait_for(lambda: demo.live is not None and demo.live is not old)
+    assert laps and [x["lap_time"] for x in demo.live[0].laps] == laps
+
+
+def test_going_back_while_the_mate_drives(setup):
+    demo, _, _ = setup
+    demo.start(scenario="stints")
+    assert wait_for(lambda: demo.live is not None)
+    demo.skip(180)
+    assert wait_for(lambda: demo.snapshot().get("waiting"))
+    demo.skip(-150)
+    assert wait_for(lambda: demo.running and demo.snapshot()["connected"] and demo.snapshot()["waiting"] is None)
+    demo.skip(150)
+    assert wait_for(lambda: demo.snapshot().get("waiting"))
+    began = time.monotonic()
+    demo.stop()
+    assert time.monotonic() - began < 3 and not demo.running

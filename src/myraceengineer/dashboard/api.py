@@ -19,7 +19,7 @@ API:
   GET  /api/voices                                Installierte Windows-Stimmen
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
-  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop", "track": ID, "scenario": Ablauf} (nur Live)
+  POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"|"skip", "track": ID, "scenario": Ablauf, "seconds": vor/zurück} (nur Live)
   GET  /api/demo                                  Echte Strecken aus den Aufzeichnungen und Abläufe für die Demo
   GET  /api/imports[?session=<id>]                Importierte Runden (für Auto/Strecke der Session)
   POST /api/imports                               CSV/JSON importieren: {"session", "filename", "text", "driver"}
@@ -127,6 +127,7 @@ class Request:
 Handler = Callable[["DashboardServer", Request], object]
 ROUTES: dict[tuple[str, str], Handler] = {}  # (Methode, Adresse ohne /api/); * steht für genau einen Teil
 # hier heißt es bei falscher Methode 405, sonst 404
+MAX_SKIP_S = 600  # so weit lässt sich die Demo auf einmal spulen
 ONLY_OTHER_METHOD = {"settings", "voice-test", "briefing", "demo", "next-corner", "button", "button/learn"}
 _G61_STATUS = {401: HTTPStatus.BAD_GATEWAY, 403: HTTPStatus.FORBIDDEN, 404: HTTPStatus.NOT_FOUND,
                429: HTTPStatus.TOO_MANY_REQUESTS}
@@ -517,8 +518,13 @@ def _demo_control(srv: DashboardServer, req: Request) -> object:
         srv.demo.start(track or None, scenario)
     elif action == "stop":
         srv.demo.stop()
+    elif action == "skip":
+        seconds = req.get("seconds")
+        if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not abs(seconds) <= MAX_SKIP_S:
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"seconds muss eine Zahl von -{MAX_SKIP_S} bis {MAX_SKIP_S} sein")
+        srv.demo.skip(seconds)
     else:
-        raise ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start' oder 'stop' sein")
+        raise ApiError(HTTPStatus.BAD_REQUEST, "action muss 'start', 'stop' oder 'skip' sein")
     return srv.demo.status()
 
 
