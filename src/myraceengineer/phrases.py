@@ -64,6 +64,7 @@ TEXT = {
         "join": ", ",
         "ready": "Funk steht. Viel Erfolg.",
         "radio_check": "Funk steht. Ich kann dich laut und deutlich hören.",  # ganze Sätze: ein einzelnes Wort klingt abgehackt
+        "update": "Es gibt eine neue Version.",
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
@@ -335,6 +336,7 @@ TEXT = {
         "join": ", ",
         "ready": "Radio check. Good luck out there.",
         "radio_check": "Radio is working. I hear you loud and clear.",
+        "update": "A new version is available.",
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
         "incident": "{cause}, now {total} {word}. Lap won't count.",

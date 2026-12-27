@@ -84,8 +84,10 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
 
 
 class Updates:
-    def __init__(self, version: str, enabled: Callable[[], bool], ask: Callable[[str], object] | None = None) -> None:
+    def __init__(self, version: str, enabled: Callable[[], bool], ask: Callable[[str], object] | None = None,
+                 on_new: Callable[[], None] = lambda: None) -> None:
         self.version, self._enabled, self._ask = version, enabled, ask
+        self._on_new = on_new  # von selbst gefunden, nicht auf Knopfdruck
         self._lock = threading.Lock()
         self._result: dict | None = None
         self.checked: float | None = None  # letzte Antwort, Unixzeit
@@ -102,10 +104,10 @@ class Updates:
             self._by_hand = not on and (now or self._by_hand)  # ausgeschaltet zählt nur, was der Knopf erfragt hat
             if not self._busy and (on and clock >= self._due or now and clock - self._asked >= ASK_AGAIN_S):
                 self._busy, self._asked = True, clock
-                threading.Thread(target=self._run, name="updates", daemon=True).start()
+                threading.Thread(target=self._run, args=(now,), name="updates", daemon=True).start()
             return {**(self._result or {"state": "unknown"}), "busy": self._busy, "version": self.version, "checked": self.checked}
 
-    def _run(self) -> None:
+    def _run(self, by_button: bool) -> None:
         try:
             result, wait = check(self.version, self._ask or fetch), KEEP_S
         except Exception as exc:  # kein Internet, zu viele Anfragen, unerwartete Antwort: später noch einmal
@@ -119,3 +121,5 @@ class Updates:
                 if result["state"] != "error":
                     self.checked = time.time()
             self._due, self._busy = time.monotonic() + wait, False
+        if result["state"] == "outdated" and not by_button:
+            self._on_new()
