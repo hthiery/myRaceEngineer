@@ -582,9 +582,6 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .co-test { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .co-test:hover:not(:disabled) { background: var(--accent-wash); }
 .co-test:disabled { cursor: default; }
-.co-test .co-play { width: 0.95em; height: 0.95em; color: var(--text-secondary); }
-.co-test:hover:not(:disabled) .co-play { color: var(--hue-blue); }
-.co-test:disabled .co-play { visibility: hidden; }
 .side-bar { position: fixed; z-index: 20; top: 0; bottom: 0; width: 18px; background: #ff7a00; pointer-events: none; }
 .side-bar.is-left { left: 0; }
 .side-bar.is-right { right: 0; }
@@ -956,6 +953,5 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
   .callout-table thead th { font-size: 10px; }
   .callout-table td label { padding-inline: 4px; }
   .callout-table .co-test { white-space: normal; text-align: left; }
-  .callout-table .co-test > .icon:last-child { display: none; }
   .callout-table .row-field { flex-wrap: wrap; }
 }
