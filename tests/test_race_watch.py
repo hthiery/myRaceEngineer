@@ -9,6 +9,7 @@ from myraceengineer.alerts import choose
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import DamageEvent, HalfTime, PlaceChange, RaceSummary, Remaining
 from myraceengineer.live import LiveSession
+from myraceengineer.phrases import TEXT, VARIANTS
 from myraceengineer.settings import DEFAULTS, SettingsError, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker, _QueueSpeaker
@@ -271,3 +272,14 @@ def test_yellow_distance_counts_down_and_can_be_switched_off():
     assert round(live.fast_snapshot()["flag_metres"]) == round(live.snapshot()["flag_metres"]) == 200
     live.watch_cfg = {**live.watch_cfg, "flags": {**DEFAULTS["flags"], "distance": False}}
     assert live.watch_alerts()[0] == {"kind": "flag_yellow", "level": "yellow"} and live.fast_snapshot()["flag_metres"] is None
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize("n", [1, 2])
+def test_joy_and_disappointment_about_places(lang, n):
+    """Gewonnen klingt begeistert, verloren enttäuscht, und jede Formulierung nennt den neuen Platz."""
+    suffix = "_n" if n > 1 else ""
+    for kind in ("gained", "lost"):
+        for text in (TEXT[lang][f"prog_{kind}{suffix}"], *VARIANTS[lang][f"prog_{kind}{suffix}"]):
+            assert ("!" in text) is (kind == "gained")
+            assert "P{p}" in text and ("{n}" in text) is (n > 1)
