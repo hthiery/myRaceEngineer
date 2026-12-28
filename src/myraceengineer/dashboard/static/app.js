@@ -1217,7 +1217,9 @@ function stintStart() {
   return hit ? `${hit[1].padStart(2, "0")}:${hit[2]}` : "";
 }
 /** Mit eingetragenem Rennstart die Uhrzeit, sonst h:mm seit dem Start */
+let stintGreen = null;  // Zeitpunkt (ms), zu dem das laufende Rennen begann: dann gilt der, nicht die eingetragene Uhrzeit
 function fmtStint(sec) {
+  if (stintGreen != null) return new Date(stintGreen + sec * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   const [h, m] = stintStart().split(":").map(Number);
   if (m == null) return fmtHours(sec);
   const at = (h * 60 + m + Math.round(sec / 60)) % 1440;
@@ -2126,17 +2128,38 @@ function stintRow({ driver = "", minutes = 60 } = {}) {
   return row;
 }
 const readStintRows = () => [...document.querySelectorAll("#sp-rows tr")].map((row) => {
+  if (row.planned) return row.planned;  // gefahren: zu sehen ist, wie es war, gespeichert bleibt, was geplant war
   const get = (key) => row.querySelector(`[data-stint="${key}"]`).value;
   return { driver: get("driver"), minutes: get("by") === "fuel" ? 0 : Number(get("minutes")) || 1 };
 });
+/** Gefahrene Stints sperren und so zeigen, wie sie waren. */
+let stintsDriven = 0;
+function lockDriven(rows) {
+  [...document.querySelectorAll("#sp-rows tr")].slice(0, stintsDriven).forEach((row, i) => {
+    row.planned ??= readStintRows()[i];
+    fillStintDrivers(row.querySelector("[data-stint=driver]"), rows[i].driver);
+    const by = row.querySelector("[data-stint=by]"), length = row.querySelector("[data-stint=minutes]");
+    by.value = "time";
+    length.hidden = false;
+    length.value = Math.max(1, Math.round((rows[i].end - rows[i].start) / 60));
+    for (const control of row.querySelectorAll("select, input")) control.disabled = true;
+  });
+}
+/** Ist seit der letzten Vorschau ein Stint zu Ende gegangen, wird auch er gesperrt. */
+setInterval(async () => {
+  if (!settingsUI.data?.settings.stints || !panelShown("set-panel-stints")) return;
+  try {
+    if (((await sendJSON("/api/stints/preview", "POST", collectStints())).driven ?? 0) !== stintsDriven) previewStints();
+  } catch { /* unvollständige Eingabe oder App beendet: beim nächsten Mal */ }
+}, 5000);
 /** Die letzte Zeile bleibt: ohne Zeilen gälte wieder der berechnete Plan. */
 function showStintButtons() {
   const rows = [...document.querySelectorAll("#sp-rows tr")], locked = !settingsUI.data.settings.stints.rows;
   rows.forEach((row, i) => {
     const [up, down, remove] = row.querySelectorAll("button");
-    up.disabled = locked || !i;
-    down.disabled = locked || i === rows.length - 1;
-    remove.disabled = locked || rows.length < 2;
+    up.disabled = locked || i <= stintsDriven;
+    down.disabled = locked || i < stintsDriven || i === rows.length - 1;
+    remove.disabled = locked || i < stintsDriven || rows.length < 2;
     if (locked) for (const input of row.querySelectorAll("select, input")) input.disabled = true;
   });
   document.getElementById("sp-add").disabled = rows.length >= 40;
@@ -2170,15 +2193,19 @@ async function previewStints() {
   if (!problem && rows.length && data.tank_time) note.textContent += ` ${t("sp.tank").replace("{m}", Math.round(data.tank_time / 60))}`;
   note.className = problem ? "error-text" : "muted";
   if (problem) return;
+  stintGreen = data.race_time == null ? null : Date.now() - data.race_time * 1000;  // fehlt bei einem älteren Server
+  stintsDriven = data.driven ?? 0;
+  setText("sp-mode", [t(ownStints ? "sp.own" : "sp.calculated"), stintsDriven ? t("sp.driven") : ""].filter(Boolean).join(" "));
   const body = document.getElementById("sp-rows"), byFuel = field("stints.stint_by").value === "fuel";
   if (!ownStints) {
     body.replaceChildren(...rows.map((r) => stintRow({ driver: r.driver, minutes: byFuel ? 0 : Math.max(1, Math.round((r.end - r.start) / 60)) })));
-    showStintButtons();
   }
+  lockDriven(rows);
+  showStintButtons();
   [...body.rows].forEach((row, i) => {
     const r = rows[i], after = !!data.total && r?.start >= data.total;
-    row.className = `${r?.me ? "row-ref" : ""}${after ? " is-after" : ""}`;
-    row.title = after ? t("sp.after") : "";
+    row.className = `${r?.me ? "row-ref" : ""}${after ? " is-after" : ""}${i < stintsDriven ? " is-driven" : ""}`;
+    row.title = after ? t("sp.after") : i < stintsDriven ? t("sp.drivenRow") : "";
     row.cells[0].textContent = r && !after ? fmtStint(r.start) : "–";
     row.cells[1].textContent = r && !after ? fmtStint(Math.min(r.end, data.total || Infinity)) : "–";
   });

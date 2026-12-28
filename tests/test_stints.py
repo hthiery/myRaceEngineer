@@ -336,6 +336,64 @@ def test_replanning_keeps_the_stints_already_driven():
     assert [r["state"] for r in watcher.view["rows"]] == ["done", "now"]
 
 
+@pytest.mark.parametrize("before", [CFG, FUEL, TANKS])
+@pytest.mark.parametrize("after", [
+    {"stint_minutes": 30}, {"drivers": [H, "Max M", I]}, {"change_minutes": [20, 80, 100]}, {"rows": [{"driver": "Max M", "minutes": 20}] * 5},
+    {"rows": [], "stint_by": "fuel"}, {"rows": [], "stint_by": "time", "stops": 5}])
+def test_driven_stints_never_change(before, after):
+    """Egal wie der Plan im Rennen geändert wird, auch von einem Teamkollegen oder durch Aus- und Einschalten."""
+    watcher, _ = follow(before, [(0, I), (2630, H), (5130, I)], pit_at=[2600, 5100], until=5300)
+    past = [(I, 0, 2600, "done"), (H, 2600, 5100, "done")]
+
+    def shown():
+        return [(r["driver"], r["start"], r["end"], r["state"]) for r in watcher.view["rows"]]
+    assert shown()[:2] == past and shown()[2][3] == "now"
+    changed = {**before, **after}
+    for t in range(5300, 5400, 10):
+        watcher.update(changed, t, 7200, 100.0, False, True, I, tank_s=3000)
+    rows = shown()
+    assert rows[:2] == past and rows[2][:2] == (I, 5100) and rows[2][3] == "now" and rows[-1][2] == 7200
+    assert all(a[2] == b[1] for a, b in zip(rows, rows[1:]))
+    watcher.update({**changed, "enabled": False}, 5400, 7200, 100.0, False, True, I, tank_s=3000)
+    assert watcher.view is None
+    watcher.update(before, 5410, 7200, 100.0, False, True, I, tank_s=3000)
+    assert shown()[:2] == past
+
+
+def test_replanning_goes_on_with_the_one_in_the_car():
+    """Nach dem neuen Plan wäre gerade der andere dran; niemand bekommt deshalb einen doppelt langen Stint."""
+    watcher, _ = follow(TANKS, [(0, I), (2630, H)], pit_at=[2600], until=4000)
+    for t in range(4000, 4050, 10):
+        watcher.update({**CFG, "drivers": [H, I], "stint_minutes": 30}, t, 7200, 100.0, False, True, H, tank_s=3000)
+    assert stints_of(watcher) == [("I", 0, "done"), ("H", 2600, "now"), ("I", 4400, "next"), ("H", 6200, "later")]
+
+
+def test_preview_keeps_driven_stints(tmp_path):
+    live, store = {"race_length": 7200.0, "tank_time": 3000.0}, SettingsStore(None)
+    server = DashboardServer(tmp_path, port=0, settings=store, live_snapshot=lambda: live)
+    server.start()
+    try:
+        def ask(cfg):
+            body = {k: v for k, v in cfg.items() if k != "me"}
+            request = urllib.request.Request(server.url + "api/stints/preview", json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST")
+            answer = json.load(urllib.request.urlopen(request, timeout=5))
+            return answer["driven"], answer["race_time"], [(r["driver"], r["start"]) for r in answer["stints"]]
+        assert ask(CFG)[:2] == (0, None)
+        watcher, _ = follow(CFG, [(0, I), (2630, H)], pit_at=[2600], until=3010)
+        live["stints"] = watcher.view
+        assert ask(CFG) == (1, 3000, [(I, 0), (H, 2600), (I, 5300)])
+        assert ask({**CFG, "stint_minutes": 40}) == (1, 3000, [(I, 0), (H, 2600), (I, 5000)])  # ab dem wirklichen Wechsel gezählt
+        assert ask({**CFG, "change_minutes": [45, 100]}) == (1, 3000, [(I, 0), (H, 2600), (I, 6000)])
+        assert ask(TANKS) == (1, 3000, [(I, 0), (H, 2600)])
+        assert ask({**CFG, "stint_by": "fuel"})[2] == [(I, 0), (H, 2600), (I, 5600)]
+        store.update({"stints": SAVED})
+        assert ask(CFG) == (1, 3000, [(I, 0), (H, 2600), (I, 5400)])  # unverändert: wie in der Live-Ansicht
+        live["demo"] = {"running": True}  # der Plan der Demo ist nicht deiner
+        assert ask(CFG)[:2] == (0, None)
+    finally:
+        server.stop()
+
+
 def test_preview_of_own_rows(tmp_path):
     server = DashboardServer(tmp_path, port=0, settings=SettingsStore(None), live_snapshot=lambda: {"tank_time": 3000.0})
     server.start()
