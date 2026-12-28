@@ -307,4 +307,4 @@ class StintWatcher:
                  "swap": i > 0 and self._swap(stints[i - 1], s),
                  "state": "done" if i < self._done else "now" if i == self._done else "next" if i == self._done + 1 else "later"}
                 for i, s in enumerate(stints)]
-        self.view = {"rows": rows, "at": t, "next_in": stints[self._done].end - t if self._done < len(stints) - 1 else None}
+        self.view = {"name": cfg.get("name", ""), "rows": rows, "at": t, "next_in": stints[self._done].end - t if self._done < len(stints) - 1 else None}

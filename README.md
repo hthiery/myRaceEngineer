@@ -30,8 +30,9 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
-- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; als Datei im Team austauschbar; Fahrer mit Rufnamen und Profilbild aus Discord
+- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
+- Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen; braucht das Extra `team` (`pip install "myraceengineer[team]"`)
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -63,7 +64,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
+- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und Team-Verbindung
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
@@ -174,6 +175,7 @@ src/myraceengineer/
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
+    teamlink.py             Renndaten und Stintplan im Team teilen (MQTT)
     avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
@@ -191,7 +193,7 @@ src/myraceengineer/
     penalties.py            Incident-Grenzen
     briefing.py             Start-Briefing
     profile.py              Wer du bist: voller Name und iRacing-ID
-    stintfile.py            Stintplan als Datei zum Weitergeben im Team
+    stintfile.py            Stintplan zum Weitergeben im Team
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box

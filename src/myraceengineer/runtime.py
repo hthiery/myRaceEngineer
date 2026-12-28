@@ -25,6 +25,7 @@ from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
+from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
@@ -103,6 +104,7 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
+        self.team = TeamLink(store, self._team_data, self._team_name)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.buttons = make_watcher(self._bindings, self.press_button)
@@ -156,9 +158,22 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
+        if waiting := state.get("waiting"):
+            car = self.demo.mate_car() if live is None else self.team.car(waiting["driver"], waiting["driver_id"], state["event_ids"])
+            link = self.team.status()
+            state["waiting"] = {**waiting, "car": car, "mates": link["peers"] if link["state"] == "ok" else None, "team": live is None or self.store.get()["team"]["enabled"]}
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
                                "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
+
+    def _team_data(self) -> dict | None:
+        """Nur aus der echten Session, nie aus der Demo."""
+        live = self._live
+        return live[1].team_data() if live is not None else None
+
+    def _team_name(self) -> str:
+        settings = self.store.get()
+        return settings["voice"]["driver"] or settings["profile"]["name"]
 
     def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller
@@ -203,7 +218,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, updates=self.updates, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -283,6 +298,7 @@ class Runtime:
         self.close_dashboard()
         self._sync_dev(False)
         self.discord.close()
+        self.team.close()
         live, self._live = self._live, None
         if live is not None:
             live[1].close()

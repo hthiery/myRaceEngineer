@@ -153,6 +153,16 @@ class LiveController:
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
         }
 
+    def team_data(self) -> dict | None:
+        """Die eigenen Renndaten für die anderen im Team, siehe teamlink.py; None, wenn du nicht fährst."""
+        data, raw = self.session.team_data(), self.raw or {}
+        if data is None:
+            return None
+        user, known, incidents = raw.get("user") or {}, self.store.get()["profile"], self.engineer.incident_status()
+        return {**data, "driver": user.get("name") or known["name"], "driver_id": user.get("id") or known["iracing_id"],
+                "events": list(self.event_ids),
+                "incidents": {"count": incidents["count"], "limit": incidents["at"]} if incidents else None}
+
     # --- Start-Briefing ----------------------------------------------------------------
 
     def on_briefing_info(self, raw: dict | None) -> None:

@@ -1245,6 +1245,7 @@ function renderTeam(s) {
   setIcon(document.querySelector("#team-weather-row use"), icon);
   setText("team-weather", weather);
   renderTurn(s.stints, s);
+  setText("team-plan-name", s.stints?.name ? ` · ${s.stints.name}` : "");
   const face = document.getElementById("team-face"), src = pictureOf(s, w.driver) ?? "";
   if (face.dataset.src !== src) {
     face.dataset.src = src;
@@ -1257,10 +1258,37 @@ function renderTeam(s) {
   setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
+  renderTeamCar(w);
+  document.getElementById("team-mates").hidden = !w.mates?.length;
+  showPeers(document.getElementById("team-mates-list"), w.mates ?? []);
   setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
   renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
     l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
+}
+
+/** Verbundene Teammitglieder; wer fährt, ist hervorgehoben. */
+function showPeers(list, peers) {
+  const key = JSON.stringify([getLang(), peers]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...peers.map((p) => el("li", { class: p.driving ? "is-driving" : "", title: p.name,
+    text: [p.name, p.me ? t("sp.isYou") : "", p.driving ? `– ${t("tl.driving")}` : ""].filter(Boolean).join(" ") })));
+}
+
+/** Tank und Schäden vom Fahrer, über den Broker des Teams; ein älterer Server kennt sie nicht. */
+function renderTeamCar(w) {
+  document.getElementById("team-car").hidden = !w.team || !w.driver;
+  if (!w.team || !w.driver) return;
+  const c = w.car, f = c?.fuel, unit = (n, digits, text) => `${fmtNumber(n, digits)} ${text}`;
+  const rows = !c ? [] : [
+    ["", t("live.fuel"), !f ? "—" : [unit(f.level, 1, "l"), f.laps_left != null ? t("live.lapsN").replace("{n}", fmtNumber(f.laps_left, 1)) : ""].filter(Boolean).join(" · "), ""],
+    ["", t("team.usage"), f?.per_lap ? unit(f.per_lap, 2, t("team.perLap")) : "—", ""],
+    ...(f?.to_add == null ? [] : [["", t("team.toFinish"), f.to_add > 0 ? t("team.missing").replace("{n}", fmtNumber(f.to_add, 1)) : t("team.enough"), ""]]),
+    [c.damage?.length ? "is-bad" : "", t("team.damage"), !c.damage ? "—" : c.damage.map((kind) => t(`team.dmg_${kind}`)).join(", ") || t("team.noDamage"), ""],
+    ...(c.incidents ? [["", "Incidents", [c.incidents.count, c.incidents.limit].filter((n) => n != null).join(" / "), ""]] : [])];
+  renderRows("team-car-rows", rows, t("team.noCar").replace("{name}", () => calledName(w)));
+  setText("team-car-note", c?.age > 5 ? t("team.carAge").replace("{s}", c.age) : "");
 }
 
 /** Wann du dran bist, und der Plan ab jetzt. */
@@ -1307,6 +1335,7 @@ function renderStints(s) {
   const swap = plan.rows[now + 1]?.swap;
   const text = minutes == null ? t("sp.last") : t(minutes < 0 ? "sp.overdue" : swap ? "sp.nextIn" : "sp.stopIn").replace("{m}", minutes);
   setText("live-stints-next", text);
+  box.title = plan.name ?? "";
   box.classList.toggle("is-due", minutes != null && minutes <= 2);
   const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4);
   const clock = (sec) => planClock(plan, sec);
@@ -1824,6 +1853,15 @@ function fillSettings() {
   field("discord.client_secret").placeholder = dc?.client_secret_set ? `${t("dc.secretSet")} ${dc.client_secret_hint}` : "";
   document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
   loadDiscord();
+  const team = st.team;  // fehlt bei einem älteren Server
+  for (const input of document.querySelectorAll("#set-panel-team :is(input, button.btn)")) input.disabled = !team;
+  field("team.enabled").checked = !!team?.enabled;
+  for (const key of ["host", "name", "user"]) field(`team.${key}`).value = team?.[key] ?? "";
+  field("team.port").value = team?.port ?? 8883;
+  field("team.password").value = "";
+  field("team.password").placeholder = team?.password_set ? t("dc.secretSet") : "";
+  document.getElementById("tl-clear").hidden = !team?.host && !team?.password_set;
+  loadTeamLink();
   fillFriends(st.friends);
   fillAsetek(st.asetek);
   fillStints(st.stints);
@@ -1871,6 +1909,8 @@ function fillStints(st) {
   field("stints.enabled").checked = st.enabled;
   fillStintNames([...new Set(st.drivers)]);
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
+  field("stints.name").value = st.name ?? "";
+  field("stints.name").disabled = st.name == null;  // älterer Server
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
   field("stints.start_time").value = st.start_time ?? "";
@@ -1878,7 +1918,53 @@ function fillStints(st) {
   field("stints.stint_by").value = st.stint_by;
   document.getElementById("sp-rows").replaceChildren(...(st.rows ?? []).map(stintRow));
   setOwnStints(!!st.rows?.length);
+  stintsLoaded = sharedStints();
+  showTeamPlan();
   previewStints();
+}
+/** Was am Plan für alle gilt; enabled und window_laps stellt jeder selbst ein. */
+let stintsLoaded = "";
+function sharedStints() {
+  const { enabled, window_laps, ...plan } = collectStints();
+  return JSON.stringify(plan);
+}
+const stintsDirty = () => sharedStints() !== stintsLoaded;
+
+/** Stintplan im Team: Kommt ein neuer, steht er gleich im Formular; Ungespeichertes bleibt, bis du dich entscheidest. */
+let teamLink = null;
+const planIsNewer = () => teamLink?.plan != null && settingsUI.data?.settings.stints?.changed != null && teamLink.plan.changed !== settingsUI.data.settings.stints.changed;
+async function takeTeamPlan(force = false) {
+  const data = await getJSON("/api/settings").catch(() => null);
+  if (!data || !force && stintsDirty()) return;
+  const old = settingsUI.data.settings.stints, own = { enabled: field("stints.enabled").checked, window_laps: field("stints.window_laps").value };
+  settingsUI.data.settings.stints = data.settings.stints;
+  fillStints(data.settings.stints);
+  if (own.enabled !== old.enabled) field("stints.enabled").checked = own.enabled;
+  if (Number(own.window_laps) !== old.window_laps) field("stints.window_laps").value = own.window_laps;
+}
+function showTeamPlan() {
+  const d = teamLink, plan = d?.plan, on = !!d && d.state !== "off", newer = planIsNewer();
+  document.getElementById("sp-share-link").hidden = on;
+  const when = plan?.changed ? new Date(plan.changed).toLocaleString(getLang(), { dateStyle: "short", timeStyle: "short" }) : "";
+  setText("sp-share-hint", [t(!on ? "sp.shareHint" : d.state === "ok" ? "sp.shareAuto" : "sp.shareLater"),
+    on && when ? t(plan.by ? "sp.changedBy" : "sp.changedYou").replace("{who}", () => plan.by).replace("{when}", when) : "",
+    on && plan?.kept ? t("sp.kept").replace("{file}", plan.kept) : ""].filter(Boolean).join(" "));
+  const box = document.getElementById("sp-newer");
+  box.hidden = !newer || !stintsDirty();
+  if (!box.hidden) setText("sp-newer-text", t("sp.newer").replace("{who}", () => plan.by || t("sp.someone")));
+}
+function syncTeamPlan(d) {
+  teamLink = d;
+  if (!settingsUI.data?.settings.stints) return;
+  if (planIsNewer() && !stintsDirty()) takeTeamPlan();
+  showTeamPlan();
+}
+document.querySelector("#sp-newer button").addEventListener("click", () => takeTeamPlan(true));
+/** Vor dem Speichern: Hat inzwischen jemand anders den Plan geändert? */
+async function mayReplacePlan(payload) {
+  if (!payload.stints || !("drivers" in payload.stints)) return true;
+  teamLink = await getJSON("/api/team").catch(() => teamLink);
+  return !planIsNewer() || askConfirm(t("sp.confirmReplace").replace("{who}", () => teamLink.plan.by || t("sp.someone")), t("sp.replace"));
 }
 const stintNames = () => [...document.querySelectorAll("#sp-drivers input:checked")].map((input) => input.value);
 const plainName = (name) => name.trim().replace(/\s+/g, " ").replace(/\d+$/, "").toLowerCase();  // iRacing nummeriert Namensvettern
@@ -1929,7 +2015,7 @@ function fillStintNames(chosen = stintNames()) {
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
+  return { enabled: field("stints.enabled").checked, ...(settingsUI.data.settings.stints.name != null && { name: field("stints.name").value.trim() }), event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
     ...(settingsUI.data.settings.stints.start_time != null && { start_time: stintStart() }),
     ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
@@ -2089,7 +2175,7 @@ document.getElementById("sp-export").addEventListener("click", async () => {
     const plan = await sendJSON("/api/stints/export", "POST", collectStints());
     const url = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)], { type: "application/json" })), now = new Date();
     const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-    const link = el("a", { href: url, download: `${t("sp.fileName")}-${day}.json` });
+    const link = el("a", { href: url, download: `${plan.stints.name?.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || t("sp.fileName")}-${day}.json` });
     document.body.append(link);
     link.click();
     link.remove();
@@ -2107,6 +2193,7 @@ document.getElementById("sp-file").addEventListener("change", async (e) => {
     if (file.size > MAX_PLAN_BYTES) throw new Error("zu groß");
     const { stints, me } = await sendJSON("/api/stints/import", "POST", { text: await file.text() });
     fillStints(stints);
+    stintsLoaded = "";  // noch nicht gespeichert
     showShared(`${t("sp.imported")}${me ? "" : ` ${t("sp.importedNotYou")}`}`);
   } catch {
     showShared(t("sp.importBad").replace("{file}", file.name), true);
@@ -2398,7 +2485,10 @@ function collectSettings() {
   const shown = "lang" in display ? changedDisplay() : {};
   if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
-  if (settingsUI.data.settings.stints) payload.stints = collectStints();
+  if (settingsUI.data.settings.stints) {  // unverändert nicht mitschicken: Vielleicht hat das Team inzwischen einen neueren
+    const { enabled, window_laps } = collectStints();
+    payload.stints = stintsDirty() ? collectStints() : { enabled, window_laps };
+  }
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   const token = field("garage61.token").value.trim();
@@ -2407,6 +2497,11 @@ function collectSettings() {
     const secret = field("discord.client_secret").value.trim();
     payload.discord = { enabled: field("discord.enabled").checked, display: field("discord.display").checked,
       client_id: field("discord.client_id").value.trim(), ...(secret ? { client_secret: secret } : {}) };
+  }
+  if (settingsUI.data.settings.team) {
+    const password = field("team.password").value;
+    payload.team = { enabled: field("team.enabled").checked, port: Number(field("team.port").value),
+      ...Object.fromEntries(["host", "name", "user"].map((key) => [key, field(`team.${key}`).value.trim()])), ...(password ? { password } : {}) };
   }
   return payload;
 }
@@ -2418,6 +2513,7 @@ function setMessage(text, error = false) {
 }
 
 async function saveSettings(payload) {
+  if (!await mayReplacePlan(payload)) return false;
   try {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
     Object.assign(display, payload.display);
@@ -2484,8 +2580,28 @@ function showDiscord(box, d) {
   if (box.textContent !== text) box.textContent = text;
   markDiscordState(d);
 }
+/** Stand der Verbindung zum Broker und wer sonst verbunden ist. */
+async function loadTeamLink() {
+  const box = document.getElementById("tl-status"), d = await getJSON("/api/team").catch(() => null);
+  if (!d) {  // älterer Server
+    markIntegration("team", "off", t("dc.restart"));
+    box.className = "notice";
+    box.textContent = t("dc.restart");
+    return;
+  }
+  syncTeamPlan(d);
+  const level = d.state === "ok" || d.state === "off" ? d.state : ["denied", "no_rights", "error", "no_package"].includes(d.state) ? "bad" : "wait";
+  const text = [t(`tl.${d.state}`), d.state === "error" ? t(`tl.err_${d.error}`) : "",
+    d.state === "ok" ? (d.peers.length ? t("tl.connected") + ":" : t("tl.alone")) : ""].filter(Boolean).join(" ");
+  box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
+  if (box.textContent !== text) box.textContent = text;
+  markIntegration("team", level, [text, d.peers.map((p) => p.name + (p.driving ? ` (${t("tl.driving")})` : "")).join(", ")].filter(Boolean).join(" "));
+  document.querySelector('[data-integration="team"]').toggleAttribute("data-mates", d.state === "ok" && d.peers.length > 0);  // ausgefüllt: du bist nicht allein
+  showPeers(document.getElementById("tl-peers"), d.state === "ok" && d.peers.length ? [{ name: d.me || "?", me: true, driving: d.sending }, ...d.peers] : []);
+}
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+setInterval(() => { if (panelShown("set-panel-team")) loadTeamLink(); }, 1000);
 async function loadIracingUser() {
   try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
   showProfile();
@@ -2629,7 +2745,7 @@ setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIrac
 
 /** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
 function markIntegration(name, level, text) {
-  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek" }[name];
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", team: t("tl.title") }[name];
   link.dataset.level = level;
   link.title = `${title}: ${text}`;
   link.setAttribute("aria-label", link.title);
@@ -2650,8 +2766,10 @@ function markIntegrations() {
   markG61();
   markDiscord();
   loadAsetek();
+  loadTeamLink();
 }
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
+setInterval(() => { if (!document.hidden && !appDown) loadTeamLink(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
 
@@ -2705,6 +2823,13 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
+});
+document.getElementById("tl-connect").addEventListener("click", async () => {
+  field("team.enabled").checked = true;
+  if (form.reportValidity() && await saveSettings(collectSettings())) loadTeamLink();
+});
+document.getElementById("tl-clear").addEventListener("click", async () => {
+  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } });
 });
 document.getElementById("dc-clear").addEventListener("click", async () => {
   if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });

@@ -37,6 +37,7 @@
       <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
       <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
       <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
+      <a class="icon-btn" href="#settings/team" data-integration="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg></a>
     </div>
     <div class="tools">
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
@@ -121,6 +122,7 @@
           <span id="team-clock"></span>
           <span id="team-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg> <span id="team-weather"></span></span>
         </div>
+        <div id="team-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b data-i18n="tl.connected"></b><ul id="team-mates-list" class="team-peers"></ul></div>
         <div class="team-top">
           <div class="card team-turn" id="team-turn">
             <span id="team-turn-label"></span>
@@ -132,7 +134,7 @@
           <div class="card"><h2 id="team-remain-label"></h2><strong id="team-remain" class="num"></strong></div>
         </div>
         <div class="team-lists">
-          <section class="card" id="team-plan"><h2 data-i18n="team.plan"></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
+          <section class="card" id="team-plan"><h2 class="team-plan-head"><span data-i18n="team.plan"></span><span id="team-plan-name"></span></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
           <section class="card">
             <h2 data-i18n="team.gaps"></h2>
             <dl class="team-gaps">
@@ -140,6 +142,7 @@
               <div><dt data-i18n="live.behind"></dt><dd><strong id="team-behind" class="num"></strong><span id="team-behind-sub"></span></dd></div>
             </dl>
           </section>
+          <section class="card" id="team-car" hidden><h2 data-i18n="team.car"></h2><ol id="team-car-rows" class="team-rows"></ol><span id="team-car-note" class="muted small"></span></section>
           <section class="card"><h2 id="team-laps-title"></h2><ol id="team-laps" class="team-rows"></ol></section>
           <section class="card"><h2 data-i18n="live.callouts"></h2><ol id="team-callouts" class="callouts" tabindex="0"></ol></section>
         </div>
@@ -990,6 +993,7 @@
           <section class="card stint-main">
             <div class="tip-head"><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></div>
             <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
+            <label class="stint-window stint-name"><span data-i18n="sp.name"></span><input type="text" name="stints.name" maxlength="60" autocomplete="off" data-i18n-placeholder="sp.nameExample"></label>
             <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
           </section>
           <div class="set-cols">
@@ -1035,7 +1039,8 @@
               </section>
               <section class="card set-col" role="group" aria-labelledby="sp-share-title">
                 <h2 id="sp-share-title" data-i18n="sp.cardShare"></h2>
-                <p class="muted small" data-i18n="sp.shareHint"></p>
+                <p class="muted small"><span id="sp-share-hint"></span> <a id="sp-share-link" href="#settings/team" data-i18n="tl.heading"></a></p>
+                <div id="sp-newer" class="notice stint-newer" role="status" hidden><span id="sp-newer-text"></span> <button type="button" class="btn" data-i18n="sp.take"></button></div>
                 <div class="stint-actions">
                   <button type="button" class="btn" id="sp-export" data-i18n="sp.export" data-i18n-title="sp.exportHint"></button>
                   <button type="button" class="btn" id="sp-import" data-i18n="sp.import" data-i18n-title="sp.importHint"></button>
@@ -1052,6 +1057,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg><span>Garage61</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-integration-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span>Asetek</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-team" aria-controls="set-panel-team" data-integration-tab="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="tl.title"></span></button>
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
@@ -1104,6 +1110,36 @@
               <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
             </div>
             <div id="dc-status" class="notice" role="status"></div>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-team" aria-labelledby="set-tab-team" data-integration-panel="team">
+            <legend><h2 data-i18n="tl.heading"></h2><span class="tip"><button type="button" aria-labelledby="tip-team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-team"><span data-i18n="tl.intro"></span> <span data-i18n="tl.privacy"></span></span></span></legend>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="team.enabled"> <span data-i18n="tl.enabled"></span></label>
+            </div>
+            <div class="form-grid">
+              <label><span data-i18n="tl.host"></span>
+                <input type="text" name="team.host" maxlength="260" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abc.eu-central-1.emqxsl.com" aria-describedby="tl-help">
+              </label>
+              <label><span data-i18n="tl.port"></span>
+                <input type="number" name="team.port" min="1" max="65535" required class="num">
+              </label>
+              <label><span data-i18n="tl.name"></span>
+                <input type="text" name="team.name" maxlength="40" pattern="[A-Za-z0-9_\-]*" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-title="tl.nameHint" data-i18n-placeholder="tl.nameHint">
+              </label>
+              <label><span data-i18n="tl.user"></span>
+                <input type="text" name="team.user" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false">
+              </label>
+              <label><span data-i18n="tl.password"></span>
+                <input type="password" name="team.password" maxlength="200" autocomplete="new-password" spellcheck="false">
+              </label>
+            </div>
+            <p class="muted small" id="tl-help"><span data-i18n="tl.help"></span></p>
+            <div class="field-group">
+              <button type="button" id="tl-connect" class="btn" data-i18n="dc.connect"></button>
+              <button type="button" id="tl-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
+            </div>
+            <div id="tl-status" class="notice" role="status"></div>
+            <ul id="tl-peers" class="team-peers" data-i18n-title="tl.connected"></ul>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-asetek" aria-labelledby="set-tab-asetek" data-integration-panel="asetek">
             <legend><h2>Asetek RaceHub</h2><span class="tip"><button type="button" aria-labelledby="tip-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-asetek"><span data-i18n="as.intro"></span> <span data-i18n="as.limit"></span></span></span></legend>

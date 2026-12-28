@@ -33,6 +33,7 @@ from myraceengineer.watchers.teammate import TeammateWatcher
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
+DRIVING_S = 3.0  # s ohne Messpunkt: du sitzt nicht mehr im Auto
 RACING = 4  # irsdk_SessionState: das Rennen läuft
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
@@ -529,6 +530,15 @@ class LiveSession:
     @property
     def last_sample(self) -> TelemetrySample | None:
         return self._last
+
+    def team_data(self) -> dict | None:
+        """Was die Wartenden im Team von iRacing nicht erfahren; None, solange keine Messpunkte kommen."""
+        with self._lock:
+            if self._last is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
+                return None
+            fuel = self.fuel.status(self._last)
+            return {"fuel": {k: round(v, 2) if (v := fuel[k]) is not None else None for k in ("level", "per_lap", "laps_left", "laps_to_go", "to_add")}
+                    if fuel else None, "damage": self.damage.active()}
 
     def alert_inputs(self) -> tuple[dict | None, dict | None]:
         """Verkehr und Sprit fürs Warnband; in der Boxengasse ist beides überholt."""

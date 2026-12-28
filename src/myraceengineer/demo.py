@@ -84,7 +84,7 @@ def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, l
     mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
     me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
     source.teammate = mate
-    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
+    return {**settings["stints"], "enabled": True, "name": "", "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
 
 
 EXAMPLE_LAPS = 3.4  # so weit ist das Beispielrennen: Bestzeit, Verbrauch, Abstände und Vergleich sind da
@@ -193,6 +193,16 @@ class DemoRunner:
             return {"connected": False}
         session, controller = run.live
         return {**session.snapshot(), **controller.status()}
+
+    def mate_car(self) -> dict | None:
+        """Renndaten des Teamkollegen, wie sie sonst über teamlink.py kämen."""
+        run = self._run
+        if run is None or run.live is None or run.source is None:
+            return None
+        session, raw = run.live[0], run.source.briefing_info()
+        level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
+        fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap else None, "laps_to_go": None, "to_add": None}
+        return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "age": 0}
 
     def fast_snapshot(self) -> dict:
         run = self._run
