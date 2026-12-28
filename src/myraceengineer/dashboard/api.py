@@ -410,7 +410,7 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
 
 @route("GET", "team")
 def _team(srv: DashboardServer, req: Request) -> object:
-    return srv.team.status() if srv.team is not None else {"state": "off", "error": "", "peers": [], "me": "", "sending": False, "plan": None}
+    return srv.team.status() if srv.team is not None else {"team": "", "state": "off", "error": "", "peers": [], "me": "", "sending": False, "plan": None}
 
 
 @route("GET", "iracing")

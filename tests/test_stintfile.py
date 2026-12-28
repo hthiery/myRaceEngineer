@@ -8,7 +8,7 @@ from myraceengineer.dashboard import DashboardServer
 from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, validate
 from myraceengineer.stintfile import SHARED, pack, unpack
 
-PLAN = {"enabled": True, "name": "24 h Spa", "drivers": ["Ana Beispiel", "Tim Muster"], "rows": [{"driver": "Ana Beispiel", "minutes": 0}, {"driver": "Tim Muster", "minutes": 50}],
+PLAN = {"enabled": True, "name": "24 h Spa", "for_team": "GT3", "drivers": ["Ana Beispiel", "Tim Muster"], "rows": [{"driver": "Ana Beispiel", "minutes": 0}, {"driver": "Tim Muster", "minutes": 50}],
         "stint_by": "fuel", "stint_minutes": 55, "change_minutes": [60], "stops": 3, "window_laps": 4, "event_id": 33, "start_time": "19:00", "race_minutes": 240}
 MINE = validate({"profile": {"name": "Tim Muster"}, "stints": {"window_laps": 7, "drivers": ["Alt"], "change_minutes": [10], "event_id": 5}})
 

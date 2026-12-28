@@ -30,7 +30,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
-- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
+- Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen; braucht das Extra `team` (`pip install "myraceengineer[team]"`)
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
@@ -57,7 +57,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
-- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
+- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar und in mehrere Teams einteilbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
 - Freunde ihrem Discord-Namen zuordnen: Beim Kommen und Gehen im Sprachkanal wird der Rufname angesagt, ihr Profilbild erscheint in der Live-Ansicht und in der Freundesliste
 - Live-Ansicht schon vor dem Einsteigen: Sessionart, Restzeit, Wetter, Fahrerliste, Freunde, Bestzeiten und Ansagen
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;

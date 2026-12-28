@@ -454,17 +454,33 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .callout-table .co-master { background: var(--accent-wash); }
 .callout-table tbody th { font-size: inherit; font-weight: 400; color: var(--text-primary); }
 .field-group { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-#fr-table { max-height: max(180px, calc(100vh - 500px)); overflow-y: auto; }
+#fr-table { max-height: max(180px, calc(100vh - 550px)); overflow-y: auto; }
 #fr-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); }
 #fr-table :is(th, td) { padding: 4px 14px 4px 0; text-align: left; }
-#fr-table :is(th, td):is(:nth-child(6), :nth-child(7)) { text-align: center; }
+#fr-table :is(th, td):nth-child(7) { text-align: center; }
 #fr-table td label { display: block; padding: 6px; cursor: pointer; }
 #fr-table td label input { accent-color: var(--series-1); width: 16px; height: 16px; vertical-align: middle; }
 #fr-table input[type="text"] { width: 100%; min-width: 110px; }
-#fr-table :is(th, td):nth-child(1) { width: 16%; }
-#fr-table :is(th, td):nth-child(2) { width: 23%; }
-#fr-table :is(th, td):nth-child(4) { width: 15%; }
-#fr-table :is(th, td):nth-child(5) { width: 19%; }
+#fr-table :is(th, td):nth-child(1) { width: 13%; }
+#fr-table :is(th, td):nth-child(2) { width: 18%; }
+#fr-table :is(th, td):nth-child(4) { width: 12%; }
+#fr-table :is(th, td):nth-child(5) { width: 16%; }
+#fr-table :is(th, td):nth-child(6) { width: 22%; }
+#fr-table .fr-member { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#fr-table .fr-member .fr-pick { display: inline-flex; align-items: center; gap: 5px; max-width: 13em; padding: 1px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px; }
+#fr-table .fr-pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fr-table .fr-pick:has(:checked) { border-color: var(--good, #1a7f37); font-weight: 600; }
+#fr-table .fr-pick input { width: 14px; height: 14px; }
+.tl-team { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.tl-team > span { color: var(--text-secondary); }
+.tl-team :is(select, input) { width: 100%; box-sizing: border-box; font-size: inherit; }
+.tl-team [hidden], #tl-topic:empty { display: none; }
+.fr-teams { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.fr-teams[hidden] { display: none; }
+.fr-teams ul { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 0; list-style: none; }
+.fr-teams ul:empty { display: none; }
+.fr-teams li { display: flex; align-items: center; gap: 2px; }
+.fr-teams input { width: 11em; }
 #fr-table .fr-g61 { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 .friend-icon { margin-right: 6px; color: var(--me); }
 .friend-add { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
@@ -988,6 +1004,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .team-peers { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .team-mates .team-peers { flex-wrap: nowrap; overflow: hidden; }
 .team-mates .team-peers li { padding-block: 0; }
+.team-mates strong { flex: none; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.team-mates strong:empty { display: none; }
 .team-mates.is-bad b { color: var(--bad); }
 .team-peers:empty { display: none; }
 .team-peers li { max-width: 16em; padding: 2px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: 6px; }
@@ -1029,7 +1047,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .stint-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-block: 8px; }
 .stint-window { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); }
 .stint-window input { width: 4.6em; }
-.stint-name input { width: 17em; }
+.stint-name input { width: 14em; }
+.stint-window select { max-width: 11em; }
 .stint-newer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; padding: 8px 12px; }
 .stint-newer[hidden] { display: none; }
 .stint-stack .card:has(#sp-newer:not([hidden])) > :is(.small, .stint-actions) { display: none; }  /* erst entscheiden; sonst passt die Seite nicht auf den Schirm */

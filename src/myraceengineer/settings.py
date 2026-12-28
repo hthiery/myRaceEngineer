@@ -25,6 +25,8 @@ MAX_CONTACT_TEXT = 200  # Zeichen
 MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
+MAX_TEAMS = 12
+MAX_TEAM_NAME = 30
 MAX_STINTS = 40
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints")
@@ -183,6 +185,7 @@ DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
 DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "enabled": False,
     "name": "",  # für das Event, z. B. "24 h Spa"
+    "for_team": "",  # Team aus der Freundesliste, das den Plan fährt; leer = alle Teammitglieder stehen zur Wahl
     "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
     "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
@@ -223,7 +226,8 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
-    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "discord" (Name), "discord_id" ("" = unbekannt), "team", "callouts" (Ansagen): gehört zu deinem Team}
+    "teams": [],  # selbst angelegte Teams (Namen); wer dazugehört, steht je Freund in "teams"
+    "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "discord" (Name), "discord_id" ("" = unbekannt), "team", "teams" (Namen, nur mit "team"), "callouts" (Ansagen): gehört zu deinem Team}
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret"), ("team", "password")}
@@ -277,7 +281,17 @@ def _switches(section: str) -> list[str]:
     return [key for key, default in DEFAULTS[section].items() if isinstance(default, bool)]
 
 
-FRIEND_KEYS = {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}
+FRIEND_KEYS = {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "teams", "callouts"}
+
+
+def _teams(names, what: str) -> list[str]:
+    if not isinstance(names, list) or len(names) > MAX_TEAMS or not all(isinstance(n, str) and len(n) <= MAX_TEAM_NAME and n.isprintable() for n in names):
+        raise SettingsError(f"{what}: höchstens {MAX_TEAMS} Namen mit {MAX_TEAM_NAME} druckbaren Zeichen erwartet")
+    result: dict[str, str] = {}
+    for name in (" ".join(n.split()) for n in names):
+        if name:
+            result.setdefault(name.casefold(), name)
+    return list(result.values())
 
 
 def _friends(entries) -> list[dict]:
@@ -287,7 +301,7 @@ def _friends(entries) -> list[dict]:
     result, seen = [], set()
     for entry in entries:
         if not isinstance(entry, dict) or not entry.keys() <= FRIEND_KEYS:
-            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, discord, discord_id, team und callouts erwartet")
+            raise SettingsError("Freunde: je Eintrag nickname, iracing_name, iracing_id, garage61, discord, discord_id, team, teams und callouts erwartet")
         name, team = entry.get("iracing_name", ""), entry.get("team", False)
         nickname, discord = entry.get("nickname", ""), entry.get("discord", "")
         for label, text, limit in (("Name", name, MAX_FRIEND_NAME), ("Rufname", nickname, MAX_NICKNAME), ("Discord-Name", discord, MAX_FRIEND_NAME)):
@@ -312,7 +326,8 @@ def _friends(entries) -> list[dict]:
             raise SettingsError(f"Freunde: {name or uid} steht doppelt in der Liste")
         seen.add(key)
         result.append({"nickname": " ".join(nickname.split()), "iracing_name": name, "iracing_id": uid,
-                       "garage61": slug, "discord": " ".join(discord.split()), "discord_id": discord_id if discord.strip() else "", "team": team, "callouts": callouts})
+                       "garage61": slug, "discord": " ".join(discord.split()), "discord_id": discord_id if discord.strip() else "", "team": team,
+                       "teams": _teams(entry.get("teams", []), "Freunde: teams") if team else [], "callouts": callouts})
     return result
 
 
@@ -437,7 +452,7 @@ def _check_stints(s: dict) -> None:
     s["rows"] = [{"driver": " ".join(r["driver"].split()), "minutes": _int(r["minutes"], "stints.rows", 0, 600)} for r in rows]
     if not isinstance(s["start_time"], str) or not re.fullmatch(r"(([01][0-9]|2[0-3]):[0-5][0-9])?", s["start_time"]):
         raise SettingsError("stints.start_time: Uhrzeit als HH:MM erwartet")
-    for key in ("name", "changed_by", "team"):
+    for key in ("name", "for_team", "changed_by", "team"):
         if not isinstance(s[key], str) or len(s[key]) > MAX_FRIEND_NAME or not s[key].isprintable():
             raise SettingsError(f"stints.{key}: höchstens {MAX_FRIEND_NAME} druckbare Zeichen erwartet")
         s[key] = " ".join(s[key].split())
@@ -452,6 +467,10 @@ def _check_stints(s: dict) -> None:
 
 def _check_friends(f: dict) -> None:
     f["list"] = _friends(f["list"])
+    f["teams"] = _teams([*_teams(f["teams"], "Teams"), *(name for friend in f["list"] for name in friend["teams"])], "Teams")  # benutzte gibt es immer
+    spelled = {name.casefold(): name for name in f["teams"]}
+    for friend in f["list"]:
+        friend["teams"] = [spelled[name.casefold()] for name in friend["teams"]]
 
 
 def _check_asetek(a: dict) -> None:
