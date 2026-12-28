@@ -1274,7 +1274,8 @@ function renderTeamLink(d) {
   if (box.hidden) return;
   const level = teamLevel(d.state);
   box.classList.toggle("is-bad", level === "bad");
-  setText("live-mates-state", level === "ok" ? t("tl.title") : `${t("tl.title")}: ${t(level === "bad" ? "tl.down" : `tl.${d.state}`)}`);
+  setText("live-mates-team", level === "ok" ? d.team ?? "" : "");
+  setText("live-mates-state", level === "ok" ? t("tl.title") : `${[t("tl.title"), d.team].filter(Boolean).join(" ")}: ${t(level === "bad" ? "tl.down" : `tl.${d.state}`)}`);
   box.title = level === "bad" ? t(`tl.${d.state}`) : "";
   showPeers(document.getElementById("live-mates-list"), level === "ok" ? teamList(d) : []);
 }
@@ -1919,6 +1920,7 @@ function fillStints(st) {
   for (const input of document.querySelectorAll("#set-panel-stints :is(input, select, textarea)")) input.disabled = !st;
   if (!st) return;
   field("stints.enabled").checked = st.enabled;
+  fillStintTeams(st.for_team ?? "");
   fillStintNames([...new Set(st.drivers)]);
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
   field("stints.name").value = st.name ?? "";
@@ -2002,9 +2004,17 @@ function stintAvatar(name) {
   return box;
 }
 /** Zur Wahl stehen du selbst, die Teammitglieder aus der Freundesliste und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
+/** Teams zur Wahl; ein geteilter Plan kann eines nennen, das hier nicht angelegt ist. */
+function fillStintTeams(chosen) {
+  const select = field("stints.for_team"), known = teamNames.find((name) => sameTeam(name, chosen)) ?? chosen;
+  select.replaceChildren(el("option", { value: "", text: t("sp.teamAll") }), ...[...new Set([...teamNames, known])].filter(Boolean).map((name) => el("option", { value: name, text: name })));
+  select.value = known;
+  select.closest("label").hidden = select.options.length < 2;
+}
 function fillStintNames(chosen = stintNames()) {
   const me = field("profile.name").value.trim().replace(/\s+/g, " "), isMe = (name) => !!me && plainName(name) === plainName(me);
-  const team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name.replace(/\s+/g, " "));
+  const plan = field("stints.for_team").value;
+  const team = collectFriends().filter((f) => f.team && f.iracing_name && (!teamNames.includes(plan) || f.teams?.includes(plan))).map((f) => f.iracing_name.replace(/\s+/g, " "));
   const others = [...(me && !chosen.some(isMe) ? [me] : []), ...team].filter((name) => !chosen.includes(name));
   const labels = stintLabels([...new Set([...chosen, ...others])]);
   const row = (name, checked) => {
@@ -2027,7 +2037,8 @@ function fillStintNames(chosen = stintNames()) {
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, ...(settingsUI.data.settings.stints.name != null && { name: field("stints.name").value.trim() }), event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
+  return { enabled: field("stints.enabled").checked, ...(settingsUI.data.settings.stints.name != null && { name: field("stints.name").value.trim() }),
+    ...(settingsUI.data.settings.stints.for_team != null && { for_team: field("stints.for_team").value }), event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
     ...(settingsUI.data.settings.stints.start_time != null && { start_time: stintStart() }),
     ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
     change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
@@ -2150,6 +2161,7 @@ function ownStintsNote(rows, total) {
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target.closest("#sp-rows")) setOwnStints(true);
   if (e.target === field("stints.stint_by")) showStintBy();
+  if (e.target === field("stints.for_team")) fillStintNames();
   if (e.target.closest("#sp-drivers")) {
     const name = e.target.value;
     fillStintNames();
@@ -2318,12 +2330,14 @@ function friendRow(friend = {}) {
     el("td", { class: "fr-g61 muted" }),
     el("td", {}, el("div", { class: "fr-discord" }, [el("span", { class: "fr-avatar" }), input("discord", "fr.discord", { maxlength: 60, list: "fr-discord", value: friend.discord || "", disabled: !friendDiscord(),
       title: t("fr.discordHint"), onchange: (e) => { row.dataset.discordId = discordId(e.target.value); showAvatar(row); } })])),
-    el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team }))),
+    el("td", {}, el("div", { class: "fr-member" }, [el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team, onchange: () => showFriendTeams(row) }))])),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "callouts", "aria-label": t("fr.callouts"), checked: friend.callouts !== false,
       disabled: !friendCallouts() }))),
     el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
       text: "×", onclick: remove })),
   ]);
+  row.friendTeams = new Set(friend.teams ?? []);
+  showFriendTeams(row);
   row.dataset.g61 = friend.garage61 || "";
   row.dataset.discordId = friend.discord_id || "";
   showAvatar(row);
@@ -2387,6 +2401,83 @@ async function loadG61Drivers() {
   }
 }
 
+/** Teams: anlegen, umbenennen, löschen; gespeichert wird mit „Speichern“. Bei wem was angehakt ist, steht in row.friendTeams. */
+let teamNames = [];
+const sameTeam = (a, b) => a.toLowerCase() === b.toLowerCase();
+const cleanTeam = (name) => name.trim().replace(/\s+/g, " ");
+const friendRows = () => [...document.querySelectorAll(".friend-row")];
+function showFriendTeams(row) {
+  const box = row.querySelector(".fr-member"), member = row.querySelector('[data-friend="team"]').checked;
+  box.querySelectorAll(".fr-pick").forEach((x) => x.remove());
+  if (member) box.append(...teamNames.map((name) => el("label", { class: "fr-pick", title: name }, [
+    el("input", { type: "checkbox", checked: row.friendTeams.has(name), onchange: (e) => row.friendTeams[e.target.checked ? "add" : "delete"](name) }), el("span", { text: name })])));
+}
+/** Teamname der Verbindung: Er steht im Thema auf dem Broker, dort gehen nur einfache Zeichen. */
+const teamSlug = (name) => name.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+const OTHER_TEAM = "*";
+function showTeamPick() {
+  const pick = document.getElementById("tl-pick"), name = field("team.name"), now = name.value.trim().toLowerCase();
+  const teams = new Map(teamNames.map((team) => [teamSlug(team), team]).filter(([slug]) => slug));
+  pick.replaceChildren(...[...teams].map(([value, text]) => el("option", { value, text })), el("option", { value: OTHER_TEAM, text: t("tl.other") }));
+  pick.value = teams.has(now) ? now : OTHER_TEAM;
+  pick.hidden = !teams.size;
+  name.hidden = pick.value !== OTHER_TEAM;
+  showTopic();
+}
+function showTopic() {
+  const name = field("team.name").value.trim().toLowerCase();
+  setText("tl-topic", name ? t("tl.topic").replace("{topic}", () => `myraceengineer/1/${name}/…`) : "");
+}
+document.getElementById("tl-pick").addEventListener("change", (e) => {
+  const name = field("team.name"), other = e.target.value === OTHER_TEAM;
+  name.hidden = !other;
+  if (other) name.focus();
+  else name.value = e.target.value;
+  showTopic();
+});
+field("team.name").addEventListener("input", showTopic);
+
+/** Nach jeder Änderung an den Teams; from → to: umbenannt, to leer: gelöscht. */
+function teamsChanged(from = "", to = "") {
+  for (const row of friendRows()) {
+    if (from && row.friendTeams.delete(from) && to) row.friendTeams.add(to);
+    showFriendTeams(row);
+  }
+  const plan = field("stints.for_team");
+  fillStintTeams(from && plan.value === from ? to : plan.value);
+  renderTeamNames();
+}
+function renderTeamNames() {
+  document.getElementById("fr-teams-list").replaceChildren(...teamNames.map((name, i) => el("li", {}, [
+    el("input", { type: "text", maxlength: 30, autocomplete: "off", value: name, "aria-label": t("fr.teamName"), onchange: (e) => {
+      const to = cleanTeam(e.target.value);
+      if (!to || teamNames.some((x, k) => k !== i && sameTeam(x, to))) { e.target.value = name; return; }  // leer oder doppelt
+      teamNames[i] = to;
+      teamsChanged(name, to);
+    }, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } } }),
+    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.teamRemove"), "aria-label": `${t("fr.teamRemove")}: ${name}`, onclick: async () => {
+      if ((friendRows().some((row) => row.friendTeams.has(name)) || field("stints.for_team").value === name)
+        && !await askConfirm(t("fr.teamConfirm").replace("{name}", () => name), t("fr.teamRemove"))) return;
+      teamNames = teamNames.filter((x) => x !== name);
+      teamsChanged(name);
+      document.getElementById("fr-team-new").focus();
+    } })])));
+  document.getElementById("fr-team-add").disabled = teamNames.length >= 12;
+  showTeamPick();
+}
+function addTeam() {
+  const input = document.getElementById("fr-team-new"), name = cleanTeam(input.value);
+  if (name && teamNames.length < 12 && !teamNames.some((x) => sameTeam(x, name))) {
+    teamNames.push(name);
+    teamsChanged();
+  }
+  input.value = "";
+  input.focus();
+}
+document.getElementById("fr-team-add").addEventListener("click", addTeam);
+document.getElementById("fr-team-new").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addTeam(); } });  // sonst würde gespeichert
+
 function renderFriendsEmpty() {
   const any = !!document.getElementById("fr-list").children.length;
   document.getElementById("fr-empty").hidden = any;
@@ -2395,6 +2486,9 @@ function renderFriendsEmpty() {
 
 function fillFriends(friends) {
   document.getElementById("set-tab-friends").hidden = !friends;  // ein älterer Server kennt sie noch nicht
+  teamNames = [...(friends?.teams ?? [])];
+  document.getElementById("fr-teams").hidden = !friends?.teams;  // älterer Server
+  renderTeamNames();
   document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map((f) => friendRow(f)));
   renderFriendsEmpty();
   if (friends) { loadG61Drivers(); loadDiscordPeople(); }
@@ -2405,6 +2499,7 @@ function collectFriends() {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
     return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()),
       garage61: row.dataset.g61, team: input("team").checked,
+      ...(settingsUI.data.settings.friends.teams ? { teams: input("team").checked ? teamNames.filter((name) => row.friendTeams.has(name)) : [] } : {}),
       ...(friendDiscord() ? { discord: input("discord").value.trim(), discord_id: row.dataset.discordId } : {}),
       ...(friendCallouts() ? { callouts: input("callouts").checked } : {}) };
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
@@ -2502,7 +2597,7 @@ function collectSettings() {
     payload.stints = stintsDirty() ? collectStints() : { enabled, window_laps };
   }
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
-  if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
+  if (settingsUI.data.settings.friends) payload.friends = { ...(settingsUI.data.settings.friends.teams ? { teams: teamNames } : {}), list: collectFriends() };
   const token = field("garage61.token").value.trim();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {

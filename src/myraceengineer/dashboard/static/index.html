@@ -116,7 +116,7 @@
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
       <div id="live-links" class="live-links">
         <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
-        <div id="live-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b id="live-mates-state"></b><ul id="live-mates-list" class="team-peers"></ul></div>
+        <div id="live-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b id="live-mates-state"></b><strong id="live-mates-team"></strong><ul id="live-mates-list" class="team-peers"></ul></div>
       </div>
       <div id="live-stints" class="live-stints" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><b id="live-stints-next"></b><ol id="live-stints-rows"></ol></div>
       <section id="live-team" class="live-team" aria-labelledby="team-driver" hidden>
@@ -968,6 +968,12 @@
 
         <fieldset class="card" role="tabpanel" id="set-panel-friends" aria-labelledby="set-tab-friends" data-settings-panel="friends">
           <legend><h2 data-i18n="set.tabFriends"></h2><span class="tip"><button type="button" aria-labelledby="tip-friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-friends"><span data-i18n="fr.intro"></span> <span data-i18n="fr.hint"></span></span></span></legend>
+          <div class="fr-teams" id="fr-teams" role="group" aria-labelledby="fr-teams-title">
+            <b id="fr-teams-title" data-i18n="fr.teams"></b>
+            <ul id="fr-teams-list"></ul>
+            <input type="text" id="fr-team-new" maxlength="30" autocomplete="off" data-i18n-placeholder="fr.teamExample" data-i18n-title="fr.teamNew">
+            <button type="button" id="fr-team-add" class="btn" data-i18n="fr.teamAdd"></button>
+          </div>
           <p class="muted" id="fr-empty" data-i18n="fr.empty"></p>
           <div id="fr-table" class="table-wrap">
             <table>
@@ -996,6 +1002,7 @@
             <div class="tip-head"><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></div>
             <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
             <label class="stint-window stint-name"><span data-i18n="sp.name"></span><input type="text" name="stints.name" maxlength="60" autocomplete="off" data-i18n-placeholder="sp.nameExample"></label>
+            <label class="stint-window" data-i18n-title="sp.teamHint"><span data-i18n="sp.team"></span><select name="stints.for_team"></select></label>
             <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
           </section>
           <div class="set-cols">
@@ -1125,9 +1132,11 @@
               <label><span data-i18n="tl.port"></span>
                 <input type="number" name="team.port" min="1" max="65535" required class="num">
               </label>
-              <label><span data-i18n="tl.name"></span>
-                <input type="text" name="team.name" maxlength="40" pattern="[A-Za-z0-9_\-]*" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-title="tl.nameHint" data-i18n-placeholder="tl.nameHint">
-              </label>
+              <div class="tl-team" role="group" aria-labelledby="tl-name">
+                <span id="tl-name" data-i18n="tl.name"></span>
+                <select id="tl-pick" aria-labelledby="tl-name"></select>
+                <input type="text" name="team.name" maxlength="40" pattern="[A-Za-z0-9_\-]*" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="tl-name" data-i18n-title="tl.nameHint" data-i18n-placeholder="tl.nameHint">
+              </div>
               <label><span data-i18n="tl.user"></span>
                 <input type="text" name="team.user" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false">
               </label>
@@ -1135,6 +1144,7 @@
                 <input type="password" name="team.password" maxlength="200" autocomplete="new-password" spellcheck="false">
               </label>
             </div>
+            <p class="muted small" id="tl-topic"></p>
             <p class="muted small" id="tl-help"><span data-i18n="tl.help"></span></p>
             <div class="field-group">
               <button type="button" id="tl-connect" class="btn" data-i18n="dc.connect"></button>

@@ -52,7 +52,7 @@ def test_driver_sends_and_the_others_see_it(broker):
         car = until(lambda: waiting.car("Tim Keller", 7, [12]))
         assert car == {"fuel": CAR["fuel"], "damage": ["repair"], "incidents": {"count": 3, "limit": 17}, "age": 0}
         until(lambda: driver.status()["peers"] == [{"name": "Ana", "driving": False}] and waiting.status()["peers"] == [{"name": "Tim", "driving": True}])
-        assert driver.status() == {"state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True, "plan": {"changed": 0, "by": "", "kept": ""}} and not waiting.status()["sending"]
+        assert driver.status() == {"team": "team-1", "state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True, "plan": {"changed": 0, "by": "", "kept": ""}} and not waiting.status()["sending"]
         assert waiting.car("Ingo R", 8, [12]) is None and waiting.car("Tim Keller", 7, [99]) is None  # anderer Fahrer, anderes Rennen
         assert driver.car("Tim Keller", 7, []) is None  # die eigenen Daten zählen nicht
         assert {topic for topic, _ in broker.messages} == {"myraceengineer/1/team-1/car", "myraceengineer/1/team-1/here"}
@@ -85,6 +85,16 @@ def test_connection_comes_back(broker, monkeypatch):
         until(lambda: len(broker.logins) >= 2 and a.status()["state"] == "ok")
     finally:
         a.close()
+
+
+def test_team_is_shown_as_in_the_friends_list():
+    store = SettingsStore(None)
+    store.update({"friends": {"teams": ["LMP2", "Größe Älter! É"]}, "team": {"name": teamlink.slug("Größe Älter! É")}})
+    tl = TeamLink(store, lambda: None, lambda: "Ana")
+    assert store.get()["team"]["name"] == "groesse-aelter-e" and tl.status()["team"] == "Größe Älter! É" and teamlink.slug("***") == ""
+    store.update({"team": {"name": "anders"}})
+    assert tl.status()["team"] == "anders"
+    tl.close()
 
 
 def test_whoever_leaves_disappears_at_once(broker):
@@ -293,6 +303,21 @@ def test_newcomer_does_not_replace_the_plan_of_the_team(broker, tmp_path):
     finally:
         ana.close()
         tim.close()
+
+
+def test_plan_moves_along_to_another_team(broker, tmp_path):
+    ana, a = plan_link(broker, tmp_path, "Ana", PLAN)
+    try:
+        until(lambda: "myraceengineer/1/team-1/plan" in broker.retained)
+        a.update({"team": {"name": "gt3-team"}})
+        until(lambda: "myraceengineer/1/gt3-team/plan" in broker.retained)  # dort gab es noch keinen
+        change(a, name="6 h Imola")
+        until(lambda: b"6 h Imola" in broker.retained["myraceengineer/1/gt3-team/plan"])
+        a.update({"team": {"name": "team-1"}})
+        until(lambda: plan_of(a) == ("24 h Spa", PLAN["drivers"], ""))  # zurück: dort gilt der Plan des Teams
+        assert b"24 h Spa" in broker.retained["myraceengineer/1/team-1/plan"]
+    finally:
+        ana.close()
 
 
 def test_change_made_offline_arrives_after_reconnecting(broker, tmp_path):

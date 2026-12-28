@@ -116,7 +116,7 @@ def test_lapped_friend_gets_the_nickname():
     said = []
     live = LiveSession(engineer=RaceEngineer(CallbackSpeaker(lambda t, prio: said.append(t)), callouts={"traffic"}))
     live.friends = [{"nickname": "Ani", "iracing_name": "F1", "iracing_id": 0, "garage61": "", "team": False, "callouts": True,
-                     "discord": "", "discord_id": ""}]
+                     "discord": "", "discord_id": "", "teams": []}]
     live._gap_lap_time = lambda: LAP
     for me in (1.5, 5.5, 5.5, 5.5):
         live.update_cars([car(0, me), car(1, 3.52, 9), car(2, 5.0, 8)], 0)

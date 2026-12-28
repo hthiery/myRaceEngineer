@@ -16,10 +16,12 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import re
 import ssl
 import sys
 import threading
 import time
+import unicodedata
 import uuid
 from collections.abc import Callable
 from datetime import datetime
@@ -111,6 +113,15 @@ def _shifted(clock: str, minutes: int) -> str:
     return f"{total // 60:02}:{total % 60:02}"
 
 
+def slug(name: str) -> str:
+    """So steht ein Team im Thema auf dem Broker; wie teamSlug() in app.js."""
+    name = name.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        name = name.replace(a, b)
+    plain = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9_-]+", "-", plain).strip("-")[:40]
+
+
 def installed() -> bool:
     return importlib.util.find_spec("paho") is not None
 
@@ -151,12 +162,14 @@ class TeamLink:
 
     def status(self) -> dict:
         """state: off, no_package, setup, connecting, ok, denied, no_rights oder error (mit error = dns, tls, refused, network)."""
-        now, plan = time.monotonic(), self._store.get()["stints"]
+        now, cfg = time.monotonic(), self._store.get()
+        plan, name = cfg["stints"], cfg["team"]["name"]
+        team = next((x for x in cfg["friends"]["teams"] if slug(x) == name), name)  # so, wie er in der Freundesliste steht
         with self._lock:
             peers = [{"name": name, "driving": now - self._driving.get(k, -math.inf) < DRIVES_S}
                      for k, (name, seen) in self._peers.items() if now - seen < GONE_S]
             peers.sort(key=lambda p: str(p["name"]).casefold())
-            return {"state": self._state, "error": self._error, "peers": peers if self._state == "ok" else [],
+            return {"team": team, "state": self._state, "error": self._error, "peers": peers if self._state == "ok" else [],
                     "me": self._me(), "sending": self._state == "ok" and self._sent is not None and now - self._sent < 3 * SEND_S,
                     "plan": {"changed": plan["changed"], "by": plan["changed_by"], "kept": self._kept}}
 
@@ -184,7 +197,7 @@ class TeamLink:
         """Der eigene Plan, falls das Team ihn noch nicht hat."""
         cfg = self._store.get()
         mine, team = cfg["stints"], cfg["team"]["name"]
-        if not stintfile.has_plan(mine) or mine["team"] not in ("", team) or self._plan_seen and mine["changed"] <= self._plan_seen:
+        if not stintfile.has_plan(mine) or self._plan_seen and (mine["team"] != team or mine["changed"] <= self._plan_seen):  # ohne Plan im Team gilt deiner
             return None
         changed = mine["changed"] or stintfile.stamp(mine)
         if (changed, team) != (mine["changed"], mine["team"]):
@@ -209,7 +222,7 @@ class TeamLink:
         if had and mine["team"] != team and stintfile.differs(mine, new) and self._store.path is not None:
             write_text(self._store.path.with_name(KEPT), json.dumps(stintfile.pack(mine), ensure_ascii=False, indent=2) + "\n")
             self._kept = KEPT
-        by = _text(data.get("by")) or "?"
+        by = "" if data.get("id") == self._id else _text(data.get("by")) or "?"
         # Wer den Plan ausgeschaltet hat, behält das; beim ersten Plan ist er an
         self._store.update({"stints": {**new, "enabled": mine["enabled"] if had else True, "changed": changed, "changed_by": by, "team": team}})
         print("Team-Verbindung: neuer Stintplan übernommen")
@@ -303,7 +316,7 @@ class TeamLink:
             is_plan = message.topic.endswith("/plan")
             data = _parse(message.payload, MAX_PLAN_BYTES if is_plan else MAX_BYTES)
             sender = _text(data.get("id"))
-            if not sender or sender == self._id:
+            if not sender or sender == self._id and not is_plan:  # der eigene Plan zählt: Er kann von vor einem Teamwechsel sein
                 return
             if is_plan:
                 try:

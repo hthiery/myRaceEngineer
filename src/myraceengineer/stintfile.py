@@ -13,7 +13,7 @@ from myraceengineer.settings import DEFAULTS, SettingsError, validate
 
 FORMAT = "myRaceEngineer-stintplan"
 VERSION = 1  # erhöhen, wenn eine ältere App die Datei falsch verstehen würde
-SHARED = ("name", "drivers", "rows", "stint_by", "stint_minutes", "change_minutes", "stops", "event_id", "start_time", "race_minutes")
+SHARED = ("name", "for_team", "drivers", "rows", "stint_by", "stint_minutes", "change_minutes", "stops", "event_id", "start_time", "race_minutes")
 
 
 def differs(a: dict, b: dict) -> bool:
