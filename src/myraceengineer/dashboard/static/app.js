@@ -1265,8 +1265,10 @@ function renderTeam(s) {
   renderTeamCar(w);
   setText("team-laps-title", [t("team.laps"), w.best ? `★ ${fmtTime(w.best)}` : ""].filter(Boolean).join(" · "));
   // Ein älterer Server kennt den Fahrer der Runde nicht: dort sind es nur die des jetzigen
+  const bests = {};  // schnellste Runde je Fahrer
+  for (const l of w.laps) bests[l.driver] = Math.min(l.time, bests[l.driver] ?? Infinity);
   renderRows("team-laps", w.laps.map((l) => [l.time === w.best ? "is-best" : "", String(l.lap), calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver),
-    `${l.time === w.best ? "★ " : ""}${fmtTime(l.time)}`, pictureOf(s, l.driver ?? w.driver) ?? ""]), t("team.noLaps"));
+    `${l.time === w.best ? "★ " : ""}${fmtTime(l.time)}`, pictureOf(s, l.driver ?? w.driver) ?? "", fmtDelta(l.time - bests[l.driver], 2)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
 }
 
@@ -1352,13 +1354,13 @@ function renderTeamGap(side, car) {
   document.getElementById(`team-${side}-sub`).replaceChildren(...(car ? [`#${car.number} ${car.name}`, trend].filter(Boolean) : []));
 }
 
-/** Zeilen [Klasse, links, Mitte, rechts, Profilbild vor der Mitte ("" = nur Platz dafür)]; neu gebaut nur, wenn sich etwas geändert hat. */
+/** Zeilen [Klasse, links, Mitte, rechts, Profilbild vor der Mitte ("" = nur Platz dafür), ganz rechts (kann fehlen)]; neu gebaut nur, wenn sich etwas geändert hat. */
 function renderRows(id, rows, empty) {
   const list = document.getElementById(id), key = JSON.stringify([getLang(), rows]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
-  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c, src]) => el("li", { class: cls }, [
-    el("span", { class: "num", text: a }), el("span", { class: "num" }, [src ? avatarImg(src) : src === "" ? el("span", { class: "no-avatar" }) : null, b]), el("span", { class: "num", text: c })]))
+  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c, src, d]) => el("li", { class: cls }, [
+    el("span", { class: "num", text: a }), el("span", { class: "num" }, [src ? avatarImg(src) : src === "" ? el("span", { class: "no-avatar" }) : null, b]), el("span", { class: "num", text: c }), d == null ? null : el("span", { class: "num", text: d })]))
     : [el("li", { class: "is-empty", text: empty })]));
 }
 
