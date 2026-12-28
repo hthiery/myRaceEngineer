@@ -830,7 +830,15 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #dc-members .is-speaking { flex-shrink: 0; border-color: var(--good, #1a7f37); color: var(--text-primary); }
 .dc-avatar { width: 1.3em; height: 1.3em; margin-right: 6px; border-radius: 50%; object-fit: cover; vertical-align: -0.28em; }
 .fr-discord { display: flex; align-items: center; }
-.fr-avatar:empty { display: none; }
+:is(.fr-avatar, #team-face):empty { display: none; }
+.sp-avatar { flex: none; width: 22px; height: 22px; line-height: 0; }  /* der Platz bleibt auch ohne Bild frei */
+.team-rows .no-avatar { display: inline-block; width: 1.3em; margin-right: 6px; }
+.sp-driver, .team-driver { display: flex; align-items: center; gap: 8px; }
+.sp-driver select { flex: 1; min-width: 0; }
+.sp-driver .dc-avatar { margin-right: 0; }
+.sp-avatar .dc-avatar { width: 22px; height: 22px; vertical-align: middle; }
+#sp-drivers .dc-avatar { margin-right: 0; }
+#team-face .dc-avatar { width: 36px; height: 36px; margin-right: 0; }
 .fr-avatar .dc-avatar { width: 26px; height: 26px; margin-right: 8px; vertical-align: middle; }
 #dc-members .icon { width: 1em; height: 1em; margin-left: 4px; }
 
@@ -1012,6 +1020,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #sp-drivers { max-height: 17vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 #sp-drivers li { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
 #sp-drivers label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+#sp-drivers .sp-full { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sp-drivers .btn-move { flex: none; }
 .stint-table { max-height: 26vh; overflow-y: auto; }
 .stint-table :is(th, td) { text-align: left; }

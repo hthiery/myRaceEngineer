@@ -26,7 +26,7 @@ from pathlib import Path
 from myraceengineer.avatars import Avatars
 from myraceengineer.events import DiscordEvent
 from myraceengineer.files import write_json
-from myraceengineer.friends import learn_discord
+from myraceengineer.friends import find, learn_discord
 
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 SCOPES = ("rpc", "rpc.voice.read")
@@ -178,6 +178,8 @@ def request_token(client_id: str, secret: str, **grant: str) -> dict:
 class Client:
     """Eine Verbindung zum Client. Nur aus einem Thread benutzen: poll() regelmäßig aufrufen."""
 
+    avatar: str | None = None  # Kennung des eigenen Profilbilds, bekannt ab der Anmeldung
+
     def __init__(self, client_id: str, cancelled: Callable[[], bool] = lambda: False) -> None:
         self.client_id = client_id
         self.channel: dict | None = None  # {"id", "name"}
@@ -202,7 +204,8 @@ class Client:
         return self._command("AUTHORIZE", {"client_id": self.client_id, "scopes": list(SCOPES)}, CONSENT_TIMEOUT)["code"]
 
     def login(self, access_token: str) -> None:
-        self.user_id = self._command("AUTHENTICATE", {"access_token": access_token})["user"]["id"]
+        user = self._command("AUTHENTICATE", {"access_token": access_token})["user"]
+        self.user_id, self.avatar = user["id"], user.get("avatar")
 
     def watch(self) -> None:
         """Ab jetzt dem Sprachkanal folgen, in dem der Benutzer ist."""
@@ -447,7 +450,26 @@ class DiscordLink:
         ids = self._pictured(settings)
         if new_user:
             self.avatars.keep(ids)
-        self.avatars.want({uid: m["avatar"] for uid, m in {**self._people, **client.members}.items() if uid in ids})
+        if me := client.members.get(client.user_id or ""):
+            client.avatar = me["avatar"]  # vielleicht seit der Anmeldung geändert
+        keys = {uid: m["avatar"] for uid, m in {**self._people, **client.members}.items() if uid in ids}
+        self.avatars.want(keys | ({own: client.avatar} if own else {}))  # das eigene auch ohne Sprachkanal
+
+    def own_picture(self) -> str | None:
+        return self.avatars.url(self._own) if self._own else None
+
+    def pictures(self, state: dict) -> dict[str, str]:
+        """Profilbilder zu den Fahrern im Stintplan und in der Warteansicht: Name -> Adresse; ohne Bild fehlt der Name."""
+        known = self._store.get()["friends"]["list"]
+        rows = (state.get("stints") or {}).get("rows", [])
+        drivers = {r["driver"]: r["me"] for r in rows if r["driver"]}
+        if mate := (state.get("waiting") or {}).get("driver"):
+            drivers.setdefault(mate, False)
+        urls = {}
+        for name, me in drivers.items():
+            friend = None if me else find(known, {"name": name})
+            urls[name] = self.own_picture() if me else self.avatars.url(friend["discord_id"]) if friend else None
+        return {name: url for name, url in urls.items() if url}
 
     def _pictured(self, settings: dict) -> set[str]:
         """Wessen Profilbild gezeigt wird: zugeordnete Freunde und der Fahrer selbst."""

@@ -32,6 +32,16 @@ def short_name(friend: dict, name: str = "") -> str:
     return friend["nickname"] or (words[0] if words else "")
 
 
+def nicknames(friends: list[dict], me: str = "", driver: str = "") -> dict[str, str]:
+    """Rufnamen zu vollen Namen, für nickname(); me und driver: der eigene Name und die eigene Anrede."""
+    names = {_key(f["iracing_name"]): f["nickname"] for f in friends if f["iracing_name"] and f["nickname"]}
+    return names | ({_key(me): driver} if me and driver else {})
+
+
+def nickname(names: dict[str, str], name: str | None) -> str:
+    return names.get(_key(name or ""), "")
+
+
 def add(friends: list[dict], driver: dict) -> list[dict]:
     """Liste mit diesem Fahrer; wer schon darin steht, bleibt unverändert."""
     if find(friends, driver) is not None:

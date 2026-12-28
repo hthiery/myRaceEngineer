@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from myraceengineer.callouts.base import PRIO_PIT, Announcer
+from myraceengineer.discord import sayable_name
 from myraceengineer.events import StintEvent
 
 
@@ -13,7 +14,7 @@ class StintCallouts(Announcer):
             return
         t = self._t
         for e in events:
-            name = e.driver.split()[0] if e.driver else ""
+            name = (sayable_name(e.nickname) or e.driver.split()[0]) if e.driver else ""
             if e.kind == "plan":
                 key = ("st_plan" if name else "st_plan_stops") + ("_1" if e.count == 1 else "")
             elif e.kind == "soon" and e.laps == 1:

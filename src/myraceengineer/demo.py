@@ -20,6 +20,7 @@ from collections.abc import Callable
 from myraceengineer.analysis import SessionStore
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.feed import feed, make_engineer
+from myraceengineer.friends import nicknames
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
@@ -95,6 +96,7 @@ def example_session(settings: dict) -> LiveSession:
     info = source.session_info()
     session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=make_engineer(settings, info))
     session.stints.override = demo_stints(source, session, settings, EXAMPLE_LAPS + 2)
+    session.nicknames = nicknames(settings["friends"]["list"])
     source.rivals = session.rivals
     session.race = True
     last = float("-inf")

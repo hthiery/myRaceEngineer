@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
+from myraceengineer.discord import sayable_name
 from myraceengineer.phrases import num, speak_amount, speak_lap_time
 
 
@@ -60,7 +61,7 @@ class QuestionCallouts(Announcer):
         after = next((r for r in plan["rows"] if r["state"] == "next"), None)
         if after is None or plan["next_in"] is None:
             return self.reply("ans_last_stint")
-        name = after["driver"].split()[0] if after["swap"] and after["driver"] else ""
+        name = (sayable_name(after.get("nickname", "")) or after["driver"].split()[0]) if after["swap"] and after["driver"] else ""
         what = (t["ans_you"] if after["me"] else t["st_swap"].format(name=name)) if name else t["ans_stop"]
         minutes = round(plan["next_in"] / 60)
         return self._answer((t["ans_stint_now"] if minutes < 1 else t["ans_stint_1"] if minutes == 1 else t["ans_stint"]).format(n=minutes, what=what), "stints")
