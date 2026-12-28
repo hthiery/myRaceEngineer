@@ -1244,8 +1244,10 @@ function renderTeam(s) {
   document.getElementById("team-weather-row").hidden = !weather;
   setIcon(document.querySelector("#team-weather-row use"), icon);
   setText("team-weather", weather);
-  renderTurn(s.stints, s);
-  setText("team-plan-name", s.stints?.name ? ` · ${s.stints.name}` : "");
+  const ahead = s.stints ? null : s.stints_ahead;  // fehlt bei einem älteren Server
+  if (ahead) renderTurnAhead(ahead, s);
+  else renderTurn(s.stints, s);
+  setText("team-plan-name", [ahead ? t("team.fromRace") : "", s.stints?.name ?? ahead?.name].filter(Boolean).map((x) => ` · ${x}`).join(""));
   const face = document.getElementById("team-face"), src = pictureOf(s, w.driver) ?? "";
   if (face.dataset.src !== src) {
     face.dataset.src = src;
@@ -1315,6 +1317,20 @@ function renderTurn(plan, s) {
   setText("team-turn-at", !turn && min > 0 ? t("team.around").replace("{t}", planClock(plan, mine.start)) : "");
   document.getElementById("team-plan").hidden = !plan;
   if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), calledName(r) || t("sp.stop"), "", pictureOf(s, r.driver) ?? ""]), "");
+}
+
+/** Vor dem Rennen: wann dein erster Stint ist, und der ganze Plan. Uhrzeiten nur, wenn der Rennstart eingetragen ist. */
+function renderTurnAhead(plan, s) {
+  const clock = (sec) => new Date((plan.starts + sec) * 1000).toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+  const after = (sec) => { const min = Math.round(sec / 60); return `+${Math.floor(min / 60)}:${String(min % 60).padStart(2, "0")}`; };
+  const when = (sec) => plan.starts != null ? clock(sec) : sec ? after(sec) : t("team.start");
+  const mine = plan.rows.find((r) => r.me);
+  document.getElementById("team-turn").classList.remove("is-soon");
+  setText("team-turn-label", t(mine ? "team.firstStint" : "team.notInPlan"));
+  setText("team-turn-in", mine ? when(mine.start) : "—");
+  setText("team-turn-at", !mine ? "" : !mine.start ? t("team.youStart") : t("team.afterStart").replace("{m}", Math.round(mine.start / 60)));
+  document.getElementById("team-plan").hidden = false;
+  renderRows("team-plan-rows", plan.rows.slice(0, 6).map((r) => [r.me ? "is-me" : "", when(r.start), calledName(r) || t("sp.stop"), "", pictureOf(s, r.driver) ?? ""]), "");
 }
 
 function renderTeamGap(side, car) {
