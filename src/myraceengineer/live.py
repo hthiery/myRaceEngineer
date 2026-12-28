@@ -27,6 +27,7 @@ from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
+from myraceengineer.watchers.pitstop import PitStop
 from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
@@ -76,6 +77,7 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
         self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
@@ -133,6 +135,7 @@ class LiveSession:
                 self.teammate.clear()
             if self._last is not None and s.session_time < self._last.session_time:
                 self.gaps.new_session()
+                self.stop.clear()
             if finished is not None:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
@@ -307,6 +310,8 @@ class LiveSession:
             flag = (self.flags.alert(self.watch_cfg["flags"]) or {}).get("kind")
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race,
                                      called=flag in ("flag_black", "flag_repair"))
+            s, lane = self._last, self.pit.view or {}
+            self.stop.update(s.session_time, s.lap, s.on_pit_road, s.fuel_level, info, lane.get("remaining"))
             if self.engineer is not None:
                 self.engineer.on_pit(events)
 
@@ -574,7 +579,7 @@ class LiveSession:
                 return None
             fuel = self.fuel.status(self._last)
             return {"fuel": {k: round(v, 2) if (v := fuel[k]) is not None else None for k in ("level", "per_lap", "laps_left", "laps_to_go", "to_add")}
-                    if fuel else None, "damage": self.damage.active()}
+                    if fuel else None, "damage": self.damage.active(), "stop": self.stop.view}
 
     def alert_inputs(self) -> tuple[dict | None, dict | None]:
         """Verkehr und Sprit fürs Warnband; in der Boxengasse ist beides überholt."""
@@ -639,6 +644,7 @@ class LiveSession:
                 "gaps": self.gaps.status(),
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view and {**self.pit.view, "rejoin": self.rejoin.view},
+                "stop": self.stop.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
                 "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
                 "start": self.start.view if self.watch_cfg["start"]["display"] else None,

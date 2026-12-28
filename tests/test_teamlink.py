@@ -50,7 +50,7 @@ def test_driver_sends_and_the_others_see_it(broker):
     waiting, store = link(broker)
     try:
         car = until(lambda: waiting.car("Tim Keller", 7, [12]))
-        assert car == {"fuel": CAR["fuel"], "damage": ["repair"], "incidents": {"count": 3, "limit": 17}, "age": 0}
+        assert car == {"fuel": CAR["fuel"], "damage": ["repair"], "incidents": {"count": 3, "limit": 17}, "stop": None, "age": 0}
         until(lambda: driver.status()["peers"] == [{"name": "Ana", "driving": False}] and waiting.status()["peers"] == [{"name": "Tim", "driving": True}])
         assert driver.status() == {"team": "team-1", "state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True, "plan": {"changed": 0, "by": "", "kept": ""}} and not waiting.status()["sending"]
         assert waiting.car("Ingo R", 8, [12]) is None and waiting.car("Tim Keller", 7, [99]) is None  # anderer Fahrer, anderes Rennen
@@ -171,10 +171,16 @@ def test_without_a_driver_it_is_useless(bad):
 def test_foreign_values_are_cleaned():
     odd = clean({"driver": "Tim", "events": [1, "x", None, True, -4], "damage": ["repair", "<b>", 3], "extra": 1,
                  "fuel": {"level": 10, "per_lap": float("nan"), "laps_left": "viel", "to_add": -3, "html": "<b>"}, "incidents": {"count": "4"}})
-    assert odd == {"driver": "Tim", "driver_id": 0, "events": [1], "damage": ["repair"], "incidents": None,
+    assert odd == {"driver": "Tim", "driver_id": 0, "events": [1], "damage": ["repair"], "incidents": None, "stop": None,
                    "fuel": {"level": 10, "per_lap": None, "laps_left": None, "laps_to_go": None, "to_add": None}}
     assert clean({"driver": "Tim", "fuel": [], "damage": 4, "incidents": [], "events": {}})["fuel"] is None
     assert clean({"driver": "Tim", "damage": [[], {}]})["damage"] == []
+    stop = {"state": "now", "lap": 3, "seconds": 12, "remaining": None, "tyres": {"lf": True, "rf": False}, "fuel": {"amount": 21.0, "added": 4.5, "done": False},
+            "extras": {"tearoff": True}, "repair": 5, "repair_opt": 0, "repaired": False}
+    assert clean({"driver": "Tim", "stop": stop})["stop"] == stop
+    assert clean({"driver": "Tim", "stop": {**stop, "state": "<b>"}})["stop"] is None and clean({"driver": "Tim", "stop": [1]})["stop"] is None
+    odd = clean({"driver": "Tim", "stop": {"state": "done", "lap": 3, "tyres": {"x": True, "lf": "<b>"}, "fuel": 7, "repair": "viel"}})["stop"]
+    assert odd["tyres"] == {"lf": False} and odd["fuel"] is None and odd["repair"] == 0 and odd["seconds"] is None
     for payload in (b"\xff", b"[]", b"[" * 4000, b'{"a":"' + b"x" * 5000 + b'"}'):
         assert teamlink._parse(payload) == {}
 

@@ -357,9 +357,46 @@ function hideTooltip() { tooltip.hidden = true; }
 
 // ---------- Rundentabelle ------------------------------------------------------------
 
+const TYRE_SETS = [["lf,rf,lr,rr", "all"], ["lf,rf", "front"], ["lr,rr", "rear"], ["lf,lr", "left"], ["rf,rr", "right"]];
+/** Arbeiten beim Boxenstopp als [Text, fertig]; stop fehlt bei einem älteren Server. */
+function stopJobs(stop) {
+  if (!stop) return [];
+  const jobs = [], past = stop.state === "done", litres = (n) => `${fmtNumber(n, 1)} l`;
+  if (stop.repair) jobs.push([`${t("stop.repair")} ${fmtNumber(stop.repair)} s`, false]);
+  else if (stop.repaired) jobs.push([t("stop.repair"), true]);
+  const f = stop.fuel, tyres = Object.keys(stop.tyres);
+  if (f && (!past || f.added > 0)) jobs.push([f.done || past ? `+${litres(f.added)}` : f.added > 0 && f.amount ? `${fmtNumber(f.added, 1)} / ${litres(f.amount)}` : `${t("stop.fuel")} ${litres(f.amount)}`, f.done || past]);
+  const worked = tyres.filter((k) => stop.tyres[k]), shown = past ? worked : tyres;
+  if (shown.length) {
+    const set = TYRE_SETS.find(([keys]) => keys === shown.join(","))?.[1], done = worked.length === shown.length;
+    const name = set ? t(`stop.tyres_${set}`) : `${t("stop.tyres")} ${shown.map((k) => t(`stop.${k}`)).join(", ")}`;
+    jobs.push([done || !worked.length ? name : `${name} ${worked.length}/${shown.length}`, done]);
+  }
+  for (const [k, done] of Object.entries(stop.extras)) if (done || !past) jobs.push([t(`stop.${k}`), done]);
+  if (stop.repair_opt) jobs.push([t(past ? "stop.optLeft" : "stop.opt").replace("{s}", fmtNumber(stop.repair_opt)), false, "is-optional"]);
+  return jobs;
+}
+function renderStop(id, stop) {
+  const list = document.getElementById(id), jobs = stopJobs(stop), key = JSON.stringify([getLang(), jobs]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...jobs.map(([text, done, cls]) => el("li", { class: `num ${done ? "is-done" : cls ?? ""}`, text: done ? `✓ ${text}` : text })));
+}
+const fmtStand = (s) => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+/** Text unter dem Fahrer in der Warteansicht: der laufende Stopp oder der letzte; genauer mit den Daten der Team-Verbindung. */
+function whereText(w, stop) {
+  const seen = w.in_pits ? w.pit_seconds : w.last_pit?.seconds;
+  if (!w.on_track && !w.in_pits && w.pit_seconds == null) return t("team.notOnTrack");
+  if (stop?.state === "now") return [t("stop.standing").replace("{t}", fmtStand(stop.seconds ?? 0)), stop.remaining ? t("stop.left").replace("{s}", fmtNumber(stop.remaining)) : ""].filter(Boolean).join(" · ");
+  if (w.in_pits || w.pit_seconds != null) return [t("team.inPits"), seen ?? w.pit_seconds].filter((x) => x != null).map((x, i) => (i ? fmtStand(x) : x)).join(" · ");
+  if (stop?.state === "done" && stop.seconds != null) return `${t("team.onTrack")} · ${t("stop.last").replace("{n}", stop.lap).replace("{t}", fmtStand(stop.seconds))}`;
+  return seen == null ? t("team.onTrack") : `${t("team.onTrack")} · ${t("stop.lastLane").replace("{t}", fmtStand(seen))}`;
+}
+
 // In der Boxengasse ersetzt der Weg zum Standplatz das Delta; beide liegen übereinander, damit nichts springt.
 // Abstände und Verkehr bleiben daneben sichtbar
-function renderPit(pit) {
+function renderPit(pit, stop) {
+  renderStop("pit-jobs", pit && stop?.state !== "done" ? stop : null);
   setClass("live-delta-box", pit ? "is-off" : "");
   setClass("live-pit", pit ? "" : "is-off");
   if (!pit) return;
@@ -1256,7 +1293,10 @@ function renderTeam(s) {
     face.replaceChildren(...(src ? [avatarImg(src)] : []));
   }
   setText("team-driver", w.driver ? t("team.drives").replace("{name}", () => calledName(w)) : t("team.nobody"));
-  setText("team-where", !w.on_track ? t("team.notOnTrack") : w.in_pits ? t("team.inPits") : t("team.onTrack"));
+  // Beim Fahrerwechsel enden die Daten mitten im Stopp: dann gilt nur noch die Zeit in der Boxengasse
+  const stop = w.car?.stop?.state === "done" || w.car?.age <= 5 && w.in_pits ? w.car.stop : null;
+  setText("team-where", whereText(w, stop));
+  renderStop("team-stop", stop);
   setText("team-pos", w.position ? `P${w.position}${w.field ? ` / ${w.field}` : ""}` : "—");
   const remain = sessionRemain(s);
   setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
@@ -1522,7 +1562,7 @@ function renderLive() {
 
   renderGaps(s.gaps);
   renderTraffic(s.traffic);
-  renderPit(s.pit);
+  renderPit(s.pit, s.stop);
   renderLiveRefs(s);
   document.getElementById("live-refs").classList.toggle("is-first", s.mode !== "race");  // im Rennen zählen die Gegner
   document.getElementById("live-briefing").hidden = !s.briefing_text;
