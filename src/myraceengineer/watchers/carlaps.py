@@ -34,7 +34,7 @@ class CarLaps:
         self._seen, self._last = True, last_lap or self._last
         if not new:
             return False
-        name, mine = before or self._driver  # nach einem Wechsel ist die erste neue Zeit noch vom Vorgänger
+        name, mine = before or (driver, me)  # nach einem Wechsel ist die erste neue Zeit noch vom Vorgänger
         self.laps = [{"lap": max(0, lap - 1), "time": last_lap, "driver": name, "me": mine}, *self.laps][:MAX_LAPS]
         return True
 
