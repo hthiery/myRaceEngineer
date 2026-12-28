@@ -222,6 +222,7 @@ def test_live_session_provides_the_data(tmp_path):
         assert rt._team_data() is None
         rt.team.car = lambda *who: {"fuel": None, "damage": [], "incidents": None, "age": 1}
         rt._live[0].teammate.view = {"driver": "Tim Keller", "driver_id": 7}
+        assert rt.snapshot()["team_link"]["state"] == "off"
         assert rt.snapshot()["waiting"]["car"]["age"] == 1 and rt.snapshot()["waiting"]["team"] is False
         rt.end()
     finally:

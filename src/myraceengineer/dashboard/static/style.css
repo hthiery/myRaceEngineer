@@ -305,22 +305,22 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   display: flex; flex-direction: column; min-height: 100dvh;
   & main { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding-block: 20px; }
   & #view-live { flex: 1 0 auto; display: grid; grid-template: minmax(min-content, 1fr) auto minmax(min-content, 1fr) / minmax(0, 1fr); gap: 14px; }
-  & :is(#live-stage, #wait-clock, #live-discord, #live-waiting) { grid-column: 1; }  /* sonst entsteht neben Teilen in derselben Zeile eine zweite Spalte */
+  & :is(#live-stage, #wait-clock, #live-links, #live-waiting) { grid-column: 1; }  /* sonst entsteht neben Teilen in derselben Zeile eine zweite Spalte */
   & #live-stage { grid-row: 1; align-self: start; }
   & #wait-clock { grid-row: 2; align-self: center; }
-  & #live-discord { grid-row: 3; align-self: start; justify-self: center; max-width: 100%; }  /* unter der Uhr */
+  & #live-links { grid-row: 3; align-self: start; justify-self: center; max-width: 100%; }  /* unter der Uhr */
   & #live-waiting { grid-row: 3; align-self: end; }
   & #live-update { grid-area: 1 / 1; align-self: end; justify-self: center; }  /* über der Uhr, verschiebt sie nicht */
   /* mit Karte und auf dem Handy: die Uhr steht in der Mitte des freien Platzes, sonst würde die Seite zu lang */
-  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; & #live-discord { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
-  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } & #live-discord { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
+  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; & #live-links { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
+  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } & #live-links { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
   @media (min-width: 1100px) and (min-height: 560px) {
     &.is-flipped #live-stage { grid-row: 3; align-self: end; }
     &.is-flipped #live-waiting { grid-row: 1; align-self: start; }
-    &.is-flipped #live-discord { grid-row: 1; align-self: end; }
+    &.is-flipped #live-links { grid-row: 1; align-self: end; }
     &.is-flipped #live-update { grid-row: 3; align-self: start; }
     &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-update { grid-row: 2; align-self: end; }
-    &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-discord { grid-row: 2; align-self: start; }
+    &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-links { grid-row: 2; align-self: start; }
   }
 }
 .start-weather { margin: 0; color: var(--text-secondary); }
@@ -348,7 +348,7 @@ body:has(#start-session:not([hidden])) #wait-clock { display: none; }
 body:has(#start-session:not([hidden])) .stage-bar li { padding-block: 6px; font-size: 18px; }
 body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
   display: flex; flex-direction: column; gap: 12px;
-  & #live-stage, & #live-waiting, & #live-discord { align-self: stretch !important; }
+  & #live-stage, & #live-waiting, & #live-links { align-self: stretch !important; }
   & #live-update { flex: none; align-self: center !important; }
 }
 @media (min-width: 1100px) and (min-height: 560px) {
@@ -822,6 +822,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 #as-cars { display: grid; gap: 6px; width: 100%; max-width: 640px; max-height: max(110px, calc(100vh - 620px)); overflow-y: auto; }
 #as-cars:empty { display: none; }
 .as-car { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 28px; gap: 8px; align-items: center; }
+.live-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; min-width: 0; }  /* Discord und Team in einer Zeile */
+.live-links:not(:has(> :not([hidden]))) { display: none; }
 .live-discord { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1.4; }
 .live-discord[hidden] { display: none; }
 .live-discord b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -853,7 +855,7 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
   #view-live .demo-banner .btn { padding: 2px 12px; }
   #live-warning { flex: none; }
   #live-content { --gap: clamp(8px, 1.3vh, 14px); --pad: clamp(6px, 1.3vh, 16px) 16px; flex: 1 1 0; min-height: 0; }
-  .live-info, .live-discord, .live-asetek { flex: none; }
+  .live-info, .live-links, .live-asetek { flex: none; }
   .live-top { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .live-side { order: 0; display: flex !important; flex-direction: column; }
   .live-side > section { flex: 1 1 auto; }
@@ -980,11 +982,13 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .live-team h2 { margin: 0; font-size: 18px; font-weight: 400; color: var(--text-secondary); }
 .live-team .card { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; padding: 12px 16px; }
 .live-team .card[hidden] { display: none; }
-.team-mates { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.team-mates { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1.4; }
 .team-mates[hidden] { display: none; }
 .team-mates b { flex: none; font-weight: 400; color: var(--text-secondary); }
 .team-peers { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; }
 .team-mates .team-peers { flex-wrap: nowrap; overflow: hidden; }
+.team-mates .team-peers li { padding-block: 0; }
+.team-mates.is-bad b { color: var(--bad); }
 .team-peers:empty { display: none; }
 .team-peers li { max-width: 16em; padding: 2px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--border); border-radius: 6px; }
 .team-peers .is-driving { border-color: var(--good, #1a7f37); font-weight: 600; }
