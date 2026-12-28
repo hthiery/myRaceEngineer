@@ -37,6 +37,7 @@
       <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
       <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
       <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
+      <a class="icon-btn" href="#settings/team" data-integration="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg></a>
     </div>
     <div class="tools">
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
@@ -121,6 +122,7 @@
           <span id="team-clock"></span>
           <span id="team-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg> <span id="team-weather"></span></span>
         </div>
+        <div id="team-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b data-i18n="tl.connected"></b><ul id="team-mates-list" class="team-peers"></ul></div>
         <div class="team-top">
           <div class="card team-turn" id="team-turn">
             <span id="team-turn-label"></span>
@@ -1135,6 +1137,7 @@
               <button type="button" id="tl-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
             </div>
             <div id="tl-status" class="notice" role="status"></div>
+            <ul id="tl-peers" class="team-peers" data-i18n-title="tl.connected"></ul>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-asetek" aria-labelledby="set-tab-asetek" data-integration-panel="asetek">
             <legend><h2>Asetek RaceHub</h2><span class="tip"><button type="button" aria-labelledby="tip-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-asetek"><span data-i18n="as.intro"></span> <span data-i18n="as.limit"></span></span></span></legend>

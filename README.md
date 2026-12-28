@@ -64,7 +64,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
+- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und Team-Verbindung
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen

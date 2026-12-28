@@ -26,7 +26,8 @@ from myraceengineer.settings import SettingsStore
 VERSION = 1  # der Nachrichten; steht auch im Thema, damit sich verschiedene Stände nicht missverstehen
 SEND_S = 1.0
 HERE_S = 15.0  # so oft meldet sich jede App
-GONE_S = 40.0  # so lange gilt sie danach als verbunden
+GONE_S = 40.0  # so lange gilt sie danach als verbunden, falls niemand ihr Ende meldet
+DRIVES_S = 5.0  # so lange nach den letzten Renndaten gilt jemand als Fahrer
 LOST_S = 120.0  # ältere Renndaten werden nicht mehr gezeigt
 MAX_BYTES = 4096
 MAX_PEERS = 50
@@ -113,8 +114,10 @@ class TeamLink:
         self._stop: threading.Event | None = None
         self._state, self._error = "off", ""
         self._peers: dict[str, tuple[str, float]] = {}  # Kennung -> Name, zuletzt gehört (monotonic)
+        self._driving: dict[str, float] = {}  # Kennung -> letzte Renndaten (monotonic)
         self._car: tuple[dict, float] | None = None
         self._sent: float | None = None
+        self._bye: tuple[str, str] | None = None  # Thema und Abmeldung; reißt die Verbindung ab, sendet sie der Broker
         store.subscribe(self._on_settings)
         self._start()
 
@@ -124,9 +127,11 @@ class TeamLink:
         """state: off, no_package, setup, connecting, ok, denied, no_rights oder error (mit error = dns, tls, refused, network)."""
         now = time.monotonic()
         with self._lock:
-            peers = sorted((name for name, seen in self._peers.values() if now - seen < GONE_S), key=str.casefold)
+            peers = [{"name": name, "driving": now - self._driving.get(k, -math.inf) < DRIVES_S}
+                     for k, (name, seen) in self._peers.items() if now - seen < GONE_S]
+            peers.sort(key=lambda p: str(p["name"]).casefold())
             return {"state": self._state, "error": self._error, "peers": peers if self._state == "ok" else [],
-                    "sending": self._state == "ok" and self._sent is not None and now - self._sent < 3 * SEND_S}
+                    "me": self._me(), "sending": self._state == "ok" and self._sent is not None and now - self._sent < 3 * SEND_S}
 
     def car(self, driver: str | None, driver_id: int | None, events: list[int]) -> dict | None:
         """Neueste Renndaten dieses Fahrers mit ihrem Alter in s; None ohne passende."""
@@ -158,11 +163,14 @@ class TeamLink:
         with self._lock:
             client, self._client = self._client, None
             stop, self._stop = self._stop, None
-            self._peers, self._car, self._sent = {}, None, None
+            self._peers, self._driving, self._car, self._sent = {}, {}, None, None
+            bye, self._bye = self._bye, None
             self._state, self._error = "off", ""
         if stop is not None:
             stop.set()
-        if client is not None:
+        if client is not None and bye is not None:
+            if client.is_connected():
+                client.publish(*bye)
             client.disconnect()
             threading.Thread(target=client.loop_stop, name="team-stop", daemon=True).start()  # wartet einen laufenden Versuch ab
 
@@ -185,6 +193,8 @@ class TeamLink:
         if cfg["host"] not in LOCAL:  # über das Netz nur verschlüsselt, sonst ginge auch das Passwort offen hinaus
             client.tls_set_context(ssl.create_default_context())
         client.reconnect_delay_set(1, 30)
+        bye = f"{base}/here", json.dumps({**here, "gone": True})
+        client.will_set(*bye)
 
         def current() -> bool:
             return self._client is client
@@ -225,6 +235,11 @@ class TeamLink:
             if not sender or sender == self._id:
                 return
             if message.topic.endswith("/here"):
+                if data.get("gone") is True:
+                    with self._lock:
+                        self._peers.pop(sender, None)
+                        self._driving.pop(sender, None)
+                    return
                 with self._lock:
                     fresh = sender not in self._peers
                     self._peers = {k: p for k, p in self._peers.items() if time.monotonic() - p[1] < GONE_S}
@@ -236,6 +251,8 @@ class TeamLink:
             elif (car := clean(data)) is not None:
                 with self._lock:
                     self._car = car, time.monotonic()
+                    if sender in self._peers:
+                        self._driving[sender] = time.monotonic()
 
         client.on_connect, client.on_disconnect, client.on_subscribe = on_connect, on_disconnect, on_subscribe
         client.on_connect_fail, client.on_message = on_connect_fail, on_message
@@ -257,7 +274,7 @@ class TeamLink:
                     print(f"Team-Verbindung: nicht gesendet ({type(exc).__name__}: {exc})")
 
         with self._lock:
-            self._client, self._stop = client, stop
+            self._client, self._stop, self._bye = client, stop, bye
         self._set("connecting")
         client.connect_async(cfg["host"], cfg["port"], keepalive=30)
         client.loop_start()

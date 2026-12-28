@@ -20,6 +20,7 @@ class Broker:
         self.messages = []  # (Thema, Inhalt)
         self.logins = []
         self._clients, self._lock = {}, threading.Lock()
+        self._wills = {}  # Verbindung -> letzte Nachricht, wenn sie ohne Abmeldung endet
         self._server = socket.create_server(("127.0.0.1", 0))
         self.port = self._server.getsockname()[1]
         threading.Thread(target=self._accept, daemon=True).start()
@@ -50,6 +51,20 @@ class Broker:
         finally:
             with self._lock:
                 self._clients.pop(sock, None)
+                will = self._wills.pop(sock, None)
+            if will:
+                self._spread(*will)
+
+    def _spread(self, topic, content):
+        self.messages.append((topic, content))
+        body = struct.pack("!H", len(topic)) + topic.encode() + content
+        with self._lock:
+            for other, topics in self._clients.items():
+                if topic in topics:
+                    try:
+                        other.sendall(b"\x30" + _length(len(body)) + body)
+                    except OSError:  # gerade getrennt
+                        pass
 
     def _handle(self, sock, kind, body):
         if kind == 1:  # CONNECT: Name, Stufe, Schalter, Keepalive, dann Kennung, Benutzer, Passwort
@@ -59,6 +74,8 @@ class Broker:
                 fields.append(body[at + 2:at + 2 + n].decode())
                 at += 2 + n
             self.logins.append(fields)
+            if body[7] & 0x04:
+                self._wills[sock] = fields[1], fields[2].encode()
             ok = self.password is None or fields[-1] == self.password
             sock.sendall(bytes([0x20, 2, 0, 0 if ok else 5]))
             if not ok:
@@ -74,12 +91,9 @@ class Broker:
             sock.sendall(bytes([0x90, 2 + len(topics)]) + body[:2] + bytes([0 if self.readable else 0x80] * len(topics)))
         elif kind == 3:  # PUBLISH
             n = struct.unpack_from("!H", body)[0]
-            topic = body[2:2 + n].decode()
-            self.messages.append((topic, body[2 + n:]))
-            with self._lock:
-                for other, topics in self._clients.items():
-                    if topic in topics:
-                        other.sendall(b"\x30" + _length(len(body)) + body)
+            self._spread(body[2:2 + n].decode(), body[2 + n:])
+        elif kind == 14:  # DISCONNECT: ordentlich beendet
+            self._wills.pop(sock, None)
         elif kind == 12:  # PINGREQ
             sock.sendall(b"\xd0\x00")
 

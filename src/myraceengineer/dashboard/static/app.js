@@ -1258,10 +1258,21 @@ function renderTeam(s) {
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
   renderTeamCar(w);
+  document.getElementById("team-mates").hidden = !w.mates?.length;
+  showPeers(document.getElementById("team-mates-list"), w.mates ?? []);
   setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
   renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
     l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
+}
+
+/** Verbundene Teammitglieder; wer fährt, ist hervorgehoben. */
+function showPeers(list, peers) {
+  const key = JSON.stringify([getLang(), peers]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...peers.map((p) => el("li", { class: p.driving ? "is-driving" : "", title: p.name,
+    text: [p.name, p.me ? t("sp.isYou") : "", p.driving ? `– ${t("tl.driving")}` : ""].filter(Boolean).join(" ") })));
 }
 
 /** Tank und Schäden vom Fahrer, über den Broker des Teams; ein älterer Server kennt sie nicht. */
@@ -2516,15 +2527,21 @@ function showDiscord(box, d) {
 }
 /** Stand der Verbindung zum Broker und wer sonst verbunden ist. */
 async function loadTeamLink() {
-  const box = document.getElementById("tl-status");
-  if (!settingsUI.data?.settings.team) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
-  const d = await getJSON("/api/team").catch(() => null);
-  if (!d) return;
-  const level = d.state === "ok" ? "notice-ok" : ["denied", "no_rights", "error", "no_package"].includes(d.state) ? "notice-error" : "";
+  const box = document.getElementById("tl-status"), d = await getJSON("/api/team").catch(() => null);
+  if (!d) {  // älterer Server
+    markIntegration("team", "off", t("dc.restart"));
+    box.className = "notice";
+    box.textContent = t("dc.restart");
+    return;
+  }
+  const level = d.state === "ok" || d.state === "off" ? d.state : ["denied", "no_rights", "error", "no_package"].includes(d.state) ? "bad" : "wait";
   const text = [t(`tl.${d.state}`), d.state === "error" ? t(`tl.err_${d.error}`) : "",
-    d.state !== "ok" ? "" : d.peers.length ? t("tl.peers").replace("{names}", () => d.peers.join(", ")) : t("tl.alone"), d.sending ? t("tl.sending") : ""].filter(Boolean).join(" ");
-  box.className = `notice ${level}`;
+    d.state === "ok" ? (d.peers.length ? t("tl.connected") + ":" : t("tl.alone")) : ""].filter(Boolean).join(" ");
+  box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
   if (box.textContent !== text) box.textContent = text;
+  markIntegration("team", level, [text, d.peers.map((p) => p.name + (p.driving ? ` (${t("tl.driving")})` : "")).join(", ")].filter(Boolean).join(" "));
+  document.querySelector('[data-integration="team"]').toggleAttribute("data-mates", d.state === "ok" && d.peers.length > 0);  // ausgefüllt: du bist nicht allein
+  showPeers(document.getElementById("tl-peers"), d.state === "ok" && d.peers.length ? [{ name: d.me || "?", me: true, driving: d.sending }, ...d.peers] : []);
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
@@ -2672,7 +2689,7 @@ setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIrac
 
 /** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
 function markIntegration(name, level, text) {
-  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek" }[name];
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", team: t("tl.title") }[name];
   link.dataset.level = level;
   link.title = `${title}: ${text}`;
   link.setAttribute("aria-label", link.title);
@@ -2693,8 +2710,10 @@ function markIntegrations() {
   markG61();
   markDiscord();
   loadAsetek();
+  loadTeamLink();
 }
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
+setInterval(() => { if (!document.hidden && !appDown) loadTeamLink(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
 

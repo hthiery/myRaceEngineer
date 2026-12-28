@@ -47,8 +47,8 @@ def test_driver_sends_and_the_others_see_it(broker):
     try:
         car = until(lambda: waiting.car("Tim Keller", 7, [12]))
         assert car == {"fuel": CAR["fuel"], "damage": ["repair"], "incidents": {"count": 3, "limit": 17}, "age": 0}
-        until(lambda: driver.status()["peers"] == ["Ana"] and waiting.status()["peers"] == ["Tim"])
-        assert driver.status() == {"state": "ok", "error": "", "peers": ["Ana"], "sending": True} and not waiting.status()["sending"]
+        until(lambda: driver.status()["peers"] == [{"name": "Ana", "driving": False}] and waiting.status()["peers"] == [{"name": "Tim", "driving": True}])
+        assert driver.status() == {"state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True} and not waiting.status()["sending"]
         assert waiting.car("Ingo R", 8, [12]) is None and waiting.car("Tim Keller", 7, [99]) is None  # anderer Fahrer, anderes Rennen
         assert driver.car("Tim Keller", 7, []) is None  # die eigenen Daten zählen nicht
         assert {topic for topic, _ in broker.messages} == {"myraceengineer/1/team-1/car", "myraceengineer/1/team-1/here"}
@@ -83,6 +83,23 @@ def test_connection_comes_back(broker, monkeypatch):
         a.close()
 
 
+def test_whoever_leaves_disappears_at_once(broker):
+    a, _ = link(broker)
+    b, _ = link(broker, name="Tim")
+    c, _ = link(broker, name="Zoe")
+    names = lambda: [p["name"] for p in a.status()["peers"]]  # noqa: E731
+    try:
+        until(lambda: names() == ["Tim", "Zoe"])
+        b.close()  # beendet
+        until(lambda: names() == ["Zoe"], 3)
+        c._client.reconnect_delay_set(60, 60)
+        c._client.socket().shutdown(2)  # abgerissen: das meldet der Broker
+        until(lambda: names() == [], 3)
+    finally:
+        for x in (a, b, c):
+            x.close()
+
+
 def test_password():
     pytest.importorskip("paho.mqtt.client")
     b = Broker(password="richtig")
@@ -91,7 +108,7 @@ def test_password():
         until(lambda: a.status()["state"] == "denied")
         store.update({"team": {"password": "richtig"}})
         until(lambda: a.status()["state"] == "ok")
-        assert b.logins[-1][1:] == ["tim", "richtig"]
+        assert b.logins[-1][-2:] == ["tim", "richtig"]
     finally:
         a.close()
         b.close()

@@ -160,7 +160,8 @@ class Runtime:
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
         if waiting := state.get("waiting"):
             car = self.demo.mate_car() if live is None else self.team.car(waiting["driver"], waiting["driver_id"], state["event_ids"])
-            state["waiting"] = {**waiting, "car": car, "team": live is None or self.store.get()["team"]["enabled"]}
+            link = self.team.status()
+            state["waiting"] = {**waiting, "car": car, "mates": link["peers"] if link["state"] == "ok" else None, "team": live is None or self.store.get()["team"]["enabled"]}
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
                                "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
