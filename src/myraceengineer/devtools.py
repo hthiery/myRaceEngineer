@@ -310,6 +310,9 @@ class DevServer:
                 origin = self.headers.get("Origin")
                 if host.rpartition(":")[0] in (HOST, "localhost") and (not origin or urlparse(origin).netloc == host):
                     return True
+                length = self.headers.get("Content-Length") or ""
+                if length.isdecimal() and int(length) <= 4096:
+                    self.rfile.read(int(length))  # sonst bricht Windows die Verbindung ab, bevor die Antwort ankommt
                 self._json(HTTPStatus.FORBIDDEN, {"error": "Nur von diesem Rechner"})
                 return False
 
