@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 
 from myraceengineer.events import StintEvent, StintKind
 
 HEADS_UP_S = 600.0  # so lange vorher hört der nächste Fahrer, dass er bald dran ist
 DEFAULT_LAP_S = 100.0  # bis die erste Rundenzeit bekannt ist
 MIN_LAST_STINT_S = 120.0  # kurz vor dem Ziel wird nicht mehr gewechselt
+START_LATE_S = 7200.0  # so lange nach der geplanten Uhrzeit gilt der Rennstart noch als verspätet, danach als der von morgen
 MIN_TANK_S = 120.0  # kürzer ist keine Tankfüllung, sondern ein Messfehler
 JOINED_LATE_S = 60.0  # so lange überfällig: der Wechsel war, bevor die App lief
 
@@ -132,6 +134,26 @@ def applies(cfg: dict, event_ids: Collection[int]) -> bool:
 
 def same(a: str, b: str) -> bool:
     return bool(a and b) and " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
+
+
+def starts_at(clock: str, now: datetime) -> float | None:
+    """Unixzeit zum Rennstart "HH:MM" (Ortszeit), der als Nächstes ansteht oder sich gerade verspätet; None ohne Uhrzeit."""
+    if not clock:
+        return None
+    today = now.replace(hour=int(clock[:2]), minute=int(clock[3:]), second=0, microsecond=0)
+    days = (today + timedelta(days=d) for d in (-1, 0, 1))
+    return next(d for d in days if (now - d).total_seconds() < START_LATE_S).timestamp()
+
+
+def ahead(cfg: dict, total_s: float | None, tank_s: float | None, now: datetime) -> dict | None:
+    """Der Plan vor dem Rennen, gebaut wie StintWatcher.view; None, wenn es nichts zu zeigen gibt.
+    starts: Unixzeit des Rennstarts, falls eingetragen."""
+    stints = plan(cfg, total_s, tank_s) or table(cfg, tank_s)  # eigene Zeilen auch ohne Rennlänge
+    if not cfg["enabled"] or not stints:
+        return None
+    rows = [{"driver": s.driver, "start": s.start, "end": s.end, "me": same(s.driver, cfg["me"]), "state": "next" if i == 0 else "later"}
+            for i, s in enumerate(stints)]
+    return {"name": cfg.get("name", ""), "rows": rows, "starts": starts_at(cfg.get("start_time", ""), now)}
 
 
 class StintWatcher:

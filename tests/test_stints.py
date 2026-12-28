@@ -1,6 +1,7 @@
 import json
 import math
 import urllib.request
+from datetime import datetime
 
 import pytest
 
@@ -14,7 +15,7 @@ from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 from myraceengineer.watchers.fuel import tank_time, time_to_empty
-from myraceengineer.watchers.stints import StintWatcher, plan
+from myraceengineer.watchers.stints import StintWatcher, ahead, plan, starts_at
 
 CFG = {**DEFAULTS["stints"], "enabled": True, "drivers": ["Ingo R", "Heiko T"], "me": "Ingo R", "stint_minutes": 45}
 SAVED = {k: v for k, v in CFG.items() if k != "me"}  # wer du bist, steht im Profil
@@ -343,6 +344,48 @@ def test_plan_for_one_event_only():
         assert ctl.status()["event_ids"] == []
     finally:
         ctl.close()
+
+
+def test_plan_is_shown_before_the_race():
+    store = SettingsStore(None)
+    store.update({"stints": {**SAVED, "event_id": 22, "start_time": "19:00"}, "profile": {"name": SAVED["drivers"][1]}, "voice": {"driver": "Chef"}})
+    info = SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Practice")
+    session = LiveSession(info=info, engineer=RaceEngineer(NullSpeaker()))
+    ctl = LiveController(store, session, session.engineer, info, lambda voice: NullSpeaker())
+    ctl.start()
+    raw = {"session_type": "Practice", "session_num": 0, "time": 5.0, "state": 4, "time_remain": 3000.0, "race_time_total": 7200.0,
+           "event_ids": [22], "user": {"id": 1, "name": ""}, "car_driver": SAVED["drivers"][0], "car_driver_id": 2}
+    try:
+        ctl.on_garage(raw)
+        found = ctl.status()["stints_ahead"]
+        first, mine = found["rows"][:2]
+        assert not first["me"] and first["start"] == 0 and mine["me"] and mine["nickname"] == "Chef" and mine["start"] == first["end"]
+        assert found["rows"][-1]["end"] == 7200.0 and datetime.fromtimestamp(found["starts"]).strftime("%H:%M") == "19:00"
+        assert session.snapshot()["stints"] is None  # im Training wird nichts verfolgt und nichts angesagt
+        ctl.on_garage({**raw, "event_ids": [33]})
+        assert ctl.status()["stints_ahead"] is None  # anderes Event
+        ctl.on_garage({**raw, "car_driver": None})
+        assert ctl.status()["stints_ahead"] is None  # keiner fährt: keine Warteansicht
+        ctl.on_garage({**raw, "session_type": "Race", "session_num": 1, "time_total": 7200.0, "time_remain": 7200.0})
+        assert ctl.status()["stints_ahead"] is None and session.snapshot()["stints"]["rows"]
+    finally:
+        ctl.close()
+
+
+def test_own_rows_are_shown_without_a_race_length():
+    cfg, now = {**CFG, "rows": [{"driver": "A", "minutes": 30}, {"driver": "B", "minutes": 40}]}, datetime(2026, 12, 28, 17, 0)
+    assert [(r["driver"], r["end"]) for r in ahead(cfg, None, None, now)["rows"]] == [("A", 1800.0), ("B", 4200.0)]
+    assert ahead(cfg, None, None, now)["starts"] is None
+    assert ahead({**CFG, "rows": []}, None, None, now) is None and ahead({**cfg, "enabled": False}, None, None, now) is None
+
+
+@pytest.mark.parametrize("now, day", [((28, 17, 0), 28), ((28, 20, 30), 28), ((28, 21, 30), 29), ((29, 0, 10), 29)])
+def test_race_start_is_the_next_one_or_a_late_one(now, day):
+    assert datetime.fromtimestamp(starts_at("19:00", datetime(2026, 12, *now))) == datetime(2026, 12, day, 19, 0)
+
+
+def test_late_start_across_midnight():
+    assert datetime.fromtimestamp(starts_at("23:50", datetime(2026, 12, 29, 0, 10))) == datetime(2026, 12, 28, 23, 50)
 
 
 def test_event_session_is_shown_before_the_race():

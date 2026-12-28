@@ -6,6 +6,7 @@ import threading
 from dataclasses import replace
 import time
 from collections.abc import Callable
+from datetime import datetime
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
@@ -21,7 +22,7 @@ from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
 from myraceengineer.watchers.session_end import SessionEndWatcher
-from myraceengineer.watchers.stints import applies
+from myraceengineer.watchers.stints import ahead, applies
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
@@ -148,6 +149,7 @@ class LiveController:
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
             "race_length": self.race_length, "event_ids": self.event_ids, "event": self._planned_event(), "tank_time": self.tank_time, "user": self.user,
+            "stints_ahead": self._stints_ahead(),
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -283,6 +285,16 @@ class LiveController:
         self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
         self.session.update_waiting(raw, cars)
         self.learn_friends()
+
+    def _stints_ahead(self) -> dict | None:
+        """Für die Warteansicht im Training und Qualifying: der Plan, wie er im Rennen gelten wird."""
+        if self.session.teammate.view is None or self.session.race or not self._stints_apply({"event_ids": self.event_ids}):
+            return None
+        cfg = self.session.watch_cfg["stints"]
+        found = ahead(cfg, self.race_length or cfg["race_minutes"] * 60, self.tank_time, datetime.now())
+        for row in found["rows"] if found else ():
+            row["nickname"] = friends.nickname(self.session.nicknames, row["driver"])
+        return found
 
     def _planned_event(self) -> dict | None:
         """Das Event aus dem Stintplan, wenn iRacing gerade eine Session davon meldet, egal ob Training, Qualifying oder Rennen."""

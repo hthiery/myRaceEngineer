@@ -461,7 +461,7 @@ class DiscordLink:
     def pictures(self, state: dict) -> dict[str, str]:
         """Profilbilder zu den Fahrern im Stintplan und in der Warteansicht: Name -> Adresse; ohne Bild fehlt der Name."""
         known = self._store.get()["friends"]["list"]
-        rows = (state.get("stints") or {}).get("rows", [])
+        rows = (state.get("stints") or state.get("stints_ahead") or {}).get("rows", [])
         drivers = {r["driver"]: r["me"] for r in rows if r["driver"]}
         if mate := (state.get("waiting") or {}).get("driver"):
             drivers.setdefault(mate, False)

@@ -94,6 +94,7 @@ def test_link_and_server(tmp_path, asked):
                 urllib.request.urlopen(base + path, timeout=5)
         plan = {"rows": [{"driver": "Ingo R", "me": True}, {"driver": "ANA", "me": False}, {"driver": "", "me": False}, {"driver": "Tim", "me": False}]}
         assert link.pictures({"stints": plan}) == {"ANA": "/avatars/5?v=aaaaaaaa"} == link.pictures({"waiting": {"driver": "ANA"}, "stints": plan})
+        assert link.pictures({"stints": None, "stints_ahead": plan}) == {"ANA": "/avatars/5?v=aaaaaaaa"}  # vor dem Rennen
         assert link.pictures({}) == link.pictures({"stints": None, "waiting": None}) == {}
         store.update({"friends": {"list": []}})
         assert link.avatars.urls() == {}
