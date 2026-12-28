@@ -1025,6 +1025,10 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .team-rows { margin: 0; padding: 0; list-style: none; font-size: 20px; }
 .team-rows li { display: grid; grid-template-columns: 6.2em minmax(0, 1fr) auto; gap: 10px; padding: 4px 0; }
 .team-rows .is-me { font-weight: 700; }
+.team-rows .is-done { color: var(--text-secondary); }
+#team-plan-rows li { grid-template-columns: 3.2em minmax(0, 1fr) auto; }
+#team-plan-rows span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#team-plan-rows span:last-child { font-weight: 400; color: var(--text-secondary); white-space: nowrap; }
 #team-car-rows li { grid-template-columns: 5.4em minmax(0, 1fr); }
 #team-car-rows span:last-child:empty { display: none; }
 .team-rows .is-bad { color: var(--bad); font-weight: 700; }

@@ -25,6 +25,7 @@ from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
+from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.voice import list_voices
@@ -259,6 +260,7 @@ class Runtime:
         engineer = make_engineer(settings, info)
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
+        session.stint_log = StintLog(self.data_dir) if self.record else None
         controller = LiveController(self.store, session, engineer, info, self.factory, self.garage61,
                                     history=SessionStore(self.data_dir))
         controller.start()

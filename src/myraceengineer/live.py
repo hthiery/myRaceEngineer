@@ -14,6 +14,7 @@ from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
+from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import Dialog, Heard
 from myraceengineer.watchers.damage import DamageWatcher
@@ -80,6 +81,7 @@ class LiveSession:
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.start = StartWatcher()
         self.stints = StintWatcher()
+        self.stint_log: StintLog | None = None  # merkt sich gefahrene Stints über einen Neustart der App, setzt Runtime
         self.teammate = TeammateWatcher()
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
@@ -386,6 +388,7 @@ class LiveSession:
                 self._green_at = None
                 return
             running = state in (RACING, None)
+            fresh = running and self._green_at is None
             if not running or self._green_at is None or now < self._green_at:
                 self._green_at = now
             lap_time, total, remain = self._gap_lap_time(), info.get("time_total"), info.get("time_remain")
@@ -399,8 +402,14 @@ class LiveSession:
             cfg = self.watch_cfg["stints"]
             if not applies(cfg, info.get("event_ids") or ()):  # Plan für ein anderes Event
                 cfg = {**cfg, "enabled": False}
-            events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
+            event = next(iter(info.get("event_ids") or ()), None)  # die SubSessionID: nur dieses eine Rennen
+            log = self.stint_log if event is not None and self.stints.override is None else None
+            if fresh and log is not None and (saved := log.get(event)) is not None:
+                self.stints.recall(saved, t)
+            events = self.stints.update(cfg, t, total, lap_time, info.get("car_in_pits", False), driving,
                                         info.get("car_driver") or "", running, tank_s, left)
+            if log is not None and (memory := self.stints.memory()) is not None:
+                log.put(event, memory)
             for row in self.stints.view["rows"] if self.stints.view else ():
                 row["nickname"] = friends.nickname(self.nicknames, row["driver"])
             if self.engineer is not None:

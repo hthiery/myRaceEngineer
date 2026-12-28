@@ -1305,7 +1305,8 @@ function renderTeamCar(w) {
   setText("team-car-note", c?.age > 5 ? t("team.carAge").replace("{s}", c.age) : "");
 }
 
-/** Wann du dran bist, und der Plan ab jetzt. */
+const TEAM_PLAN_ROWS = 6;
+/** Wann du dran bist, und der Plan: gefahrene Stints, wie sie wirklich waren, der laufende und die nächsten. */
 function renderTurn(plan, s) {
   const now = plan ? plan.rows.findIndex((r) => r.state === "now") : -1, rows = plan?.rows.slice(now) ?? [];
   const known = rows.some((r) => r.driver), mine = rows.find((r, i) => i && r.me), turn = known && rows[0].me;
@@ -1316,7 +1317,14 @@ function renderTurn(plan, s) {
     : min < 60 ? t("team.inMin").replace("{m}", min) : t("team.inHours").replace("{h}", Math.floor(min / 60)).replace("{m}", String(min % 60).padStart(2, "0")));
   setText("team-turn-at", !turn && min > 0 ? t("team.around").replace("{t}", planClock(plan, mine.start)) : "");
   document.getElementById("team-plan").hidden = !plan;
-  if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), calledName(r) || t("sp.stop"), "", pictureOf(s, r.driver) ?? ""]), "");
+  if (!plan) return;
+  // Reicht der Platz nicht für alle, bleiben mindestens die letzten zwei gefahrenen stehen
+  const from = Math.max(0, Math.min(now - 2, plan.rows.length - TEAM_PLAN_ROWS));
+  renderRows("team-plan-rows", plan.rows.slice(from, from + TEAM_PLAN_ROWS).map((r) => {
+    const done = r.state === "done", current = r.state === "now";
+    return [[r.me ? "is-me" : "", done ? "is-done" : ""].filter(Boolean).join(" "), current ? t("sp.now") : planClock(plan, r.start), calledName(r) || t("sp.stop"),
+      done ? t("team.drove").replace("{m}", Math.round((r.end - r.start) / 60)) : current ? t("team.since").replace("{t}", planClock(plan, r.start)) : "", pictureOf(s, r.driver) ?? ""];
+  }), "");
 }
 
 /** Vor dem Rennen: wann dein erster Stint ist, und der ganze Plan. Uhrzeiten nur, wenn der Rennstart eingetragen ist. */
