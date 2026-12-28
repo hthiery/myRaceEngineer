@@ -1267,8 +1267,51 @@ function renderTeam(s) {
   // Ein älterer Server kennt den Fahrer der Runde nicht: dort sind es nur die des jetzigen
   renderRows("team-laps", w.laps.map((l) => [l.time === w.best ? "is-best" : "", String(l.lap), calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver),
     `${l.time === w.best ? "★ " : ""}${fmtTime(l.time)}`, pictureOf(s, l.driver ?? w.driver) ?? ""]), t("team.noLaps"));
+  renderTrend(w);
   renderCallouts("team-callouts", s.callouts || []);
 }
+
+const lapDriver = (w, l) => calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver);  // ein älterer Server kennt den Fahrer der Runde nicht
+const TREND_FLOOR = 14;  // % der Höhe: so hoch ist der Balken der schnellsten Runde, jeder andere ist um seinen Rückstand höher
+const TREND_SLOT = 5;  // px, schmaler werden die Balken nicht; dann fallen die ältesten Runden weg
+/** Rundenverlauf als Balken, älteste links, je Stint beschriftet. Boxenstopps und Ausritte ragen über die Skala und sind dort unterbrochen. */
+function renderTrend(w) {
+  const card = document.getElementById("team-trend"), bars = document.getElementById("team-trend-bars");
+  card.hidden = !w.laps.length;
+  if (card.hidden) return;
+  const best = w.laps.reduce((a, b) => (b.time <= a.time ? b : a)), room = Math.max(20, Math.floor((bars.clientWidth || 750) / TREND_SLOT));
+  const laps = w.laps.slice(0, room).reverse();
+  const key = JSON.stringify([getLang(), laps, best]);
+  if (bars.dataset.key === key) return;
+  bars.dataset.key = key;
+  const behind = laps.map((l) => l.time - best.time), sorted = [...behind].sort((a, b) => a - b);
+  const top = Math.max(2, Math.ceil(sorted[Math.floor(sorted.length / 2)] * 2.5));  // s am oberen Rand: die üblichen Runden füllen die Höhe
+  setText("team-trend-best", t("team.fastest").replace("{t}", fmtTime(best.time)).replace("{name}", () => lapDriver(w, best)).replace("{n}", best.lap));
+  setText("team-trend-scale", `+${top} s`);
+  bars.setAttribute("aria-label", `${t("team.trend")}: ${document.getElementById("team-trend-best").textContent}`);
+  const stints = [];
+  laps.forEach((l, i) => {
+    const name = lapDriver(w, l), last = stints.at(-1);
+    if (last?.name === name) last.end = i; else stints.push({ name, start: i, end: i });
+  });
+  bars.style.gridTemplateColumns = `repeat(${laps.length}, minmax(0, 28px))`;
+  bars.replaceChildren(
+    ...laps.map((l, i) => {
+      const kind = [l.time === best.time ? "is-best" : l.me ? "is-me" : "", behind[i] > top ? "is-cut" : ""].filter(Boolean).join(" ");
+      const slot = el("div", { class: `trend-lap ${kind}` }, el("i"));
+      slot.style.gridColumn = i + 1;
+      slot.firstChild.style.height = `${TREND_FLOOR + (100 - TREND_FLOOR) * Math.min(1, behind[i] / top)}%`;
+      slot.addEventListener("pointermove", (e) => showTooltip([el("div", { class: "tt-head", text: `${t("live.lap")} ${l.lap} · ${lapDriver(w, l)}` }),
+        el("div", { class: "tt-row" }, [el("b", { class: "num", text: fmtTime(l.time) }), el("span", { class: "num", text: l.time === best.time ? "★" : fmtDelta(behind[i]) })])], e));
+      return slot;
+    }),
+    ...stints.map((x) => {
+      const label = el("span", { class: "trend-stint", text: x.name });
+      label.style.gridColumn = `${x.start + 1} / ${x.end + 2}`;
+      return label;
+    }));
+}
+document.getElementById("team-trend-bars").addEventListener("pointerleave", hideTooltip);
 
 const teamList = (d) => [{ name: d.me || "?", me: true, driving: d.sending }, ...d.peers];
 const teamLevel = (state) => state === "ok" || state === "off" ? state : ["denied", "no_rights", "error", "no_package"].includes(state) ? "bad" : "wait";
