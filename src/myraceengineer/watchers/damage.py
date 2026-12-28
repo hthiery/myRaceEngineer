@@ -58,6 +58,10 @@ class DamageWatcher:
                 events.append(DamageEvent(kind, value))
         return events
 
+    def active(self) -> list[str]:
+        """Alles, was gerade ansteht, unabhängig von den Einstellungen für Ansage und Warnband."""
+        return [kind for kind, *_ in WARNINGS if self._now - self._since.get(kind, self._now) >= HOLD_S]
+
     def alert(self, cfg: dict) -> dict | None:
         """Wichtigste anstehende Warnung fürs Warnband."""
         for kind, _, option, level in WARNINGS:

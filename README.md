@@ -32,6 +32,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
 - Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; als Datei im Team austauschbar; Fahrer mit Rufnamen und Profilbild aus Discord
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
+- Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten; braucht das Extra `team` (`pip install "myraceengineer[team]"`)
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -174,6 +175,7 @@ src/myraceengineer/
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
+    teamlink.py             Renndaten im Team teilen (MQTT)
     avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite

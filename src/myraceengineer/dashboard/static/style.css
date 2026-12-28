@@ -986,10 +986,14 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .live-team .team-turn strong { font-size: 52px; line-height: 1.1; }
 .team-turn.is-soon { outline: 3px solid var(--bad); outline-offset: -3px; }
 .team-lists { display: grid; grid-template-columns: 1fr 1.2fr 1.2fr; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.team-lists:has(#team-car:not([hidden])) { grid-template-columns: 1fr 1fr 1.25fr 1.1fr; }
 .team-lists > :last-child { grid-column: 1 / -1; }
 .team-rows { margin: 0; padding: 0; list-style: none; font-size: 20px; }
 .team-rows li { display: grid; grid-template-columns: 6.2em minmax(0, 1fr) auto; gap: 10px; padding: 4px 0; }
 .team-rows .is-me { font-weight: 700; }
+#team-car-rows li { grid-template-columns: 5.4em minmax(0, 1fr); }
+#team-car-rows span:last-child:empty { display: none; }
+.team-rows .is-bad { color: var(--bad); font-weight: 700; }
 .team-rows .is-empty { display: block; color: var(--text-secondary); }
 .team-gaps { display: grid; gap: 12px; margin: 0; }
 .team-gaps dt { color: var(--text-secondary); }
@@ -1005,8 +1009,8 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
     & #team-callouts { min-height: 0; max-height: none; overflow-y: auto; }
   }
 }
-@media (max-width: 1099px) { .team-top, .team-lists { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 700px) { .team-top, .team-lists { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1099px) { .team-top, .team-lists, .team-lists:has(#team-car:not([hidden])) { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) { .team-top, .team-lists, .team-lists:has(#team-car:not([hidden])) { grid-template-columns: minmax(0, 1fr); } }
 #set-profile { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 #pf-note { margin: 8px 0 0; }
 #pf-take { margin-top: 8px; }

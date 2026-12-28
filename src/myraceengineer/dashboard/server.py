@@ -23,6 +23,7 @@ from myraceengineer.demo import DemoRunner
 from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.settings import SettingsStore
+from myraceengineer.teamlink import TeamLink
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.webserver import WebServer
@@ -60,6 +61,7 @@ class DashboardServer:
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
         discord: DiscordLink | None = None,
+        team: TeamLink | None = None,
         updates: Updates | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
@@ -81,6 +83,7 @@ class DashboardServer:
         self.buttons = buttons
         self.dev_url = dev_url
         self.discord = discord
+        self.team = team
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
         handler = self._make_handler()

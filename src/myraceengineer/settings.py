@@ -201,6 +201,15 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
+DEFAULTS["team"] = {  # Renndaten im Team über einen MQTT-Broker, siehe teamlink.py
+    "enabled": False,
+    "host": "",
+    "port": 8883,  # verschlüsselt; nur auf diesem Rechner (localhost) geht es ohne
+    "user": "",
+    "password": "",
+    "name": "",  # bei allen im Team gleich
+}
+
 DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
     "enabled": False,
     "presets": dict.fromkeys(asetek.KINDS, ""),  # Fahrzeugart -> Name des Presets in RaceHub
@@ -212,7 +221,7 @@ DEFAULTS["friends"] = {  # siehe friends.py
     "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "discord" (Name), "discord_id" ("" = unbekannt), "team", "callouts" (Ansagen): gehört zu deinem Team}
 }
 
-SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret")}
+SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret"), ("team", "password")}
 
 
 def callouts_for(mode: str, settings: dict) -> list[str]:
@@ -228,7 +237,7 @@ def public_view(settings: dict) -> dict:
         value = view[section][key]
         view[section][key] = ""
         view[section][f"{key}_set"] = bool(value)
-        view[section][f"{key}_hint"] = f"…{value[-4:]}" if len(value) >= 8 else ""
+        view[section][f"{key}_hint"] = f"…{value[-4:]}" if len(value) >= 8 and key != "password" else ""  # ein Passwort ist oft kurz
     return view
 
 
@@ -448,6 +457,24 @@ def _check_discord(d: dict) -> None:
         raise SettingsError("Discord Client-Secret: ungültig")
 
 
+def _check_team(t: dict) -> None:
+    _bools(t, "team", ("enabled",))
+    if not isinstance(t["host"], str):
+        raise SettingsError("team.host: Text erwartet")
+    host = re.sub(r"^\w+://", "", t["host"].strip()).rstrip("/")  # so steht die Adresse oft in der Konsole des Anbieters
+    if match := re.fullmatch(r"([^:]+):([0-9]{1,5})", host):
+        host, t["port"] = match[1], int(match[2])
+    if not re.fullmatch(r"([A-Za-z0-9]([A-Za-z0-9.-]{0,250}[A-Za-z0-9])?|::1)?", host):
+        raise SettingsError("Team-Adresse: nur der Name des Brokers, z. B. abc.eu-central-1.emqxsl.com")
+    t["host"], t["port"] = host.lower(), _int(t["port"], "team.port", 1, 65535)
+    for key, label in (("user", "Benutzer"), ("password", "Passwort")):
+        if not isinstance(t[key], str) or len(t[key]) > 200 or not t[key].isprintable():
+            raise SettingsError(f"Team-{label}: höchstens 200 druckbare Zeichen")
+    if not isinstance(t["name"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,40}", t["name"].strip()):
+        raise SettingsError("Teamname: höchstens 40 Buchstaben (ohne Umlaute), Ziffern, - und _")
+    t["name"] = t["name"].strip().lower()  # der Broker unterscheidet Groß- und Kleinschreibung
+
+
 def _check_engineer(e: dict) -> None:
     e["sectors"] = _int(e["sectors"], "engineer.sectors", 1, 20)
     e["min_corner_loss"] = round(_float(e["min_corner_loss"], "engineer.min_corner_loss", 0.01, 2.0), 3)
@@ -526,6 +553,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "friends": _check_friends,
     "asetek": _check_asetek,
     "discord": _check_discord,
+    "team": _check_team,
     "engineer": _check_engineer,
     "mode": _check_mode,
     "garage61": _check_garage61,

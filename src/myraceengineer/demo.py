@@ -194,6 +194,16 @@ class DemoRunner:
         session, controller = run.live
         return {**session.snapshot(), **controller.status()}
 
+    def mate_car(self) -> dict | None:
+        """Renndaten des Teamkollegen, wie sie sonst über teamlink.py kämen."""
+        run = self._run
+        if run is None or run.live is None or run.source is None:
+            return None
+        session, raw = run.live[0], run.source.briefing_info()
+        level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
+        fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap else None, "laps_to_go": None, "to_add": None}
+        return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "age": 0}
+
     def fast_snapshot(self) -> dict:
         run = self._run
         return run.live[0].fast_snapshot() if run is not None and run.live is not None else {}

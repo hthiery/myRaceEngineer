@@ -68,6 +68,7 @@ class TeammateWatcher:
         same = [c for c in cars if me is not None and c.class_id == me.class_id]
         self.view = {
             "driver": driver,
+            "driver_id": info.get("car_driver_id") if mate else None,
             "in_pits": bool(info.get("car_in_pits")),
             "on_track": me is not None,
             "position": (gaps.class_position or gaps.position or None) if gaps is not None else None,

@@ -1257,10 +1257,26 @@ function renderTeam(s) {
   setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
+  renderTeamCar(w);
   setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
   renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
     l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
+}
+
+/** Tank und Schäden vom Fahrer, über den Broker des Teams; ein älterer Server kennt sie nicht. */
+function renderTeamCar(w) {
+  document.getElementById("team-car").hidden = !w.team || !w.driver;
+  if (!w.team || !w.driver) return;
+  const c = w.car, f = c?.fuel, unit = (n, digits, text) => `${fmtNumber(n, digits)} ${text}`;
+  const rows = !c ? [] : [
+    ["", t("live.fuel"), !f ? "—" : [unit(f.level, 1, "l"), f.laps_left != null ? t("live.lapsN").replace("{n}", fmtNumber(f.laps_left, 1)) : ""].filter(Boolean).join(" · "), ""],
+    ["", t("team.usage"), f?.per_lap ? unit(f.per_lap, 2, t("team.perLap")) : "—", ""],
+    ...(f?.to_add == null ? [] : [["", t("team.toFinish"), f.to_add > 0 ? t("team.missing").replace("{n}", fmtNumber(f.to_add, 1)) : t("team.enough"), ""]]),
+    [c.damage?.length ? "is-bad" : "", t("team.damage"), !c.damage ? "—" : c.damage.map((kind) => t(`team.dmg_${kind}`)).join(", ") || t("team.noDamage"), ""],
+    ...(c.incidents ? [["", "Incidents", [c.incidents.count, c.incidents.limit].filter((n) => n != null).join(" / "), ""]] : [])];
+  renderRows("team-car-rows", rows, t("team.noCar").replace("{name}", () => calledName(w)));
+  setText("team-car-note", c?.age > 5 ? t("team.carAge").replace("{s}", c.age) : "");
 }
 
 /** Wann du dran bist, und der Plan ab jetzt. */
@@ -1824,6 +1840,15 @@ function fillSettings() {
   field("discord.client_secret").placeholder = dc?.client_secret_set ? `${t("dc.secretSet")} ${dc.client_secret_hint}` : "";
   document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
   loadDiscord();
+  const team = st.team;  // fehlt bei einem älteren Server
+  for (const input of document.querySelectorAll("#set-panel-team :is(input, button.btn)")) input.disabled = !team;
+  field("team.enabled").checked = !!team?.enabled;
+  for (const key of ["host", "name", "user"]) field(`team.${key}`).value = team?.[key] ?? "";
+  field("team.port").value = team?.port ?? 8883;
+  field("team.password").value = "";
+  field("team.password").placeholder = team?.password_set ? t("dc.secretSet") : "";
+  document.getElementById("tl-clear").hidden = !team?.host && !team?.password_set;
+  loadTeamLink();
   fillFriends(st.friends);
   fillAsetek(st.asetek);
   fillStints(st.stints);
@@ -2408,6 +2433,11 @@ function collectSettings() {
     payload.discord = { enabled: field("discord.enabled").checked, display: field("discord.display").checked,
       client_id: field("discord.client_id").value.trim(), ...(secret ? { client_secret: secret } : {}) };
   }
+  if (settingsUI.data.settings.team) {
+    const password = field("team.password").value;
+    payload.team = { enabled: field("team.enabled").checked, port: Number(field("team.port").value),
+      ...Object.fromEntries(["host", "name", "user"].map((key) => [key, field(`team.${key}`).value.trim()])), ...(password ? { password } : {}) };
+  }
   return payload;
 }
 
@@ -2484,8 +2514,21 @@ function showDiscord(box, d) {
   if (box.textContent !== text) box.textContent = text;
   markDiscordState(d);
 }
+/** Stand der Verbindung zum Broker und wer sonst verbunden ist. */
+async function loadTeamLink() {
+  const box = document.getElementById("tl-status");
+  if (!settingsUI.data?.settings.team) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
+  const d = await getJSON("/api/team").catch(() => null);
+  if (!d) return;
+  const level = d.state === "ok" ? "notice-ok" : ["denied", "error", "no_package"].includes(d.state) ? "notice-error" : "";
+  const text = [t(`tl.${d.state}`), d.state === "error" ? t(`tl.err_${d.error}`) : "",
+    d.state !== "ok" ? "" : d.peers.length ? t("tl.peers").replace("{names}", () => d.peers.join(", ")) : t("tl.alone"), d.sending ? t("tl.sending") : ""].filter(Boolean).join(" ");
+  box.className = `notice ${level}`;
+  if (box.textContent !== text) box.textContent = text;
+}
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+setInterval(() => { if (panelShown("set-panel-team")) loadTeamLink(); }, 1000);
 async function loadIracingUser() {
   try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
   showProfile();
@@ -2705,6 +2748,13 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
+});
+document.getElementById("tl-connect").addEventListener("click", async () => {
+  field("team.enabled").checked = true;
+  if (form.reportValidity() && await saveSettings(collectSettings())) loadTeamLink();
+});
+document.getElementById("tl-clear").addEventListener("click", async () => {
+  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } });
 });
 document.getElementById("dc-clear").addEventListener("click", async () => {
   if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
