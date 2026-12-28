@@ -1259,21 +1259,32 @@ function renderTeam(s) {
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
   renderTeamCar(w);
-  document.getElementById("team-mates").hidden = !w.mates?.length;
-  showPeers(document.getElementById("team-mates-list"), w.mates ?? []);
   setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
   renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
     l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
 }
 
+const teamList = (d) => [{ name: d.me || "?", me: true, driving: d.sending }, ...d.peers];
+const teamLevel = (state) => state === "ok" || state === "off" ? state : ["denied", "no_rights", "error", "no_package"].includes(state) ? "bad" : "wait";
+/** Team-Verbindung in der Live-Ansicht, solange sie eingeschaltet ist und du nicht im Auto sitzt. */
+function renderTeamLink(d) {
+  const box = document.getElementById("live-mates");
+  box.hidden = !d || d.state === "off";  // fehlt bei einem älteren Server
+  if (box.hidden) return;
+  const level = teamLevel(d.state);
+  box.classList.toggle("is-bad", level === "bad");
+  setText("live-mates-state", level === "ok" ? t("tl.title") : `${t("tl.title")}: ${t(level === "bad" ? "tl.down" : `tl.${d.state}`)}`);
+  box.title = level === "bad" ? t(`tl.${d.state}`) : "";
+  showPeers(document.getElementById("live-mates-list"), level === "ok" ? teamList(d) : []);
+}
 /** Verbundene Teammitglieder; wer fährt, ist hervorgehoben. */
 function showPeers(list, peers) {
   const key = JSON.stringify([getLang(), peers]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren(...peers.map((p) => el("li", { class: p.driving ? "is-driving" : "", title: p.name,
-    text: [p.name, p.me ? t("sp.isYou") : "", p.driving ? `– ${t("tl.driving")}` : ""].filter(Boolean).join(" ") })));
+    text: [p.name, p.me ? t("sp.isYou") : "", p.driving ? `– ${t(p.me ? "tl.sending" : "tl.driving")}` : ""].filter(Boolean).join(" ") })));
 }
 
 /** Tank und Schäden vom Fahrer, über den Broker des Teams; ein älterer Server kennt sie nicht. */
@@ -1389,6 +1400,7 @@ function renderLive() {
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
   renderStints(s);
   const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet
+  renderTeamLink(s.available && !driving ? s.team_link : null);
   renderAlerts((driving || s.alert_test) && s.alerts || [], driving && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();
@@ -2590,14 +2602,14 @@ async function loadTeamLink() {
     return;
   }
   syncTeamPlan(d);
-  const level = d.state === "ok" || d.state === "off" ? d.state : ["denied", "no_rights", "error", "no_package"].includes(d.state) ? "bad" : "wait";
+  const level = teamLevel(d.state);
   const text = [t(`tl.${d.state}`), d.state === "error" ? t(`tl.err_${d.error}`) : "",
     d.state === "ok" ? (d.peers.length ? t("tl.connected") + ":" : t("tl.alone")) : ""].filter(Boolean).join(" ");
   box.className = `notice ${level === "ok" ? "notice-ok" : level === "bad" ? "notice-error" : ""}`;
   if (box.textContent !== text) box.textContent = text;
   markIntegration("team", level, [text, d.peers.map((p) => p.name + (p.driving ? ` (${t("tl.driving")})` : "")).join(", ")].filter(Boolean).join(" "));
   document.querySelector('[data-integration="team"]').toggleAttribute("data-mates", d.state === "ok" && d.peers.length > 0);  // ausgefüllt: du bist nicht allein
-  showPeers(document.getElementById("tl-peers"), d.state === "ok" && d.peers.length ? [{ name: d.me || "?", me: true, driving: d.sending }, ...d.peers] : []);
+  showPeers(document.getElementById("tl-peers"), d.state === "ok" && (d.peers.length || d.sending) ? teamList(d) : []);
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
@@ -2823,6 +2835,27 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
+});
+/** Der Schalter wirkt sofort, mit dem, was in der Karte steht; Ungespeichertes in anderen Reitern bleibt stehen. */
+field("team.enabled").addEventListener("change", async (e) => {
+  const box = e.target, on = box.checked;
+  box.disabled = true;
+  try {
+    const { settings } = await sendJSON("/api/settings", "PUT", { team: collectSettings().team });
+    settingsUI.data.settings.team = settings.team;
+    if (settings.team.password_set) {
+      field("team.password").value = "";
+      field("team.password").placeholder = t("dc.secretSet");
+    }
+    document.getElementById("tl-clear").hidden = !settings.team.host && !settings.team.password_set;
+    setMessage(t("set.saved"));
+  } catch (err) {
+    box.checked = !on;
+    setMessage(String(err.message || err), true);
+  }
+  box.disabled = false;
+  box.focus();
+  loadTeamLink();
 });
 document.getElementById("tl-connect").addEventListener("click", async () => {
   field("team.enabled").checked = true;

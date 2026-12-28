@@ -114,7 +114,10 @@
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
-      <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+      <div id="live-links" class="live-links">
+        <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+        <div id="live-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b id="live-mates-state"></b><ul id="live-mates-list" class="team-peers"></ul></div>
+      </div>
       <div id="live-stints" class="live-stints" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><b id="live-stints-next"></b><ol id="live-stints-rows"></ol></div>
       <section id="live-team" class="live-team" aria-labelledby="team-driver" hidden>
         <div class="live-info">
@@ -122,7 +125,6 @@
           <span id="team-clock"></span>
           <span id="team-weather-row" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sun"></use></svg> <span id="team-weather"></span></span>
         </div>
-        <div id="team-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b data-i18n="tl.connected"></b><ul id="team-mates-list" class="team-peers"></ul></div>
         <div class="team-top">
           <div class="card team-turn" id="team-turn">
             <span id="team-turn-label"></span>
