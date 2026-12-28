@@ -33,6 +33,8 @@ API:
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
+  GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
+  POST /api/listen                                Sprechtaste und Sprachmodell: {"action": "press"|"release"|"download"}
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/drivers                      Fahrer der eigenen Garage61-Teams mit iRacing-Name und ID
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
@@ -53,14 +55,16 @@ from typing import TYPE_CHECKING, Any
 
 from myraceengineer import asetek, friends, iracing_check, stintfile
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
-from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
+from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import find_session, is_import
+from myraceengineer.listening import Listener
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.voice.microphone import microphones
 from myraceengineer.watchers.stints import applies, plan, same, table
 
 if TYPE_CHECKING:
@@ -491,7 +495,10 @@ def _button_action(req: Request) -> str:
 @route("POST", "button")
 def _button(srv: DashboardServer, req: Request) -> object:
     buttons, _ = _buttons(srv)
-    text = buttons.press(_button_action(req))
+    action = _button_action(req)
+    if action in HOLD:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "Die Sprechtaste geht über /api/listen")
+    text = buttons.press(action)
     if text is None:
         raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
     return {"ok": True, "text": text}
@@ -511,6 +518,29 @@ def _button_learn(srv: DashboardServer, req: Request) -> object:
     freed = {key: "" for key in ACTIONS.values() if engineer[key] == binding}
     settings.update({"engineer": {**freed, ACTIONS[action]: binding}})
     return _settings_view(srv, req)
+
+
+def _listener(srv: DashboardServer) -> Listener:
+    if srv.listener is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    return srv.listener
+
+
+@route("GET", "listen")
+def _listen(srv: DashboardServer, req: Request) -> object:
+    status = _listener(srv).status()
+    return {**status, "microphones": microphones()} if "microphones" in req.query else status
+
+
+@route("POST", "listen")
+def _listen_control(srv: DashboardServer, req: Request) -> object:
+    listener = _listener(srv)
+    actions = {"press": listener.press, "release": listener.release, "download": listener.download}
+    action = req.get("action")
+    if not isinstance(action, str) or action not in actions:
+        raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(actions)} sein")
+    actions[action]()
+    return listener.status()
 
 
 @route("GET", "demo")

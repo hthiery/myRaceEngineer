@@ -20,12 +20,14 @@ from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
+from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
 from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
+from myraceengineer.understanding import understand
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
@@ -84,7 +86,8 @@ class Runtime:
     """Hält alles, was über einzelne Sessions hinweg lebt. Eine Session läuft von begin() bis end()."""
 
     def __init__(self, store: SettingsStore, factory: SpeakerFactory, garage61: Garage61Service,
-                 data_dir: Path, voices_dir: Path, record: bool = True, log: Path | None = None) -> None:
+                 data_dir: Path, voices_dir: Path, record: bool = True, log: Path | None = None,
+                 speech_dir: Path | None = None) -> None:
         self.store, self.factory, self.garage61 = store, factory, garage61
         self.data_dir, self.voices_dir, self.record = Path(data_dir), Path(voices_dir), record
         self.log = Path(log) if log else store.path.parent / "app.log" if store.path else None
@@ -105,7 +108,8 @@ class Runtime:
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
-        self.buttons = make_watcher(self._bindings, self.press_button)
+        self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken)
+        self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
             self.buttons.start()
 
@@ -156,7 +160,7 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
-        return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
+        return self.dev.apply({**state, "on_air": self.on_air, "listen": self.listener.brief(), "demo": self.demo.status(), "restarted": self.restarted,
                                "voice": self.store.get()["voice"]["enabled"],
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
@@ -175,15 +179,28 @@ class Runtime:
     def fast_snapshot(self) -> dict:
         live = self._live
         fast = (live[0] if live is not None else self.demo).fast_snapshot()
-        return {**fast, "on_air": self.on_air} if fast else fast
+        return {**fast, "on_air": self.on_air, "listen": self.listener.brief()} if fast else fast
 
     def _bindings(self) -> dict[str, str]:
         engineer = self.store.get()["engineer"]
         return {action: engineer[key] for action, key in ACTIONS.items()}
 
     def press_button(self, action: str) -> str | None:
+        if action == "talk":
+            self.listener.press()
+            return None
         controller = self.controller
         return controller.on_button(action) if controller is not None else None
+
+    def release_button(self, action: str) -> None:
+        if action == "talk":
+            self.listener.release()
+
+    def _on_spoken(self, text: str) -> dict:
+        """Erkannter Text der Spracheingabe; ohne Session zeigt das Dashboard nur, was verstanden wurde."""
+        controller = self.controller
+        heard, answer = controller.on_spoken(text) if controller is not None else (understand(text, self.store.get()["voice"]["lang"]), "")
+        return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
 
     def _ask_corner(self) -> str | None:
         controller = self.controller
@@ -203,7 +220,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, updates=self.updates, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, updates=self.updates, listener=self.listener, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -283,6 +300,7 @@ class Runtime:
         self.close_dashboard()
         self._sync_dev(False)
         self.discord.close()
+        self.listener.close()
         live, self._live = self._live, None
         if live is not None:
             live[1].close()

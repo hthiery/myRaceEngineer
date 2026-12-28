@@ -100,7 +100,7 @@ def _garage61(store: SettingsStore, args: argparse.Namespace) -> Garage61Service
 def make_runtime(args: argparse.Namespace, store: SettingsStore) -> Runtime:
     found = _folders(args)
     return Runtime(store, _speaker_factory(args), _garage61(store, args), found.sessions, found.voices,
-                   record=not getattr(args, "no_record", False), log=found.log)
+                   record=not getattr(args, "no_record", False), log=found.log, speech_dir=found.speech)
 
 
 def _print_dashboard_urls(server) -> None:

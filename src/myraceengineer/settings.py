@@ -84,6 +84,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus
+        "talk_button": "",  # Sprechtaste der Spracheingabe, gilt solange sie gehalten wird
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
         "contact_texts": [],  # eigene Texte, wenn dich jemand getroffen hat; {nummer} und {name} = der andere
@@ -194,6 +195,10 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
 }
 
+DEFAULTS["listen"] = {  # Spracheingabe, siehe listening.py
+    "enabled": False,
+    "microphone": "",  # Kennung aus voice/microphone.py; leer = Standardmikrofon
+}
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
     "enabled": False,
     "client_id": "",  # eigene Anwendung aus dem Discord-Entwicklerportal
@@ -440,6 +445,12 @@ def _check_asetek(a: dict) -> None:
     a.update(_asetek(a))
 
 
+def _check_listen(x: dict) -> None:
+    _bools(x, "listen", ("enabled",))
+    if not isinstance(x["microphone"], str) or len(x["microphone"]) > 200 or not (x["microphone"] == "" or x["microphone"].isprintable()):
+        raise SettingsError("listen.microphone: ungültiges Mikrofon")
+
+
 def _check_discord(d: dict) -> None:
     _bools(d, "discord", ("enabled", "display"))
     if not isinstance(d["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", d["client_id"]):
@@ -525,6 +536,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "stints": _check_stints,
     "friends": _check_friends,
     "asetek": _check_asetek,
+    "listen": _check_listen,
     "discord": _check_discord,
     "engineer": _check_engineer,
     "mode": _check_mode,

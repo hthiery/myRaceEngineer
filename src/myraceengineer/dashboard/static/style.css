@@ -134,6 +134,16 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .voice-off[hidden] { display: none; }
 .voice-off .icon { width: 16px; height: 16px; }
 .on-air.is-on + .voice-off { visibility: hidden; }
+/* Spracheingabe: hört zu, danach kurz das Gehörte; geht allem anderen vor */
+.talk-now { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 340px; padding: 0 12px; border-radius: 999px; background: var(--me); color: #1a1a1a; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.talk-now[hidden] { display: none; }
+.talk-now .icon { flex: none; width: 16px; height: 16px; }
+.talk-now span { overflow: hidden; text-overflow: ellipsis; }
+.radio:has(> .talk-now:not([hidden])) > :not(.talk-now) { visibility: hidden; }
+.talk-model, .talk-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.talk-model[hidden] { display: none; }
+.talk-try .btn { touch-action: none; user-select: none; }
+#talk-state { margin: 12px 0 0; }
 .on-air span { margin-left: 5px; }
 .on-air.is-on i { animation: on-air 0.7s ease-in-out infinite alternate; }
 .on-air i:nth-child(2) { animation-delay: -0.45s !important; }

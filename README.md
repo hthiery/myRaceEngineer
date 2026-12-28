@@ -19,6 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box und Antworten
+- Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“ oder „Wer ist hinter mir?“; alles läuft auf dem eigenen Rechner
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Ansage, wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt
@@ -80,6 +81,7 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 - [ ] Incident-Grenzen für Strafe und Disqualifikation
 - [ ] Verkehr im Rennen, besonders mit mehreren Klassen
 - [ ] Neue Live-Ansicht
+- [ ] Spracheingabe unter Windows; Englisch ist noch gar nicht mit gesprochenen Sätzen geprüft
 
 **Nur mit einem nachgebauten Client geprüft:**
 - [ ] Discord
@@ -227,9 +229,10 @@ src/myraceengineer/
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
-    understanding.py        Frei formulierte Fragen und Befehle verstehen (Vorstufe der Spracheingabe)
-    buttons.py              Lenkradknöpfe und Tasten für Abfragen und Funkstille
-    voice/                  Sprachausgabe und Bremssignal
+    understanding.py        Frei formulierte Fragen und Befehle verstehen
+    listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
+    buttons.py              Lenkradknöpfe und Tasten für Abfragen, Funkstille und Sprechtaste
+    voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung
   Analyse und Daten
     recorder.py             Speichern von Runden
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
