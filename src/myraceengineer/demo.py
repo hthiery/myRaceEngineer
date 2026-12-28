@@ -202,7 +202,7 @@ class DemoRunner:
         session, raw = run.live[0], run.source.briefing_info()
         level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
         fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap else None, "laps_to_go": None, "to_add": None}
-        return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "age": 0}
+        return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "stop": session.stop.view, "age": 0}
 
     def fast_snapshot(self) -> dict:
         run = self._run

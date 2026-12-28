@@ -1,6 +1,6 @@
 """Renndaten und Stintplan im Team teilen, über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless, HiveMQ Cloud).
 
-Wer fährt, sendet einmal pro Sekunde, was iRacing nur ihm verrät: Tank, Verbrauch, Schäden, Incidents. Wer wartet, sieht es in
+Wer fährt, sendet einmal pro Sekunde, was iRacing nur ihm verrät: Tank, Verbrauch, Schäden, Incidents, Boxenstopp. Wer wartet, sieht es in
 der Warteansicht. Nichts davon bleibt auf dem Broker liegen. Alle paar Sekunden meldet sich außerdem jede App mit ihrem Namen,
 damit man sieht, wer verbunden ist. Themen: myraceengineer/1/<Team>/car und .../here.
 
@@ -30,6 +30,7 @@ from typing import Any
 from myraceengineer import stintfile
 from myraceengineer.files import write_text
 from myraceengineer.settings import SettingsStore
+from myraceengineer.watchers.pitstop import EXTRAS, STATES, TYRES
 
 VERSION = 1  # der Nachrichten; steht auch im Thema, damit sich verschiedene Stände nicht missverstehen
 SEND_S = 1.0
@@ -83,6 +84,23 @@ def clean(data: dict) -> dict | None:
         "damage": [k for k in DAMAGE if k in damage] if isinstance(damage, list) else None,
         "incidents": {"count": int(count), "limit": int(_number(incidents.get("limit"), 10000) or 0) or None}
         if isinstance(incidents, dict) and count is not None else None,
+        "stop": _clean_stop(data.get("stop")),
+    }
+
+
+def _clean_stop(stop: object) -> dict | None:
+    """Laufender oder letzter Boxenstopp, siehe PitStop.view; None, wenn er fehlt oder unbrauchbar ist."""
+    if not isinstance(stop, dict) or stop.get("state") not in STATES or (lap := _number(stop.get("lap"), 10000)) is None:
+        return None
+    tyres, fuel, extras = ({} if not isinstance(x, dict) else x for x in (stop.get("tyres"), stop.get("fuel"), stop.get("extras")))
+    return {
+        "state": stop["state"], "lap": int(lap),
+        **{k: _number(stop.get(k), 100000) for k in ("seconds", "remaining")},
+        "tyres": {k: tyres[k] is True for k in TYRES if k in tyres},
+        "fuel": {"amount": _number(fuel.get("amount"), 1000), "added": _number(fuel.get("added"), 1000) or 0, "done": fuel.get("done") is True} if fuel else None,
+        "extras": {k: extras[k] is True for k in EXTRAS if k in extras},
+        **{k: _number(stop.get(k), 100000) or 0 for k in ("repair", "repair_opt")},
+        "repaired": stop.get("repaired") is True,
     }
 
 
@@ -179,7 +197,7 @@ class TeamLink:
             latest = self._car
         if latest is None or (age := time.monotonic() - latest[1]) > LOST_S or not fits(latest[0], driver, driver_id, events):
             return None
-        return {**{k: latest[0][k] for k in ("fuel", "damage", "incidents")}, "age": round(age)}
+        return {**{k: latest[0][k] for k in ("fuel", "damage", "incidents", "stop")}, "age": round(age)}
 
     # --- Verbindung ---
 

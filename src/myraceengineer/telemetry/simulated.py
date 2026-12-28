@@ -266,7 +266,7 @@ class SimulatedSource:
         self._pit_wanted = False  # von der Entwickler-Seite
         self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
         self._pit_speed = 0.0
-        self._pit_until = 0.0
+        self._pit_until = self._pit_at = 0.0
         self._pit_fuel = self._pit_add = 0.0  # s noch zu tanken; l bestellt
         self._pit_pump_at = 0.0
         self._repair_until = 0.0
@@ -355,7 +355,7 @@ class SimulatedSource:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
             self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
-            self._pit_add, self._pit_pump_at = add, t + PIT_PUMP_S
+            self._pit_add, self._pit_pump_at, self._pit_at = add, t + PIT_PUMP_S, t
             self._repair_until, self._repair = t + self._repair, 0.0
         if self._pit == "stall":
             if t < self._pit_until + 1.0:  # Reaktionszeit nach dem Ende der Arbeiten
@@ -397,9 +397,16 @@ class SimulatedSource:
         return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
                 "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
-                "work": 0x10 if self._pit_fuel > 0 else 0, "fuel_add": self._pit_add,  # irsdk_PitSvFlags: nur tanken
+                "work": self._pit_work(), "fuel_add": self._pit_add,
                 "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
+
+    def _pit_work(self) -> int:
+        """irsdk_PitSvFlags: tanken und dabei die Reifen wechseln, einen nach dem anderen."""
+        if self._pit_fuel <= 0:
+            return 0
+        share = (self._state[0] - self._pit_at) / max(self._pit_until - self._pit_at, 0.1)
+        return 0x10 | sum(bit for i, bit in enumerate((0x1, 0x2, 0x8, 0x4)) if share < 0.08 + i * 0.22)
 
     def track_info(self) -> dict:
         """Wie IRacingSource.track_info."""
