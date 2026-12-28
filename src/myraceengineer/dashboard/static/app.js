@@ -1358,6 +1358,12 @@ function renderStints(s) {
     el("span", { class: "num", text: r.state === "now" ? t("sp.now") : clock(r.start) }), " ", pictureOf(s, r.driver) ? avatarImg(pictureOf(s, r.driver)) : null, calledName(r) || t("sp.stop")])));
 }
 
+/** Ihr seid in einer Session des Events aus dem Stintplan; event fehlt bei einem älteren Server. */
+function renderEvent(event) {
+  document.getElementById("live-event").hidden = !event;
+  if (event) setText("live-event-name", event.name || `ID ${event.id}`);
+}
+
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
 function renderDiscord(d) {
   const box = document.getElementById("live-discord");
@@ -1398,6 +1404,7 @@ function renderLive() {
   renderTeam(s);
   const inSession = s.connected || beforeDriving(s) || !!s.waiting;
   renderPresetWarning(inSession ? s.asetek : null);
+  renderEvent(inSession ? s.event : null);
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
   renderStints(s);
   const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet

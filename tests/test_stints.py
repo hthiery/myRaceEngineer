@@ -345,6 +345,28 @@ def test_plan_for_one_event_only():
         ctl.close()
 
 
+def test_event_session_is_shown_before_the_race():
+    store = SettingsStore(None)
+    info = SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Practice")
+    session = LiveSession(info=info, engineer=RaceEngineer(NullSpeaker()))
+    ctl = LiveController(store, session, session.engineer, info, lambda voice: NullSpeaker())
+    ctl.start()
+    raw = {"session_type": "Practice", "session_num": 0, "time": 5.0, "state": 4, "time_remain": 3000.0}
+
+    def event(ids, **stints):
+        store.update({"stints": {**SAVED, "name": "24 h Spa", "event_id": 22, **stints}})
+        ctl.on_garage({**raw, "event_ids": ids})
+        return ctl.status()["event"]
+    try:
+        assert event([11, 22]) == {"id": 22, "name": "24 h Spa"}
+        assert event([11, 33]) is None and event([]) is None
+        assert event([11, 22], event_id=0) is None and event([11, 22], enabled=False) is None  # gilt überall oder gar nicht
+        ctl.on_briefing_info({**raw, "event_ids": [22]})  # auch im Auto
+        assert event([22])["id"] == 22
+    finally:
+        ctl.close()
+
+
 def test_event_ids_from_iracing():
     source = IRacingSource.__new__(IRacingSource)
     for weekend, expected in (({"SubSessionID": 11, "SessionID": 22}, [11, 22]), ({"SubSessionID": 11, "SessionID": 22, "LeagueID": 33}, [11, 22, 33]), ({"SubSessionID": 0, "SessionID": 0, "LeagueID": 0}, []), (None, [])):
