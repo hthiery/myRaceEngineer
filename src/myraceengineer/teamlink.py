@@ -8,7 +8,7 @@ Der Stintplan liegt unter .../plan auf dem Broker (retained), damit ihn auch bek
 neueste Änderung. Wer neu ins Team kommt, übernimmt dessen Plan; der eigene wird vorher als Datei gesichert.
 
 Was ankommt, stammt von anderen Rechnern: clean() lässt nur bekannte Felder mit brauchbaren Werten durch. Fällt die Verbindung
-aus, läuft alles andere weiter. Das Paket paho-mqtt (Extra "team") wird erst beim Einschalten geladen.
+aus, läuft alles andere weiter. Das Paket paho-mqtt wird erst beim Einschalten geladen.
 """
 
 from __future__ import annotations

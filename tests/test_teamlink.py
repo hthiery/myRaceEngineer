@@ -2,6 +2,7 @@ import json
 import time
 import urllib.request
 
+import paho.mqtt.client as mqtt
 import pytest
 
 from broker import Broker
@@ -33,7 +34,6 @@ def link(broker, own=None, name="Ana", **cfg):
 
 @pytest.fixture
 def broker():
-    pytest.importorskip("paho.mqtt.client")
     b = Broker()
     yield b
     b.close()
@@ -115,7 +115,6 @@ def test_whoever_leaves_disappears_at_once(broker):
 
 
 def test_password():
-    pytest.importorskip("paho.mqtt.client")
     b = Broker(password="richtig")
     a, store = link(b, user="tim", password="falsch")
     try:
@@ -129,7 +128,6 @@ def test_password():
 
 
 def test_user_without_the_right_to_read():
-    pytest.importorskip("paho.mqtt.client")
     b = Broker(readable=False)
     a, _ = link(b)
     try:
@@ -200,7 +198,6 @@ def test_settings():
 
 
 def test_encrypted_except_on_this_computer(monkeypatch):
-    mqtt = pytest.importorskip("paho.mqtt.client")
     used = []
     monkeypatch.setattr(mqtt.Client, "tls_set_context", lambda self, context: used.append(context.check_hostname))
     monkeypatch.setattr(mqtt.Client, "connect_async", lambda self, *a, **k: None)
