@@ -18,7 +18,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
-- Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box und Antworten
+- Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Ansage, wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt
@@ -35,7 +35,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und alle gefahrenen Runden des Autos mit Fahrer und Abstand zu dessen schnellster
 - Boxenstopp live: Reparatur, Tankmenge, Reifen und Standzeit, für den Fahrer in der Boxengasse und für die Wartenden im Team
 - Rundenverlauf in der Warteansicht als Balkendiagramm, die schnellste Runde in Lila
-- Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen
+- Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, derselbe Stintplan bei allen und Nachrichten an den Fahrer, die ihm vorgelesen werden
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -229,6 +229,7 @@ src/myraceengineer/
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
     callouts/stints.py      Ansagen zum Stintplan
+    callouts/team.py        Nachrichten aus dem Team
     callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil

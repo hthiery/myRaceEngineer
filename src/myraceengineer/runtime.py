@@ -106,7 +106,7 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
-        self.team = TeamLink(store, self._team_data, self._team_name)
+        self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.buttons = make_watcher(self._bindings, self.press_button)
@@ -175,6 +175,10 @@ class Runtime:
     def _team_name(self) -> str:
         settings = self.store.get()
         return settings["voice"]["driver"] or settings["profile"]["name"]
+
+    def _on_team(self, name: str, text: str, hint: str, driving: bool) -> str | None:
+        live = self._live  # nicht in der Demo; ohne Session bekommt sie niemand zu sehen
+        return live[1].engineer.on_team(name, text, hint, driving) if live is not None else None
 
     def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller

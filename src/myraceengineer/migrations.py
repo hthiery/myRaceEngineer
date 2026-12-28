@@ -134,9 +134,15 @@ def _stints(raw: dict) -> None:
         kinds.append("stints")
 
 
+def _team(raw: dict) -> None:
+    for kinds in raw.get("callouts", {}).values():
+        if isinstance(kinds, list) and "team" not in kinds:
+            kinds.append("team")
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team)
 VERSION = len(STEPS)
 
 

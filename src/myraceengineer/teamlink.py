@@ -7,6 +7,9 @@ damit man sieht, wer verbunden ist. Themen: myraceengineer/1/<Team>/car und .../
 Der Stintplan liegt unter .../plan auf dem Broker (retained), damit ihn auch bekommt, wer sich später verbindet. Es gilt die
 neueste Änderung. Wer neu ins Team kommt, übernimmt dessen Plan; der eigene wird vorher als Datei gesichert.
 
+Unter .../say kommen Nachrichten an, zum Beispiel aus der Handy-App: an den, der gerade fährt ("driver"), an alle ("all") oder an
+einzelne Apps (Liste ihrer Kennungen). Der Fahrer hört sie. .../got sagt dem Absender, bei wem sie angekommen ist.
+
 Was ankommt, stammt von anderen Rechnern: clean() lässt nur bekannte Felder mit brauchbaren Werten durch. Fällt die Verbindung
 aus, läuft alles andere weiter. Das Paket paho-mqtt wird erst beim Einschalten geladen.
 """
@@ -23,6 +26,7 @@ import threading
 import time
 import unicodedata
 import uuid
+from collections import deque
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -43,6 +47,8 @@ MAX_PLAN_BYTES = 65536
 PLAN_WAIT_S = 2.0  # so lange nach dem Verbinden auf den Plan des Teams warten, bevor der eigene gesendet wird
 KEPT = "stintplan.vorher.json"
 MAX_PEERS = 50
+MAX_TEXT = 200  # Zeichen einer Nachricht
+HINTS = ("box", "stay_out", "save_fuel", "push", "swap")  # feste Nachrichten, angesagt in der Sprache des Empfängers
 LOCAL = ("localhost", "127.0.0.1", "::1")
 DAMAGE = ("repair", "repair_opt", "oil_pressure", "water", "oil", "fuel_pressure")
 
@@ -86,6 +92,16 @@ def clean(data: dict) -> dict | None:
         if isinstance(incidents, dict) and count is not None else None,
         "stop": _clean_stop(data.get("stop")),
     }
+
+
+def message_for(data: dict, me: str, driving: bool) -> tuple[str, str, str, str] | None:
+    """Nachricht als (Kennung, Absender, Text, Hinweis aus HINTS oder leer); None, wenn sie nicht für diese App (me) oder unbrauchbar ist."""
+    to, msg, text, hint = data.get("to"), _text(data.get("msg")), data.get("text"), data.get("hint")
+    text = " ".join("".join(c if c.isprintable() else " " for c in text[:MAX_TEXT]).split()) if isinstance(text, str) else ""  # Emojis enthalten Unsichtbares
+    hint = hint if isinstance(hint, str) and hint in HINTS else ""
+    if not msg or not (text or hint) or not (to == "all" or to == "driver" and driving or isinstance(to, list) and me in to[:MAX_PEERS]):
+        return None
+    return msg, _text(data.get("name")), text, hint
 
 
 def _clean_stop(stop: object) -> dict | None:
@@ -156,10 +172,12 @@ def _reason(exc: BaseException | None) -> str:
 class TeamLink:
     """Eine Verbindung zum Broker, solange es eingeschaltet ist; paho verbindet nach einem Ausfall selbst neu.
 
-    own() liefert die eigenen Renndaten oder None, wenn du nicht fährst; me() deinen Namen für die anderen."""
+    own() liefert die eigenen Renndaten oder None, wenn du nicht fährst; me() deinen Namen für die anderen.
+    hear(Absender, Text, Hinweis, fährt selbst) gibt eine Nachricht weiter und liefert "spoken", "shown" oder None (niemand da)."""
 
-    def __init__(self, store: SettingsStore, own: Callable[[], dict | None], me: Callable[[], str]) -> None:
-        self._store, self._own, self._me = store, own, me
+    def __init__(self, store: SettingsStore, own: Callable[[], dict | None], me: Callable[[], str],
+                 hear: Callable[[str, str, str, bool], str | None] = lambda *_: None) -> None:
+        self._store, self._own, self._me, self._hear = store, own, me, hear
         self._id = uuid.uuid4().hex[:12]  # neu bei jedem Start: zwei Rechner mit derselben Kennung würfen sich gegenseitig hinaus
         self._lock = threading.Lock()
         self._client: Any = None
@@ -172,6 +190,7 @@ class TeamLink:
         self._bye: tuple[str, str] | None = None  # Thema und Abmeldung; reißt die Verbindung ab, sendet sie der Broker
         self._plan_seen = 0  # neuester Plan des Teams seit dem Verbinden, wie "changed"
         self._plan_due: float | None = None  # dann den eigenen senden, falls er neuer ist (monotonic)
+        self._heard: deque[str] = deque(maxlen=50)  # Nachrichten, die schon da waren
         self._kept = ""  # Datei mit dem ersetzten eigenen Plan
         store.subscribe(self._on_settings)
         self._start()
@@ -245,6 +264,15 @@ class TeamLink:
         self._store.update({"stints": {**new, "enabled": mine["enabled"] if had else True, "changed": changed, "changed_by": by, "team": team}})
         print("Team-Verbindung: neuer Stintplan übernommen")
 
+    def _receive(self, data: dict) -> str | None:
+        """Nachricht weitergeben, falls sie für diese App ist und noch nicht da war."""
+        driving = self._own() is not None
+        found = message_for(data, self._id, driving)
+        if found is None or found[0] in self._heard:
+            return None
+        self._heard.append(found[0])
+        return self._hear(*found[1:], driving)
+
     def close(self) -> None:
         self._store.unsubscribe(self._on_settings)
         self._halt()
@@ -307,7 +335,7 @@ class TeamLink:
                 return
             with self._lock:
                 self._plan_seen, self._plan_due = 0, None
-            client.subscribe([(f"{base}/{topic}", 0) for topic in ("car", "here", "plan")])
+            client.subscribe([(f"{base}/{topic}", 0) for topic in ("car", "here", "plan", "say")])
 
         def on_subscribe(_client: Any, _data: Any, _mid: Any, reasons: Any, _properties: Any) -> None:
             if not current():
@@ -355,6 +383,12 @@ class TeamLink:
                     self._peers[sender] = (_text(data.get("name")) or "?", time.monotonic())
                 if fresh:  # gerade gekommen: soll uns nicht erst mit der nächsten Meldung sehen
                     greet()
+            elif message.topic.endswith("/say"):
+                try:
+                    if (result := self._receive(data)) is not None:
+                        client.publish(f"{base}/got", json.dumps({**here, "msg": _text(data["msg"]), "name": self._me(), "result": result}))
+                except Exception as exc:  # darf die Verbindung nicht beenden
+                    print(f"Team-Verbindung: Nachricht nicht angesagt ({type(exc).__name__}: {exc})")
             elif (car := clean(data)) is not None:
                 with self._lock:
                     self._car = car, time.monotonic()
