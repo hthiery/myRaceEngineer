@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.error
 import urllib.request
 
@@ -213,6 +214,22 @@ def test_api_put_blocks_foreign_origin_and_non_json(api):
     status, _ = request(srv, "PUT", "/api/settings", {"voice": {"enabled": False}},
                         headers={"Origin": f"http://{host}"})
     assert status == 200
+
+
+@pytest.mark.parametrize("path, header, status", [
+    ("/api/settings", "Origin: http://evil.example", 403), ("/api/settings", "Content-Type: text/plain", 415), ("/woanders", "X: 1", 404)])
+def test_refused_request_is_read_to_the_end(api, path, header, status):
+    """Antwortet der Server vorher und schließt, bricht Windows die Verbindung ab."""
+    srv, _, _ = api
+    host = srv.url.split("//")[1].rstrip("/")
+    with socket.create_connection(host.split(":"), timeout=5) as conn:
+        conn.sendall(f"PUT {path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: 2\r\n{header}\r\n\r\n{{".encode())
+        conn.settimeout(0.2)
+        with pytest.raises(TimeoutError):
+            conn.recv(1)
+        conn.settimeout(5)
+        conn.sendall(b"}")
+        assert conn.recv(100).split()[1] == str(status).encode()
 
 
 def test_api_voices_and_voice_test(api):
