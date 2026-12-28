@@ -62,7 +62,7 @@ from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
-from myraceengineer.watchers.stints import applies, plan, same, table
+from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -361,8 +361,18 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     total = cfg["race_minutes"] * 60 or known
     by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
     tank = live.get("tank_time") if fits and by_tank else None
-    stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
+    race = live.get("stints") if fits and not (live.get("demo") or {}).get("running") else None  # läuft das Rennen, steht fest, was gefahren ist
+    past = [Stint(r["driver"], r["start"], r["end"]) for r in race["rows"] if r["state"] == "done"] if race else []
+    if cfg["rows"]:
+        stints = table(cfg, tank, past)  # auch ohne Rennlänge und alle
+    elif race and past and all(cfg[k] == _settings(srv).get()["stints"][k] for k in PLAN_KEYS):  # unverändert: so, wie er gerade gilt
+        stints = [Stint(r["driver"], r["start"], r["end"]) for r in race["rows"]]
+    elif race and past and total and not moves(cfg):
+        stints = plan({**cfg, "rows": replan(cfg, total, past, race["at"], race["rows"][len(past)]["driver"]), "cycle": False}, total, tank, past)
+    else:
+        stints = plan(cfg, total, tank, past)
     return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total, "me": me,
+            "driven": len(past), "race_time": race["at"] if race else None,
             "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, me)} for x in stints]}
 
 
