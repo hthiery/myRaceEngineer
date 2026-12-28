@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
+from myraceengineer.callouts.team import worded
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
@@ -33,6 +35,8 @@ from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
 from myraceengineer.voice.speaker import NullSpeaker
+
+MESSAGE_S = 3600.0  # so lange steht eine Nachricht aus dem Team ohne Session auf der Startseite
 
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
@@ -106,7 +110,8 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
-        self.team = TeamLink(store, self._team_data, self._team_name)
+        self._messages: deque[dict] = deque(maxlen=3)
+        self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.buttons = make_watcher(self._bindings, self.press_button)
@@ -165,6 +170,7 @@ class Runtime:
             state["waiting"] = {**waiting, "car": car, "team": live is None or self.store.get()["team"]["enabled"]}
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
                                "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state), "team_link": self.team.status(),
+                               "team_messages": self._team_messages(),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
     def _team_data(self) -> dict | None:
@@ -175,6 +181,18 @@ class Runtime:
     def _team_name(self) -> str:
         settings = self.store.get()
         return settings["voice"]["driver"] or settings["profile"]["name"]
+
+    def _on_team(self, name: str, text: str, hint: str, driving: bool) -> str:
+        live = self._live
+        if live is not None:
+            return live[1].engineer.on_team(name, text, hint, driving)
+        # ohne Session und in der Demo spricht niemand: sie steht auf der Startseite
+        self._messages.append({"time": time.time(), "text": worded(TEXT[self.store.get()["voice"]["lang"]], name, text, hint)})
+        return "shown"
+
+    def _team_messages(self) -> list[dict]:
+        """Nachrichten ohne Session, die neueste zuerst; alte verschwinden."""
+        return [m for m in reversed(list(self._messages)) if time.time() - m["time"] < MESSAGE_S]
 
     def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller

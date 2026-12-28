@@ -9,10 +9,13 @@ from broker import Broker
 from myraceengineer import teamlink
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import DemoRunner
+from myraceengineer.engineer import RaceEngineer
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, public_view, validate
 from myraceengineer.stintfile import pack, stamp, unpack
 from myraceengineer.teamlink import TeamLink, clean, fits
-from myraceengineer.voice.speaker import NullSpeaker
+from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 
 CAR = {"driver": "Tim Keller", "driver_id": 7, "events": [11, 12], "damage": ["repair"], "incidents": {"count": 3, "limit": 17},
        "fuel": {"level": 32.3, "per_lap": 2.58, "laps_left": 12.5, "laps_to_go": 20.1, "to_add": 19.4}}
@@ -216,8 +219,6 @@ def test_encrypted_except_on_this_computer(monkeypatch):
 
 
 def test_live_session_provides_the_data(tmp_path):
-    from myraceengineer.garage61 import Garage61Service
-    from myraceengineer.runtime import Runtime
     from myraceengineer.telemetry.simulated import SimulatedSource
     store = SettingsStore(None)
     store.update({"profile": {"name": "Ingo R", "iracing_id": 5}, "voice": {"enabled": False}})
@@ -379,3 +380,81 @@ def test_only_a_changed_plan_gets_a_new_time(tmp_path):
         assert again["changed"] > first["changed"] and again["changed_by"] == ""
     finally:
         server.stop()
+
+
+def test_messages_reach_whoever_they_are_for(broker):
+    heard = {"Tim": [], "Ana": []}
+    links = {}
+    for name, own in (("Tim", CAR), ("Ana", None)):
+        store = SettingsStore(None)
+        store.update({"team": {"enabled": True, "host": "127.0.0.1", "port": broker.port, "name": "team-1"}})
+        links[name] = TeamLink(store, lambda own=own: own, lambda name=name: name,
+                               lambda *m, name=name: heard[name].append(m) or ("spoken" if m[3] else "shown"))
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.connect("127.0.0.1", broker.port)
+    client.loop_start()
+    base = "myraceengineer/1/team-1"
+
+    def say(msg, to, **more):
+        client.publish(f"{base}/say", json.dumps({"id": "handy", "msg": msg, "name": "Timmi", "to": to, **more}))
+
+    def got():
+        return [(d["msg"], d["name"], d["result"]) for topic, c in list(broker.messages) if topic == f"{base}/got" for d in [json.loads(c)]]
+    try:
+        until(lambda: all(x.status()["state"] == "ok" for x in links.values()))
+        say("1", "driver", hint="box", text="Box this lap")
+        until(lambda: got() == [("1", "Tim", "spoken")])
+        assert heard == {"Tim": [("Timmi", "Box this lap", "box", True)], "Ana": []}
+        say("1", "driver", hint="box")  # dieselbe noch einmal
+        say("2", [links["Ana"]._id], text="Du bist gleich dran", hint="gibt es nicht")
+        until(lambda: ("2", "Ana", "shown") in got())
+        assert heard["Ana"] == [("Timmi", "Du bist gleich dran", "", False)] and len(heard["Tim"]) == 1
+        say("3", "all", text="Gut gemacht")
+        until(lambda: {("3", "Tim", "spoken"), ("3", "Ana", "shown")} <= set(got()))
+    finally:
+        client.loop_stop()
+        client.disconnect()
+        for x in links.values():
+            x.close()
+
+
+@pytest.mark.parametrize("bad", [{}, {"to": "all"}, {"to": "all", "text": "\n\u200d"}, {"to": "all", "hint": ["box"]}, {"to": "driver", "text": "x"},
+                                 {"to": ["andere"], "text": "x"}, {"to": 5, "text": "x"}, {"to": "all", "text": "x", "msg": ""}])
+def test_unusable_messages(bad):
+    assert teamlink.message_for({"msg": "1", **bad}, "ich", False) is None
+
+
+def test_long_messages_are_cut():
+    assert len(teamlink.message_for({"msg": "1", "to": ["ich"], "text": "x" * 999}, "ich", False)[2]) == teamlink.MAX_TEXT
+    assert teamlink.message_for({"msg": "1", "to": "all", "text": " Gut\n gemacht "}, "ich", False)[2] == "Gut gemacht"
+
+
+@pytest.mark.parametrize("lang,text", [("de", "Timmi: Box diese Runde."), ("en", "Timmi: Box this lap.")])
+def test_driver_hears_the_message(lang, text):
+    said = []
+    engineer = RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang=lang)
+    assert engineer.on_team("Timmi [GT3]", "egal", "box", True) == "spoken" and said == [text]
+    assert engineer.on_team("Timmi", "Super Runde", "", False) == "shown" and len(said) == 1  # wer wartet, liest sie nur
+    assert [h["text"] for h in engineer.history] == [text, "Timmi: Super Runde."]
+    engineer.quiet = True
+    assert engineer.on_team("", "Regen!", "", True) == "spoken" and said[-1] == "Team: Regen!"  # auch bei Funkstille
+    engineer.configure(callouts=["laps"])
+    assert engineer.on_team("Timmi", "", "push", True) == "shown" and len(said) == 2
+    assert RaceEngineer(NullSpeaker(), lang=lang).on_team("Timmi", "", "push", True) == "shown"  # ohne Stimme
+
+
+def test_without_a_session_messages_are_on_the_start_page(tmp_path, monkeypatch):
+    store = SettingsStore(None)
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(store, tmp_path / "g"), tmp_path / "s", tmp_path / "v", record=False)
+    try:
+        assert rt.snapshot()["team_messages"] == []
+        for n in range(4):
+            assert rt._on_team("Timmi", f"Hallo {n}", "", False) == "shown"
+        assert [m["text"] for m in rt.snapshot()["team_messages"]] == ["Timmi: Hallo 3.", "Timmi: Hallo 2.", "Timmi: Hallo 1."]
+        store.update({"voice": {"lang": "en"}})
+        rt._on_team("Timmi", "Box diese Runde", "box", False)
+        assert rt.snapshot()["team_messages"][0]["text"] == "Timmi: Box this lap."
+        monkeypatch.setattr("myraceengineer.runtime.MESSAGE_S", 0)
+        assert rt.snapshot()["team_messages"] == []
+    finally:
+        rt.close()
