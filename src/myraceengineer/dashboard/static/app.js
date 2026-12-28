@@ -2520,7 +2520,7 @@ async function loadTeamLink() {
   if (!settingsUI.data?.settings.team) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
   const d = await getJSON("/api/team").catch(() => null);
   if (!d) return;
-  const level = d.state === "ok" ? "notice-ok" : ["denied", "error", "no_package"].includes(d.state) ? "notice-error" : "";
+  const level = d.state === "ok" ? "notice-ok" : ["denied", "no_rights", "error", "no_package"].includes(d.state) ? "notice-error" : "";
   const text = [t(`tl.${d.state}`), d.state === "error" ? t(`tl.err_${d.error}`) : "",
     d.state !== "ok" ? "" : d.peers.length ? t("tl.peers").replace("{names}", () => d.peers.join(", ")) : t("tl.alone"), d.sending ? t("tl.sending") : ""].filter(Boolean).join(" ");
   box.className = `notice ${level}`;

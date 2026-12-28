@@ -15,8 +15,8 @@ def _length(n):
 
 
 class Broker:
-    def __init__(self, password=None, wrap=lambda sock: sock):
-        self.password, self.wrap = password, wrap
+    def __init__(self, password=None, wrap=lambda sock: sock, readable=True):
+        self.password, self.wrap, self.readable = password, wrap, readable
         self.messages = []  # (Thema, Inhalt)
         self.logins = []
         self._clients, self._lock = {}, threading.Lock()
@@ -70,8 +70,8 @@ class Broker:
                 topics.append(body[at + 2:at + 2 + n].decode())
                 at += 3 + n
             with self._lock:
-                self._clients[sock] = topics
-            sock.sendall(bytes([0x90, 2 + len(topics)]) + body[:2] + bytes(len(topics)))
+                self._clients[sock] = topics if self.readable else []
+            sock.sendall(bytes([0x90, 2 + len(topics)]) + body[:2] + bytes([0 if self.readable else 0x80] * len(topics)))
         elif kind == 3:  # PUBLISH
             n = struct.unpack_from("!H", body)[0]
             topic = body[2:2 + n].decode()

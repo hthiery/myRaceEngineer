@@ -1,4 +1,4 @@
-"""Renndaten im Team teilen, über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless).
+"""Renndaten im Team teilen, über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless, HiveMQ Cloud).
 
 Wer fährt, sendet einmal pro Sekunde, was iRacing nur ihm verrät: Tank, Verbrauch, Schäden, Incidents. Wer wartet, sieht es in
 der Warteansicht. Nichts davon bleibt auf dem Broker liegen. Alle paar Sekunden meldet sich außerdem jede App mit ihrem Namen,
@@ -121,7 +121,7 @@ class TeamLink:
     # --- Zustand ---
 
     def status(self) -> dict:
-        """state: off, no_package, setup, connecting, ok, denied oder error (mit error = dns, tls, refused, network)."""
+        """state: off, no_package, setup, connecting, ok, denied, no_rights oder error (mit error = dns, tls, refused, network)."""
         now = time.monotonic()
         with self._lock:
             peers = sorted((name for name, seen in self._peers.values() if now - seen < GONE_S), key=str.casefold)
@@ -150,7 +150,7 @@ class TeamLink:
     def _set(self, state: str, error: str = "") -> None:
         with self._lock:
             if state != self._state or error != self._error:
-                if state in ("ok", "denied", "error"):
+                if state in ("ok", "denied", "no_rights", "error"):
                     print(f"Team-Verbindung: {state} {error}".rstrip())
                 self._state, self._error = state, error
 
@@ -199,6 +199,13 @@ class TeamLink:
                 self._set("denied")
                 return
             client.subscribe([(f"{base}/car", 0), (f"{base}/here", 0)])
+
+        def on_subscribe(_client: Any, _data: Any, _mid: Any, reasons: Any, _properties: Any) -> None:
+            if not current():
+                return
+            if any(r.is_failure for r in reasons):  # manche Anbieter vergeben Rechte je Zugang, z. B. HiveMQ Cloud
+                self._set("no_rights")
+                return
             self._set("ok")
             greet()
 
@@ -230,7 +237,7 @@ class TeamLink:
                 with self._lock:
                     self._car = car, time.monotonic()
 
-        client.on_connect, client.on_disconnect = on_connect, on_disconnect
+        client.on_connect, client.on_disconnect, client.on_subscribe = on_connect, on_disconnect, on_subscribe
         client.on_connect_fail, client.on_message = on_connect_fail, on_message
         stop = threading.Event()
 

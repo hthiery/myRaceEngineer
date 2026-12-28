@@ -97,6 +97,17 @@ def test_password():
         b.close()
 
 
+def test_user_without_the_right_to_read():
+    pytest.importorskip("paho.mqtt.client")
+    b = Broker(readable=False)
+    a, _ = link(b)
+    try:
+        until(lambda: a.status()["state"] == "no_rights")
+    finally:
+        a.close()
+        b.close()
+
+
 def test_states_without_a_broker(broker, monkeypatch):
     broker.close()
     a, store = link(broker)
@@ -148,6 +159,7 @@ def test_settings():
     def team(**cfg):
         return validate({"team": cfg})["team"]
     assert team(host=" mqtts://ABC.emqxsl.com:8884/ ")["host"] == "abc.emqxsl.com" and team(host="a.de:1884")["port"] == 1884
+    assert team(host="abc123.s1.eu.hivemq.cloud:8883")["host"] == "abc123.s1.eu.hivemq.cloud"
     assert team(name=" Mein-Team_1 ")["name"] == "mein-team_1" and team()["enabled"] is False
     for bad in ({"host": "a b"}, {"host": "a/b"}, {"host": 3}, {"port": 0}, {"name": "a/b"}, {"name": "#"}, {"name": "Müller"}, {"user": 1}, {"password": "a\n"}):
         with pytest.raises(SettingsError):
