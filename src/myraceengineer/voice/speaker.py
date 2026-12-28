@@ -436,6 +436,7 @@ def _windows_voices() -> list[dict]:
     )
     out = subprocess.run(
         [exe, "-NoProfile", "-NonInteractive", "-Command", script],
+        stdin=subprocess.DEVNULL,  # die geerbte ist je nach Start der App unbrauchbar
         capture_output=True,
         timeout=30,
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),

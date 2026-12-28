@@ -44,7 +44,7 @@ def from_git(root: Path) -> str | None:
     try:
         out = subprocess.run(
             ["git", "describe", "--tags", "--long", "--dirty", *(f"--match={p}" for p in _TAG)],
-            cwd=root, capture_output=True, text=True, timeout=5, check=True,
+            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5, check=True,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):  # kein Git, kein Tag
         return None
