@@ -7,7 +7,7 @@ from pathlib import Path
 
 from myraceengineer.files import write_json
 
-FIELDS = {"lap": int, "time": (int, float), "driver": str, "me": bool}
+FIELDS: dict[str, type | tuple[type, ...]] = {"lap": int, "time": (int, float), "driver": str, "me": bool}
 
 
 class LapLog:
