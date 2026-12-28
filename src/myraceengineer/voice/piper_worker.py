@@ -18,6 +18,7 @@ from myraceengineer.voice.cue import play_wav
 
 THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
 SENTENCE_PAUSE_S = 0.12
+RADIO_LEAD_S = 0.25  # offener Funk zwischen Knacken und Ansage; sonst geht ein kurzes "Frei" im Knacken unter
 FILE_MARK = "\tFILE\t"  # dahinter Pfad, Tabulator, Text
 
 
@@ -91,10 +92,11 @@ def tone_effect(audio, tone: Tone):
     return np.tanh(2.2 * audio / max(1e-6, float(np.abs(audio).max()))) / np.tanh(2.2)
 
 
-def radio_effect(audio, rate: int, drive: float = 2.5):
-    """Klingt nach Boxenfunk: enges Frequenzband, leichte Verzerrung, Rauschen, Knacken an den Enden."""
+def radio_effect(audio, rate: int, drive: float = 2.5, lead: float = 0.0):
+    """Klingt nach Boxenfunk: enges Frequenzband, leichte Verzerrung, Rauschen, Knacken an den Enden; lead = Pause in s nach dem ersten."""
     import numpy as np
 
+    audio = np.concatenate([np.zeros(int(lead * rate)), audio])
     spectrum = np.fft.rfft(audio)
     freq = np.fft.rfftfreq(len(audio), 1 / rate)
     spectrum *= 1 / (1 + (350 / np.maximum(freq, 1)) ** 6) / (1 + (freq / 3200) ** 8)
@@ -162,7 +164,9 @@ def main(argv: list[str]) -> int:
             audio = trim(audio, hz)
         if tone:
             audio = tone_effect(audio, TONES[tone])
-        return to_wav(radio_effect(audio, hz, 4.0 if tone == "upset" else 2.5) if radio else audio, hz, volume)
+        if radio:  # das Bremssignal (cue) muss sofort kommen
+            audio = radio_effect(audio, hz, 4.0 if tone == "upset" else 2.5, 0.0 if cue else RADIO_LEAD_S)
+        return to_wav(audio, hz, volume)
 
     render("Funkcheck.")  # der erste Lauf ist der langsamste
     out = sys.stdout

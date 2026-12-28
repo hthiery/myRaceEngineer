@@ -192,6 +192,18 @@ def test_radio_effect_limits_band_and_volume():
         assert f.getframerate() == hz and set(f.readframes(f.getnframes())) == {0}
 
 
+def test_radio_opens_before_the_callout_starts():
+    np = pytest.importorskip("numpy")
+    from myraceengineer.voice.piper_worker import RADIO_LEAD_S, radio_effect
+
+    hz, tone = 22050, np.sin(2 * np.pi * 1000 * np.arange(22050) / 22050)
+    out, plain = radio_effect(tone, hz, lead=RADIO_LEAD_S), radio_effect(tone, hz)
+    click, lead = int(0.04 * hz), int(RADIO_LEAD_S * hz)
+    pause = np.abs(out[click + lead // 5:click + lead * 4 // 5])  # an den Rändern schwingt der Filter nach
+    assert len(out) == len(plain) + lead and 0 < pause.max() < 0.1  # nur Rauschen, kein Loch
+    assert np.abs(out[click + lead:click + lead + 500]).max() > 0.5 < np.abs(plain[click:click + 500]).max()
+
+
 @pytest.mark.parametrize("lang", ["de", "en"])
 def test_variants_keep_placeholders(lang):
     fields = lambda text: sorted(re.findall(r"{(\w+)}", text))  # noqa: E731
