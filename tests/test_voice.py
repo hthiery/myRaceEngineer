@@ -6,6 +6,7 @@ import sys
 import time
 import wave
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 
@@ -287,3 +288,27 @@ def test_windows_voice_changes_pitch(tmp_path):
     if "READY" not in text:
         pytest.skip("keine Stimme installiert")
     assert "SSML" not in text and text.count("DONE") == 3
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Standardeingabe unter Windows")
+def test_helpers_do_not_need_the_inherited_input(monkeypatch):
+    """Wer die App startet, vererbt ihr manchmal eine unbrauchbare Standardeingabe (WinError 50)."""
+    import _winapi
+
+    from myraceengineer import version
+
+    real = _winapi.GetStdHandle
+
+    def get(which):
+        if which == _winapi.STD_INPUT_HANDLE:
+            raise OSError(50, "Die Anforderung wird nicht unterstützt")
+        return real(which)
+
+    monkeypatch.setattr(_winapi, "GetStdHandle", get)
+    assert isinstance(speaker._windows_voices(), list)
+    calls = []
+    monkeypatch.setattr(version, "from_describe", lambda text: calls.append(text) or "0.1.0")
+    monkeypatch.setattr(version, "_TAG", ("*",))
+    root = Path(version.__file__).resolve().parents[2]
+    if (root / ".git").exists():
+        assert version.from_git(root) == "0.1.0" and calls
