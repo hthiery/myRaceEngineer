@@ -147,7 +147,7 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
-            "race_length": self.race_length, "event_ids": self.event_ids, "tank_time": self.tank_time, "user": self.user,
+            "race_length": self.race_length, "event_ids": self.event_ids, "event": self._planned_event(), "tank_time": self.tank_time, "user": self.user,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -283,6 +283,12 @@ class LiveController:
         self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
         self.session.update_waiting(raw, cars)
         self.learn_friends()
+
+    def _planned_event(self) -> dict | None:
+        """Das Event aus dem Stintplan, wenn iRacing gerade eine Session davon meldet, egal ob Training, Qualifying oder Rennen."""
+        cfg = self.store.get()["stints"]
+        here = cfg["enabled"] and cfg["event_id"] and applies(cfg, self.event_ids)
+        return {"id": cfg["event_id"], "name": cfg["name"]} if here else None
 
     def _stints_apply(self, raw: dict) -> bool:
         cfg = self.store.get()["stints"]

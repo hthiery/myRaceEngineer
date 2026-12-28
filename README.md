@@ -31,6 +31,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
 - Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
+- Anzeige in der Live-Ansicht, wenn die Session zum Event oder zur Liga aus dem Stintplan gehört
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel

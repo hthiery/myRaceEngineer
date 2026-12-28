@@ -840,6 +840,10 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .as-car { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 28px; gap: 8px; align-items: center; }
 .live-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; min-width: 0; }  /* Discord und Team in einer Zeile */
 .live-links:not(:has(> :not([hidden]))) { display: none; }
+.live-event { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1.4; }
+.live-event[hidden] { display: none; }
+.live-event span { flex: none; color: var(--text-secondary); }
+.live-event b { min-width: 0; max-width: 20em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-discord { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1.4; }
 .live-discord[hidden] { display: none; }
 .live-discord b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
