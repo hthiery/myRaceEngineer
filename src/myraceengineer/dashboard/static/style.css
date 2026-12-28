@@ -1025,6 +1025,11 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .stint-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-block: 8px; }
 .stint-window { display: flex; align-items: center; gap: 10px; color: var(--text-secondary); }
 .stint-window input { width: 4.6em; }
+.stint-name input { width: 17em; }
+.stint-newer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; padding: 8px 12px; }
+.stint-newer[hidden] { display: none; }
+.stint-stack .card:has(#sp-newer:not([hidden])) > :is(.small, .stint-actions) { display: none; }  /* erst entscheiden; sonst passt die Seite nicht auf den Schirm */
+.team-plan-head { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stint-stack { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .stint-stack .card { margin: 0; }
 .stint-stack p { margin: 0; }

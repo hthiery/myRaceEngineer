@@ -84,7 +84,7 @@ def demo_stints(source: SimulatedSource, session: LiveSession, settings: dict, l
     mate = next((f["iracing_name"] for f in settings["friends"]["list"] if f["team"] and f["iracing_name"]), "Tim Keller")
     me = settings["voice"]["driver"] or ("Ich" if settings["voice"]["lang"] == "de" else "Me")
     source.teammate = mate
-    return {**settings["stints"], "enabled": True, "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
+    return {**settings["stints"], "enabled": True, "name": "", "drivers": [me, mate], "me": me, "change_minutes": [change, change + 12], "stops": 0, "window_laps": 1, "event_id": 0, "stint_by": "time", "rows": []}
 
 
 EXAMPLE_LAPS = 3.4  # so weit ist das Beispielrennen: Bestzeit, Verbrauch, Abstände und Vergleich sind da

@@ -182,6 +182,7 @@ DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
 
 DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "enabled": False,
+    "name": "",  # für das Event, z. B. "24 h Spa"
     "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
     "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
@@ -192,6 +193,10 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "event_id": 0,  # nur für dieses iRacing-Event (SubSessionID oder SessionID) oder diese Liga (LeagueID); 0 = für jedes Rennen
     "start_time": "",  # Rennstart als HH:MM Ortszeit, nur für die Uhrzeiten in der Tabelle; leer = Zeit seit dem Start
     "race_minutes": 0,  # Rennlänge für die Vorschau; im Rennen zählt die von iRacing
+    # Stand für den Abgleich im Team, setzt die App selbst (stintfile.py, teamlink.py)
+    "changed": 0,  # letzte Änderung am Plan in ms seit 1970; 0 = noch nie
+    "changed_by": "",  # wer ihn geändert hat; leer = du
+    "team": "",  # mit diesem Team abgeglichen
 }
 
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
@@ -201,7 +206,7 @@ DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discor
     "display": True,  # Zeile in der Live-Ansicht
 }
 
-DEFAULTS["team"] = {  # Renndaten im Team über einen MQTT-Broker, siehe teamlink.py
+DEFAULTS["team"] = {  # Renndaten und Stintplan im Team über einen MQTT-Broker, siehe teamlink.py
     "enabled": False,
     "host": "",
     "port": 8883,  # verschlüsselt; nur auf diesem Rechner (localhost) geht es ohne
@@ -432,12 +437,16 @@ def _check_stints(s: dict) -> None:
     s["rows"] = [{"driver": " ".join(r["driver"].split()), "minutes": _int(r["minutes"], "stints.rows", 0, 600)} for r in rows]
     if not isinstance(s["start_time"], str) or not re.fullmatch(r"(([01][0-9]|2[0-3]):[0-5][0-9])?", s["start_time"]):
         raise SettingsError("stints.start_time: Uhrzeit als HH:MM erwartet")
+    for key in ("name", "changed_by", "team"):
+        if not isinstance(s[key], str) or len(s[key]) > MAX_FRIEND_NAME or not s[key].isprintable():
+            raise SettingsError(f"stints.{key}: höchstens {MAX_FRIEND_NAME} druckbare Zeichen erwartet")
+        s[key] = " ".join(s[key].split())
     if s["stint_by"] not in ("time", "fuel"):
         raise SettingsError("stints.stint_by: time oder fuel")
     if not isinstance(s["change_minutes"], list) or len(s["change_minutes"]) > MAX_STINTS:
         raise SettingsError(f"stints.change_minutes: Liste mit höchstens {MAX_STINTS} Zahlen erwartet")
     s["change_minutes"] = sorted({_int(x, "stints.change_minutes", 1, 2880) for x in s["change_minutes"]})
-    for key, low, top in (("stint_minutes", 5, 600), ("stops", 0, MAX_STINTS), ("window_laps", 0, 10), ("race_minutes", 0, 2880), ("event_id", 0, 10**12)):
+    for key, low, top in (("stint_minutes", 5, 600), ("stops", 0, MAX_STINTS), ("window_laps", 0, 10), ("race_minutes", 0, 2880), ("event_id", 0, 10**12), ("changed", 0, 10**14)):
         s[key] = _int(s[key], f"stints.{key}", low, top)
 
 

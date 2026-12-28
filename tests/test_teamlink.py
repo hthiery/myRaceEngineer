@@ -1,12 +1,15 @@
 import json
 import time
+import urllib.request
 
 import pytest
 
 from broker import Broker
 from myraceengineer import teamlink
+from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import DemoRunner
 from myraceengineer.settings import SettingsError, SettingsStore, public_view, validate
+from myraceengineer.stintfile import pack, stamp, unpack
 from myraceengineer.teamlink import TeamLink, clean, fits
 from myraceengineer.voice.speaker import NullSpeaker
 
@@ -39,6 +42,7 @@ def broker():
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
     monkeypatch.setattr(teamlink, "SEND_S", 0.05)
+    monkeypatch.setattr(teamlink, "PLAN_WAIT_S", 0.3)
 
 
 def test_driver_sends_and_the_others_see_it(broker):
@@ -48,7 +52,7 @@ def test_driver_sends_and_the_others_see_it(broker):
         car = until(lambda: waiting.car("Tim Keller", 7, [12]))
         assert car == {"fuel": CAR["fuel"], "damage": ["repair"], "incidents": {"count": 3, "limit": 17}, "age": 0}
         until(lambda: driver.status()["peers"] == [{"name": "Ana", "driving": False}] and waiting.status()["peers"] == [{"name": "Tim", "driving": True}])
-        assert driver.status() == {"state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True} and not waiting.status()["sending"]
+        assert driver.status() == {"state": "ok", "error": "", "peers": [{"name": "Ana", "driving": False}], "me": "Tim", "sending": True, "plan": {"changed": 0, "by": "", "kept": ""}} and not waiting.status()["sending"]
         assert waiting.car("Ingo R", 8, [12]) is None and waiting.car("Tim Keller", 7, [99]) is None  # anderer Fahrer, anderes Rennen
         assert driver.car("Tim Keller", 7, []) is None  # die eigenen Daten zählen nicht
         assert {topic for topic, _ in broker.messages} == {"myraceengineer/1/team-1/car", "myraceengineer/1/team-1/here"}
@@ -227,3 +231,122 @@ def test_live_session_provides_the_data(tmp_path):
 def test_demo_shows_the_car_without_a_broker():
     demo = DemoRunner(SettingsStore(None), lambda v: NullSpeaker())
     assert demo.mate_car() is None
+
+
+PLAN = {"enabled": True, "name": "24 h Spa", "drivers": ["Ana Beispiel", "Tim Keller"], "stops": 3, "start_time": "19:00"}
+
+
+def plan_link(broker, tmp_path, name, stints=None):
+    store = SettingsStore(tmp_path / name / "settings.json")
+    store.update({"team": {"enabled": True, "host": "127.0.0.1", "port": broker.port, "name": "team-1"}, **({"stints": stints} if stints else {})})
+    return TeamLink(store, lambda: None, lambda: name), store
+
+
+def plan_of(store):
+    s = store.get()["stints"]
+    return s["name"], s["drivers"], s["changed_by"]
+
+
+def change(store, **values):
+    store.update({"stints": {**values, "changed": stamp(store.get()["stints"]), "changed_by": ""}})
+
+
+def test_plan_reaches_everyone_even_later(broker, tmp_path):
+    ana, a = plan_link(broker, tmp_path, "Ana", PLAN)
+    tim, t = plan_link(broker, tmp_path, "Tim")
+    try:
+        until(lambda: plan_of(t) == ("24 h Spa", PLAN["drivers"], "Ana"))
+        assert t.get()["stints"]["enabled"] and t.get()["stints"]["changed"] == a.get()["stints"]["changed"] > 0 and plan_of(a)[2] == ""
+        t.update({"stints": {"enabled": False, "window_laps": 5}})  # nur für Tim
+        change(t, name="6 h Imola")
+        until(lambda: plan_of(a) == ("6 h Imola", PLAN["drivers"], "Tim"))
+        assert a.get()["stints"]["enabled"] and a.get()["stints"]["window_laps"] == 2
+        change(a, stops=4)
+        until(lambda: t.get()["stints"]["stops"] == 4)
+        assert not t.get()["stints"]["enabled"] and t.get()["stints"]["window_laps"] == 5
+        ana.close()
+        tim.close()
+        zoe, z = plan_link(broker, tmp_path, "Zoe")  # niemand sonst ist da
+        try:
+            until(lambda: plan_of(z) == ("6 h Imola", PLAN["drivers"], "Ana"))
+        finally:
+            zoe.close()
+        time.sleep(0.5)
+        assert sum(topic.endswith("/plan") for topic, _ in broker.messages) == 3  # kein Echo
+    finally:
+        ana.close()
+        tim.close()
+
+
+def test_newcomer_does_not_replace_the_plan_of_the_team(broker, tmp_path):
+    ana, a = plan_link(broker, tmp_path, "Ana", PLAN)
+    until(lambda: broker.retained)
+    tim, t = plan_link(broker, tmp_path, "Tim", {"drivers": ["Tim Keller"], "name": "Meiner", "changed": 10**13})
+    try:
+        until(lambda: plan_of(t) == ("24 h Spa", PLAN["drivers"], "Ana"))
+        assert tim.status()["plan"]["kept"] == "stintplan.vorher.json"
+        kept = unpack((tmp_path / "Tim" / "stintplan.vorher.json").read_text(encoding="utf-8"), t.get())
+        assert kept["name"] == "Meiner" and kept["drivers"] == ["Tim Keller"]
+        time.sleep(0.5)
+        assert plan_of(a) == ("24 h Spa", PLAN["drivers"], "") and ana.status()["plan"]["kept"] == ""
+    finally:
+        ana.close()
+        tim.close()
+
+
+def test_change_made_offline_arrives_after_reconnecting(broker, tmp_path):
+    ana, a = plan_link(broker, tmp_path, "Ana", PLAN)
+    tim, t = plan_link(broker, tmp_path, "Tim")
+    try:
+        until(lambda: plan_of(t)[0] == "24 h Spa")
+        tim.close()
+        change(t, name="Unterwegs geändert")
+        tim = TeamLink(t, lambda: None, lambda: "Tim")
+        until(lambda: plan_of(a)[0] == "Unterwegs geändert")
+        assert plan_of(t) == ("Unterwegs geändert", PLAN["drivers"], "")
+    finally:
+        ana.close()
+        tim.close()
+
+
+@pytest.mark.parametrize("data", [{}, {"changed": 5}, {"changed": -1, "plan": pack(validate({"stints": PLAN})["stints"])}, {"changed": True},
+                                  {"changed": 5, "plan": {**pack(validate({"stints": PLAN})["stints"]), "version": 99}}, {"changed": 5, "plan": [1]}])
+def test_unusable_plans_change_nothing(data):
+    store = SettingsStore(None)
+    tl = TeamLink(store, lambda: None, lambda: "Ana")
+    before = store.get()
+    try:
+        tl._take_plan(data)
+    except SettingsError:
+        pass
+    assert store.get() == before
+    tl.close()
+
+
+def test_start_time_follows_the_time_zone(monkeypatch):
+    assert teamlink._shifted("23:30", 60) == "00:30" and teamlink._shifted("00:30", -60) == "23:30" and teamlink._shifted("", 60) == ""
+    store = SettingsStore(None)
+    tl = TeamLink(store, lambda: None, lambda: "Ana")
+    monkeypatch.setattr(teamlink, "_utc_offset", lambda: 0)
+    tl._take_plan({"changed": 5, "by": "Tim", "utc_offset": 60, "plan": pack(validate({"stints": PLAN})["stints"])})
+    assert store.get()["stints"]["start_time"] == "18:00"
+    tl.close()
+
+
+def test_only_a_changed_plan_gets_a_new_time(tmp_path):
+    store = SettingsStore(None)
+    server = DashboardServer(tmp_path, port=0, settings=store)
+    server.start()
+
+    def put(stints):
+        request = urllib.request.Request(server.url + "api/settings", json.dumps({"stints": stints}).encode(), {"Content-Type": "application/json"}, method="PUT")
+        return json.load(urllib.request.urlopen(request, timeout=5))["settings"]["stints"]
+    try:
+        first = put(PLAN)
+        assert first["changed"] > 0 and first["name"] == "24 h Spa"
+        store.update({"stints": {"changed_by": "Tim"}})
+        assert put({"window_laps": 4, "enabled": False})["changed"] == first["changed"] == put(PLAN)["changed"]
+        again = put({"name": "Neu"})
+        assert again["changed"] > first["changed"] and again["changed_by"] == ""
+    finally:
+        server.stop()

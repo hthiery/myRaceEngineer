@@ -19,6 +19,7 @@ class Broker:
         self.password, self.wrap, self.readable = password, wrap, readable
         self.messages = []  # (Thema, Inhalt)
         self.logins = []
+        self.retained = {}  # Thema -> Inhalt; bekommt, wer es später abonniert
         self._clients, self._lock = {}, threading.Lock()
         self._wills = {}  # Verbindung -> letzte Nachricht, wenn sie ohne Abmeldung endet
         self._server = socket.create_server(("127.0.0.1", 0))
@@ -45,7 +46,7 @@ class Broker:
                         shift += 7
                         if not digit & 0x80:
                             break
-                    self._handle(sock, head[0] >> 4, f.read(size))
+                    self._handle(sock, head[0] >> 4, f.read(size), head[0] & 1)
         except (OSError, IndexError):
             pass
         finally:
@@ -66,7 +67,7 @@ class Broker:
                     except OSError:  # gerade getrennt
                         pass
 
-    def _handle(self, sock, kind, body):
+    def _handle(self, sock, kind, body, retain=0):
         if kind == 1:  # CONNECT: Name, Stufe, Schalter, Keepalive, dann Kennung, Benutzer, Passwort
             fields, at = [], 10
             while at < len(body):
@@ -89,8 +90,14 @@ class Broker:
             with self._lock:
                 self._clients[sock] = topics if self.readable else []
             sock.sendall(bytes([0x90, 2 + len(topics)]) + body[:2] + bytes([0 if self.readable else 0x80] * len(topics)))
+            for topic in topics:
+                if self.readable and topic in self.retained:
+                    content = struct.pack("!H", len(topic)) + topic.encode() + self.retained[topic]
+                    sock.sendall(b"\x31" + _length(len(content)) + content)
         elif kind == 3:  # PUBLISH
             n = struct.unpack_from("!H", body)[0]
+            if retain:
+                self.retained[body[2:2 + n].decode()] = body[2 + n:]
             self._spread(body[2:2 + n].decode(), body[2 + n:])
         elif kind == 14:  # DISCONNECT: ordentlich beendet
             self._wills.pop(sock, None)

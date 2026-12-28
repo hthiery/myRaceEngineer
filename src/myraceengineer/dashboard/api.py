@@ -30,7 +30,7 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
-  GET  /api/team                                  Verbindung zum MQTT-Broker des Teams und wer verbunden ist
+  GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
@@ -339,7 +339,12 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
     settings = _settings(srv)
     if not isinstance(req.body, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
-    settings.update(req.body)
+    body = req.body
+    if isinstance(body.get("stints"), dict):
+        old = settings.get()["stints"]
+        if stintfile.differs(old, validate({"stints": body["stints"]}, settings.get())["stints"]):  # von Hand geändert: gilt ab jetzt als neuester
+            body = {**body, "stints": {**body["stints"], "changed": stintfile.stamp(old), "changed_by": ""}}
+    settings.update(body)
     return _settings_view(srv, req)
 
 
@@ -405,7 +410,7 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
 
 @route("GET", "team")
 def _team(srv: DashboardServer, req: Request) -> object:
-    return srv.team.status() if srv.team is not None else {"state": "off", "error": "", "peers": [], "me": "", "sending": False}
+    return srv.team.status() if srv.team is not None else {"state": "off", "error": "", "peers": [], "me": "", "sending": False, "plan": None}
 
 
 @route("GET", "iracing")
