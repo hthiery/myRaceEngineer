@@ -315,7 +315,7 @@ def test_waiting_driver_hears_it_outside_the_car():
         ctl.on_garage({**raw, "state": 4, "time": 60.0 + t, "time_remain": 7200.0 - t, "car_in_pits": 2700 <= t < 2730})
     plan_said = [x for x in said if "Stintplan" in x or "dran" in x or "übernimmst" in x]
     assert plan_said == ["Stintplan: 2 Fahrerwechsel, der erste nach 45 Minuten auf Heiko.", "In 10 Minuten bist du dran.", "Mach dich bereit, gleich übernimmst du."]
-    assert session.snapshot()["stints"]["rows"][1] == {"driver": "Heiko T", "start": 2700.0, "end": 5400.0, "me": True, "swap": True, "state": "now"}
+    assert session.snapshot()["stints"]["rows"][1] == {"driver": "Heiko T", "nickname": "", "start": 2700.0, "end": 5400.0, "me": True, "swap": True, "state": "now"}
     assert ctl.status()["race_length"] == 7200.0
     ctl.on_garage({**raw, "state": 5, "time": 9000.0, "time_remain": 0.0})
     assert session.snapshot()["stints"] is None
@@ -378,3 +378,26 @@ def test_preview(tmp_path):
         assert err.value.code == 400
     finally:
         server.stop()
+
+
+def test_nicknames_in_view_callouts_and_answer():
+    """Gespeichert bleibt der volle Name; gezeigt und gesagt wird der Rufname, auch bei Freunden ohne Ansagen."""
+    said = []
+    store = SettingsStore(None)
+    friend = {"nickname": "Heiki", "iracing_name": "heiko  T", "iracing_id": 0, "garage61": "", "discord": "", "discord_id": "", "team": True, "callouts": False}
+    store.update({"stints": SAVED, "profile": {"name": "Ingo R"}, "voice": {"varied": False, "driver": "Chef"}, "friends": {"list": [friend]}})
+    info = SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Race")
+    engineer = RaceEngineer(NullSpeaker())
+    session = LiveSession(info=info, engineer=engineer)
+    ctl = LiveController(store, session, engineer, info, lambda voice: CallbackSpeaker(lambda text, _: said.append(text)))
+    ctl.start()
+    session.race = True
+    session.update_stints({"state": 4, "time": 0.0, "time_total": 7200.0, "time_remain": 7200.0, "car_driver": "Ingo R"}, driving=True)
+    assert [(r["driver"], r["nickname"]) for r in session.stints.view["rows"]] == [("Ingo R", "Chef"), ("Heiko T", "Heiki"), ("Ingo R", "Chef")]
+    assert any("auf Heiki" in text for text in said) and "auf Heiki" in engineer.answer_stint(session.stints.view)
+    session.update_waiting({"time": 1.0, "car_driver": "Heiko T", "user": {"id": 0, "name": "Ingo R"}}, None)
+    assert session.teammate.view["driver"] == "Heiko T" and session.teammate.view["nickname"] == "Heiki"
+    store.update({"friends": {"list": []}})
+    session.update_stints({"state": 4, "time": 1.0, "time_total": 7200.0, "time_remain": 7199.0, "car_driver": "Ingo R"}, driving=True)
+    assert session.stints.view["rows"][1]["nickname"] == ""
+    ctl.close()

@@ -312,7 +312,7 @@ def test_settings_names_and_api(tmp_path):
                  tmp_path / "sessions", tmp_path / "voices")
     try:
         server = rt.open_dashboard("127.0.0.1", 0)
-        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off", "people": [], "avatars": {}}
+        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off", "people": [], "avatars": {}, "own_picture": None}
         assert rt.snapshot()["discord"] == {"state": "off"}
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None

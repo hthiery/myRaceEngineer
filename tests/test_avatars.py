@@ -92,6 +92,9 @@ def test_link_and_server(tmp_path, asked):
         for path in ("/avatars/6", "/avatars/../settings.json", "/avatars/"):
             with pytest.raises(urllib.error.HTTPError):
                 urllib.request.urlopen(base + path, timeout=5)
+        plan = {"rows": [{"driver": "Ingo R", "me": True}, {"driver": "ANA", "me": False}, {"driver": "", "me": False}, {"driver": "Tim", "me": False}]}
+        assert link.pictures({"stints": plan}) == {"ANA": "/avatars/5?v=aaaaaaaa"} == link.pictures({"waiting": {"driver": "ANA"}, "stints": plan})
+        assert link.pictures({}) == link.pictures({"stints": None, "waiting": None}) == {}
         store.update({"friends": {"list": []}})
         assert link.avatars.urls() == {}
     finally:
@@ -114,9 +117,26 @@ def test_own_picture(tmp_path, asked):
         assert asked == [("5", OLD)] and [bool(m["avatar"]) for m in link.status()["members"]] == [True, False]
         assert link.people() == [{"id": "6", "name": "fremd"}]  # man selbst wird nicht als Freund vorgeschlagen
         store.update({"friends": {"list": [{"iracing_name": "Ana"}]}})
+        assert link.pictures({"stints": {"rows": [{"driver": "Ingo R", "me": True}]}}) == {"Ingo R": link.own_picture()}
         assert link.avatars.url("5")  # Änderungen an den Freunden lassen es stehen
         store.update({"discord": {"client_id": "", "client_secret": ""}})
         link._meet(client)  # die alte Verbindung läuft noch einen Moment
         assert link.avatars.urls() == {}
+    finally:
+        link.close()
+
+
+def test_own_picture_without_a_voice_channel(asked):
+    store = SettingsStore(None)
+    store.update({"discord": {"client_id": "123456789012345678", "client_secret": "geheim1234"}})
+    link = discord.DiscordLink(store, None, lambda e: None)
+    client = discord.Client.__new__(discord.Client)
+    client.channel, client.members = None, {}
+    client._command = lambda command, args: {"user": {"id": "5", "username": "ich", "avatar": OLD}}
+    try:
+        client.login("token")
+        link._meet(client)
+        settle(link.avatars)
+        assert asked == [("5", OLD)] and link.own_picture() == "/avatars/5?v=aaaaaaaa"
     finally:
         link.close()

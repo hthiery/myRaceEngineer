@@ -1228,6 +1228,10 @@ function fmtStint(sec) {
 const planClock = (plan, sec) => new Date(Date.now() + (sec - plan.at) * 1000)
   .toLocaleTimeString(getLang() === "de" ? "de-DE" : "en-GB", { hour: "2-digit", minute: "2-digit" });
 
+/** Rufname aus der Freundesliste, sonst der volle Name; der Rufname fehlt bei einem älteren Server. */
+const calledName = (r) => r.nickname || r.driver;
+const pictureOf = (s, name) => s.pictures?.[name];
+
 const TURN_SOON_MIN = 10;  // ab hier ist die Kachel hervorgehoben, wie bei der ersten Ansage
 
 /** Warteansicht: Ein Teamkollege fährt, oder du bist laut Stintplan noch nicht dran. */
@@ -1240,22 +1244,27 @@ function renderTeam(s) {
   document.getElementById("team-weather-row").hidden = !weather;
   setIcon(document.querySelector("#team-weather-row use"), icon);
   setText("team-weather", weather);
-  renderTurn(s.stints);
-  setText("team-driver", w.driver ? t("team.drives").replace("{name}", w.driver) : t("team.nobody"));
+  renderTurn(s.stints, s);
+  const face = document.getElementById("team-face"), src = pictureOf(s, w.driver) ?? "";
+  if (face.dataset.src !== src) {
+    face.dataset.src = src;
+    face.replaceChildren(...(src ? [avatarImg(src)] : []));
+  }
+  setText("team-driver", w.driver ? t("team.drives").replace("{name}", () => calledName(w)) : t("team.nobody"));
   setText("team-where", !w.on_track ? t("team.notOnTrack") : w.in_pits ? t("team.inPits") : t("team.onTrack"));
   setText("team-pos", w.position ? `P${w.position}${w.field ? ` / ${w.field}` : ""}` : "—");
   const remain = sessionRemain(s);
   setText("team-remain-label", remain?.[0] ?? t("live.remainTime"));
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
-  setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", w.driver) : t("team.lapsNone"));
+  setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
   renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
     l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
 }
 
 /** Wann du dran bist, und der Plan ab jetzt. */
-function renderTurn(plan) {
+function renderTurn(plan, s) {
   const now = plan ? plan.rows.findIndex((r) => r.state === "now") : -1, rows = plan?.rows.slice(now) ?? [];
   const known = rows.some((r) => r.driver), mine = rows.find((r, i) => i && r.me), turn = known && rows[0].me;
   const min = mine ? Math.ceil((mine.start - plan.at) / 60) : null;
@@ -1265,7 +1274,7 @@ function renderTurn(plan) {
     : min < 60 ? t("team.inMin").replace("{m}", min) : t("team.inHours").replace("{h}", Math.floor(min / 60)).replace("{m}", String(min % 60).padStart(2, "0")));
   setText("team-turn-at", !turn && min > 0 ? t("team.around").replace("{t}", planClock(plan, mine.start)) : "");
   document.getElementById("team-plan").hidden = !plan;
-  if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), r.driver || t("sp.stop"), ""]), "");
+  if (plan) renderRows("team-plan-rows", rows.slice(0, 6).map((r, i) => [r.me ? "is-me" : "", i ? planClock(plan, r.start) : t("sp.now"), calledName(r) || t("sp.stop"), "", pictureOf(s, r.driver) ?? ""]), "");
 }
 
 function renderTeamGap(side, car) {
@@ -1276,13 +1285,13 @@ function renderTeamGap(side, car) {
   document.getElementById(`team-${side}-sub`).replaceChildren(...(car ? [`#${car.number} ${car.name}`, trend].filter(Boolean) : []));
 }
 
-/** Zeilen [Klasse, links, Mitte, rechts]; neu gebaut nur, wenn sich etwas geändert hat. */
+/** Zeilen [Klasse, links, Mitte, rechts, Profilbild vor der Mitte ("" = nur Platz dafür)]; neu gebaut nur, wenn sich etwas geändert hat. */
 function renderRows(id, rows, empty) {
   const list = document.getElementById(id), key = JSON.stringify([getLang(), rows]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
-  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c]) => el("li", { class: cls }, [
-    el("span", { class: "num", text: a }), el("span", { class: "num", text: b }), el("span", { class: "num", text: c })]))
+  list.replaceChildren(...(rows.length ? rows.map(([cls, a, b, c, src]) => el("li", { class: cls }, [
+    el("span", { class: "num", text: a }), el("span", { class: "num" }, [src ? avatarImg(src) : src === "" ? el("span", { class: "no-avatar" }) : null, b]), el("span", { class: "num", text: c })]))
     : [el("li", { class: "is-empty", text: empty })]));
 }
 
@@ -1301,11 +1310,11 @@ function renderStints(s) {
   box.classList.toggle("is-due", minutes != null && minutes <= 2);
   const list = document.getElementById("live-stints-rows"), rows = plan.rows.slice(now, now + 4);
   const clock = (sec) => planClock(plan, sec);
-  const key = JSON.stringify([getLang(), rows.map((r) => [r.driver, r.me, r.state, clock(r.start)])]);
+  const key = JSON.stringify([getLang(), rows.map((r) => [calledName(r), pictureOf(s, r.driver), r.me, r.state, clock(r.start)])]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren(...rows.map((r) => el("li", { class: `is-${r.state}${r.me ? " is-me" : ""}` }, [
-    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : clock(r.start) }), ` ${r.driver || t("sp.stop")}`])));
+    el("span", { class: "num", text: r.state === "now" ? t("sp.now") : clock(r.start) }), " ", pictureOf(s, r.driver) ? avatarImg(pictureOf(s, r.driver)) : null, calledName(r) || t("sp.stop")])));
 }
 
 /** Zeile mit Sprachkanal und Personen; nur solange Discord verbunden ist. */
@@ -1672,7 +1681,7 @@ function showSettingsTab(name, focus = false) {
   const tab = usable.find((x) => x.dataset.settingsTab === (wanted ? "integrations" : name))
     || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
   selectTab(settingsTabs, tab);
-  if (tab.dataset.settingsTab === "stints" && settingsUI.data?.settings.stints) fillStintNames();  // Freunde oder Profil gerade geändert
+  if (tab.dataset.settingsTab === "stints" && settingsUI.data?.settings.stints) { fillStintNames(); loadDiscordPeople(); }  // Freunde oder Profil gerade geändert
   const inside = tab.dataset.settingsTab === "integrations";
   if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${inside ? integration.dataset.integrationTab : tab.dataset.settingsTab}`);
   if (inside) loadIracing();
@@ -1873,14 +1882,37 @@ function fillStints(st) {
 }
 const stintNames = () => [...document.querySelectorAll("#sp-drivers input:checked")].map((input) => input.value);
 const plainName = (name) => name.trim().replace(/\s+/g, " ").replace(/\d+$/, "").toLowerCase();  // iRacing nummeriert Namensvettern
+/** So heißen die Fahrer in Liste und Tabelle: Rufname, sonst der volle Name. Gespeichert und weitergegeben wird immer der volle. */
+function stintLabels(names) {
+  const key = (name) => name.trim().replace(/\s+/g, " ").toLowerCase(), me = field("profile.name").value;
+  const known = new Map(collectFriends().filter((f) => f.iracing_name && f.nickname).map((f) => [key(f.iracing_name), f.nickname]));
+  const labels = names.map((name) => (me.trim() && plainName(name) === plainName(me) ? field("voice.driver").value.trim() : known.get(key(name))) || name);
+  return new Map(names.map((name, i) => [name, labels.filter((label) => label === labels[i]).length > 1 ? name : labels[i]]));  // zwei mit demselben Rufnamen
+}
+/** Profilbild zum Fahrer in data-name, sobald es eins gibt. */
+function showStintAvatar(box) {
+  const name = box.dataset.name, me = field("profile.name").value, key = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
+  const id = [...document.querySelectorAll(".friend-row")].find((row) => key(row.querySelector('[data-friend="name"]').value) === key(name))?.dataset.discordId;
+  const src = (!name ? "" : me.trim() && plainName(name) === plainName(me) ? settingsUI.ownPicture : settingsUI.discordAvatars?.[id]) || "";
+  if ((box.dataset.src ?? "") === src) return;
+  box.dataset.src = src;
+  box.replaceChildren(...(src ? [avatarImg(src)] : []));
+}
+function stintAvatar(name) {
+  const box = el("span", { class: "sp-avatar", "data-name": name });
+  showStintAvatar(box);
+  return box;
+}
 /** Zur Wahl stehen du selbst, die Teammitglieder aus der Freundesliste und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
 function fillStintNames(chosen = stintNames()) {
   const me = field("profile.name").value.trim().replace(/\s+/g, " "), isMe = (name) => !!me && plainName(name) === plainName(me);
   const team = collectFriends().filter((f) => f.team && f.iracing_name).map((f) => f.iracing_name.replace(/\s+/g, " "));
   const others = [...(me && !chosen.some(isMe) ? [me] : []), ...team].filter((name) => !chosen.includes(name));
+  const labels = stintLabels([...new Set([...chosen, ...others])]);
   const row = (name, checked) => {
+    const label = labels.get(name);
     const input = el("input", { type: "checkbox", value: name, checked });
-    const button = (text, label, step) => el("button", { type: "button", class: "btn btn-move", text, title: t(label), "aria-label": `${t(label)}: ${name}`, onclick: () => {
+    const button = (text, hint, step) => el("button", { type: "button", class: "btn btn-move", text, title: t(hint), "aria-label": `${t(hint)}: ${label}`, onclick: () => {
       const names = stintNames(), at = names.indexOf(name);
       names.splice(at + step, 0, ...names.splice(at, 1));
       fillStintNames(names);
@@ -1891,7 +1923,7 @@ function fillStintNames(chosen = stintNames()) {
     const at = chosen.indexOf(name), up = button("↑", "sp.up", -1), down = button("↓", "sp.down", 1);
     up.disabled = at === 0;
     down.disabled = at === chosen.length - 1;
-    return el("li", {}, [el("label", {}, [input, el("span", { text: name }), isMe(name) ? el("span", { class: "muted small", text: t("sp.isYou") }) : ""]), ...(checked ? [up, down] : [])]);
+    return el("li", {}, [el("label", {}, [input, stintAvatar(name), el("span", { text: label, title: name }), label !== name && !isMe(name) ? el("span", { class: "muted small sp-full", text: name }) : "", isMe(name) ? el("span", { class: "muted small", text: t("sp.isYou") }) : ""]), ...(checked ? [up, down] : [])]);
   };
   document.getElementById("sp-drivers").replaceChildren(...chosen.map((name) => row(name, true)), ...[...new Set(others)].map((name) => row(name, false)));
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
@@ -1916,14 +1948,18 @@ function setOwnStints(own) {
   showStintButtons();
 }
 function fillStintDrivers(select, driver) {
-  const names = [...new Set([...stintNames(), driver])].filter(Boolean);
-  select.replaceChildren(el("option", { value: "", text: "–" }), ...names.map((value) => el("option", { value, text: value })));
+  const names = [...new Set([...stintNames(), driver])].filter(Boolean), labels = stintLabels(names);
+  select.replaceChildren(el("option", { value: "", text: "–" }), ...names.map((value) => el("option", { value, text: labels.get(value), title: value })));
   select.value = driver;
+  const box = select.previousElementSibling;
+  if (box) { box.dataset.name = driver; showStintAvatar(box); }
 }
 /** minutes 0 = bis der Tank leer ist */
 function stintRow({ driver = "", minutes = 60 } = {}) {
   const select = el("select", { "data-stint": "driver", "aria-label": t("sp.driver") });
   fillStintDrivers(select, driver);
+  const face = stintAvatar(driver);
+  select.addEventListener("input", () => { face.dataset.name = select.value; showStintAvatar(face); });
   const by = el("select", { "data-stint": "by", "aria-label": t("sp.length") }, [el("option", { value: "time", text: t("sp.rowTime") }), el("option", { value: "fuel", text: t("sp.rowFuel") })]);
   const length = el("input", { type: "number", min: 1, max: 600, required: true, "data-stint": "minutes", "aria-label": t("sp.rowMinutes"), value: minutes || Number(field("stints.stint_minutes").value) || 60 });
   const showLength = () => { length.hidden = length.disabled = by.value === "fuel"; };
@@ -1944,7 +1980,7 @@ function stintRow({ driver = "", minutes = 60 } = {}) {
     stintsEdited();
     (next?.querySelector(".btn-delete:not(:disabled)") ?? document.getElementById("sp-add")).focus();
   };
-  const row = el("tr", {}, [el("td", { class: "num" }), el("td", { class: "num" }), el("td", {}, select), el("td", {}, [by, " ", length]),
+  const row = el("tr", {}, [el("td", { class: "num" }), el("td", { class: "num" }), el("td", {}, el("div", { class: "sp-driver" }, [face, select])), el("td", {}, [by, " ", length]),
     el("td", {}, [button("btn-move", "↑", "sp.up", move(-1)), " ", button("btn-move", "↓", "sp.down", move(1)), " ", button("btn-delete", "×", "sp.remove", remove)])]);
   return row;
 }
@@ -2136,7 +2172,9 @@ async function loadDiscordPeople() {
   if (!d?.people) return;
   settingsUI.discordPeople = d.people;
   settingsUI.discordAvatars = d.avatars ?? {};
+  settingsUI.ownPicture = d.own_picture ?? "";
   document.querySelectorAll(".friend-row").forEach(showAvatar);
+  document.querySelectorAll(".sp-avatar").forEach(showStintAvatar);
   const names = [...new Set(d.people.map((p) => p.name))], list = document.getElementById("fr-discord");
   if (list.dataset.key !== names.join("\n")) {
     list.dataset.key = names.join("\n");
@@ -2273,7 +2311,7 @@ function collectFriends() {
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 
-setInterval(() => { if (panelShown("set-panel-friends")) loadDiscordPeople(); }, 3000);
+setInterval(() => { if (panelShown("set-panel-friends") || panelShown("set-panel-stints")) loadDiscordPeople(); }, 3000);
 document.getElementById("fr-add").addEventListener("click", () => {
   const row = friendRow();
   document.getElementById("fr-list").append(row);

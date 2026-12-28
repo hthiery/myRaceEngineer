@@ -157,7 +157,7 @@ class Runtime:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
         return self.dev.apply({**state, "on_air": self.on_air, "demo": self.demo.status(), "restarted": self.restarted,
-                               "voice": self.store.get()["voice"]["enabled"],
+                               "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
 
     def _on_discord(self, events: list[DiscordEvent]) -> None:

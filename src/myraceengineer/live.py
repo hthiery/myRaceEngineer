@@ -84,6 +84,7 @@ class LiveSession:
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
+        self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self.alone = False  # Einzel-Qualifying, setzt der LiveController
@@ -399,8 +400,10 @@ class LiveSession:
                 cfg = {**cfg, "enabled": False}
             events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
                                         info.get("car_driver") or "", running, tank_s, left)
+            for row in self.stints.view["rows"] if self.stints.view else ():
+                row["nickname"] = friends.nickname(self.nicknames, row["driver"])
             if self.engineer is not None:
-                self.engineer.on_stints(events)
+                self.engineer.on_stints([replace(e, nickname=friends.nickname(self.nicknames, e.driver)) for e in events])
 
     def update_waiting(self, info: dict, cars: tuple[list[CarState], int] | None) -> None:
         """Einmal pro Sekunde, solange du nicht im Auto sitzt: Stand für die Warteansicht."""
@@ -408,6 +411,8 @@ class LiveSession:
             plan = self.stints.view
             planned = plan is not None and any(r["driver"] for r in plan["rows"])
             self.teammate.update(info, *(cars or ([], None)), planned)
+            if self.teammate.view is not None:
+                self.teammate.view["nickname"] = friends.nickname(self.nicknames, self.teammate.view["driver"])
 
     def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:
         """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""

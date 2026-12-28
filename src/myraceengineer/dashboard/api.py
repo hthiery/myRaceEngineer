@@ -390,7 +390,8 @@ def _update_now(srv: DashboardServer, req: Request) -> object:
 def _discord(srv: DashboardServer, req: Request) -> object:
     if srv.discord is None:
         return {"state": "off"}
-    return {**srv.discord.status(), "people": srv.discord.people(), "avatars": srv.discord.avatars.urls()}
+    return {**srv.discord.status(), "people": srv.discord.people(), "avatars": srv.discord.avatars.urls(),
+            "own_picture": srv.discord.own_picture()}
 
 
 @route("POST", "discord")

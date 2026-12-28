@@ -137,6 +137,7 @@ class StintEvent:
     minutes: int = 0  # bis dahin, bei "plan" seit dem Start
     laps: int = 0
     count: int = 0  # nur bei "plan": wie viele Wechsel oder Stopps
+    nickname: str = ""  # Rufname von driver; leer = der Vorname gilt
 
 
 @dataclass(frozen=True, slots=True)
