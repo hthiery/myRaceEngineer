@@ -11,6 +11,7 @@ from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
 from myraceengineer.events import StintEvent
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, validate
+from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
@@ -244,6 +245,81 @@ def test_change_is_counted_once():
     watcher, said = follow(TANKS, [(0, I), (2930, H)], pit_at=[2900], until=3300)
     assert stints_of(watcher) == [("I", 0, "done"), ("H", 2900, "now"), ("I", 5900, "next")]
     assert kinds(said) == [(0, "plan"), (2700, "soon")]
+
+
+HOURS = {**CFG, "rows": [{"driver": n, "minutes": 60} for n in (H, I, H, I)]}
+
+
+def swap(cfg, pits, name, until=4600, watcher=None, start=0):
+    """pits: ob das Auto in der Box ist, name: wer laut iRacing darin sitzt, beides je Rennzeit."""
+    watcher = watcher or StintWatcher()
+    for t in range(start, until):
+        watcher.update(cfg, t, 14400, 125.0, pits(t), False, name(t))
+    return watcher
+
+
+SWAPPED = [("H", 0, "done"), ("I", 4050, "now"), ("H", 7650, "next"), ("I", 11250, "later")]
+
+
+@pytest.mark.parametrize("pits", [
+    lambda t: 4050 <= t < 4068,  # verschwindet, sobald keiner mehr im Auto sitzt
+    lambda t: 4050 <= t < 4068 or 4071 <= t < 4130,  # und ist dann wieder da
+    lambda t: None if 4068 <= t < 4071 else 4050 <= t < 4130,  # als unbekannt gemeldet
+    lambda t: 4050 <= t < 4130,
+])
+def test_one_change_is_one_stint_even_if_the_car_vanishes(pits):
+    watcher = swap(HOURS, pits, lambda t: H if t < 4075 else I)
+    assert stints_of(watcher) == SWAPPED
+    assert watcher.view["rows"][0]["end"] == 4050
+
+
+def test_change_right_after_a_counted_stop_is_the_same_stop():
+    rows = [{"driver": n, "minutes": 60} for n in (H, H, I)]  # erst nur Stopp geplant, dann doch gewechselt
+    watcher = swap({**CFG, "rows": rows}, lambda t: 3600 <= t < 3700, lambda t: H if t < 3650 else I)
+    assert stints_of(watcher)[:3] == [("H", 0, "done"), ("I", 3600, "now"), ("H", 7200, "next")]
+
+
+def test_change_after_driving_on_is_a_stint_of_its_own():
+    watcher = swap(HOURS, lambda t: 3600 <= t < 3660 or 4200 <= t < 4300, lambda t: H if t < 4250 else I)
+    assert stints_of(watcher)[:3] == [("H", 0, "done"), ("H", 3600, "done"), ("I", 4200, "now")]
+
+
+def test_driven_stints_survive_a_restart(tmp_path):
+    before = swap(HOURS, lambda t: 4050 <= t < 4130, lambda t: H if t < 4075 else I)
+    StintLog(tmp_path / "neu").put(77, before.memory())
+    log = StintLog(tmp_path / "neu")
+    assert log.get(78) is None  # ein anderes Rennen
+    again = StintWatcher()
+    again.recall(log.get(77), 5000)
+    assert stints_of(swap(HOURS, lambda t: False, lambda t: I, 5100, again, 5000)) == SWAPPED
+    late = StintWatcher()
+    late.recall(log.get(77), 8000)  # inzwischen hat wieder der andere übernommen: dann gilt die geplante Zeit
+    assert stints_of(swap(HOURS, lambda t: False, lambda t: H, 8100, late, 8000)) == [("H", 0, "done"), ("I", 4050, "done"), ("H", 7650, "now"), ("I", 11250, "next")]
+    early = StintWatcher()
+    early.recall(log.get(77), 100)  # Rennen neu gestartet
+    assert early.memory() is None
+    for broken in ("", "[]", "{}", '{"event": 77, "state": {"past": [{"driver": 1}]}}'):
+        log.path.write_text(broken, encoding="utf-8")
+        assert log.get(77) is None
+
+
+def test_session_remembers_driven_stints(tmp_path):
+    def race(times, name):
+        session = LiveSession(info=SessionInfo(track="Spa", car="GT3", track_length_m=7000, session_type="Race"))
+        session.race, session.stint_log = True, StintLog(tmp_path)
+        session.watch_cfg["stints"] = HOURS
+        for t in times:
+            session.update_stints({"state": 4, "time": 500.0 + t, "time_total": 14400.0, "time_remain": 14400.0 - t, "event_ids": [77, 5],
+                                   "car_in_pits": 4050 <= t < 4130, "car_driver": name(t)}, driving=False)
+        return stints_of(session.stints)
+    assert race(range(0, 4600, 2), lambda t: H if t < 4075 else I) == SWAPPED
+    assert race(range(4700, 4710), lambda t: I) == SWAPPED
+
+
+def test_car_out_of_the_world_is_neither_in_nor_out_of_the_pits():
+    source = IRacingSource.__new__(IRacingSource)
+    source._ir = {"CarIdxTrackSurface": [3, 1, -1], "CarIdxOnPitRoad": [False, True, False]}
+    assert [source._car_in_pits(i) for i in (0, 1, 2, None)] == [False, True, None, None]
 
 
 def test_tank_row_follows_the_fuel_left():

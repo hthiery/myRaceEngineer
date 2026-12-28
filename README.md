@@ -30,7 +30,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
-- Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
+- Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
 - Anzeige in der Live-Ansicht, wenn die Session zum Event oder zur Liga aus dem Stintplan gehört
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und seine letzten Runden
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen
@@ -195,6 +195,7 @@ src/myraceengineer/
     briefing.py             Start-Briefing
     profile.py              Wer du bist: voller Name und iRacing-ID
     stintfile.py            Stintplan zum Weitergeben im Team
+    stintlog.py             Gefahrene Stints über einen Neustart merken
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box

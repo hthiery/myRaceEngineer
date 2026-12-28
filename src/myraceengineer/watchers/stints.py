@@ -8,7 +8,7 @@ Fahrer, wann er an die Box muss, und der Wartende, wann er dran ist.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 
 from myraceengineer.events import StintEvent, StintKind
@@ -19,6 +19,7 @@ MIN_LAST_STINT_S = 120.0  # kurz vor dem Ziel wird nicht mehr gewechselt
 START_LATE_S = 7200.0  # so lange nach der geplanten Uhrzeit gilt der Rennstart noch als verspätet, danach als der von morgen
 MIN_TANK_S = 120.0  # kürzer ist keine Tankfüllung, sondern ein Messfehler
 JOINED_LATE_S = 60.0  # so lange überfällig: der Wechsel war, bevor die App lief
+SAME_STOP_LAPS = 0.5  # wer nach dem Stopp kürzer gefahren ist, war noch nicht unterwegs
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,16 +178,37 @@ class StintWatcher:
         self._driver = ""  # wer zuletzt im Auto saß, soweit er im Plan steht
         self._entry: float | None = None  # seit wann das Auto in der Box ist
         self._was_in_pits = True  # wer in der Box losfährt, hat noch nicht gestoppt
+        self._undo: tuple[list[Stint], list[dict] | None, bool] | None = None  # Stand vor dem letzten Stopp, solange danach niemand gefahren ist
+        self._driven = 0.0  # s auf der Strecke seit dem letzten Stopp
+        self._recalled = False  # Stand von vor dem Neustart der App, wer jetzt fährt, ist noch nicht geprüft
 
-    def update(self, cfg: dict, t: float, total_s: float | None, lap_time: float | None, in_pits: bool, driving: bool,
+    def memory(self) -> dict | None:
+        """Was nach einem Neustart der App noch gelten soll; None, solange noch kein Stint gefahren ist."""
+        if self._key is None or not self._past and self._rows is None:
+            return None
+        return {"plan": list(self._key), "past": [asdict(s) for s in self._past], "rows": self._rows and [dict(r) for r in self._rows],
+                "cycle": self._cycle, "driver": self._driver}
+
+    def recall(self, saved: dict, t: float) -> None:
+        """Stand aus memory() übernehmen, wenn er zur Rennzeit t passt."""
+        past = [Stint(**s) for s in saved["past"]]
+        if past and past[-1].end > t:
+            return  # Rennen neu gestartet, oder die Rennzeit zählt erst ab dem Start der App (Rennen nach Runden)
+        self._key, self._past, self._done = tuple(saved["plan"]), past, len(past)
+        self._rows, self._cycle, self._driver = saved["rows"], saved["cycle"], saved["driver"]
+        self._now, self._recalled = t, True
+
+    def update(self, cfg: dict, t: float, total_s: float | None, lap_time: float | None, in_pits: bool | None, driving: bool,
                driver: str = "", running: bool = True, tank_s: float | None = None, left_s: float | None = None) -> list[StintEvent]:
-        """t: s seit Grün, in_pits: das eigene Auto ist in der Boxengasse, driving: du sitzt selbst darin.
+        """t: s seit Grün, in_pits: das eigene Auto ist in der Boxengasse (None = gerade nicht zu sehen), driving: du sitzt selbst darin.
         driver: wer laut iRacing gerade im Auto sitzt. running: False in der Startaufstellung, dann bleibt es still.
         tank_s: so lange reicht ein voller Tank, left_s: so lange noch der jetzige (inf = bis ins Ziel)."""
         if t < self._now - 5:
             self.clear()
-        self._now = t
+        passed, self._now = t - self._now, t
         cfg = self.override or cfg
+        if in_pits is None:  # beim Fahrerwechsel verschwindet das Auto kurz: es ist, wo es war
+            in_pits = self._was_in_pits
         entered, left = in_pits and not self._was_in_pits, self._was_in_pits and not in_pits
         self._was_in_pits = in_pits
         if entered:
@@ -195,7 +217,11 @@ class StintWatcher:
         key = tuple(str(cfg[k]) for k in ("drivers", "stint_by", "stint_minutes", "change_minutes", "stops", "rows"))
         replanned = self._key is not None and bool(cfg["rows"])
         if key != self._key:
-            self._rows = None
+            self._rows, self._undo = None, None
+        self._driven += 0.0 if in_pits else passed
+        if self._driven > SAME_STOP_LAPS * (lap_time or DEFAULT_LAP_S):
+            self._undo = None
+        self._same_stop(cfg, driver)
         cfg = self._adapted(cfg)
         moving = moves(cfg)
         left_at = None if left_s is None or in_pits else t + left_s  # in der Box wird vielleicht noch getankt
@@ -226,14 +252,17 @@ class StintWatcher:
                                                  count=sum(self._swap(a, b) for a, b in zip(stints, stints[1:])) if swap else len(stints) - 1))
             self._done = min(self._done, len(stints) - 1)
             lap = lap_time or DEFAULT_LAP_S
+            before = list(self._past), self._rows and [dict(r) for r in self._rows], self._cycle
             if self._advance(cfg, stints, t, lap, entered, left, driver):
+                if len(self._past) > len(before[0]):
+                    self._undo, self._driven = before, 0.0
                 cfg, self._told = self._adapted(cfg), set()
                 moving, left_at = moves(cfg), None  # der Tankinhalt gehörte noch zum alten Stint
                 stints = planned() or stints
                 self._done = min(self._done, len(stints) - 1)
             elif self._done < len(stints) - 1 and not in_pits:
                 events += self._remind(cfg, stints, t, lap, driving)
-        if left:
+        if not in_pits:
             self._entry = None
         self._show(cfg, stints, t)
         return events
@@ -246,6 +275,15 @@ class StintWatcher:
     def _adapted(self, cfg: dict) -> dict:
         return cfg if self._rows is None else {**cfg, "rows": self._rows, "cycle": self._cycle}
 
+    def _same_stop(self, cfg: dict, driver: str) -> None:
+        """Der Stopp ist schon gezählt, und erst danach sitzt ein anderer im Auto: Es war derselbe Stopp, kein weiterer Stint."""
+        known = any(same(n, driver) for n in (*cfg["drivers"], *(r["driver"] for r in cfg["rows"])))
+        if self._undo is None or not known or not self._driver or same(driver, self._driver):
+            return
+        self._entry = self._past[-1].end
+        self._past, self._rows, self._cycle = self._undo
+        self._done, self._undo = len(self._past), None
+
     def _advance(self, cfg: dict, stints: list[Stint], t: float, lap: float, entered: bool, left: bool, driver: str) -> bool:
         """Ist der laufende Stint vorbei, oder sitzt ein anderer im Auto als geplant? Dann wird der Plan angepasst."""
         now, after = stints[self._done], stints[self._done + 1] if self._done < len(stints) - 1 else None
@@ -253,6 +291,8 @@ class StintWatcher:
         # Ohne Fahrernamen aus iRacing: Als Stopp zählt jeder Boxenbesuch, als Fahrerwechsel erst einer in der zweiten Hälfte, vorher
         # war es eine Reparatur. Bei Tankstopps und in der Tabelle gilt das immer, sonst verschöbe die Reparatur den ganzen Rest.
         came = t if self._entry is None else self._entry
+        if self._recalled and driver:  # gewechselt, während die App nicht lief: wann, sagt höchstens der Plan
+            came, self._recalled = min(t, max(now.start, now.end)), False
         late = not swap and not now.tank and not cfg["rows"] or came >= min((now.start + now.end) / 2, now.end - window - lap)
         seated = next((n for n in (*cfg["drivers"], *(s.driver for s in stints)) if same(n, driver)), "")
         before, self._driver = self._driver, seated or self._driver
