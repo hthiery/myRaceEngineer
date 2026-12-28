@@ -1521,6 +1521,9 @@ function renderLive() {
   renderStints(s);
   const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet
   renderTeamLink(s.available && !driving ? s.team_link : null);
+  const messages = s.connected || s.waiting ? [] : s.team_messages ?? [];  // in der Session stehen sie bei den letzten Ansagen
+  document.getElementById("live-messages").hidden = !messages.length;
+  renderCallouts("live-messages", messages);
   renderAlerts((driving || s.alert_test) && s.alerts || [], driving && s.alert_slot);
   if (s.connected !== live.wasConnected) { live.wasConnected = s.connected; loadIracing(); }
   renderStage();

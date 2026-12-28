@@ -10,6 +10,8 @@ from myraceengineer import teamlink
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import DemoRunner
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, public_view, validate
 from myraceengineer.stintfile import pack, stamp, unpack
 from myraceengineer.teamlink import TeamLink, clean, fits
@@ -217,8 +219,6 @@ def test_encrypted_except_on_this_computer(monkeypatch):
 
 
 def test_live_session_provides_the_data(tmp_path):
-    from myraceengineer.garage61 import Garage61Service
-    from myraceengineer.runtime import Runtime
     from myraceengineer.telemetry.simulated import SimulatedSource
     store = SettingsStore(None)
     store.update({"profile": {"name": "Ingo R", "iracing_id": 5}, "voice": {"enabled": False}})
@@ -441,3 +441,20 @@ def test_driver_hears_the_message(lang, text):
     engineer.configure(callouts=["laps"])
     assert engineer.on_team("Timmi", "", "push", True) == "shown" and len(said) == 2
     assert RaceEngineer(NullSpeaker(), lang=lang).on_team("Timmi", "", "push", True) == "shown"  # ohne Stimme
+
+
+def test_without_a_session_messages_are_on_the_start_page(tmp_path, monkeypatch):
+    store = SettingsStore(None)
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(store, tmp_path / "g"), tmp_path / "s", tmp_path / "v", record=False)
+    try:
+        assert rt.snapshot()["team_messages"] == []
+        for n in range(4):
+            assert rt._on_team("Timmi", f"Hallo {n}", "", False) == "shown"
+        assert [m["text"] for m in rt.snapshot()["team_messages"]] == ["Timmi: Hallo 3.", "Timmi: Hallo 2.", "Timmi: Hallo 1."]
+        store.update({"voice": {"lang": "en"}})
+        rt._on_team("Timmi", "Box diese Runde", "box", False)
+        assert rt.snapshot()["team_messages"][0]["text"] == "Timmi: Box this lap."
+        monkeypatch.setattr("myraceengineer.runtime.MESSAGE_S", 0)
+        assert rt.snapshot()["team_messages"] == []
+    finally:
+        rt.close()
