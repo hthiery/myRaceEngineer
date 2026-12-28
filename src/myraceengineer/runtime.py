@@ -19,6 +19,7 @@ from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.phrases import TEXT, Phrases
@@ -261,6 +262,7 @@ class Runtime:
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
         session.stint_log = StintLog(self.data_dir) if self.record else None
+        session.lap_log = LapLog(self.data_dir) if self.record else None
         controller = LiveController(self.store, session, engineer, info, self.factory, self.garage61,
                                     history=SessionStore(self.data_dir))
         controller.start()

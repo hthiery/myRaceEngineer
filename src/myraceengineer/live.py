@@ -10,6 +10,7 @@ from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
+from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.setups import SetupLog
@@ -17,6 +18,7 @@ from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import Dialog, Heard
+from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
@@ -30,7 +32,7 @@ from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.watchers.stints import StintWatcher, applies
-from myraceengineer.watchers.teammate import TeammateWatcher
+from myraceengineer.watchers.teammate import TeammateWatcher, mate_driving
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
@@ -83,6 +85,10 @@ class LiveSession:
         self.stints = StintWatcher()
         self.stint_log: StintLog | None = None  # merkt sich gefahrene Stints über einen Neustart der App, setzt Runtime
         self.teammate = TeammateWatcher()
+        self.car_laps = CarLaps()  # Runden des Autos, auch die der Teamkollegen
+        self.lap_log: LapLog | None = None  # rettet sie über einen Neustart der App, setzt Runtime
+        self._laps_event: int | None = None  # SubSessionID, zu der der gerettete Stand schon gelesen ist
+        self._own_car: CarState | None = None
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
@@ -222,6 +228,7 @@ class LiveSession:
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
+            self._own_car = next((c for c in cars if c.idx == player_idx), None)
             lap_time = self._gap_lap_time()
             near = [c for c in cars if c.idx == player_idx] if self.alone else cars  # wer wirklich um dich herum fährt
             events = self.gaps.update(near, player_idx, lap_time)
@@ -375,6 +382,7 @@ class LiveSession:
                 self.engineer.on_start(events)
             self.setups.on_car_state(info)
             if info:
+                self._log_lap(info, self._own_car)
                 self._race_total = info.get("time_total"), info.get("laps_total")
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
@@ -415,13 +423,32 @@ class LiveSession:
             if self.engineer is not None:
                 self.engineer.on_stints([replace(e, nickname=friends.nickname(self.nicknames, e.driver)) for e in events])
 
+    def _log_lap(self, info: dict, car: CarState | None) -> None:
+        """Einmal pro Sekunde, egal wer fährt: eine neue Runde des Autos in die Liste aufnehmen."""
+        event = next(iter(info.get("event_ids") or ()), None)
+        if self.lap_log is not None and event is not None and event != self._laps_event:
+            self._laps_event = event
+            if (saved := self.lap_log.get(event)) is not None:
+                self.car_laps.recall(saved)
+        if car is None:
+            return
+        added = self.car_laps.update(info.get("session_num"), info.get("time") or 0.0, car.lap, car.last_lap,
+                                     info.get("car_driver") or "", not mate_driving(info))
+        if added and self.lap_log is not None and event is not None:
+            self.lap_log.put(event, self.car_laps.memory())
+
     def update_waiting(self, info: dict, cars: tuple[list[CarState], int] | None) -> None:
         """Einmal pro Sekunde, solange du nicht im Auto sitzt: Stand für die Warteansicht."""
         with self._lock:
             plan = self.stints.view
             planned = plan is not None and any(r["driver"] for r in plan["rows"])
-            self.teammate.update(info, *(cars or ([], None)), planned)
+            near, player_idx = cars or ([], None)
+            self.teammate.update(info, near, player_idx, planned)
+            self._own_car = None
+            self._log_lap(info, next((c for c in near if c.idx == player_idx), None))
             if self.teammate.view is not None:
+                self.teammate.view["best"] = self.car_laps.best
+                self.teammate.view["laps"] = [{**x, "nickname": friends.nickname(self.nicknames, x["driver"])} for x in self.car_laps.laps]
                 self.teammate.view["nickname"] = friends.nickname(self.nicknames, self.teammate.view["driver"])
 
     def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:

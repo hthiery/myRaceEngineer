@@ -257,7 +257,8 @@ class SimulatedSource:
         self.skip_to = 0.0  # s Sitzungszeit: bis dahin ohne Wartezeit durchrechnen, siehe behind()
         self.teammate = ""  # übernimmt nach dem nächsten Boxenstopp das Auto
         self._mate_lap: tuple[int, float | None] | None = None  # seine Runde und wann sie begann; None = du fährst
-        self._mate_times: list[float] = []
+        self._my_lap: tuple[int, float] | None = None  # dasselbe, solange du fährst
+        self._car_times: list[float] = []  # Rundenzeiten des Autos, egal wer fuhr
         self._idle_due = 0.0
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
@@ -595,12 +596,16 @@ class SimulatedSource:
     def _seat(self, s: TelemetrySample) -> Iterator[TelemetrySample]:
         """Fährt der Teamkollege, gibt es wie bei iRacing keine Messpunkte, nur einmal pro Sekunde idle()."""
         if self._mate_lap is None:
+            if self._my_lap is None or s.lap != self._my_lap[0]:
+                if self._my_lap is not None and s.lap == self._my_lap[0] + 1:
+                    self._car_times.append(s.session_time - self._my_lap[1])
+                self._my_lap = s.lap, s.session_time
             yield s
             return
         lap, since = self._mate_lap
         if s.lap != lap:
             if since is not None:  # die erste Runde begann in der Box
-                self._mate_times.append(s.session_time - since)
+                self._car_times.append(s.session_time - since)
             self._mate_lap = s.lap, s.session_time
         if self.idle is not None and s.session_time >= self._idle_due:
             self._idle_due = s.session_time + 1.0
@@ -631,7 +636,7 @@ class SimulatedSource:
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
                                  on_pit_road=idx in pits,
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
-                                 **(self._rival_laps(idx, int(p)) if idx else self._mate_laps())))
+                                 **(self._rival_laps(idx, int(p)) if idx else self._car_laps())))
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
 
     def rename_nearby(self, names: list[str]) -> None:
@@ -642,8 +647,8 @@ class SimulatedSource:
             opponents[i] = (*opponents[i][:4], name)
         self._opponents = opponents
 
-    def _mate_laps(self) -> dict:
-        return {"last_lap": self._mate_times[-1], "best_lap": min(self._mate_times)} if self._mate_times else {}
+    def _car_laps(self) -> dict:
+        return {"last_lap": self._car_times[-1], "best_lap": min(self._car_times)} if self._car_times else {}
 
     def _rival_laps(self, idx: int, lap: int) -> dict:
         """Letzte und beste Rundenzeit eines Gegners; erfunden um seine Durchschnittszeit, Boxenstopps fehlen darin."""

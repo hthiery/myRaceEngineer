@@ -1261,9 +1261,10 @@ function renderTeam(s) {
   setText("team-remain", remain?.[1] ?? "—");
   for (const side of ["ahead", "behind"]) renderTeamGap(side, w[side]);
   renderTeamCar(w);
-  setText("team-laps-title", w.driver ? t("team.laps").replace("{name}", () => calledName(w)) : t("team.lapsNone"));
-  renderRows("team-laps", w.laps.map((l) => ["", `${t("live.lap")} ${l.lap}`, fmtTime(l.time),
-    l.time === w.best ? t("team.best") : fmtDelta(l.time - w.best)]), t("team.noLaps"));
+  setText("team-laps-title", [t("team.laps"), w.best ? `★ ${fmtTime(w.best)}` : ""].filter(Boolean).join(" · "));
+  // Ein älterer Server kennt den Fahrer der Runde nicht: dort sind es nur die des jetzigen
+  renderRows("team-laps", w.laps.map((l) => [l.time === w.best ? "is-best" : "", String(l.lap), calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver),
+    `${l.time === w.best ? "★ " : ""}${fmtTime(l.time)}`, pictureOf(s, l.driver ?? w.driver) ?? ""]), t("team.noLaps"));
   renderCallouts("team-callouts", s.callouts || []);
 }
 

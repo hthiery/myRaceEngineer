@@ -32,7 +32,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
 - Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
 - Anzeige in der Live-Ansicht, wenn die Session zum Event oder zur Liga aus dem Stintplan gehört
-- Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und seine letzten Runden
+- Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und alle gefahrenen Runden des Autos mit Fahrer
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, und derselbe Stintplan bei allen
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
@@ -171,6 +171,7 @@ src/myraceengineer/
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
+    laplog.py               Runden des Autos über einen Neustart merken
     pitlanes.py             Ein- und Ausfahrt der Boxengasse je Strecke merken
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
@@ -213,7 +214,8 @@ src/myraceengineer/
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
     watchers/start.py       Ablauf vor dem Rennstart
     watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
-    watchers/teammate.py    Warteansicht: Platz, Abstände und Runden, während ein Teamkollege fährt
+    watchers/teammate.py    Warteansicht: Platz und Abstände, während ein Teamkollege fährt
+    watchers/carlaps.py     Runden des Autos mit Fahrer
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur

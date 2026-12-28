@@ -459,12 +459,15 @@ class DiscordLink:
         return self.avatars.url(self._own) if self._own else None
 
     def pictures(self, state: dict) -> dict[str, str]:
-        """Profilbilder zu den Fahrern im Stintplan und in der Warteansicht: Name -> Adresse; ohne Bild fehlt der Name."""
+        """Profilbilder zu den Fahrern im Stintplan und in der Warteansicht, auch in der Rundenliste: Name -> Adresse; ohne Bild fehlt der Name."""
         known = self._store.get()["friends"]["list"]
         rows = (state.get("stints") or state.get("stints_ahead") or {}).get("rows", [])
         drivers = {r["driver"]: r["me"] for r in rows if r["driver"]}
         if mate := (state.get("waiting") or {}).get("driver"):
             drivers.setdefault(mate, False)
+        for lap in (state.get("waiting") or {}).get("laps", []):
+            if lap.get("driver"):
+                drivers.setdefault(lap["driver"], lap["me"])
         urls = {}
         for name, me in drivers.items():
             friend = None if me else find(known, {"name": name})
