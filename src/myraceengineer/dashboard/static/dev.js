@@ -28,7 +28,7 @@ const CALLOUTS = {
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
-export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
+export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", start: "Rennstart", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
   stint: "Fahrerwechsel", damage: "Schäden", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
@@ -44,6 +44,7 @@ const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x
 const EXAMPLES = {
   fuel: ["Reicht der Sprit?", "Rest im Tank und ob er reicht"], position: ["Auf welchem Platz bin ich?", "deine Position"],
   last_lap: ["Wie war die letzte Runde?", "Rundenzeit und Abstand zur Bestzeit"], time_left: ["Wie lange noch?", "Restzeit oder Runden"],
+  start: ["Wann startet das Rennen?", "Zeit bis zum Start oder die Uhrzeit aus dem Stintplan"],
   clock: ["Wie viel Uhr ist es?", "die Uhrzeit, auch ohne Session"], ahead: ["Wer ist vor mir?", "Name und Abstand"], behind: ["Wer ist hinter mir?", "Name und Abstand"],
   corner: ["Tipp für die nächste Kurve", "der Tipp, wie auf Knopfdruck"], stint: ["Wann ist Fahrerwechsel?", "nächster Stopp und Fahrer aus dem Stintplan"],
   damage: ["Was ist kaputt?", "Schäden, Motorwarnungen und Reparaturzeit"], repeat: ["Wie bitte?", "die letzte Ansage noch einmal"],

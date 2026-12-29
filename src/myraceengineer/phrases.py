@@ -244,6 +244,7 @@ TEXT = {
         "it_position": "deinen Platz",
         "it_last_lap": "deine letzte Runde",
         "it_time_left": "die Restzeit",
+        "it_start": "den Rennstart",
         "it_clock": "die Uhrzeit",
         "it_ahead": "den Vordermann",
         "it_behind": "den Hintermann",
@@ -267,6 +268,15 @@ TEXT = {
         "ans_laps_1": "Das ist die letzte Runde.",
         "ans_minutes": "Noch {n} Minuten.",
         "ans_minutes_1": "Noch etwa eine Minute.",
+        "ans_start_in": "Das Rennen startet in etwa {n} Minuten.",
+        "ans_start_in_1": "Das Rennen startet in etwa einer Minute.",
+        "ans_start_now": "Es geht jeden Moment los.",
+        "ans_start_open": "Es geht bald los. Wie lange noch, meldet iRacing nicht.",
+        "ans_start_running": "Das Rennen läuft schon.",
+        "ans_start_over": "Das Rennen ist schon vorbei.",
+        "ans_start_plan": "Laut Stintplan ist der Start für {h} Uhr {m} geplant.",
+        "ans_start_plan_full": "Laut Stintplan ist der Start für {h} Uhr geplant.",
+        "ans_start_unknown": "Wann das Rennen startet, weiß ich noch nicht.",
         "ans_clock": "Es ist {h} Uhr {m}.",
         "ans_clock_full": "Es ist {h} Uhr.",
         "ans_clock_one": "ein",
@@ -580,6 +590,7 @@ TEXT = {
         "it_position": "your position",
         "it_last_lap": "your last lap",
         "it_time_left": "the time left",
+        "it_start": "the race start",
         "it_clock": "the time of day",
         "it_ahead": "the car ahead",
         "it_behind": "the car behind",
@@ -603,6 +614,15 @@ TEXT = {
         "ans_laps_1": "This is the last lap.",
         "ans_minutes": "{n} minutes to go.",
         "ans_minutes_1": "About one minute to go.",
+        "ans_start_in": "The race starts in about {n} minutes.",
+        "ans_start_in_1": "The race starts in about one minute.",
+        "ans_start_now": "We are about to go.",
+        "ans_start_open": "We will start soon. iRacing does not report how long it will take.",
+        "ans_start_running": "The race is already running.",
+        "ans_start_over": "The race is already over.",
+        "ans_start_plan": "According to the stint plan, the start is at {h}:{mm}.",
+        "ans_start_plan_full": "According to the stint plan, the start is at {h}:00.",
+        "ans_start_unknown": "I don't know yet when the race starts.",
         "ans_clock": "It is {h}:{mm}.",
         "ans_clock_full": "It is {h}:00.",
         "ans_clock_one": "1",
@@ -832,6 +852,14 @@ def speak_clock(hour: int, minute: int, lang: str) -> str:
     """Uhrzeit als Antwort: 'Es ist 14 Uhr 5.' / 'It is 14:05.'."""
     t = TEXT[lang]
     return (t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}")
+
+
+def speak_start(at: tuple[int, int] | None, lang: str) -> str:
+    """Geplanter Rennstart (Stunde, Minute) als Antwort; None = unbekannt."""
+    t = TEXT[lang]
+    if at is None:
+        return t["ans_start_unknown"]
+    return t["ans_start_plan" if at[1] else "ans_start_plan_full"].format(h=t["ans_clock_one"] if at[0] == 1 else at[0], m=at[1], mm=f"{at[1]:02}")
 
 
 def speak_lap_time(seconds: float, lang: str) -> str:

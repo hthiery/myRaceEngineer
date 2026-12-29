@@ -27,6 +27,17 @@ def grid_remain(state: int | None, remain: float | None, now: float | None) -> f
     return 120.0 - now if now is not None and 61.0 < now <= 120.0 else None
 
 
+def until_race(sessions: list[dict], num: int | None, remain: float | None) -> float | None:
+    """Sekunden, bis die Rennsession beginnt: Rest dieser Session und die Dauer der dazwischen. Endet eine früher, geht es früher los.
+
+    sessions: {"type", "seconds"} in der Reihenfolge von iRacing. None im Rennen, ohne Rennen oder wenn eine Dauer fehlt."""
+    race = next((i for i, s in enumerate(sessions) if is_race(s["type"])), None)
+    if race is None or num is None or not 0 <= num < race or remain is None:
+        return None
+    between = [s["seconds"] for s in sessions[num + 1:race]]
+    return None if None in between else remain + sum(between)
+
+
 class StartWatcher:
     def __init__(self) -> None:
         self.view: dict | None = None  # für die Live-Ansicht: phase, seconds, standing

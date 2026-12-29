@@ -32,7 +32,7 @@ from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
-from myraceengineer.watchers.stints import StintWatcher, applies
+from myraceengineer.watchers.stints import StintWatcher, applies, planned_clock
 from myraceengineer.watchers.teammate import TeammateWatcher, mate_driving
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
@@ -101,6 +101,7 @@ class LiveSession:
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self.alone = False  # Einzel-Qualifying, setzt der LiveController
+        self._timing: dict | None = None  # zuletzt von briefing_info(), auch wenn ein anderer fährt
         self._grid: int | None = None  # Startplatz (in der Klasse)
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
@@ -397,6 +398,7 @@ class LiveSession:
         """Stintplan fortschreiben, einmal pro Sekunde; auch wenn ein Teamkollege fährt (driving = False).
         tank_s: so lange reicht ein voller Tank."""
         with self._lock:
+            self._timing = info
             state, now = info.get("state"), info.get("time")
             if not self.race or now is None or state is not None and state > RACING:
                 self.stints.clear()
@@ -529,6 +531,10 @@ class LiveSession:
         if intent == "time_left":
             seconds, laps = (s.session_time_remain, s.session_laps_remain) if s else self._remain
             return engineer.answer_time_left(seconds, laps)
+        if intent == "start":
+            cfg = self.watch_cfg["stints"]
+            mine = cfg["enabled"] and applies(cfg, (self._timing or {}).get("event_ids") or ())
+            return engineer.answer_start(self._timing, planned_clock(cfg) if mine else None)
         if intent == "clock":
             now = time.localtime()
             return engineer.answer_clock(now.tm_hour, now.tm_min)
