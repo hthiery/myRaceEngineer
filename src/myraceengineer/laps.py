@@ -11,6 +11,7 @@ from myraceengineer.telemetry.models import TelemetrySample
 # Eine Runde gilt als vollständig, wenn sie nahe der Ziellinie beginnt und endet.
 _START_TOLERANCE = 0.03
 _END_TOLERANCE = 0.97
+_AWAY_S = 3.0  # s ohne Messpunkt: du saßt nicht im Auto
 
 
 @dataclass
@@ -65,6 +66,10 @@ class LapDetector:
         elif s.session_time < prev.session_time:
             # Reset / neue Session: laufende Runde verwerfen. Zuerst prüfen: Der Sprung vom Rundenende in die
             # Box oder Startaufstellung sieht sonst wie eine Zielüberfahrt aus und ergibt eine negative Zeit.
+            self._begin(s, start_time=None)
+        elif prev.lap > 0 and s.session_time - prev.session_time > _AWAY_S and s.lap - prev.lap > (1 if self._crossed_line(prev, s) else 0):
+            # Ein Teamkollege ist inzwischen gefahren: Deine angefangene Runde endete beim Aussteigen, ihre Zeit ist unbekannt
+            finished = self.current
             self._begin(s, start_time=None)
         elif (not s.on_pit_road and prev.lap_dist_pct < _START_TOLERANCE and s.lap_dist_pct > _END_TOLERANCE
               and s.session_time - prev.session_time <= 1.0):  # kein Sprung

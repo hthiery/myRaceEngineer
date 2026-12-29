@@ -79,6 +79,14 @@ def test_only_on_track(make_source):
     assert [round(s.session_time * HZ) for s in source.samples()] == list(range(51, 101))
 
 
+def test_empty_first_sample_after_getting_in_is_skipped(make_source, monkeypatch):
+    """Direkt nach dem Einsteigen meldet iRacing einmal Runde 0 auf der Ziellinie."""
+    source, sdk, _ = make_source(20)
+    values = type(sdk).__getitem__
+    monkeypatch.setattr(type(sdk), "__getitem__", lambda self, key: {"Lap": 0 if self.tick == 5 else 90, "LapDistPct": 0.0 if self.tick == 5 else 0.98}.get(key, values(self, key)))
+    assert [round(s.session_time * HZ) for s in source.samples()] == [t for t in range(1, 21) if t != 5]
+
+
 def test_idle_once_a_second_while_not_in_the_car(make_source):
     source, _, clock = make_source(300, on_track=lambda tick: tick > 180)
     calls = []
