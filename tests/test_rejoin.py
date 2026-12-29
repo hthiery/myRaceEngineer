@@ -47,10 +47,10 @@ def arriving(gap, laps=0):
     return 6 + laps + EXIT - (11.25 + gap) / LAP
 
 
-def test_clear_is_said_once_shortly_before_the_exit():
+def test_clear_is_said_once_when_the_speed_limit_ends():
     events, views = drive([(1, 6.5, 0.01, {})])
     assert [e.kind for _, e in events] == ["clear"] and not events[0][1].again
-    assert 5 <= events[0][0] <= 6
+    assert -0.3 <= events[0][0] <= 0  # nicht mehr in der Zone, aber gleich danach
     assert views[0] is None and {"clear": True} in views and views[-1] is None  # Anzeige nur bis auf die Strecke
 
 
@@ -80,8 +80,9 @@ def test_role_does_not_depend_on_the_line():
 def test_a_jumping_lap_counter_is_not_announced():
     w = RejoinWatcher()
     said = []
+    w.update(replace(BASE, session_time=99.75, lap=6, lap_dist_pct=0.03, speed=LIMIT, on_pit_road=True), INFO, [car(0, 6.03, 3, True)], 0, LAP, EXIT, True)
     for i, laps in enumerate((0, 1, 0, 0)):  # eine Meldung lang stimmt die Runde nicht
-        s = replace(BASE, session_time=100 + i * 0.25, lap=6, lap_dist_pct=0.03, speed=LIMIT, on_pit_road=True)
+        s = replace(BASE, session_time=100 + i * 0.25, lap=6, lap_dist_pct=0.03, speed=LIMIT, on_pit_road=False)
         said += w.update(s, INFO, [car(0, 6.03, 3, True), car(1, 6.005 + laps + i / 400, 4)], 0, LAP, EXIT, True)
     assert [e.role for e in said] == ["rival"]
 
@@ -102,7 +103,19 @@ def test_ignored_cars():
     gone = [replace(car(1, 6.0), pct=-1.0)]
     s = replace(BASE, session_time=5.0, lap=6, lap_dist_pct=0.03, speed=LIMIT, on_pit_road=True)
     w = RejoinWatcher()
-    assert [e.kind for i in range(3) for e in w.update(replace(s, session_time=5 + i / 4), INFO, [car(0, 6.03, 3, True)] + gone, 0, LAP, EXIT, True)] == ["clear"]
+    assert [e.kind for i in range(3) for e in w.update(replace(s, session_time=5 + i / 4, on_pit_road=i < 2), INFO, [car(0, 6.03, 3, True)] + gone, 0, LAP, EXIT, True)] == ["clear"]
+
+
+@pytest.mark.parametrize("lane", [True, False])
+def test_nothing_is_said_while_the_speed_limit_applies(lane):
+    """Ansage erst nach der Zone mit dem Tempolimit, auch wenn die Ausfahrt gleich auf der Strecke liegt."""
+    w, said = RejoinWatcher(), []
+    for i in range(40):  # 10 s, die Zone endet nach 5 s
+        s = replace(BASE, session_time=i / 4, lap=6, lap_dist_pct=0.02 + i * 0.001, speed=LIMIT, on_pit_road=i < 20)
+        cars = [car(0, 6.02 + i * 0.001, 3, i < 20), car(1, 6.0 - 0.02 + i * 0.0025, 4)]
+        said += [(i, e.kind) for e in w.update(s, {**INFO, "approaching": lane and i >= 20}, cars, 0, LAP, EXIT, True)]
+        assert w.view is not None or i > 20
+    assert said[0] == (20, "car")
 
 
 def test_unknown_exit_is_judged_at_the_end_of_the_lane():
@@ -165,9 +178,10 @@ def test_live_session_announces_and_shows_it():
     live = LiveSession(info=SessionInfo(track="X", car="Y", track_length_m=LENGTH), engineer=engineer)
     live.race = True  # setzt sonst der LiveController
     for i in range(4):
-        live.process(replace(BASE, session_time=100 + i / 4, lap=6, lap_dist_pct=0.03 + i / 1000, speed=LIMIT, on_pit_road=True))
-        live.update_pit({**INFO, "exit_pct": EXIT})
+        assert not said
+        live.process(replace(BASE, session_time=100 + i / 4, lap=6, lap_dist_pct=0.03 + i / 1000, speed=LIMIT, on_pit_road=i < 3))
+        live.update_pit({**INFO, "exit_pct": EXIT, "approaching": i == 3})
         live.update_cars([car(0, 6.03 + i / 1000, 3, True), car(1, 6.0 + i / 400, 4)], 0)
-    live.update_pit({**INFO, "exit_pct": EXIT})
+    live.update_pit({**INFO, "exit_pct": EXIT, "approaching": True})
     assert len(said) == 1 and said[0].startswith("Achtung, Auto kommt") and "hinter dir platziert, P4" in said[0]
     assert live.snapshot()["pit"]["rejoin"]["role"] == "rival" and live.gaps.told == {1}
