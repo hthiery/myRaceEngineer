@@ -407,6 +407,24 @@ def test_talk_button_and_api(tmp_path, make):
         rt.close()
 
 
+def test_pressing_again_while_the_last_sentence_is_recognised(make):
+    listener, _, texts = make()
+    muted, sent = [], []
+    assert until(lambda: listener.state() == "ready")
+    worker, listener._on_talk = listener._worker, muted.append
+    worker.send = sent.append  # der Hörprozess antwortet erst, wenn der Test es sagt
+    answer = 'TEXT {"text": "wie viel sprit", "silent": false}'
+    listener.press()
+    listener.release()
+    listener.press()
+    listener._on_line(worker, answer)  # Antwort auf den ersten Satz
+    assert listener.state() == "listening" and texts == ["wie viel sprit"]
+    listener.release()
+    assert sent == ["START", "STOP", "START", "STOP"] and muted[-1] is False  # Mikrofon zu, Discord wieder an
+    listener._on_line(worker, answer)
+    assert listener.state() == "ready" and len(texts) == 2
+
+
 def test_voice_test_understands_but_does_nothing(tmp_path):
     rt = Runtime(SettingsStore(None), lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "sessions", tmp_path / "voices", record=False)
     try:
