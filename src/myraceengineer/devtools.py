@@ -25,8 +25,8 @@ from myraceengineer.buttons import ACTIONS, HOLD
 from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
 from myraceengineer.live import LiveSession, press
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
-from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
-from myraceengineer.understanding import Heard
+from myraceengineer.settings import DEFAULTS, MAX_PHRASES, SECRET_FIELDS, public_view
+from myraceengineer.understanding import INTENTS, Heard, content, understand, words
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
 
@@ -198,6 +198,7 @@ class DevTools:
         found: list[Heard] = []
 
         def ask(session: LiveSession) -> str:
+            session.phrases = self.runtime.store.get()["listen"]["phrases"]
             heard, answer = session.on_spoken(text)
             found.append(heard)
             return answer
@@ -206,6 +207,46 @@ class DevTools:
         answer = ask(current[0]) if current is not None else self._on_example(ask)
         heard = found[0]
         return {"ok": True, "text": answer, "example": current is None, "heard": {"kind": heard.kind, "intents": heard.intents, "confidence": round(heard.confidence, 2)}}
+
+    def speech(self) -> dict:
+        """Alle Spracheingaben in der Sprache der Ansagen: worauf sie reagieren und was der Benutzer ergänzt hat."""
+        settings, missing = self.runtime.store.get(), self.runtime.listener.missing
+        lang = settings["voice"]["lang"]
+        own = settings["listen"]["phrases"]
+
+        def phrase(text: str) -> dict:
+            return {"text": text, "missing": [w for w in words(text) if w in (missing or ())]}
+
+        return {"lang": lang, "checked": missing is not None, "own": own, "intents": [
+            {"intent": intent, "hints": [{"weight": weight, "phrases": [phrase(p) for p in phrases]} for weight, phrases in hints],
+             "own": [phrase(p) for p in own[lang].get(intent, [])]} for intent, hints in INTENTS[lang].items()]}
+
+    def phrase(self, intent: object, text: object, remove: bool) -> dict:
+        """Eigene Wendung ergänzen oder entfernen; sie gilt sofort."""
+        settings = self.runtime.store.get()
+        lang, phrases = settings["voice"]["lang"], settings["listen"]["phrases"]
+        if not isinstance(intent, str) or intent not in INTENTS[lang]:
+            raise DevError(f"Unbekannte Eingabe: {intent}")
+        own = phrases[lang].get(intent, [])
+        if remove:
+            if text not in own:
+                raise DevError("Diese Wendung gibt es nicht")
+            left = [p for p in own if p != text]
+            phrases[lang] = {k: v for k, v in {**phrases[lang], intent: left}.items() if v}
+            self.runtime.store.update({"listen": {"phrases": phrases}})
+            return {"ok": True}
+        text = " ".join(words(text)) if isinstance(text, str) else ""
+        if not content(text, lang) or len(text) > 60:
+            raise DevError("Text fehlt oder ist zu lang")
+        if len(own) >= MAX_PHRASES:
+            raise DevError(f"Höchstens {MAX_PHRASES} eigene je Eingabe")
+        before = understand(text, lang, phrases[lang])
+        if before.kind == "sure" and before.intents == (intent,):
+            raise DevError("Das versteht er schon")
+        phrases[lang] = {**phrases[lang], intent: [*own, text]}
+        self.runtime.store.update({"listen": {"phrases": phrases}})
+        after = understand(text, lang, phrases[lang])
+        return {"ok": True, "added": text, "others": [i for i in after.intents if i != intent]}
 
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
@@ -262,6 +303,8 @@ class DevTools:
             return self.simulate(body.get("event"), body.get("value"))
         if path == "/api/button":
             return self.button(body.get("action"))
+        if path == "/api/phrase":
+            return self.phrase(body.get("intent"), body.get("text"), body.get("remove") is True)
         if path == "/api/hear":
             return self.hear(body.get("text"))
         if path == "/api/demo":
@@ -322,6 +365,9 @@ class DevServer:
                 path = urlparse(self.path).path
                 if path == "/api/overview":
                     self._json(HTTPStatus.OK, tools.overview())
+                    return
+                if path == "/api/speech":
+                    self._json(HTTPStatus.OK, tools.speech())
                     return
                 name, ctype = STATIC.get(path, (None, ""))
                 if name is None and path.startswith("/barlow-") and path.endswith(".woff2") and "/" not in path[1:]:

@@ -31,6 +31,17 @@
     .btn.is-danger { background: #b3261e; border-color: #b3261e; color: #fff; }
     .dev-values .is-changed :is(th, td:first-of-type) { font-weight: 700; color: var(--text-primary); }
     #dev-callouts, #dev-own { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 0 32px; }
+    .dev-speech :is(th, td) { padding: 8px 20px 8px 0; white-space: normal; }
+    .dev-speech th:first-child { width: 24%; }
+    .dev-speech tbody th { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+    .dev-speech tbody th div { font-weight: 400; }
+    .dev-speech td:last-child { width: 24%; }
+    .dev-words { display: flex; flex-wrap: wrap; gap: 4px 6px; }
+    .dev-words span { padding: 1px 8px; border: 1px solid var(--grid); border-radius: 999px; font-size: 13px; }
+    .dev-words .is-weak { border-style: dashed; color: var(--text-secondary); }
+    .dev-words .is-missing { text-decoration: line-through; }
+    .dev-words .is-own { border-color: var(--accent); }
+    .dev-words button { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
     #dev-message { min-height: 1.5em; margin: 8px 24px 0; }
     #dev-panel-log pre { max-height: calc(100vh - 230px); }
   </style>
@@ -44,6 +55,7 @@
   <main>
     <div class="tabs settings-tabs dev-tabs" role="tablist" aria-label="Bereiche">
       <button type="button" class="tab" role="tab" id="dev-tab-callouts" aria-controls="dev-panel-callouts" data-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg>Ansagen</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-speech" aria-controls="dev-panel-speech" data-tab="speech"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg>Spracheingabe</button>
       <button type="button" class="tab" role="tab" id="dev-tab-alerts" aria-controls="dev-panel-alerts" data-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg>Warnband</button>
       <button type="button" class="tab" role="tab" id="dev-tab-demo" aria-controls="dev-panel-demo" data-tab="demo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg>Demo &amp; Fehler</button>
       <button type="button" class="tab" role="tab" id="dev-tab-state" aria-controls="dev-panel-state" data-tab="state"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-state"></use></svg>Zustand</button>
@@ -70,8 +82,27 @@
       </div><div>
       <h3>Frage an den Renningenieur</h3>
       <form class="row" id="dev-hear"><input type="text" maxlength="200" aria-label="Frage oder Befehl" placeholder="Reicht der Sprit noch?" required> <button class="btn">Fragen</button></form>
-      <p class="muted small" id="dev-heard" role="status">Frei formuliert und in der Sprache der Ansagen. Vorstufe der Spracheingabe, noch ohne Mikrofon.</p>
+      <p class="muted small" id="dev-heard" role="status">Frei formuliert und in der Sprache der Ansagen. Worauf er reagiert, steht unter „Spracheingabe“.</p>
       </div></div>
+    </section>
+    </div>
+    <div class="dev" role="tabpanel" id="dev-panel-speech" aria-labelledby="dev-tab-speech" hidden>
+    <section class="wide">
+      <h2>Eigene Wörter ergänzen</h2>
+      <form class="row" id="dev-phrase">
+        <input type="text" maxlength="60" aria-label="Wort oder Wendung" placeholder="Wort oder kurze Wendung, zum Beispiel: wie sieht es aus" required>
+        <select id="dev-phrase-intent" aria-label="Gehört zu"></select>
+        <button class="btn">Hinzufügen</button>
+        <button type="button" class="btn" id="dev-phrase-try">Probieren</button>
+        <button type="button" class="btn" id="dev-phrase-copy">Eigene kopieren</button>
+      </form>
+      <p class="muted small" id="dev-phrase-result" role="status">Gilt sofort, in der Sprache der Ansagen, und wird in den Einstellungen gespeichert.</p>
+      <p class="muted small" id="dev-last-heard"><span></span> <button type="button" class="btn" hidden>Ins Feld übernehmen</button></p>
+    </section>
+    <section class="wide">
+      <h2>Was er versteht</h2>
+      <p class="muted small" id="dev-speech-hint"></p>
+      <table class="dev-values dev-speech"><thead><tr><th scope="col">Eingabe</th><th scope="col">Reagiert auf</th><th scope="col">Eigene</th></tr></thead><tbody id="dev-speech"></tbody></table>
     </section>
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-alerts" aria-labelledby="dev-tab-alerts" hidden>

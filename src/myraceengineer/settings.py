@@ -18,6 +18,7 @@ from myraceengineer.files import write_text
 from myraceengineer.friends import slug
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
+from myraceengineer.understanding import INTENTS, content
 from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
 from myraceengineer.watchers.flags import OPTIONS as FLAG_OPTIONS
 
@@ -204,10 +205,12 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "team": "",  # mit diesem Team abgeglichen
 }
 
+MAX_PHRASES = 20  # eigene je Eingabe und Sprache
 DEFAULTS["listen"] = {  # Spracheingabe, siehe listening.py
     "enabled": False,
     "microphone": "",  # Kennung aus voice/microphone.py; leer = Standardmikrofon
     "tones": True,  # Signalton, sobald das Mikrofon offen ist und wenn nichts verstanden wurde
+    "phrases": {"de": {}, "en": {}},  # eigene Wörter und Wendungen je Absicht aus understanding.INTENTS, von der Entwickler-Seite
     "mute_discord": False,  # in Discord stumm, solange die Sprechtaste gehalten wird; braucht dort eine weitere Zustimmung
 }
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
@@ -515,6 +518,16 @@ def _check_listen(x: dict) -> None:
     _bools(x, "listen", ("enabled", "tones", "mute_discord"))
     if not isinstance(x["microphone"], str) or len(x["microphone"]) > 200 or not (x["microphone"] == "" or x["microphone"].isprintable()):
         raise SettingsError("listen.microphone: ungültiges Mikrofon")
+    phrases = x["phrases"]
+    if not isinstance(phrases, dict) or set(phrases) != set(INTENTS) or not all(isinstance(own, dict) for own in phrases.values()):
+        raise SettingsError("listen.phrases: für jede Sprache ein Objekt")
+    for lang, own in phrases.items():
+        for intent, items in own.items():
+            if intent not in INTENTS[lang]:
+                raise SettingsError(f"listen.phrases: unbekannte Eingabe {intent}")
+            if (not isinstance(items, list) or len(items) > MAX_PHRASES
+                    or not all(isinstance(p, str) and len(p) <= 60 and p.isprintable() and content(p, lang) for p in items)):
+                raise SettingsError(f"listen.phrases: höchstens {MAX_PHRASES} Wendungen mit bis zu 60 Zeichen")
 
 
 def _check_discord(d: dict) -> None:

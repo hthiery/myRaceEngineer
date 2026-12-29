@@ -236,8 +236,9 @@ class Runtime:
         if controller is not None:
             heard, answer = controller.on_spoken(text)
         else:
-            voice = self.store.get()["voice"]
-            heard, answer = understand(text, voice["lang"]), ""
+            settings = self.store.get()
+            voice = settings["voice"]
+            heard, answer = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]]), ""
             if heard.kind == "sure" and heard.intents == ("clock",):
                 now = time.localtime()
                 answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"])

@@ -2,8 +2,8 @@
 
 Läuft getrennt von der App, damit die Erkennung die Telemetrie nicht bremst. Das Mikrofon ist nur zwischen START und STOP
 offen; die Aufnahme bleibt im Arbeitsspeicher und wird nach der Erkennung verworfen.
-Aufruf: python -m myraceengineer.voice.listen_worker MODELL SPRACHE [MIKROFON]
-Eingabe je Zeile: START, STOP. Ausgabe je Zeile: READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent"}, ERROR Grund.
+Aufruf: python -m myraceengineer.voice.listen_worker MODELL SPRACHE [MIKROFON [WÖRTER]], WÖRTER = weitere als JSON-Liste
+Eingabe je Zeile: START, STOP. Ausgabe je Zeile: MISSING [Wörter, die das Modell nicht kennt], READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent"}, ERROR Grund.
 """
 
 from __future__ import annotations
@@ -61,12 +61,14 @@ def louder(sound: array[int]) -> array[int]:
     return sound if gain <= 1 else array("h", (int(x * gain) for x in sound))
 
 
-def make_recognizer(model_path: str, lang: str) -> Callable[[bytes], str]:
+def make_recognizer(model_path: str, lang: str, extra: Iterable[str] = (), report: Callable[[list[str]], None] = lambda missing: None) -> Callable[[bytes], str]:
     import vosk
 
     vosk.SetLogLevel(-1)
     model = vosk.Model(model_path)
-    known = [word for word in vocabulary(lang) if model.vosk_model_find_word(word) >= 0]
+    wanted = sorted({*vocabulary(lang), *extra})
+    known = [word for word in wanted if model.vosk_model_find_word(word) >= 0]
+    report([word for word in wanted if word not in known])
     grammar = json.dumps([" ".join(known), UNKNOWN], ensure_ascii=False)
 
     def recognize(sound: bytes) -> str:
@@ -116,7 +118,8 @@ def main() -> None:
             sys.stdout.buffer.write((line + "\n").encode("utf-8"))
             sys.stdout.buffer.flush()
 
-    recognize = make_recognizer(model_path, lang)
+    extra = json.loads(sys.argv[4]) if len(sys.argv) > 4 else []
+    recognize = make_recognizer(model_path, lang, extra, lambda missing: out("MISSING " + json.dumps(missing)))
     out("READY")
     serve((raw.decode("utf-8", "replace") for raw in iter(sys.stdin.buffer.readline, b"")), out, recognize, lambda: open_microphone(device))
 
