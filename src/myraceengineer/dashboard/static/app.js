@@ -3631,7 +3631,11 @@ function waitForKey(ms) {
   let stop;
   const promise = new Promise((resolve) => {
     const onKey = (e) => {
-      if (e.key === "Escape") stop();
+      if (e.key === "Escape") {
+        e.stopPropagation();  // sonst ist das Anlernen schon vorbei und Esc verlässt auch noch die Einstellungen
+        stop();
+        return;
+      }
       const binding = keyBinding(e);
       if (!binding || e.repeat) return;
       e.preventDefault();
@@ -3656,7 +3660,10 @@ async function learnButton(action) {
   try {
     const noWheel = new Promise(() => {}); // kein Lenkrad: weiter auf die Taste warten
     const first = await Promise.race([key.promise, wheel.catch((err) => (err.status === 422 ? noWheel : Promise.reject(err)))]);
-    if (first === null) throw new Error(t("ask.nothing"));
+    if (first === null) {
+      sendJSON("/api/button/learn", "POST", { cancel: true }).catch(() => {});
+      throw new Error(t("ask.nothing"));
+    }
     if (typeof first !== "string") return first;
     await sendJSON("/api/button/learn", "POST", { cancel: true });
     await wheel.catch(() => {});
