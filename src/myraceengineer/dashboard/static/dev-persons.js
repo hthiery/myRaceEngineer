@@ -1,0 +1,142 @@
+// Personentest der Spracheingabe. Der Ablauf liegt im Server; diese Seite fragt ihn ab und hält ihn damit am Leben.
+import { INTENTS } from "/dev.js";
+
+const $ = (id) => document.getElementById(id);
+const HOW = { read: "Lies vor:", word: "Sag nur dieses Wort:", free: "Frag mit deinen eigenen Worten:", nothing: "Lies vor (darf nichts auslösen):" };
+const RESULT = { ok: "✓ Verstanden", asked: "Er würde nachfragen", wrong: "Falsch verstanden", unknown: "Nicht verstanden", silent: "Nichts gehört. Noch einmal, und die Taste bis zum Ende halten" };
+let run = null, seen = "", advance = 0, held = false, timer = 0, shown = "", chain = Promise.resolve();
+
+const visible = () => !$("dev-panel-persons").hidden;
+const cell = (text, tag = "td") => Object.assign(document.createElement(tag), { textContent: text });
+
+function say(text) {
+  $("persons-state").textContent = text;
+  if (run) $("persons-result").textContent = text;
+}
+
+/** Nacheinander, damit Loslassen nie vor dem Drücken ankommt. */
+function act(action, more = {}) {
+  clearTimeout(advance);
+  chain = chain.then(async () => {
+    const res = await fetch("/api/persons", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...more }) });
+    say(res.ok ? "" : (await res.json()).error);
+    if (action !== "press") await load();
+    return res.ok;
+  }).catch(() => say("Keine Verbindung zur App"));
+  return chain;
+}
+
+function showRun(state) {
+  const key = `${run.index}:${run.attempts.length}:${run.attempts.at(-1)?.discarded}`, last = run.attempts.at(-1);
+  $("persons-step").textContent = `${run.person}: Aufgabe ${run.index + 1} von ${run.of}${run.audio ? ", Ton wird gespeichert" : ""}`;
+  $("persons-progress").max = run.of;
+  $("persons-progress").value = run.index + 1;
+  $("persons-how").textContent = HOW[run.kind];
+  $("persons-text").textContent = run.text;
+  $("persons-back").disabled = run.index === 0;
+  $("persons-discard").disabled = !last || last.discarded;
+  $("persons-talk").classList.toggle("is-active", state === "listening");
+  $("persons-next").textContent = run.index + 1 < run.of ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
+  if (key === seen) return;
+  const spoken = seen.startsWith(`${run.index}:`);
+  seen = key;
+  $("persons-result").textContent = !last ? "" : last.discarded ? "Zählt nicht. Noch einmal bitte" : `${last.text ? `„${last.text}“ → ` : ""}${RESULT[last.outcome]}`;
+  if (spoken && last && !last.discarded && last.outcome === "ok") advance = setTimeout(next, 1000);
+}
+
+const rate = ([right, of] = [0, 0]) => (of ? `${right} von ${of}` : "–");
+function showResults(data) {
+  const text = JSON.stringify([data.runs, data.problems]);
+  $("persons-results").hidden = !data.runs.length;
+  if (text === shown) return;
+  shown = text;
+  $("persons-runs").replaceChildren(...data.runs.map((r) => {
+    const row = document.createElement("tr"), tools = cell(""), save = Object.assign(document.createElement("a"), { className: "link", textContent: "Exportieren", href: `/api/persons/export?id=${r.id}`, download: `${r.id}.zip` });
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-quiet", textContent: "Löschen" });
+    remove.addEventListener("click", () => {
+      if (remove.classList.contains("is-danger")) return act("delete", { id: r.id, confirm: true });
+      remove.classList.add("is-danger");
+      remove.textContent = "Wirklich löschen?";
+      setTimeout(() => { remove.classList.remove("is-danger"); remove.textContent = "Löschen"; }, 4000);
+    });
+    tools.append(save, " ", remove);
+    row.append(cell(r.person, "th"), cell(new Date(r.started * 1000).toLocaleString("de", { dateStyle: "short", timeStyle: "short" })),
+      cell(`${r.right} von ${r.done}${r.done < r.of ? ` (${r.of - r.done} offen)` : ""}`), ...["read", "word", "free", "nothing"].map((k) => cell(rate(r.score[k]))), cell(r.audio ? "ja" : "nein"), tools);
+    return row;
+  }));
+  $("persons-problems").replaceChildren(...data.problems.map((p) => {
+    const row = document.createElement("tr"), heard = cell("");
+    heard.append(...p.failed.map((f) => cell(`${f.person}: ${f.heard ? `„${f.heard}“` : "nichts Bekanntes"} (${RESULT[f.outcome]})`, "div")));
+    row.append(cell(`${p.text}${p.intent ? ` → ${INTENTS[p.intent]}` : ""}`, "th"), heard, cell(`${p.failed.length} von ${p.of}`));
+    return row;
+  }));
+}
+
+async function load() {
+  clearTimeout(timer);
+  if (!run && !visible()) {
+    timer = setTimeout(load, 500);
+    return;
+  }
+  const data = await fetch("/api/persons").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (data) {
+    run = data.running;
+    $("persons-setup").hidden = !!run;
+    $("persons-run").hidden = !run;
+    if (run) {
+      $("persons-results").hidden = true;
+      showRun(data.state);
+      if (data.error) $("persons-result").textContent = data.error;
+    } else {
+      seen = "";
+      showResults(data);
+    }
+  }
+  clearTimeout(timer);
+  timer = setTimeout(load, run ? 300 : 3000);
+}
+
+function next() {
+  if (!run) return;
+  if (run.index + 1 < run.of) act("go", { index: run.index + 1 });
+  else act("stop");
+}
+function press() {
+  if (held || !run) return;
+  held = true;
+  act("press");
+}
+function release() {
+  if (!held) return;
+  held = false;
+  act("release");
+}
+
+$("persons-start").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const [person, audio] = e.target.elements;
+  act("start", { person: person.value.trim(), audio: audio.checked }).then((ok) => {
+    if (!ok) return;
+    e.target.reset();  // die Zustimmung gilt nur für diese Person
+    document.activeElement?.blur();
+  });
+});
+$("persons-talk").addEventListener("pointerdown", (e) => { e.preventDefault(); press(); });
+for (const event of ["pointerup", "pointercancel", "blur"]) window.addEventListener(event, release);
+$("persons-next").addEventListener("click", next);
+$("persons-back").addEventListener("click", () => act("go", { index: run.index - 1 }));
+$("persons-discard").addEventListener("click", () => act("discard"));
+$("persons-stop").addEventListener("click", () => act("stop"));
+document.addEventListener("keydown", (e) => {
+  if (!run || !visible() || e.target.role === "tab") return;
+  if (e.key === " ") {
+    e.preventDefault();
+    if (!e.repeat) press();
+  } else if (e.key === "Enter" && !e.repeat && e.target.tagName !== "BUTTON") next();
+});
+document.addEventListener("keyup", (e) => {
+  if (e.key !== " " || !run || !visible()) return;
+  e.preventDefault();
+  release();
+});
+load();

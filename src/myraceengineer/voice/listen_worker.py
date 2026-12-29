@@ -1,9 +1,9 @@
 """Hörprozess: nimmt auf, solange die Sprechtaste gehalten wird, und macht mit Vosk Text daraus.
 
 Läuft getrennt von der App, damit die Erkennung die Telemetrie nicht bremst. Das Mikrofon ist nur zwischen START und STOP
-offen; die Aufnahme bleibt im Arbeitsspeicher und wird nach der Erkennung verworfen.
+offen; die Aufnahme bleibt im Arbeitsspeicher und wird nach der Erkennung verworfen, außer STOP nennt eine Datei (Personentest).
 Aufruf: python -m myraceengineer.voice.listen_worker MODELL SPRACHE [MIKROFON [WÖRTER]], WÖRTER = weitere als JSON-Liste
-Eingabe je Zeile: START, STOP. Ausgabe je Zeile: MISSING [Wörter, die das Modell nicht kennt], READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent"}, ERROR Grund.
+Eingabe je Zeile: START, STOP [WAV-Datei]. Ausgabe je Zeile: MISSING [Wörter, die das Modell nicht kennt], READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent"}, ERROR Grund.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import signal
 import sys
 import threading
 import time
+import wave
 from array import array
 from collections.abc import Callable, Iterable
 
@@ -88,11 +89,22 @@ def result(sound: array[int], recognize: Callable[[bytes], str]) -> dict[str, ob
     return {"text": " ".join(w for w in heard if w != UNKNOWN), "silent": not heard}
 
 
+def save(sound: array[int], path: str) -> None:
+    try:
+        with wave.open(path, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(RATE)
+            out.writeframes(sound.tobytes())
+    except OSError:
+        pass  # dann fehlt nur die Aufnahme, erkannt wird trotzdem
+
+
 def serve(commands: Iterable[str], out: Callable[[str], None], recognize: Callable[[bytes], str], open_mic: Callable[[], Microphone]) -> None:
     recording: Recording | None = None
     try:
         for line in commands:
-            command = line.strip()
+            command, _, path = line.strip().partition(" ")
             if command == "START" and recording is None:
                 try:
                     recording = Recording(open_mic(), lambda: out("OPEN"))
@@ -101,6 +113,8 @@ def serve(commands: Iterable[str], out: Callable[[str], None], recognize: Callab
             elif command == "STOP" and recording is not None:
                 time.sleep(TAIL_S)
                 sound, recording = recording.finish(), None
+                if path and sound:
+                    save(sound, path)
                 out("TEXT " + json.dumps(result(sound, recognize)))
     finally:
         if recording is not None:  # die App ist weg: Mikrofon schließen

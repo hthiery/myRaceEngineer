@@ -17,7 +17,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
 from importlib import resources
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
@@ -33,7 +33,7 @@ from myraceengineer.webserver import WebServer
 
 HOST = "127.0.0.1"
 STARTED = time.time()
-STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
@@ -231,6 +231,27 @@ class DevTools:
         added, others = learn(store, intent, text)
         return {"ok": True, "added": added, "others": others}
 
+    def persons(self, action: object, body: dict) -> dict:
+        """Personentest der Spracheingabe steuern."""
+        test = self.runtime.persons
+        if action == "start":
+            test.start(body.get("person"), body.get("audio") is True)
+        elif action == "go":
+            test.go(body.get("index"))
+        elif action == "press":
+            test.press()
+        elif action == "release":
+            test.release()
+        elif action == "discard":
+            test.discard()
+        elif action == "stop":
+            test.stop()
+        elif action == "delete":
+            test.delete(body.get("id"), body.get("confirm") is True)
+        else:
+            raise DevError(f"Unbekannte Aktion: {action}")
+        return {"ok": True}
+
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
             if scenario != FULL_RACE and scenario not in list(SCENARIOS):
@@ -288,6 +309,8 @@ class DevTools:
             return self.button(body.get("action"))
         if path == "/api/phrase":
             return self.phrase(body.get("intent"), body.get("text"), body.get("remove") is True)
+        if path == "/api/persons":
+            return self.persons(body.get("action"), body)
         if path == "/api/hear":
             return self.hear(body.get("text"))
         if path == "/api/demo":
@@ -352,6 +375,15 @@ class DevServer:
                 if path == "/api/speech":
                     self._json(HTTPStatus.OK, tools.speech())
                     return
+                if path == "/api/persons":
+                    self._json(HTTPStatus.OK, tools.runtime.persons.status())
+                    return
+                if path == "/api/persons/export":
+                    try:
+                        self._send(HTTPStatus.OK, tools.runtime.persons.export(parse_qs(urlparse(self.path).query).get("id", [""])[0]), "application/zip")
+                    except ValueError as exc:
+                        self._json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                    return
                 name, ctype = STATIC.get(path, (None, ""))
                 if name is None and path.startswith("/barlow-") and path.endswith(".woff2") and "/" not in path[1:]:
                     name, ctype = path[1:], "font/woff2"
@@ -386,7 +418,7 @@ class DevServer:
 
             def _send(self, status: HTTPStatus, body: bytes, ctype: str) -> None:
                 self.send_response(status)
-                self.send_header("Content-Type", ctype if ctype == "font/woff2" else f"{ctype}; charset=utf-8")
+                self.send_header("Content-Type", ctype if ctype in ("font/woff2", "application/zip") else f"{ctype}; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")

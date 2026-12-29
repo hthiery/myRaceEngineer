@@ -42,6 +42,12 @@
     .dev-words .is-missing { text-decoration: line-through; }
     .dev-words .is-own { border-color: var(--accent); }
     .dev-words button { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    #persons-text { margin: 4px 0 12px; font-size: 32px; font-weight: 700; }
+    #persons-how, #persons-step { margin: 12px 0 0; }
+    #persons-progress { width: 100%; }
+    #persons-result { min-height: 1.6em; font-size: 18px; }
+    #persons-talk { min-height: 56px; touch-action: none; user-select: none; }
+    #persons-start input[type=text] { flex: 0 1 260px; }
     #dev-message { min-height: 1.5em; margin: 8px 24px 0; }
     #dev-panel-log pre { max-height: calc(100vh - 230px); }
   </style>
@@ -56,6 +62,7 @@
     <div class="tabs settings-tabs dev-tabs" role="tablist" aria-label="Bereiche">
       <button type="button" class="tab" role="tab" id="dev-tab-callouts" aria-controls="dev-panel-callouts" data-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg>Ansagen</button>
       <button type="button" class="tab" role="tab" id="dev-tab-speech" aria-controls="dev-panel-speech" data-tab="speech"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg>Spracheingabe</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-persons" aria-controls="dev-panel-persons" data-tab="persons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg>Personentest</button>
       <button type="button" class="tab" role="tab" id="dev-tab-alerts" aria-controls="dev-panel-alerts" data-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg>Warnband</button>
       <button type="button" class="tab" role="tab" id="dev-tab-demo" aria-controls="dev-panel-demo" data-tab="demo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg>Demo &amp; Fehler</button>
       <button type="button" class="tab" role="tab" id="dev-tab-state" aria-controls="dev-panel-state" data-tab="state"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-state"></use></svg>Zustand</button>
@@ -103,6 +110,42 @@
       <h2>Was er versteht</h2>
       <p class="muted small" id="dev-speech-hint"></p>
       <table class="dev-values dev-speech"><thead><tr><th scope="col">Eingabe</th><th scope="col">Reagiert auf</th><th scope="col">Eigene</th></tr></thead><tbody id="dev-speech"></tbody></table>
+    </section>
+    </div>
+    <div class="dev" role="tabpanel" id="dev-panel-persons" aria-labelledby="dev-tab-persons" hidden>
+    <section class="wide" id="persons-setup">
+      <h2>Personentest</h2>
+      <p class="muted small">Jede Person spricht dieselben Aufgaben, in der Sprache der Ansagen. Das Protokoll zeigt, was ankam. Dabei wird nichts ausgeführt, und eigene Wörter zählen nicht mit. Alles bleibt auf diesem Rechner.</p>
+      <form class="row" id="persons-start">
+        <input type="text" maxlength="12" pattern="[A-Za-z0-9\-]+" aria-label="Kürzel" placeholder="Kürzel, zum Beispiel P1" title="Buchstaben, Ziffern und Bindestriche" autocomplete="off" required>
+        <label class="check"><input type="checkbox"> Tonaufnahmen speichern, die Person ist einverstanden</label>
+        <button class="btn">Test starten</button>
+      </form>
+      <p id="persons-state" role="status"></p>
+    </section>
+    <section class="wide" id="persons-run" hidden>
+      <p class="muted" id="persons-step"></p>
+      <progress id="persons-progress" value="0"></progress>
+      <p id="persons-how"></p>
+      <p id="persons-text"></p>
+      <p id="persons-result" role="status"></p>
+      <div class="row">
+        <button type="button" class="btn" id="persons-talk">Halten und sprechen (Leertaste)</button>
+        <button type="button" class="btn" id="persons-next">Weiter (Eingabetaste)</button>
+        <button type="button" class="btn btn-quiet" id="persons-back">Zurück</button>
+        <button type="button" class="btn btn-quiet" id="persons-discard">Verlesen, zählt nicht</button>
+        <button type="button" class="btn btn-quiet" id="persons-stop">Beenden</button>
+      </div>
+    </section>
+    <section class="wide" id="persons-results" hidden>
+      <h2>Ergebnisse</h2>
+      <div class="table-wrap"><table class="dev-values dev-storage">
+        <thead><tr><th scope="col">Person</th><th scope="col">Wann</th><th scope="col">Richtig</th><th scope="col">Vorlesen</th><th scope="col">Wörter</th><th scope="col">Frei gefragt</th><th scope="col">Nichts auslösen</th><th scope="col">Ton</th><th></th></tr></thead>
+        <tbody id="persons-runs"></tbody></table></div>
+      <h3>Was nicht geklappt hat</h3>
+      <div class="table-wrap"><table class="dev-values dev-speech">
+        <thead><tr><th scope="col">Aufgabe</th><th scope="col">Gehört</th><th scope="col">Bei</th></tr></thead>
+        <tbody id="persons-problems"></tbody></table></div>
     </section>
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-alerts" aria-labelledby="dev-tab-alerts" hidden>
@@ -168,5 +211,6 @@
     </div>
   </main>
   <script type="module" src="/dev.js"></script>
+  <script type="module" src="/dev-persons.js"></script>
 </body>
 </html>
