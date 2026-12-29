@@ -1822,8 +1822,9 @@ function field(name) { return form.elements.namedItem(name); }
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
 const integrationTabs = [...document.querySelectorAll("[data-integration-tab]")];
 const teamTabs = [...document.querySelectorAll("[data-team-tab]")];
-const SUB_TABS = { integrations: integrationTabs, team: teamTabs };  // Reiter mit eigenen Unterreitern
-const tabName = (tab) => tab.dataset.settingsTab ?? tab.dataset.integrationTab ?? tab.dataset.teamTab;
+const calloutTabs = [...document.querySelectorAll("[data-callout-tab]")];
+const SUB_TABS = { callouts: calloutTabs, integrations: integrationTabs, team: teamTabs };  // Reiter mit eigenen Unterreitern
+const tabName = (tab) => tab.dataset.settingsTab ?? tab.dataset.calloutTab ?? tab.dataset.integrationTab ?? tab.dataset.teamTab;
 
 function selectTab(tabs, tab) {
   for (const x of tabs) {
@@ -1834,7 +1835,7 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
-const MOVED_TABS = { reference: "garage61", corners: "callouts", alerts: "dashboard" };  // alte Adressen
+const MOVED_TABS = { reference: "garage61", alerts: "dashboard" };  // alte Adressen
 
 /** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
  *  und ungespeicherte Eingaben gingen verloren. */
@@ -1852,7 +1853,7 @@ function showSettingsTab(name, focus = false) {
   if (inside === integrationTabs) loadIracing();
   if (focus) (wanted || tab).focus();
 }
-for (const tabs of [settingsTabs, integrationTabs, teamTabs]) {
+for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
   for (const tab of tabs) {
     tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
     tab.addEventListener("keydown", (e) => {
@@ -3136,8 +3137,8 @@ document.getElementById("dc-clear").addEventListener("click", async () => {
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
 form.addEventListener("invalid", () => {
-  const { integrationPanel, teamPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
-  showSettingsTab(integrationPanel || teamPanel || settingsPanel);
+  const { calloutPanel, integrationPanel, teamPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-callout-panel], [data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
+  showSettingsTab(calloutPanel || integrationPanel || teamPanel || settingsPanel);
 }, true);
 form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
 form.addEventListener("input", (e) => {

@@ -533,10 +533,10 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .card h2::before { content: ""; flex: none; width: 4px; height: 1.1em; border-radius: 2px; background: var(--hue); }
 #g61-card { --hue: var(--hue-teal); }
 #view-setup .card { --hue: var(--hue-teal); }
-.settings fieldset:nth-of-type(2) { --hue: var(--hue-violet); }
-.settings fieldset:nth-of-type(3) { --hue: var(--hue-teal); }
-.settings fieldset:nth-of-type(4) { --hue: var(--hue-amber); }
-.settings fieldset:nth-of-type(5) { --hue: var(--hue-pink); }
+.settings fieldset fieldset:nth-of-type(2) { --hue: var(--hue-violet); }
+.settings fieldset fieldset:nth-of-type(3) { --hue: var(--hue-teal); }
+.settings fieldset fieldset:nth-of-type(4) { --hue: var(--hue-amber); }
+.settings fieldset fieldset:nth-of-type(5) { --hue: var(--hue-pink); }
 tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); }
 .btn { border-radius: 8px; transition: background 0.15s; }
 #view-analysis .tile:nth-child(5n+2) { --hue: var(--hue-violet); }
@@ -1137,4 +1137,5 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .stint-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 :is(#sp-note, #sp-shared):empty { display: none; }
 @media (min-width: 1240px) { #set-panel-stints .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-height: 800px) { #set-panel-options .card { padding-block: 9px; } }  /* darüber stehen noch die Unterreiter */
 @media (max-height: 800px) { #sp-drivers { max-height: 14vh; } .stint-table { max-height: 21vh; } }  /* über dem Stintplan steht noch die Zeile mit dem Team */
