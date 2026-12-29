@@ -95,8 +95,6 @@ class NeighbourCallouts(Announcer):
                 name=spoken_name(g["name"]), amount=speak_amount(g["gap"], self.lang))
         else:  # im Rennen kann der Nachbar auch nur ausgestiegen sein
             text = t[f"unseen_{key}" if race and not (key == "ahead" and source["position"] == 1) else f"nobody_{key}"]
-        if source is not None and source.get("position"):
-            text = t["gap_pos"].format(p=source["position"]) + " " + text
         self._say(text, PRIO_LAP, "gap", answer=True)
         return text
 

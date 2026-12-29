@@ -260,15 +260,15 @@ def test_ask_for_one_neighbour(mode):
     eng.configure(callouts=set())  # der Knopf geht auch ohne die automatische Ansage
     r = best_lap_ranking(FIELD)
     practice = {"race": False, "position": None, "ahead": None, "behind": None}
-    assert eng.ask_neighbour("ahead", practice, r) == "P3. Vor dir Müller, 3 Zehntel schneller."
-    assert eng.ask_neighbour("behind", None, r) == "P3. Hinter dir Schmidt, 1,4 Sekunden langsamer."
+    assert eng.ask_neighbour("ahead", practice, r) == "Vor dir Müller, 3 Zehntel schneller."
+    assert eng.ask_neighbour("behind", None, r) == "Hinter dir Schmidt, 1,4 Sekunden langsamer."
     assert eng.ask_neighbour("ahead", None, None) == "Dazu fehlt mir noch eine Rundenzeit von dir."
-    assert eng.ask_neighbour("behind", None, best_lap_ranking(FIELD[:2])) == "P2. Hinter dir ist niemand."
+    assert eng.ask_neighbour("behind", None, best_lap_ranking(FIELD[:2])) == "Hinter dir ist niemand."
     ahead = {"gap": 1.23, "laps": 0, "trend": -0.3, "number": "1", "name": "Max Müller2", "position": 3}
     race = {"race": True, "position": 4, "ahead": ahead, "behind": None}
-    assert eng.ask_neighbour("ahead", race, r) == "P4. Vorne Müller 1,2, 3 Zehntel aufgeholt."
-    assert eng.ask_neighbour("behind", race, r) == "P4. Hinter dir sehe ich niemanden."
-    assert eng.ask_neighbour("ahead", {**race, "position": 1, "ahead": None}, r) == "P1. Vor dir ist niemand."
+    assert eng.ask_neighbour("ahead", race, r) == "Vorne Müller 1,2, 3 Zehntel aufgeholt."
+    assert eng.ask_neighbour("behind", race, r) == "Hinter dir sehe ich niemanden."
+    assert eng.ask_neighbour("ahead", {**race, "position": 1, "ahead": None}, r) == "Vor dir ist niemand."
     assert len(said) == 7
 
 
