@@ -32,7 +32,7 @@ from myraceengineer.settings import SettingsStore
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import SMALL_TALK, understand
+from myraceengineer.understanding import SMALL_TALK, Heard, understand
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
@@ -233,23 +233,32 @@ class Runtime:
             self.listener.release()
 
     def _on_spoken(self, text: str) -> dict:
-        """Erkannter Text der Spracheingabe; ohne Session gibt es nur die Uhrzeit und den geplanten Rennstart, sonst zeigt das Dashboard, was verstanden wurde."""
+        """Erkannter Text der Spracheingabe: verstehen und antworten, im Probebetrieb nur verstehen."""
         controller, trial, settings = self.controller, self.listener.trial, self.store.get()
         if controller is not None and not trial:
             heard, answer = controller.on_spoken(text)
         else:
             voice = settings["voice"]
-            heard, answer = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]]), ""
-            if not trial and heard.kind == "sure" and heard.intents in (("clock",), ("start",)):
-                now, plan = time.localtime(), settings["stints"]
-                answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"]) if heard.intents == ("clock",) else speak_start(planned_clock(plan) if plan["enabled"] else None, voice["lang"])
-                if voice["enabled"]:
-                    self.voice_test(answer)
-            if not trial and heard.kind == "sure" and heard.intents[0] in SMALL_TALK:
-                answer = speak_small_talk(heard.intents[0], voice["engineer_name"], voice["lang"])
-                if voice["enabled"]:
-                    self.voice_test(answer)
+            heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]])
+            answer = "" if trial else self._answer_idle(heard, settings)
+            if answer and voice["enabled"]:
+                self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
+
+    def _answer_idle(self, heard: Heard, settings: dict) -> str:
+        """Antwort ohne Session: Uhrzeit, geplanter Rennstart und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""
+        lang, plan = settings["voice"]["lang"], settings["stints"]
+        if heard.kind not in ("sure", "ask"):
+            return ""
+        intent = heard.intents[0] if heard.kind == "sure" else ""
+        if intent == "clock":
+            now = time.localtime()
+            return speak_clock(now.tm_hour, now.tm_min, lang)
+        if intent == "start" and plan["enabled"] and (planned := planned_clock(plan)) is not None:
+            return speak_start(planned, lang)
+        if intent in SMALL_TALK:
+            return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
+        return TEXT[lang]["hear_not_yet" if intent == "pit" else "ans_no_session"]
 
     def _ask_corner(self) -> str | None:
         controller = self.controller
