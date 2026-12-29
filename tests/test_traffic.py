@@ -2,6 +2,7 @@
 
 import json
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -11,7 +12,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
-from myraceengineer.watchers.gaps import CarState, GapTracker, Traffic
+from myraceengineer.watchers.gaps import CarState, GapTracker, SlowFilter, Traffic
 
 LAP = 100.0
 
@@ -146,3 +147,41 @@ def test_settings(tmp_path):
     assert SettingsStore(path).get()["callouts"]["race"] == ["laps"]  # abgewählt bleibt abgewählt
     with pytest.raises(SettingsError):
         validate({"engineer": {"traffic_gap": 11}})
+
+
+def passing(times, slow_from, slow_to, until=60.0):
+    """Autos, die von 3 s hinter dir bis zum Vorbeifahren nah sind; liefert, wann eines angesagt wird."""
+    f, said = SlowFilter(), []
+    for i in range(int(until * 4)):
+        now = i / 4
+        new = [("behind", Traffic(int(at), "1", "F", 2.9, "faster_class", 0)) for at in times if at == now]
+        near = any(at <= now < at + 1.5 for at in times)
+        said += [now for _ in f.update(now, slow_from <= now < slow_to, new, near)]
+    return said
+
+
+def test_only_the_first_of_a_group_after_a_crash():
+    # Unfall vom 28.12.2026: sieben Ansagen in 15 s, während du mit 25 km/h an die Seite rolltest
+    crash = [8.0, 12.0, 13.0, 14.0, 15.0, 16.0, 23.0]
+    assert passing(crash, 6.0, 40.0) == [8.0, 23.0]
+    assert passing(crash, 0.0, 0.0) == crash  # in voller Fahrt kommt jedes
+    assert passing([8.0, 12.0, 13.0, 30.0, 32.0], 6.0, 14.0) == [8.0, 30.0, 32.0]  # wieder unterwegs: wie immer
+
+
+def test_slow_filter_ahead_and_next_session():
+    f, car_ahead = SlowFilter(), ("ahead", Traffic(1, "1", "F", 2.0, "lapped", 1))
+    assert f.update(1000.0, True, [car_ahead], False) == []  # wer steht, holt niemanden ein
+    assert f.update(3.0, False, [car_ahead], False) == [car_ahead]
+
+
+@pytest.mark.parametrize("speed, expected", [(60.0, 2), (5.0, 1)])
+def test_live_session_thins_out_the_callouts(speed, expected):
+    said = []
+    live = LiveSession(info=SimulatedSource().session_info(), engineer=RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), lang="de", callouts=["traffic"]))
+    live.race, live._gap_lap_time = True, lambda: LAP
+    base = replace(next(SimulatedSource().samples()), speed=speed, on_pit_road=False)
+    for i in range(12):
+        live.process(replace(base, session_time=1000 + i / 4, lap=1 if i < 2 else 5, lap_dist_pct=0.5))
+        others = [car(1, 6.48, 1)] + ([car(2, 6.49, 2)] if i > 6 else [])
+        live.update_cars([car(0, 1.5 if i < 2 else 5.5)] + (others if i >= 2 else []), 0)
+    assert len(said) == expected and all("Blaue Flagge" in t for t in said)
