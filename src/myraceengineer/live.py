@@ -17,7 +17,7 @@ from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import Dialog, Heard
+from myraceengineer.understanding import SMALL_TALK, Dialog, Heard
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
@@ -537,6 +537,8 @@ class LiveSession:
             shown = {kind for kind, _ in damage or ()} | ({"repair", "repair_opt"} if pit.get("in_stall") else set())
             repair, optional = (pit.get(kind) or 0.0 if kind in shown else 0.0 for kind in ("repair", "repair_opt"))
             return engineer.answer_damage(damage, repair, optional)
+        if intent in SMALL_TALK:
+            return engineer.reply(f"ans_{intent}")
         if intent == "repeat":
             return engineer.repeat_last()
         if intent == "incidents":

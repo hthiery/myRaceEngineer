@@ -26,6 +26,8 @@ SAID = {
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
         "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?"],
+        "food": ["Was hast du gegessen?", "Was hast du heute gegessen?"],
+        "everything": ["Was ist die Antwort auf alles?", "Antwort auf alles"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen", "Regenreifen bitte"],
@@ -44,6 +46,8 @@ SAID = {
         "repeat": ["Say again", "Can you repeat that?", "What did you say?"],
         "incidents": ["How many incidents do we have?", "How many x do I have?"],
         "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?", "How are the track conditions?"],
+        "food": ["What did you eat?"],
+        "everything": ["What is the answer to everything?"],
         "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
         "quiet_off": ["You can talk again", "End radio silence"],
         "pit": ["Change the tyres", "Don't refuel", "No repairs"],
@@ -201,3 +205,10 @@ def test_sentences_of_the_voice_test_are_understood(lang):
     for intent, text in SENTENCES[lang]:
         heard = understand(text, lang)
         assert (heard.kind, heard.intents) == ("sure", (intent,)), text
+
+
+def test_small_talk():
+    live, _ = session()
+    assert live.on_spoken("Was hast du gegessen?")[1] == "Currywurst mit Pommes, aber ist jetzt irrelevant."
+    assert live.on_spoken("Was ist die Antwort auf alles?")[1] == "42"
+    assert understand("Was hast du gesagt?", "de").intents == ("repeat",)

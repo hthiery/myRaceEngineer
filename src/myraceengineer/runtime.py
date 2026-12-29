@@ -32,7 +32,7 @@ from myraceengineer.settings import SettingsStore
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import understand
+from myraceengineer.understanding import SMALL_TALK, understand
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
@@ -242,6 +242,10 @@ class Runtime:
             if not trial and heard.kind == "sure" and heard.intents == ("clock",):
                 now = time.localtime()
                 answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"])
+                if voice["enabled"]:
+                    self.voice_test(answer)
+            if not trial and heard.kind == "sure" and heard.intents[0] in SMALL_TALK:
+                answer = TEXT[voice["lang"]][f"ans_{heard.intents[0]}"]
                 if voice["enabled"]:
                     self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}

@@ -445,6 +445,8 @@ def test_time_of_day_is_answered_without_a_session(tmp_path):
         rt.voice_test = said.append
         heard = rt._on_spoken("wieviel uhr ist es")
         assert heard["intents"] == ["clock"] and re.fullmatch(r"Es ist (ein|\d+) Uhr( \d+)?\.", heard["answer"]) and said == [heard["answer"]]
+        assert rt._on_spoken("was hast du gegessen")["answer"].startswith("Currywurst") and rt._on_spoken("was ist die antwort auf alles")["answer"] == said.pop() == "42"
+        del said[1:]
         assert rt._on_spoken("wie viel sprit")["answer"] == "" and len(said) == 1  # dafür braucht es eine Session
         rt.store.update({"voice": {"enabled": False}})
         assert rt._on_spoken("uhrzeit")["answer"] and len(said) == 1  # Ansagen aus: nur im Dashboard
