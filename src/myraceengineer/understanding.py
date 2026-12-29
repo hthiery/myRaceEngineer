@@ -47,7 +47,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                        "wer fährt als nächstes", "wer fährt danach", "mein stimmt", "meinem stimmt", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
         "repeat": ((2, ("noch einmal", "sag das", "du das sagen", "was hast du gesagt", "hast du gesagt", "wie bitte", "nicht verstanden", "nicht gehört")),
                    (4.5, ("wiederhole", "wiederholen"))),  # sonst steckt "wieder" darin: "Kannst du wieder ..."
-        "incidents": ((2, ("incident", "incidents", "zwischenfall", "zwischenfälle", "vorfälle", "strafpunkte", "wie viele x")),),
+        "incidents": ((2, ("incident", "incidents", "zwischenfall", "zwischenfälle", "vorfälle", "strafpunkte", "wie viele x", "inzidenz", "inzidenzen")),),  # so hört das deutsche Sprachmodell "Incidents", das Wort selbst kennt es nicht
         "weather": ((2, ("wetter", "regen", "regnet", "regnen", "strecke nass", "strecke trocken", "strecke feucht", "strecke rutschig", "warm ist die strecke", "heiß ist die strecke",
                          "streckentemperatur")),
                     (4.5, ("brauche ich regenreifen", "brauch ich regenreifen", "muss ich regenreifen"))),

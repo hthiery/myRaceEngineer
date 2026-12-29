@@ -22,7 +22,7 @@ SAID = {
         "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
         "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
-        "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?"],
+        "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
         "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
