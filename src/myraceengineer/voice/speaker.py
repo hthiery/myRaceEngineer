@@ -324,13 +324,27 @@ class WindowsSpeaker(_ProcessSpeaker):
         super().__init__([exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], max_age)
 
 
+def piper_in_app() -> bool:
+    """Piper ist mit der App installiert (Extra "voice")."""
+    return importlib.util.find_spec("piper_tts") is not None
+
+
+def own_piper(voices_dir: Path) -> Path:
+    """Hierhin installiert die App Piper auf Klick (piper_install.py); je Python-Version ein Ordner, denn andere Pakete passen nicht."""
+    return Path(voices_dir).with_name("piper") / f"cp{sys.version_info[0]}{sys.version_info[1]}"
+
+
+def piper_command(voice: dict, rate: int = 1, volume: int = 100, radio: bool = False) -> list[str]:
+    return [sys.executable, "-m", "myraceengineer.voice.piper_worker", voice["path"], voice["culture"][:2], str(int(rate)), str(int(volume)),
+            "1" if radio else "0", voice.get("packages", "")]
+
+
 class PiperSpeaker(_ProcessSpeaker):
     """Natürlichere Stimme, offline berechnet (Paket piper-tts und eine Stimme als .onnx-Datei)."""
 
     def __init__(self, voice: dict, rate: int = 1, volume: int = 100, radio: bool = False,
                  max_age: float = DEFAULT_MAX_AGE) -> None:
-        super().__init__([sys.executable, "-m", "myraceengineer.voice.piper_worker", voice["path"],
-                          voice["culture"][:2], str(int(rate)), str(int(volume)), "1" if radio else "0"], max_age)
+        super().__init__(piper_command(voice, rate, volume, radio), max_age)
         self.voice_name = voice["label"]
 
     def render_file(self, text: str, path: Path) -> None:
@@ -399,7 +413,10 @@ class EspeakSpeaker(_QueueSpeaker):
 
 def piper_voices(directory: Path | None) -> list[dict]:
     """Piper-Stimmen im Ordner; leer, wenn Piper (oder unter Linux ein Abspielprogramm) fehlt."""
-    if directory is None or importlib.util.find_spec("piper_tts") is None:
+    if directory is None:
+        return []
+    packages = "" if piper_in_app() else str(own_piper(directory))
+    if packages and not Path(packages).is_dir():
         return []
     if sys.platform != "win32" and linux_player() is None:
         return []
@@ -412,13 +429,13 @@ def piper_voices(directory: Path | None) -> list[dict]:
             continue  # ohne passende Beschreibung kann Piper die Stimme nicht laden
         label = str(config.get("dataset") or path.stem).replace("_", " ").title()
         voices.append({"name": path.stem, "culture": culture, "gender": "", "label": f"{label} (Piper)",
-                       "path": str(path)})
+                       "path": str(path), "packages": packages})
     return voices
 
 
 def list_voices(piper_dir: Path | None = None) -> list[dict]:
     """Verfügbare Stimmen (Name, Sprache, Geschlecht): Piper zuerst, dann die des Systems."""
-    own = [{k: v for k, v in voice.items() if k != "path"} for voice in piper_voices(piper_dir)]
+    own = [{k: v for k, v in voice.items() if k not in ("path", "packages")} for voice in piper_voices(piper_dir)]
     if _espeak() is not None:
         return own + [dict(v) for v in _ESPEAK_VOICES]
     return own + _windows_voices()

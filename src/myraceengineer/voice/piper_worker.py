@@ -1,7 +1,7 @@
 """Sprechprozess für Piper-Stimmen: liest Ansagen von stdin und spielt sie ab.
 
 Läuft getrennt von der App, damit die Berechnung die Telemetrie nicht bremst und ein Abbruch sofort
-verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TEMPO LAUTSTÄRKE FUNK(0/1)
+verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TEMPO LAUTSTÄRKE FUNK(0/1) [ORDNER MIT PIPER]
 """
 
 from __future__ import annotations
@@ -139,6 +139,8 @@ def play(data: bytes) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) > 5 and argv[5]:
+        sys.path.insert(0, argv[5])
     import numpy as np
     import onnxruntime
     from piper_tts import PiperVoice

@@ -463,7 +463,10 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Software ist nicht nötig. Weitere Stimmen installierst du unter <i>Einstellungen → Zeit und Sprache → Sprache</i>.</p>
         <p>Unter Linux spricht eSpeak NG (<code>sudo apt install espeak-ng</code>) oder Piper (siehe unten); abgespielt wird mit <code>paplay</code>, <code>pw-play</code> oder <code>aplay</code>.</p>
         <h3>Natürlichere Stimme mit Piper</h3>
-        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> berechnet eine natürlicher klingende Stimme auf deinem Rechner, ohne Internet:</p>
+        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> berechnet eine natürlicher klingende Stimme auf deinem Rechner, ohne Internet. Am einfachsten geht es unter
+          <b>Einstellungen → Ansagen → Stimme</b> mit <b>Natürliche Stimme installieren</b>: Die App lädt Piper von PyPI und die Stimme „Thorsten“ (Englisch: „Norman“) von Hugging Face,
+          prüft beides und spricht bei „Automatisch“ sofort damit. Piper steht unter der GPL-3.0 und liegt getrennt von der App im Ordner <code>piper</code> neben den Stimmen.</p>
+        <p>Von Hand oder für eine andere Stimme:</p>
         <ol>
           <li><code>pip install "myraceengineer[voice]"</code> (oder <code>pip install piper-tts</code>); Piper steht unter der GPL-3.0.</li>
           <li>Eine Stimme von <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a> laden, z. B. <code>de_DE-thorsten-medium</code>:
@@ -589,10 +592,13 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           voices under <i>Settings → Time &amp; language → Language</i>.</p>
         <p>On Linux, eSpeak NG speaks (<code>sudo apt install espeak-ng</code>) or Piper (see below); audio plays through <code>paplay</code>, <code>pw-play</code> or <code>aplay</code>.</p>
         <h3>A more natural voice with Piper</h3>
-        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> computes a more natural voice on your PC, without internet:</p>
+        <p><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> computes a more natural voice on your PC, without internet. The easiest way is
+          <b>Install natural voice</b> under <b>Settings → Callouts → Voice</b>: the app downloads Piper from PyPI and the voice “Norman” (German: “Thorsten”) from Hugging Face,
+          checks both and speaks with it right away if the voice is set to “Automatic”. Piper is licensed under GPL-3.0 and is kept apart from the app in the folder <code>piper</code> next to the voices.</p>
+        <p>By hand, or for a different voice:</p>
         <ol>
           <li><code>pip install "myraceengineer[voice]"</code> (or <code>pip install piper-tts</code>); Piper is licensed under GPL-3.0.</li>
-          <li>Download a voice from <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a>, e.g. <code>en_US-ryan-medium</code>:
+          <li>Download a voice from <a href="https://huggingface.co/rhasspy/piper-voices">piper-voices</a>, e.g. <code>en_US-norman-medium</code>:
             put the <code>.onnx</code> and <code>.onnx.json</code> files into <code>data/voices/</code>.</li>
         </ol>
         <p>“Automatic” then uses that voice. If Piper does not start, the Windows voice or eSpeak NG speaks. The settings also offer a
@@ -1120,6 +1126,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>POST /api/rivals/save</code></td><td lang="de">Mitgeschriebene Runde speichern: <code>{"idx"}</code></td><td lang="en">Save a recorded lap: <code>{"idx"}</code></td></tr>
           <tr><td><code>GET /api/live/stream</code></td><td lang="de">Live-Zustand als Datenstrom (Server-Sent Events): <code>state</code> = ganzer Zustand bis zu 4-mal, <code>fast</code> = Delta, Rundenzeit, Geschwindigkeit, Gang bis zu 30-mal pro Sekunde; nur bei Änderungen</td><td lang="en">Live state as a stream (server-sent events): <code>state</code> = full state up to 4 times, <code>fast</code> = delta, lap time, speed, gear up to 30 times per second; only on changes</td></tr>
           <tr><td><code>GET/PUT /api/settings</code></td><td lang="de">Einstellungen lesen (Token maskiert) bzw. ändern, auch teilweise; nur JSON vom eigenen Ursprung</td><td lang="en">Read settings (token masked) or change them, also partially; JSON from the same origin only</td></tr>
+          <tr><td><code>GET /api/piper</code>, <code>POST /api/piper</code> <code>{"lang": "de"}</code></td><td lang="de">Natürliche Stimme: installiert, Größe, Fortschritt; POST installiert sie</td><td lang="en">Natural voice: installed, size, progress; POST installs it</td></tr>
           <tr><td><code>GET /api/voices</code>, <code>POST /api/voice-test</code></td><td lang="de">Installierte Stimmen; Testansage</td><td lang="en">Installed voices; test callout</td></tr>
           <tr><td><code>POST /api/briefing</code></td><td lang="de">Start-Briefing nochmal ansagen (nur Live, 409 vor der Startaufstellung)</td><td lang="en">Repeat the start briefing (live only, 409 before the grid)</td></tr>
           <tr><td><code>GET /api/update</code></td><td lang="de">Läuft die neueste Version? <code>POST</code> fragt jetzt bei GitHub nach</td><td lang="en">Is the latest version running? <code>POST</code> asks GitHub now</td></tr>
@@ -1165,6 +1172,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   imports.py        ImportStore
   voice/
     speaker.py      WindowsSpeaker, PiperSpeaker, PrintSpeaker, list_voices
+    piper_install.py Piper und Stimme auf Klick installieren / install Piper and a voice
     piper_worker.py Sprechprozess für Piper, Funkeffekt
     microphone.py   Mikrofone / microphones
     meter.py        Mikrofontest / microphone test

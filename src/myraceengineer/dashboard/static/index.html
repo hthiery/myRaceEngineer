@@ -850,6 +850,12 @@
                 <input type="range" name="voice.volume" min="0" max="100" step="5">
               </label>
             </div>
+            <div class="talk-model" id="voice-install" hidden>
+              <button type="button" class="btn" id="voice-install-start"></button>
+              <progress id="voice-install-progress" max="1" hidden></progress>
+              <span class="muted small" data-i18n="set.piperHint"></span>
+            </div>
+            <p id="voice-install-state" role="status" hidden></p>
             <div class="field-group">
               <label class="check"><input type="checkbox" name="voice.varied"> <span data-i18n="set.voiceVaried"></span></label>
               <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>

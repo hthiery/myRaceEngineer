@@ -19,7 +19,8 @@ API:
   POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
   POST /api/stints/export                         Diese Eingaben als Datei zum Weitergeben
   POST /api/stints/import                         Datei eines Teammitglieds prüfen: {"text"}; liefert den Plan, ohne zu speichern
-  GET  /api/voices                                Installierte Windows-Stimmen
+  GET  /api/voices                                Installierte Stimmen
+  GET  /api/piper                                 Natürliche Stimme: installiert, Größe, Fortschritt; POST {"lang": "de"|"en"} installiert sie
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"|"skip", "track": ID, "scenario": Ablauf, "seconds": vor/zurück} (nur Live)
@@ -73,6 +74,7 @@ from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore,
 from myraceengineer.setups import compare_setups, newest_session, overview
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
+from myraceengineer.voice.piper_install import VOICES, PiperInstaller
 from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
 
 if TYPE_CHECKING:
@@ -468,6 +470,26 @@ def _asetek_loaded(srv: DashboardServer, req: Request) -> object:
 
 
 # --- Ansagen, Knöpfe und Demo -----------------------------------------------------
+
+
+def _piper_installer(srv: DashboardServer) -> PiperInstaller:
+    if srv.piper is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Installieren der Stimme nicht verfügbar")
+    return srv.piper
+
+
+@route("GET", "piper")
+def _piper(srv: DashboardServer, req: Request) -> object:
+    return _piper_installer(srv).status()
+
+
+@route("POST", "piper")
+def _piper_install(srv: DashboardServer, req: Request) -> object:
+    installer, lang = _piper_installer(srv), str(req.get("lang"))
+    if lang not in VOICES:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "lang muss de oder en sein")
+    installer.start(lang)
+    return installer.status()
 
 
 @route("GET", "voices")
