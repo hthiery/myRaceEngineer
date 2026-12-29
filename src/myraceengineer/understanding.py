@@ -44,8 +44,9 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
         "stint": ((2, ("stint", "stintplan", "fahrerwechsel", "bin ich dran", "ich dran", "löst mich ab", "ablösung", "nächste fahrer", "nächster fahrer",
                        "wer fährt als nächstes", "wer fährt danach", "mein stimmt", "meinem stimmt", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
-        "quiet_on": ((2, ("funkstille", "ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
-                          "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),),
+        "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
+                          "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),
+                     (0.6, ("ruhe",))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
         "quiet_off": ((3, ("wieder reden", "wieder sprechen", "wieder ansagen", "rede wieder", "red wieder", "sprich wieder", "melde dich wieder", "darfst wieder",
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
                            "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
