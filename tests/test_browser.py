@@ -5,6 +5,7 @@ pip install -e ".[browser]" && python -m pytest -n 0 tests/test_browser.py
 """
 
 import shutil
+import sys
 
 import pytest
 
@@ -34,12 +35,16 @@ def opened(chrome, tmp_path):
     """Öffnet das Dashboard mit diesen Einstellungen und liefert die Seite und alle Fehler der Seite."""
     runtimes, pages = [], []
 
-    def start(changes, address=""):
+    def start(changes, address="", worker=""):
         store = SettingsStore(None)
         for section, values in changes.items():
             store.update({section: values})
         rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: "", imports=ImportStore(tmp_path / "imports")), tmp_path / "sessions", tmp_path / "voices", record=False)
         runtimes.append(rt)
+        if worker:
+            rt.listener._installed, rt.listener._command = (lambda: True), lambda *a: [sys.executable, "-c", worker]
+            (rt.listener._folder / "vosk-model-small-de-0.15").mkdir(parents=True)
+            rt.listener.sync()
         url = rt.open_dashboard("127.0.0.1", 0).url
         page, errors = chrome.new_page(viewport=SCREEN), []
         pages.append(page)
@@ -95,3 +100,49 @@ def test_live_view_of_the_demo_fits(opened):
     page.wait_for_function("document.getElementById('live-lap').textContent !== ''", timeout=20_000)
     page.wait_for_timeout(1000)
     assert errors == [] and height(page) <= SCREEN["height"]
+
+
+SPOKEN = """
+import json, sys
+said = iter(["reicht der sprit noch", "ganz gut hier", "wie war die letzte runde", ""])
+print("READY", flush=True)
+for line in sys.stdin:
+    if line.strip() == "STOP":
+        text = next(said)
+        print("TEXT", json.dumps({"text": text, "silent": not text}), flush=True)
+"""
+
+
+def test_voice_test_learns_what_was_misheard(opened):
+    page, errors = opened({"display": {"lang": "de"}, "listen": {"enabled": True, "tones": False}}, "#settings/buttons", worker=SPOKEN)
+    page.wait_for_function("!document.getElementById('talk-test').disabled && !document.getElementById('talk-test').hidden", timeout=10_000)
+    page.click("#talk-test")
+
+    def speak():
+        page.hover("#talk-trial-try")
+        page.mouse.down()
+        page.wait_for_timeout(200)
+        page.mouse.up()
+
+    sentence = lambda text: page.wait_for_function("(x) => document.getElementById('talk-trial-sentence').textContent.includes(x)", arg=text, timeout=5000)  # noqa: E731
+    sentence("Reicht der Sprit")
+    speak()
+    sentence("Auf welchem Platz")  # richtig verstanden: von selbst weiter
+    speak()
+    page.wait_for_selector("#talk-trial-learn:visible", timeout=5000)
+    assert "ganz gut" in page.inner_text("#talk-trial-result") and height(page) <= SCREEN["height"]
+    page.click("#talk-trial-learn")
+    sentence("letzte Runde")
+    assert "ganz gut" in page.inner_text("#talk-own")
+    speak()
+    sentence("Wie lange noch")
+    speak()
+    page.wait_for_function("document.getElementById('talk-trial-result').textContent.length > 5", timeout=5000)
+    assert not page.is_visible("#talk-trial-learn")  # nichts gehört, also auch nichts zu merken
+    for _ in range(7):
+        page.click("#talk-trial-next")
+    sentence("3 von 10")
+    page.click("#talk-own button")
+    page.wait_for_selector("#talk-own", state="hidden", timeout=5000)
+    page.click("#talk-trial-close")
+    assert errors == []

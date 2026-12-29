@@ -112,6 +112,9 @@ COMMON = {
 }
 
 
+_COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang])) for lang, common in COMMON.items()}
+
+
 def vocabulary(lang: str) -> list[str]:
     """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
@@ -175,7 +178,8 @@ def rank(text: str, lang: str, own: Own | None = None) -> list[tuple[str, float,
     """Alle infrage kommenden Absichten, die beste zuerst: (Absicht, Punkte zum Vergleichen, Sicherheit 0 bis 1)."""
     heard, found = content(text, lang), []
     for intent, hints in INTENTS[lang].items():
-        if mine := tuple(" ".join(content(p, lang)) for p in (own or {}).get(intent, ())):
+        # Eigenes nur aus Allerweltswörtern steckt in zu vielen Sätzen: Das gilt nur als ganzer Satz, siehe understand()
+        if mine := tuple(" ".join(c) for p in (own or {}).get(intent, ()) if not _COMMON[lang].issuperset(c := content(p, lang))):
             hints = (*hints, (OWN_WEIGHT, mine))
         hits = sorted(((weight * quality, min(1.0, weight) * quality) for weight, phrases in hints
                        if (quality := max(_find(words(p), heard) for p in phrases))), reverse=True)
@@ -185,6 +189,10 @@ def rank(text: str, lang: str, own: Own | None = None) -> list[tuple[str, float,
 
 
 def understand(text: str, lang: str, own: Own | None = None) -> Heard:
+    said = content(text, lang)
+    for intent, phrases in (own or {}).items():
+        if any(content(p, lang) == said for p in phrases):  # genau so gelernt
+            return Heard("sure", (intent,), 1.0)
     ranked = [r for r in rank(text, lang, own) if r[2] >= MAYBE]
     if not ranked:
         return Heard("unknown")

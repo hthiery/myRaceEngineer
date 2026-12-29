@@ -182,3 +182,22 @@ def test_answers():
     assert eng.answer_stint({**plan, "rows": [{**after, "me": True}]}) == "Noch 20 Minuten, dann du übernimmst."
     assert eng.answer_stint({**plan, "rows": [{**after, "swap": False}]}) == "Noch 20 Minuten, dann Boxenstopp."
     assert eng.answer_stint({"rows": [], "next_in": None}) == "Es kommt kein Wechsel mehr."
+
+
+def test_own_sentences_go_first_and_common_words_only_count_alone():
+    own = {"weather": ["wie ist es"], "damage": ["karre"], "fuel": ["wer ist hinter mir"]}
+    assert understand("Wie ist es?", "de", own).intents == ("weather",)
+    assert understand("Wie ist es denn", "de", own).intents == ("weather",)  # Füllwörter zählen nicht
+    assert understand("Wie ist es mit dem Sprit?", "de", own).intents == ("fuel",)
+    assert understand("Sag mal was über die Karre", "de", own).intents == ("damage",)
+    assert understand("Wer ist hinter mir?", "de", own).intents == ("fuel",)  # so gelernt
+    assert understand("Wer ist hinter mir", "de").intents == ("behind",)
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_sentences_of_the_voice_test_are_understood(lang):
+    from myraceengineer.phrasebook import SENTENCES
+
+    for intent, text in SENTENCES[lang]:
+        heard = understand(text, lang)
+        assert (heard.kind, heard.intents) == ("sure", (intent,)), text

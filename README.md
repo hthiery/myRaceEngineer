@@ -243,6 +243,7 @@ src/myraceengineer/
     samples.py              Beispielansagen zum Anhören
     understanding.py        Frei formulierte Fragen und Befehle verstehen
     listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
+    phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
     buttons.py              Lenkradknöpfe und Tasten für Abfragen, Funkstille und Sprechtaste
     voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung
   Analyse und Daten

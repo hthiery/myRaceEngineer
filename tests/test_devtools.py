@@ -242,7 +242,7 @@ def test_own_words_work_at_once_and_are_kept(runtime):
     assert dev.phrase("fuel", "wie steht es um den platz", False)["others"] == ["position"]
     for bad in (("damage", "karre", False), ("damage", "Was ist kaputt", False), ("damage", " mal ", False), ("damage", None, False), ("damage", "x" * 61, False),
                 ("nix", "karre", False), (None, "karre", False), ("damage", "gibt es nicht", True)):
-        with pytest.raises(DevError):
+        with pytest.raises(ValueError):
             dev.phrase(*bad)
     dev.post("/api/phrase", {"intent": "damage", "text": "karre", "remove": True})
     assert dev.hear(question)["heard"]["kind"] == "unknown" and "damage" not in runtime.store.get()["listen"]["phrases"]["de"]

@@ -200,7 +200,7 @@ def test_own_words_reach_the_recognition(make):
     assert until(lambda: listener.state() == "ready")
     store.update({"listen": {"phrases": {"de": {"damage": ["Karre", "meine karre"]}, "en": {"fuel": ["juice"]}}}})
     assert until(lambda: calls and listener.state() == "ready")
-    assert calls[0][1] == "de" and calls[0][3] == ("karre", "meine")
+    assert calls[0][1] == "de" and calls[0][3] == ("karre",)  # "meine" kennt die Erkennung schon
     listener._on_line(listener._worker, 'MISSING ["karre"]')
     assert listener.missing == {"karre"}
 
@@ -387,11 +387,37 @@ def test_talk_button_and_api(tmp_path, make):
         assert rt.listener.state() == "listening"
         rt.release_button("talk")
         assert rt.listener.state() != "listening"
+        rt.press_button("talk")
+        assert until(lambda: rt.listener.state() == "listening")
+        assert call({"action": "trial"})[0] == 200 and rt.listener.trial and call({"action": "trial_end"})[0] == 200 and not rt.listener.trial
+
+        page = call(path="phrases")[1]
+        assert page["own"] == {} and len(page["sentences"]) == 10 and "fuel" in page["intents"]
+        assert call({"intent": "weather", "text": "Wie viel Sprit"}, "phrases")[1]["own"] == {"weather": ["wie viel sprit"]}
+        assert rt._on_spoken("wie viel sprit")["intents"] == ["weather"]
+        assert call({"intent": "fuel", "text": "wie viel sprit"}, "phrases")[1]["own"] == {"fuel": ["wie viel sprit"]}  # umgelernt
+        assert call({"intent": "fuel", "text": "wie viel sprit"}, "phrases")[0] == 409
+        assert call({"intent": "fuel", "text": "wie viel sprit", "remove": True}, "phrases")[1]["own"] == {}
+        assert call({"intent": "fuel", "text": "wie viel sprit", "remove": True}, "phrases")[0] == 409
         server.listener = None
         assert call()[0] == 404
     finally:
         if server is not None:
             server.stop()
+        rt.close()
+
+
+def test_voice_test_understands_but_does_nothing(tmp_path):
+    rt = Runtime(SettingsStore(None), lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "sessions", tmp_path / "voices", record=False)
+    try:
+        rt.demo.start()
+        assert until(lambda: rt.controller is not None)
+        rt.listener.set_trial(True)
+        assert rt._on_spoken("Funkstille bitte") == {"kind": "sure", "intents": ["quiet_on"], "answer": ""} and not rt.controller.engineer.quiet
+        assert rt._on_spoken("Wie spät ist es")["answer"] == ""
+        rt.listener.set_trial(False)
+        assert rt._on_spoken("Funkstille bitte")["answer"] and rt.controller.engineer.quiet
+    finally:
         rt.close()
 
 
