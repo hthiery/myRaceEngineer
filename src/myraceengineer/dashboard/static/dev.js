@@ -124,7 +124,8 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
   for (const [kind, text] of Object.entries(items)) button(row, text, () => post("/api/callout", { kind }));
 }
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
-const topic = (x) => INTENTS[x] ?? (x === "friend" ? "Platz eines Freundes" : x);  // hängt an der Freundesliste, eigene Wörter gibt es dafür nicht
+const FRIEND = { friend: "Platz eines Freundes", friend_gap: "Abstand zu einem Freund", friend_lap: "Rundenzeit eines Freundes", friend_pit: "Freund an der Box" };
+const topic = (x) => INTENTS[x] ?? FRIEND[x] ?? x;  // hängt an der Freundesliste, eigene Wörter gibt es dafür nicht
 function showHeard(said, { heard, text }) {
   const names = heard.intents.map(topic).join(" oder ");
   const what = { sure: `Verstanden: ${names}`, ask: `Unsicher: ${names}`, no: "Verneint", unknown: "Nicht verstanden" }[heard.kind];
