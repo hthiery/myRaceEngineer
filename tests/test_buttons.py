@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from myraceengineer.buttons import ButtonWatcher, describe, valid_binding
+from myraceengineer.buttons import REPEAT_S, ButtonWatcher, describe, valid_binding
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 
@@ -15,9 +15,11 @@ WHEEL = "joy:2433:F402:5"
 class FakeInput:
     def __init__(self, *down):
         self.down = set(down)
+        self.reads = 0
         self.after_read = None  # einmal nach dem nächsten pressed(): beim Festlegen, sobald es den Ausgangszustand kennt
 
     def is_pressed(self, binding):
+        self.reads += 1
         return binding in self.down
 
     def pressed(self):
@@ -52,20 +54,23 @@ def test_press_fires_once_and_errors_do_not_stop_it():
         raise RuntimeError("egal")
 
     watcher = ButtonWatcher(lambda: {"corner": WHEEL}, on_press, src)
+
+    def seen():  # der Zustand ist sicher angekommen: mit dem übernächsten Abfragen ist das nächste verarbeitet
+        reads = src.reads
+        return _until(lambda: src.reads >= reads + 2, 10)
+
     watcher.start()
     try:
-        time.sleep(0.1)
-        assert presses == []  # war beim Start schon gedrückt
+        assert seen() and presses == []  # war beim Start schon gedrückt
         src.down.clear()
-        time.sleep(0.1)
+        assert seen()
         src.down.add(WHEEL)
-        assert _until(lambda: presses)
-        time.sleep(0.1)
-        assert len(presses) == 1
+        assert seen() and seen() and len(presses) == 1
         src.down.clear()
-        time.sleep(0.6)
+        assert seen()
+        time.sleep(REPEAT_S + 0.1)
         src.down.add(WHEEL)
-        assert _until(lambda: len(presses) == 2)
+        assert seen() and len(presses) == 2
     finally:
         watcher.stop()
 
