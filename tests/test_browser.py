@@ -208,3 +208,14 @@ def test_microphone_test_shows_whether_something_comes_in(opened, monkeypatch):
     page.click("#mic-start")
     page.wait_for_selector("#mic-result.is-bad", timeout=5000)
     assert "Es kommt nichts an" in page.inner_text("#mic-result") and errors == []
+
+
+@pytest.mark.parametrize("team", [{}, TEAM])
+def test_settings_can_be_saved_with_and_without_a_team(opened, team):
+    """Ohne Team blieben die Pflichtfelder des Stintplans leer; der Browser speicherte dann gar nichts, ohne es zu sagen."""
+    page, errors = opened({"display": {"lang": "de"}, **team}, "#settings/buttons")
+    page.wait_for_function("document.querySelector('[name=\"voice.lang\"]').value === 'de'")
+    page.evaluate("document.querySelector('[name=\"listen.enabled\"]').checked = true")
+    page.click("form button[type=submit]")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.listen.enabled)", timeout=5000)
+    assert page.evaluate("document.querySelectorAll('form :invalid').length") == 0 and errors == []

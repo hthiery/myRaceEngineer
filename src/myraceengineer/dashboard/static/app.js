@@ -2583,7 +2583,7 @@ function viewTeam(team) {
     fillStints({ ...team.plan, ...team.draft });
     team.loaded ??= sharedStints();
     previewStints();
-  }
+  } else fillStints(EMPTY_PLAN);  // leere Pflichtfelder ließen den Browser gar nichts speichern
   showTeam();
 }
 /** Alles am Reiter „Team“, was von Teams und Freunden abhängt. */
