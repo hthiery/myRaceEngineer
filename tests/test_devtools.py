@@ -110,7 +110,18 @@ def test_alerts_reach_the_live_view_and_end(runtime):
 @pytest.mark.parametrize("lang", ["de", "en"])
 def test_every_callout_says_something(runtime, lang):
     runtime.store.update({"voice": {"lang": lang}})
-    texts = {kind: runtime.dev.callout(kind, None)["text"] for kind in CALLOUTS}
+
+    def say(kind):
+        end = time.monotonic() + 5
+        while True:
+            try:
+                return runtime.dev.callout(kind, None)["text"]
+            except DevError:  # die vorige Ansage läuft noch
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.01)
+
+    texts = {kind: say(kind) for kind in CALLOUTS}
     assert len(set(texts.values())) == len(texts), texts
     wait_for(lambda: len(runtime.said) == len(texts))
     with pytest.raises(DevError):
@@ -200,6 +211,41 @@ def test_page_names_every_intent():
 
     script = resources.files("myraceengineer.dashboard").joinpath("static", "dev.js").read_text(encoding="utf-8")
     assert set(re.findall(r'(\w+): "', script[script.index("const INTENTS"):script.index("const SIMULATE")])) == set(INTENTS["de"])
+
+
+def test_examples_on_the_page_are_understood():
+    import re
+    from importlib import resources
+
+    from myraceengineer.understanding import INTENTS, understand
+
+    script = resources.files("myraceengineer.dashboard").joinpath("static", "dev.js").read_text(encoding="utf-8")
+    examples = dict(re.findall(r'(\w+): \["([^"]+)", "', script[script.index("const EXAMPLES"):script.index("// Icons aus")]))
+    assert set(examples) == set(INTENTS["de"])
+    for intent, text in examples.items():
+        heard = understand(text, "de")
+        assert (heard.kind, heard.intents) == ("sure", (intent,)), text
+
+
+def test_own_words_work_at_once_and_are_kept(runtime):
+    dev = runtime.dev
+    row = lambda: next(x for x in dev.speech()["intents"] if x["intent"] == "damage")  # noqa: E731
+    assert dev.speech()["lang"] == "de" and not dev.speech()["checked"] and row()["own"] == []
+    assert any(p["text"] == "kaputt" for h in row()["hints"] for p in h["phrases"])
+    question = "Wie sieht die Karre aus?"
+    assert dev.hear(question)["heard"]["kind"] == "unknown"
+    assert dev.post("/api/phrase", {"intent": "damage", "text": " Karre! "}) == {"ok": True, "added": "karre", "others": []}
+    assert dev.hear(question)["heard"]["intents"] == ("damage",)
+    assert runtime.store.get()["listen"]["phrases"] == {"de": {"damage": ["karre"]}, "en": {}}
+    runtime.listener.missing = frozenset(("karre",))
+    assert row()["own"] == [{"text": "karre", "missing": ["karre"]}]
+    assert dev.phrase("fuel", "wie steht es um den platz", False)["others"] == ["position"]
+    for bad in (("damage", "karre", False), ("damage", "Was ist kaputt", False), ("damage", " mal ", False), ("damage", None, False), ("damage", "x" * 61, False),
+                ("nix", "karre", False), (None, "karre", False), ("damage", "gibt es nicht", True)):
+        with pytest.raises(DevError):
+            dev.phrase(*bad)
+    dev.post("/api/phrase", {"intent": "damage", "text": "karre", "remove": True})
+    assert dev.hear(question)["heard"]["kind"] == "unknown" and "damage" not in runtime.store.get()["listen"]["phrases"]["de"]
 
 
 def test_log_keeps_whole_lines(capsys):

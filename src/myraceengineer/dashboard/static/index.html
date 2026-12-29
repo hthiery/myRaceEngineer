@@ -397,10 +397,10 @@
         <div class="settings-bar">
           <button type="button" id="settings-back" class="btn"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-back"></use></svg><span data-i18n="set.back"></span></button>
           <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
-            <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-profile" aria-controls="set-panel-profile" data-settings-tab="profile"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-profile"></use></svg><span data-i18n="set.tabProfile"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-dashboard" aria-controls="set-panel-dashboard" data-settings-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.tabDashboard"></span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabInputs"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-team" aria-controls="set-panel-team" data-settings-tab="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="tl.title"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
@@ -409,8 +409,8 @@
           </div>
         </div>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-settings-panel="voice">
-          <legend><h2 data-i18n="set.tabVoice"></h2></legend>
+        <fieldset class="card" role="tabpanel" id="set-panel-profile" aria-labelledby="set-tab-profile" data-settings-panel="profile">
+          <legend><h2 data-i18n="set.tabProfile"></h2></legend>
           <div id="set-profile">
             <div class="form-grid">
               <label><span data-i18n="pf.name"></span><input type="text" name="profile.name" maxlength="60" autocomplete="off" spellcheck="false" data-i18n-placeholder="pf.auto"></label>
@@ -420,26 +420,6 @@
             <p class="muted small" id="pf-note" role="status"></p>
             <button type="button" class="btn" id="pf-take" hidden></button>
           </div>
-          <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
-          <div class="form-grid">
-            <label><span data-i18n="set.voiceLang"></span>
-              <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
-            </label>
-            <label><span data-i18n="set.voiceName"></span>
-              <select name="voice.name" id="set-voice-name"></select>
-            </label>
-            <label><span data-i18n="set.voiceRate"></span> <output id="out-rate" class="num"></output>
-              <input type="range" name="voice.rate" min="-10" max="10" step="1">
-            </label>
-            <label><span data-i18n="set.voiceVolume"></span> <output id="out-volume" class="num"></output>
-              <input type="range" name="voice.volume" min="0" max="100" step="5">
-            </label>
-          </div>
-          <div class="field-group">
-            <label class="check"><input type="checkbox" name="voice.varied"> <span data-i18n="set.voiceVaried"></span></label>
-            <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
-          </div>
-          <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
@@ -448,6 +428,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-callout-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-callout-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-callout-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-callout-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
           </div>
           <fieldset role="tabpanel" id="set-panel-kinds" aria-labelledby="set-tab-kinds" data-callout-panel="kinds">
             <div class="set-cols">
@@ -841,6 +822,30 @@
             </section>
             </div>
           </fieldset>
+
+          <fieldset class="card" role="tabpanel" id="set-panel-voice" aria-labelledby="set-tab-voice" data-callout-panel="voice">
+            <legend><h2 data-i18n="set.tabVoice"></h2></legend>
+            <label class="check"><input type="checkbox" name="voice.enabled"> <span data-i18n="set.voiceEnabled"></span></label>
+            <div class="form-grid">
+              <label><span data-i18n="set.voiceLang"></span>
+                <select name="voice.lang"><option value="de">Deutsch</option><option value="en">English</option></select>
+              </label>
+              <label><span data-i18n="set.voiceName"></span>
+                <select name="voice.name" id="set-voice-name"></select>
+              </label>
+              <label><span data-i18n="set.voiceRate"></span> <output id="out-rate" class="num"></output>
+                <input type="range" name="voice.rate" min="-10" max="10" step="1">
+              </label>
+              <label><span data-i18n="set.voiceVolume"></span> <output id="out-volume" class="num"></output>
+                <input type="range" name="voice.volume" min="0" max="100" step="5">
+              </label>
+            </div>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="voice.varied"> <span data-i18n="set.voiceVaried"></span></label>
+              <label class="check"><input type="checkbox" name="voice.radio"> <span data-i18n="set.voiceRadio"></span></label>
+            </div>
+            <button type="button" id="set-voice-test" class="btn" data-i18n="set.voiceTest"></button>
+          </fieldset>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-dashboard" aria-labelledby="set-tab-dashboard" data-settings-panel="dashboard">
@@ -1085,7 +1090,7 @@
                   <h2 id="sp-drivers-title" data-i18n="sp.drivers"></h2>
                   <ul id="sp-drivers"></ul>
                   <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/members" data-i18n="tm.members"></a></p>
-                  <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
+                  <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/profile" data-i18n="set.tabProfile"></a></p>
                 </section>
                 <section class="card set-col" role="group" aria-labelledby="sp-race-title">
                   <h2 id="sp-race-title" data-i18n="sp.cardRace"></h2>

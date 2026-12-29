@@ -2899,7 +2899,7 @@ async function loadIracingUser() {
   try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
   showProfile();
 }
-setInterval(() => { if (settingsUI.data && panelShown("set-panel-voice")) loadIracingUser(); }, 1000);
+setInterval(() => { if (settingsUI.data && panelShown("set-panel-profile")) loadIracingUser(); }, 1000);
 
 /** iRacing braucht keine Einstellungen: nur prüfen, wie weit die Verbindung ist. Die Startseite zeigt die Leiste und nur Fehler als Text. */
 const IR_STEPS = ["iracing", "sim", "session", "driving"];

@@ -225,6 +225,7 @@ class LiveController:
     def on_spoken(self, text: str) -> tuple[Heard, str]:
         """Gesprochene Frage oder Befehl, schon als Text."""
         self.session.weather = self.weather
+        self.session.phrases = self.store.get()["listen"]["phrases"]
         return self.session.on_spoken(text)
 
     def _combo(self) -> dict:

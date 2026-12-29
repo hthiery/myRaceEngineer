@@ -1116,7 +1116,6 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 @media (max-width: 1099px) { .team-top, .team-lists, .team-lists:has(#team-car:not([hidden])) { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 1099px) { #team-trend:not([hidden]), #team-trend:not([hidden]) + .card { grid-column: 1 / -1; } .trend-plot { flex: none; height: 150px; } }
 @media (max-width: 700px) { .team-top, .team-lists, .team-lists:has(#team-car:not([hidden])) { grid-template-columns: minmax(0, 1fr); } }
-#set-profile { padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 #pf-note { margin: 8px 0 0; }
 #pf-take { margin-top: 8px; }
 .stint-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding-block: 8px; }

@@ -19,7 +19,7 @@ from pathlib import Path
 
 RATE = 22050
 TONE_LEAD_S = 1.0  # so lange vor dem Bremspunkt beginnt der Countdown
-SIGNALS = {"open": ((0.0, 1000, 0.07),), "failed": ((0.0, 440, 0.1), (0.14, 330, 0.16))}  # Beginn in s, Hz, Dauer in s
+SIGNALS = {"open": ((0.0, 750, 0.07),), "failed": ((0.0, 440, 0.1), (0.14, 330, 0.16))}  # Beginn in s, Hz, Dauer in s
 WORD = {"de": "Jetzt!", "en": "Now!"}
 
 

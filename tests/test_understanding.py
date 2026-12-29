@@ -22,10 +22,10 @@ SAID = {
         "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
         "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
         "damage": ["Was ist kaputt?", "Hab ich einen Schaden?", "Ist das Auto beschädigt?", "Wie lange dauert die Reparatur?", "Wie viel Schaden hab ich?", "Ist am Auto was kaputt?",
-                   "Was ist mit dem Auto los?", "Ist der Motor zu heiß?", "Muss ich reparieren?", "Ist das Auto noch in Ordnung?"],
+                   "Was ist mit dem Auto los?", "Ist der Motor zu heiß?", "Muss ich reparieren?", "Ist das Auto noch in Ordnung?", "Zustand", "Zustand des Fahrzeugs", "Wie ist der Zustand vom Auto?", "Fahrzeugzustand"],
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
-        "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?"],
+        "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen", "Regenreifen bitte"],
@@ -40,10 +40,10 @@ SAID = {
         "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
         "corner": ["Any tip for the next corner?", "What about the next turn?"],
         "stint": ["When is the driver change?", "When am I up?", "Who drives next?", "How long is my stint?"],
-        "damage": ["Is the car damaged?", "Do I have any damage?", "How long are the repairs?", "What is broken?", "How long will the repair take?", "Do I need repairs?"],
+        "damage": ["Is the car damaged?", "Do I have any damage?", "How long are the repairs?", "What is broken?", "How long will the repair take?", "Do I need repairs?", "Condition of the car", "What is the car's condition?"],
         "repeat": ["Say again", "Can you repeat that?", "What did you say?"],
         "incidents": ["How many incidents do we have?", "How many x do I have?"],
-        "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?"],
+        "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?", "How are the track conditions?"],
         "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
         "quiet_off": ["You can talk again", "End radio silence"],
         "pit": ["Change the tyres", "Don't refuel", "No repairs"],
@@ -118,6 +118,10 @@ def test_spoken_silence_does_not_toggle():
     live.on_spoken("Du darfst wieder reden")
     live.on_spoken("Du darfst wieder reden")
     assert not live.engineer.quiet
+
+
+def test_stand_is_not_taken_for_zustand():
+    assert "damage" not in understand("Wie ist der Stand?", "de").intents
 
 
 def test_ruhe_alone_is_confirmed_first():

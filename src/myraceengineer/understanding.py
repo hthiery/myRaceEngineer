@@ -8,6 +8,7 @@ Reine Textverarbeitung: Mikrofon, Sprachausgabe und Session kennt dieses Modul n
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -18,7 +19,7 @@ SIMILAR = 0.8  # so ähnlich muss ein verhörtes Wort sein
 SIMILAR_LENGTH = 0.82  # bei anderer Länge etwas ähnlicher: "schlafen" ist kein "schaden"
 SIMILAR_JOINED = 0.9  # zwei zusammengezogene Wörter ähneln leichter zufällig etwas
 MIN_FUZZY = 5  # Zeichen; kürzere Wörter müssen genau stimmen
-EXACT = frozenset(("regen", "regnen"))  # zu nah an "reden" und "Rennen", um sie ähnlich gelten zu lassen
+EXACT = frozenset(("regen", "regnen", "zustand"))  # zu nah an "reden", "Rennen" und "Stand", um sie ähnlich gelten zu lassen
 MAX_GAP = 2
 GAP_QUALITY = 0.95
 ANSWER_S = 12.0  # so lange gilt eine Rückfrage
@@ -27,6 +28,8 @@ ANSWER_S = 12.0  # so lange gilt eine Rückfrage
 # Absicht -> Hinweise (Gewicht, Wendungen). Von einem Hinweis zählt die beste Wendung.
 # 2 = das Thema selbst, 1 = eindeutige Wendung, darunter nur ein Anhaltspunkt; 3 = geht dem Thema vor.
 Hints = tuple[tuple[float, tuple[str, ...]], ...]
+Own = Mapping[str, Iterable[str]]  # Absicht -> eigene Wendungen des Benutzers, siehe listen.phrases in den Einstellungen
+OWN_WEIGHT = 2.0
 INTENTS: dict[str, dict[str, Hints]] = {
     "de": {
         "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
@@ -51,9 +54,9 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "incidents": ((2, ("incident", "incidents", "zwischenfall", "zwischenfälle", "vorfälle", "strafpunkte", "wie viele x", "inzidenz", "inzidenzen")),),  # so hört das deutsche Sprachmodell "Incidents", das Wort selbst kennt es nicht
         "weather": ((2, ("wetter", "regen", "regnet", "regnen", "strecke nass", "strecke trocken", "strecke feucht", "strecke rutschig", "warm ist die strecke", "heiß ist die strecke",
                          "streckentemperatur")),
-                    (4.5, ("brauche ich regenreifen", "brauch ich regenreifen", "muss ich regenreifen"))),
+                    (4.5, ("brauche ich regenreifen", "brauch ich regenreifen", "muss ich regenreifen", "zustand der strecke", "zustand strecke", "streckenzustand"))),
         "damage": ((2, ("schaden", "schäden", "kaputt", "beschädigt", "beschädigung", "defekt", "motor", "überhitzt", "zu heiß", "mit dem auto los", "auto los", "geht es dem auto", "geht's dem auto",
-                        "auto in ordnung", "auto okay", "auto heil", "auto noch ganz")),
+                        "auto in ordnung", "auto okay", "auto heil", "auto noch ganz", "zustand", "fahrzeugzustand", "geht es dem fahrzeug", "fahrzeug in ordnung")),
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
                           "muss etwas repariert"))),  # sonst wäre es ein Boxenbefehl
         "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
@@ -79,11 +82,11 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "corner": ((2, ("corner", "turn", "chicane", "braking point", "hairpin")), (0.3, ("next", "tip", "brake"))),
         "stint": ((2, ("stint", "stint plan", "driver change", "driver swap", "am i up", "my turn", "takes over", "taking over", "next driver", "who drives next", "when do i get out", "do i get out",
                        "who is driving next")), (0.6, ("box", "pit", "pit stop")), (0.2, ("when",))),
-        "damage": ((2, ("damage", "damaged", "broken", "engine", "overheating", "too hot", "wrong with the car", "how is the car", "car okay", "car ok", "car all right")),
+        "damage": ((2, ("damage", "damaged", "broken", "engine", "overheating", "too hot", "wrong with the car", "how is the car", "car okay", "car ok", "car all right", "condition")),
                    (4.5, ("long are the repairs", "long are repairs", "repairs take", "repair take", "long to repair", "need repairs", "need to repair", "have to repair"))),
         "repeat": ((2, ("repeat", "say again", "say that again", "once more", "did you say", "did not get that", "didn't get that")),),
         "incidents": ((2, ("incident", "incidents", "penalty points", "many x")),),
-        "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "hot is the track")), (4.5, ("need wet tyres", "need wet tires"))),
+        "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "hot is the track")), (4.5, ("need wet tyres", "need wet tires", "condition of the track", "track condition", "track conditions"))),
         "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
@@ -100,7 +103,7 @@ NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen
 COMMON = {
     "de": ("ich du er sie es wir der die das den dem des da ein eine einen einer mein meine meinem mir mich dir ist sind war hab habe haben hat bin wird wie was wer wo wann wohin "
            "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
-           "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos idiot essen "
+           "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt"),
     "en": ("i you he she it we they the a an my me your is are was were have has had do does did am be will can could may should how what who where when why which much many more left "
@@ -163,10 +166,17 @@ def _find(phrase: list[str], heard: list[str]) -> float:
     return best
 
 
-def rank(text: str, lang: str) -> list[tuple[str, float, float]]:
+def content(text: str, lang: str) -> list[str]:
+    """Die Wörter, auf die es ankommt."""
+    return [w for w in words(text) if w not in FILLERS[lang]]
+
+
+def rank(text: str, lang: str, own: Own | None = None) -> list[tuple[str, float, float]]:
     """Alle infrage kommenden Absichten, die beste zuerst: (Absicht, Punkte zum Vergleichen, Sicherheit 0 bis 1)."""
-    heard, found = [w for w in words(text) if w not in FILLERS[lang]], []
+    heard, found = content(text, lang), []
     for intent, hints in INTENTS[lang].items():
+        if mine := tuple(" ".join(content(p, lang)) for p in (own or {}).get(intent, ())):
+            hints = (*hints, (OWN_WEIGHT, mine))
         hits = sorted(((weight * quality, min(1.0, weight) * quality) for weight, phrases in hints
                        if (quality := max(_find(words(p), heard) for p in phrases))), reverse=True)
         if hits:
@@ -174,8 +184,8 @@ def rank(text: str, lang: str) -> list[tuple[str, float, float]]:
     return sorted(found, key=lambda x: -x[1])
 
 
-def understand(text: str, lang: str) -> Heard:
-    ranked = [r for r in rank(text, lang) if r[2] >= MAYBE]
+def understand(text: str, lang: str, own: Own | None = None) -> Heard:
+    ranked = [r for r in rank(text, lang, own) if r[2] >= MAYBE]
     if not ranked:
         return Heard("unknown")
     intent, points, confidence = ranked[0]
@@ -192,15 +202,15 @@ class Dialog:
         self._asked: tuple[str, ...] = ()
         self._until = 0.0
 
-    def hear(self, text: str, lang: str, now: float) -> Heard:
+    def hear(self, text: str, lang: str, now: float, own: Own | None = None) -> Heard:
         asked = self._asked if now < self._until else ()
         self._asked = ()
         said = words(text)
-        result = understand(text, lang)
+        result = understand(text, lang, own)
         if asked and result.kind != "sure":
             if said and said[0] in NO[lang]:
                 return Heard("no")
-            named = [r[0] for r in rank(text, lang) if r[0] in asked]
+            named = [r[0] for r in rank(text, lang, own) if r[0] in asked]
             if len(asked) == 1 and (named or (said and said[0] in YES[lang])):
                 return Heard("sure", asked, 1.0)
             if len(named) == 1:

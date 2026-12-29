@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from myraceengineer.settings import SettingsStore
+from myraceengineer.understanding import words
 from myraceengineer.voice.cue import play_signal
 
 HOLD_S = 14.0  # länger spricht niemand: Die Taste klemmt oder das Loslassen ging verloren
@@ -112,20 +113,21 @@ class _Worker:
             self._proc.wait()
 
 
-def _command(model: Path, lang: str, device: str) -> list[str]:
-    return [sys.executable, "-m", "myraceengineer.voice.listen_worker", str(model), lang, device]
+def _command(model: Path, lang: str, device: str, extra: tuple[str, ...]) -> list[str]:
+    return [sys.executable, "-m", "myraceengineer.voice.listen_worker", str(model), lang, device, json.dumps(extra)]
 
 
 class Listener:
     def __init__(self, store: SettingsStore, folder: Path, on_text: Callable[[str], dict],
-                 command: Callable[[Path, str, str], list[str]] = _command, installed: Callable[[], bool] = package_installed,
+                 command: Callable[[Path, str, str, tuple[str, ...]], list[str]] = _command, installed: Callable[[], bool] = package_installed,
                  play: Callable[[str, int], None] = play_signal, on_talk: Callable[[bool], None] = lambda on: None) -> None:
         self._store, self._folder, self._on_text = store, Path(folder), on_text
         self._command, self._installed, self._play = command, installed, play
         self._on_talk = on_talk  # Sprechtaste gehalten: ja oder nein; muss sofort zurückkehren
         self._lock = threading.RLock()
         self._worker: _Worker | None = None
-        self._running: tuple[str, str] | None = None  # Sprache und Mikrofon des laufenden Prozesses
+        self._running: tuple[str, str, tuple[str, ...]] | None = None  # Sprache, Mikrofon und eigene Wörter des laufenden Prozesses
+        self.missing: frozenset[str] | None = None  # Wörter, die das Sprachmodell nicht kennt; None = noch nicht bekannt
         self._state = "off"  # vom Prozess: "starting", "ready", "listening", "thinking" oder "error"
         self._error = ""
         self._started = float("-inf")
@@ -140,9 +142,10 @@ class Listener:
 
     # --- Zustand ---------------------------------------------------------------------
 
-    def _wanted(self) -> tuple[str, str]:
+    def _wanted(self) -> tuple[str, str, tuple[str, ...]]:
         settings = self._store.get()
-        return settings["voice"]["lang"], settings["listen"]["microphone"]
+        lang, listen = settings["voice"]["lang"], settings["listen"]
+        return lang, listen["microphone"], tuple(sorted({w for own in listen["phrases"][lang].values() for p in own for w in words(p)}))
 
     def _model(self) -> Path:
         return self._folder / MODELS[self._wanted()[0]].name
@@ -188,7 +191,8 @@ class Listener:
             if self._worker is None and wanted is not None:
                 self._start(wanted)
 
-    def _start(self, wanted: tuple[str, str]) -> None:
+    def _start(self, wanted: tuple[str, str, tuple[str, ...]]) -> None:
+        self.missing = None
         self._started, self._running = time.monotonic(), wanted
         self._state, self._error = "starting", ""
         try:
@@ -225,7 +229,9 @@ class Listener:
                 self._fail("Die Spracherkennung wurde unerwartet beendet")
                 return
             kind, _, rest = line.partition(" ")
-            if kind == "READY":
+            if kind == "MISSING":
+                self.missing = frozenset(json.loads(rest))
+            elif kind == "READY":
                 self._state = "ready"
             elif kind == "OPEN":
                 self._signal("open")

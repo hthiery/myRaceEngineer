@@ -193,6 +193,18 @@ def test_discord_hears_when_the_button_is_held(make):
     assert until(lambda: talks[-1] is False and talks.count(True) == 2)
 
 
+def test_own_words_reach_the_recognition(make):
+    listener, store, _ = make()
+    calls, real = [], listener._command
+    listener._command = lambda *a: calls.append(a) or real(*a)
+    assert until(lambda: listener.state() == "ready")
+    store.update({"listen": {"phrases": {"de": {"damage": ["Karre", "meine karre"]}, "en": {"fuel": ["juice"]}}}})
+    assert until(lambda: calls and listener.state() == "ready")
+    assert calls[0][1] == "de" and calls[0][3] == ("karre", "meine")
+    listener._on_line(listener._worker, 'MISSING ["karre"]')
+    assert listener.missing == {"karre"}
+
+
 def test_a_stuck_button_ends_by_itself(make, monkeypatch):
     monkeypatch.setattr(listening, "HOLD_S", 0.05)
     listener, _, texts = make()
@@ -328,8 +340,8 @@ def test_download_starts_listening_or_reports_why_not(make, monkeypatch, capsys)
 
 
 def test_settings():
-    assert validate({})["listen"] == {"enabled": False, "microphone": "", "tones": True, "mute_discord": False}  # ab Werk aus
-    for bad in ({"enabled": 1}, {"tones": 1}, {"mute_discord": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
+    assert validate({})["listen"] == {"enabled": False, "microphone": "", "tones": True, "phrases": {"de": {}, "en": {}}, "mute_discord": False}  # ab Werk aus
+    for bad in ({"enabled": 1}, {"tones": 1}, {"phrases": {"de": {}}}, {"phrases": {"de": {"nix": []}, "en": {}}}, {"phrases": {"de": {"fuel": ["mal"]}, "en": {}}}, {"phrases": {"de": {"fuel": ["x"] * 21}, "en": {}}}, {"mute_discord": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
         with pytest.raises(SettingsError):
             validate({"listen": bad})
 

@@ -74,6 +74,7 @@ class LiveSession:
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
         self.dialog = Dialog()  # gesprochene Fragen und Rückfragen
+        self.phrases: dict[str, dict[str, list[str]]] = {}  # Sprache -> eigene Wendungen, siehe listen.phrases
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
@@ -503,7 +504,7 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
-            heard = self.dialog.hear(text, engineer.lang, time.monotonic())
+            heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang))
             if heard.kind == "ask":
                 return heard, engineer.ask_back(heard.intents)
             if heard.kind != "sure":

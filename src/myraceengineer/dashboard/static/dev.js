@@ -40,6 +40,17 @@ const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"],
   ["car", "rejoin", "Gegner bei der nächsten Boxenausfahrt"],
   ["car", "catch", "Vordermann einholen"], ["car", "pit_ahead", "Vordermann an die Box"], ["car", "pit_behind", "Hintermann an die Box"]];
+// Beispiel und Antwort für die Übersicht der Spracheingaben
+const EXAMPLES = {
+  fuel: ["Reicht der Sprit?", "Rest im Tank und ob er reicht"], position: ["Auf welchem Platz bin ich?", "deine Position"],
+  last_lap: ["Wie war die letzte Runde?", "Rundenzeit und Abstand zur Bestzeit"], time_left: ["Wie lange noch?", "Restzeit oder Runden"],
+  clock: ["Wie viel Uhr ist es?", "die Uhrzeit, auch ohne Session"], ahead: ["Wer ist vor mir?", "Name und Abstand"], behind: ["Wer ist hinter mir?", "Name und Abstand"],
+  corner: ["Tipp für die nächste Kurve", "der Tipp, wie auf Knopfdruck"], stint: ["Wann ist Fahrerwechsel?", "nächster Stopp und Fahrer aus dem Stintplan"],
+  damage: ["Was ist kaputt?", "Schäden, Motorwarnungen und Reparaturzeit"], repeat: ["Wie bitte?", "die letzte Ansage noch einmal"],
+  incidents: ["Wie viele Zwischenfälle haben wir?", "Incidents und wie viele bis zur nächsten Strafe fehlen"], weather: ["Regnet es?", "Regen, Strecke, Temperatur und Reifen"],
+  quiet_on: ["Funkstille bitte", "ab jetzt nur noch Wichtiges"], quiet_off: ["Du darfst wieder reden", "beendet die Funkstille"],
+  pit: ["Vier neue Reifen bitte", "geht noch nicht, das sagt er auch"],
+};
 
 // Icons aus icons.svg; sonst heißt das Icon wie die Meldung
 const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", wrong_wet: "tyres",
@@ -66,6 +77,8 @@ async function post(path, body, done) {
     if (!res.ok) throw new Error(data.error);
     message(data.text ? `Angesagt: „${data.text}“${data.example ? " (Beispielrennen)" : ""}` : done);
     if (data.heard) showHeard(body.text, data);
+    refresh();
+    return data;
   } catch (err) {
     message(err.message || String(err), true);
   }
@@ -111,7 +124,7 @@ for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text
 function showHeard(said, { heard, text }) {
   const names = heard.intents.map((x) => INTENTS[x] ?? x).join(" oder ");
   const what = { sure: `Verstanden: ${names}`, ask: `Unsicher: ${names}`, no: "Verneint", unknown: "Nicht verstanden" }[heard.kind];
-  $("dev-heard").textContent = `„${said}“ → ${what}${heard.intents.length ? ` (${Math.round(heard.confidence * 100)} %)` : ""} → „${text}“`;
+  for (const id of ["dev-heard", "dev-phrase-result"]) $(id).textContent = `„${said}“ → ${what}${heard.intents.length ? ` (${Math.round(heard.confidence * 100)} %)` : ""} → „${text}“`;
 }
 $("dev-hear").addEventListener("submit", (e) => { e.preventDefault(); const input = e.target.elements[0]; post("/api/hear", { text: input.value }); input.select(); });
 $("dev-say").addEventListener("submit", (e) => { e.preventDefault(); post("/api/callout", { text: e.target.elements[0].value }); });
@@ -174,7 +187,7 @@ function fillSettings(rows, path) {
   if ($("dev-settings").dataset.key === key) return;
   $("dev-settings").dataset.key = key;
   const show = (v) => (Array.isArray(v) ? v.join(v.some((x) => /\s/.test(x)) ? "\n" : ", ") || "(leer)"
-    : v === "" ? "(leer)" : v == null ? "–" : v === true ? "an" : v === false ? "aus" : String(v));
+    : v && typeof v === "object" ? JSON.stringify(v) : v === "" ? "(leer)" : v == null ? "–" : v === true ? "an" : v === false ? "aus" : String(v));
   const items = rows.map((r) => ({ ...r, changed: JSON.stringify(r.value) !== JSON.stringify(r.default) }))
     .filter((r) => r.changed || !onlyChanged);
   $("dev-settings").replaceChildren(...items.map((r) => {
@@ -237,6 +250,8 @@ async function refresh() {
   fillList("dev-session", d.session);
   fillList("dev-sample", d.sample);
   setText("dev-history", lines(d.callouts));
+  showLastHeard(d.live?.listen?.heard);
+  if (!$("dev-panel-speech").hidden) loadSpeech();
   fillSettings(d.settings, d.app.Einstellungen);
   fillStorage(d.storage ?? [], d.source === "iracing");
   const log = $("dev-log");
@@ -247,6 +262,83 @@ async function refresh() {
     if ($(id).parentElement.open) setText(id, JSON.stringify(data, null, 2));
   }
 }
+
+// Spracheingabe: Übersicht und eigene Wörter
+const phraseInput = $("dev-phrase").elements[0];
+let speech = null, lastHeard = "";
+
+function wordTag({ text, missing }, className = "") {
+  const tag = document.createElement("span");
+  tag.className = `${className}${missing.length ? " is-missing" : ""}`;
+  tag.textContent = text;
+  if (missing.length) tag.title = `Das Sprachmodell kennt nicht: ${missing.join(", ")}`;
+  return tag;
+}
+
+function speechRow({ intent, hints, own }) {
+  const tr = document.createElement("tr"), name = document.createElement("th"), known = document.createElement("td"), mine = document.createElement("td");
+  const note = document.createElement("div"), [example, answer] = EXAMPLES[intent] ?? ["", ""];
+  name.scope = "row";
+  note.className = "muted small";
+  note.textContent = `${speech.lang === "de" ? `„${example}“ → ` : ""}${answer}`;
+  name.append(INTENTS[intent] ?? intent, note);
+  const words = document.createElement("div"), added = document.createElement("div");
+  words.className = added.className = "dev-words";
+  words.append(...[...hints].sort((a, b) => b.weight - a.weight).flatMap(({ weight, phrases }) => phrases.map((p) => wordTag(p, weight < 1 ? "is-weak" : ""))));
+  added.append(...own.map((p) => {
+    const tag = wordTag(p, "is-own"), remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Entfernen: ${p.text}`);
+    remove.addEventListener("click", () => post("/api/phrase", { intent, text: p.text, remove: true }, `Entfernt: ${p.text}`).then(loadSpeech));
+    tag.append(remove);
+    return tag;
+  }));
+  known.append(words);
+  mine.append(added);
+  tr.append(name, known, mine);
+  return tr;
+}
+
+async function loadSpeech() {
+  const data = await fetch("/api/speech").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!data || JSON.stringify(data) === JSON.stringify(speech)) return;
+  speech = data;
+  $("dev-speech").replaceChildren(...data.intents.map(speechRow));
+  $("dev-speech-hint").textContent = "Gestrichelt: nur ein Anhaltspunkt, allein fragt er höchstens nach. "
+    + (data.checked ? "Durchgestrichen: Das Sprachmodell kennt ein Wort davon nicht. Zusammengesetztes hört es oft getrennt („Fahrer Wechsel“), das klappt trotzdem; anderes wirkt nur getippt." : "Welche Wörter das Sprachmodell kennt, steht hier, sobald die Spracheingabe läuft.");
+  $("dev-phrase-copy").disabled = !Object.values(data.own).some((x) => Object.keys(x).length);
+}
+
+function showLastHeard(heard) {
+  lastHeard = heard?.text ?? "";
+  const names = heard?.intents?.map((x) => INTENTS[x] ?? x).join(" oder ");
+  const [line, take] = $("dev-last-heard").children;
+  const text = lastHeard ? `Zuletzt gehört: „${lastHeard}“ → ${names || "nicht verstanden"}` : "";
+  if (line.textContent !== text) line.textContent = text;
+  take.hidden = !lastHeard;
+}
+$("dev-last-heard").querySelector("button").addEventListener("click", () => { phraseInput.value = lastHeard.slice(0, 60); phraseInput.focus(); });
+$("dev-phrase-intent").append(...Object.entries(INTENTS).map(([intent, name]) => new Option(name, intent)));
+$("dev-phrase").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const intent = $("dev-phrase-intent").value;
+  const data = await post("/api/phrase", { intent, text: phraseInput.value }, "Hinzugefügt");
+  if (!data) return;
+  const others = data.others.map((x) => INTENTS[x] ?? x).join(" oder ");
+  $("dev-phrase-result").textContent = `„${data.added}“ gehört jetzt zu ${INTENTS[intent]}.${others ? ` Es klingt aber auch nach ${others}, dann fragt er nach oder versteht das.` : ""}`;
+  phraseInput.value = "";
+  loadSpeech();
+});
+$("dev-phrase-try").addEventListener("click", () => { if (phraseInput.reportValidity()) post("/api/hear", { text: phraseInput.value }); });
+$("dev-phrase-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(speech.own, null, 2));
+    message("Eigene Wörter kopiert");
+  } catch {
+    message("Kopieren nicht erlaubt. Sie stehen auch unter „Gespeicherte Daten“ bei listen.phrases.", true);
+  }
+});
 for (const x of document.querySelectorAll("details")) x.addEventListener("toggle", refresh);
 
 // Reiter; der gewählte steht in der Adresse und bleibt so beim Neuladen
@@ -259,6 +351,7 @@ function showTab(name, focus = false) {
     $(x.getAttribute("aria-controls")).hidden = x !== tab;
   }
   history.replaceState(null, "", `#${tab.dataset.tab}`);
+  if (tab.dataset.tab === "speech") loadSpeech();
   if (tab.dataset.tab === "log") $("dev-log").scrollTop = $("dev-log").scrollHeight;  // neueste Zeile
   if (focus) tab.focus();
 }
