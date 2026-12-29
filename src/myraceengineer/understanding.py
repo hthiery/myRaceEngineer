@@ -61,6 +61,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
                         "auto in ordnung", "auto okay", "auto heil", "auto noch ganz", "zustand", "fahrzeugzustand", "geht es dem fahrzeug", "fahrzeug in ordnung")),
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
                           "muss etwas repariert"))),  # sonst wäre es ein Boxenbefehl
+        "food": ((2, ("du gegessen",)),),
+        "everything": ((2, ("antwort auf alles", "antwort auf alle fragen", "sinn des lebens")),),
         "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
                           "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),
                      (0.6, ("ruhe",))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
@@ -91,6 +93,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "repeat": ((2, ("repeat", "say again", "say that again", "once more", "did you say", "did not get that", "didn't get that")),),
         "incidents": ((2, ("incident", "incidents", "penalty points", "many x")),),
         "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "hot is the track")), (4.5, ("need wet tyres", "need wet tires", "condition of the track", "track condition", "track conditions"))),
+        "food": ((2, ("did you eat", "have you eaten")),),
+        "everything": ((2, ("answer to everything", "meaning of life")),),
         "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
@@ -100,6 +104,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
 # Sagen nichts über den Inhalt und stehen sonst mitten in einer Wendung ("sei mal ruhig")
 FILLERS = {"de": frozenset(("mal", "nochmal", "denn", "eigentlich", "doch", "jetzt", "gerade", "grad", "eben", "äh", "ähm")),
            "en": frozenset(("just", "now", "currently", "uh", "um", "please"))}
+SMALL_TALK = ("food", "everything")  # feste Antwort, auch ohne Session
 YES = {"de": ("ja", "jawohl", "genau", "richtig", "stimmt", "jo", "jep", "korrekt", "bitte"), "en": ("yes", "yeah", "yep", "correct", "right", "exactly", "please")}
 NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen"), "en": ("no", "nope", "wrong", "never", "forget", "cancel")}
 
