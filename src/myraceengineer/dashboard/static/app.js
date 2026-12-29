@@ -2592,7 +2592,7 @@ function showTeam() {
   hide("tm-activate", !viewed || viewed === activeTeam);
   hide("tm-active", !viewed || viewed !== activeTeam);
   setText("tm-active", activeTeam === linkedTeam() ? t("tm.isActive") : t("tm.afterSave"));
-  hide("tm-first", !known || !!viewed || tabName(selectedTab(teamTabs)) !== "stints");
+  hide("tm-first", !known || !!viewed || tabName(selectedTab(teamTabs) ?? teamTabs[0]) !== "stints");  // beim ersten Laden ist noch keiner gewählt
   document.getElementById("set-panel-stints").classList.toggle("is-empty", !viewed);
   document.getElementById("tm-name").value = viewed?.name ?? "";
   hide("tm-edit", !viewed);
