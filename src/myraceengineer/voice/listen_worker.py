@@ -9,6 +9,7 @@ Eingabe je Zeile: START, STOP. Ausgabe je Zeile: READY, OPEN (ab jetzt wird aufg
 from __future__ import annotations
 
 import json
+import signal
 import sys
 import threading
 import time
@@ -105,6 +106,8 @@ def serve(commands: Iterable[str], out: Callable[[str], None], recognize: Callab
 
 
 def main() -> None:
+    for number in (signal.SIGINT, signal.SIGTERM):  # gelten der App; ist sie weg, endet die Eingabe und damit auch dieser Prozess
+        signal.signal(number, signal.SIG_IGN)
     model_path, lang, device = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ""
     lock = threading.Lock()
 

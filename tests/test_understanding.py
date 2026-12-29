@@ -111,6 +111,15 @@ def test_spoken_silence_does_not_toggle():
     assert not live.engineer.quiet
 
 
+def test_ruhe_alone_is_confirmed_first():
+    for text in ("Wie viel Ruhe ist es", "Ruhe"):
+        live, _ = session()
+        heard, answer = live.on_spoken(text)
+        assert (heard.kind, heard.intents, answer) == ("ask", ("quiet_on",), "Meinst du Funkstille?") and not live.engineer.quiet
+    live.on_spoken("ja")
+    assert live.engineer.quiet
+
+
 def test_answers():
     eng = session()[0].engineer
     fuel = {"laps_left": 7.42, "level": 20.0, "to_add": 3.0}

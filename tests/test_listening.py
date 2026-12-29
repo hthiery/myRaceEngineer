@@ -4,6 +4,8 @@ import hashlib
 import io
 import json
 import re
+import signal
+import subprocess
 import sys
 import threading
 import time
@@ -114,6 +116,19 @@ def test_microphone_closes_when_the_app_is_gone():
 
 def test_missing_microphone_is_reported_and_the_worker_goes_on():
     assert run_worker(["START", "STOP", "START"], MicrophoneError("weg")) == ["ERROR weg", "ERROR weg"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Signale")
+def test_ending_the_app_does_not_look_like_a_crash():
+    """Strg+C erreicht auch den Hörprozess; er wartet trotzdem, bis die App seine Eingabe schließt."""
+    code = "import sys; from myraceengineer.voice import listen_worker as w; w.make_recognizer = lambda *a: None; sys.argv = ['', 'm', 'de']; w.main()"
+    proc = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert proc.stdout.readline().strip() == b"READY"
+    for number in (signal.SIGINT, signal.SIGTERM):
+        proc.send_signal(number)
+    with pytest.raises(subprocess.TimeoutExpired):
+        proc.wait(0.3)
+    assert proc.communicate(timeout=5)[0] == b"" and proc.returncode == 0
 
 
 def test_silence_and_unknown_words_are_told_apart():
