@@ -813,7 +813,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           „Wann startet das Rennen?“, „Wie lange noch?“, „Wer ist hinter mir?“, „Tipp für die nächste Kurve“, „Wann ist Fahrerwechsel?“, „Was ist kaputt?“, „Wie lange dauert die Reparatur?“, „Wie viele Zwischenfälle haben wir?“ (oder kurz „Incidents?“), „Regnet es?“, „Wie bitte?“ oder „Funkstille“. Ist etwas unklar, fragt der Renningenieur nach; geraten wird nie.
           Befehle für den Boxenstopp gehen noch nicht. So richtest du sie ein:</p>
         <ol>
-          <li><code>pip install "myraceengineer[listen]"</code> installiert die Spracherkennung <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0). Danach die App neu starten.</li>
+          <li>Die Spracherkennung <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0) wird unter Windows und Linux mit der App installiert. Meldet die App nach einer Aktualisierung, dass sie fehlt: <code>python -m pip install vosk</code>, danach die App neu starten.</li>
           <li>Unter Einstellungen → Eingaben die Spracheingabe einschalten, das Mikrofon wählen und speichern. <b>Mikrofon testen</b> zeigt beim Sprechen den Pegel und ob etwas ankommt; der Test endet von selbst und speichert nichts.</li>
           <li>Das Sprachmodell laden (rund 45 MB, einmal je Sprache) und die Sprechtaste festlegen. Mit „Halten und sprechen“ probierst du es aus, auch ohne Session; er nennt dann die Uhrzeit und den Rennstart aus dem Stintplan. Fragen zu Rennen und Auto beantwortet er erst in einer Session und sagt dir das auch.</li>
         </ol>
@@ -864,7 +864,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           “When does the race start?”, “How long to go?”, “Who is behind me?”, “Any tip for the next corner?”, “When is the driver change?”, “Is the car damaged?”, “How long are the repairs?”, “How many incidents do we have?”, “Is it raining?”, “Say again” or “Radio silence”. If something is unclear, the race engineer asks back; it never guesses.
           Pit stop commands do not work yet. To set it up:</p>
         <ol>
-          <li><code>pip install "myraceengineer[listen]"</code> installs the speech recognition <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0). Restart the app afterwards.</li>
+          <li>The speech recognition <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0) is installed with the app on Windows and Linux. If the app reports it missing after an update: <code>python -m pip install vosk</code>, then restart the app.</li>
           <li>Under Settings → Inputs, turn on voice input, choose the microphone and save. <b>Test microphone</b> shows the level while you speak and whether anything comes in; the test ends by itself and stores nothing.</li>
           <li>Download the speech model (about 45 MB, once per language) and assign the talk button. “Hold and speak” lets you try it, even without a session; it then tells you the time of day and the race start from the stint plan. Questions about the race and the car it can only answer in a session, and it says so.</li>
         </ol>
@@ -1190,7 +1190,7 @@ docs/index.html</code></pre>
             <tr><td><code>cli</code></td><td>Kommandozeile <code>mre</code>.</td></tr>
           </tbody>
         </table>
-        <p>Laufzeitabhängigkeiten sind <code>pyirsdk</code> (mit PyYAML) und <code>paho-mqtt</code> für die Team-Verbindung.</p>
+        <p>Laufzeitabhängigkeiten sind <code>pyirsdk</code> (mit PyYAML), <code>paho-mqtt</code> für die Team-Verbindung und <code>vosk</code> für die Spracheingabe.</p>
       </div>
       <div lang="en">
         <table>
@@ -1208,7 +1208,7 @@ docs/index.html</code></pre>
             <tr><td><code>cli</code></td><td>The <code>mre</code> command line.</td></tr>
           </tbody>
         </table>
-        <p>The runtime dependencies are <code>pyirsdk</code> (with PyYAML) and <code>paho-mqtt</code> for the team connection.</p>
+        <p>The runtime dependencies are <code>pyirsdk</code> (with PyYAML), <code>paho-mqtt</code> for the team connection and <code>vosk</code> for voice input.</p>
       </div>
     </section>
 

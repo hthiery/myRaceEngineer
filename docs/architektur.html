@@ -105,7 +105,7 @@
 <ul>
 <li><strong>Die Telemetrie wartet auf niemanden.</strong> iRacing liefert 60 Messpunkte pro Sekunde. Sprechen, Speichern und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.</li>
 <li><strong>Alles geht auch ohne iRacing.</strong> Simulator und aufgezeichnete Runden liefern dieselben Daten wie iRacing. So lassen sich Demo und Tests auch unter Linux ausführen.</li>
-<li><strong>Wenig Abhängigkeiten.</strong> Zur Laufzeit sind nur <code>pyirsdk</code> und <code>paho-mqtt</code> (Team-Verbindung) nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.</li>
+<li><strong>Wenig Abhängigkeiten.</strong> Zur Laufzeit sind nur <code>pyirsdk</code>, <code>paho-mqtt</code> (Team-Verbindung) und <code>vosk</code> (Spracheingabe) nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.</li>
 <li><strong>Ein Fehler beendet nicht die Fahrt.</strong> Fällt ein Nebendienst aus (Stimme, Garage 61, Discord), läuft der Rest weiter. Stürzt die Anwendung ab, startet ein Wächter sie neu.</li>
 </ul>
     </section>
