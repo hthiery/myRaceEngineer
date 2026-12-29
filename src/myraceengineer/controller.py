@@ -21,7 +21,7 @@ from myraceengineer.understanding import Heard
 from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
-from myraceengineer.watchers.session_end import SessionEndWatcher
+from myraceengineer.watchers.session_end import SessionEndWatcher, TimeLeftWatcher
 from myraceengineer.watchers.stints import ahead, applies
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
@@ -75,6 +75,7 @@ class LiveController:
         self._briefing_watch = briefing.BriefingWatcher()
         self._quali_fuel = briefing.QualifyingFuel()
         self._end_watch = SessionEndWatcher()
+        self._left_watch = TimeLeftWatcher()
         self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
         self._incident_alert = alerts.IncidentAlert()
         self._weather_watch = WeatherWatcher()
@@ -309,11 +310,14 @@ class LiveController:
         return cfg["enabled"] and applies(cfg, raw.get("event_ids") or ())
 
     def _watch_end(self, raw: dict, driving: bool) -> None:
-        """Ansagen, wenn Training, Qualifying oder Rennen beendet ist."""
+        """Ansagen, wenn Training, Qualifying oder Rennen beendet ist oder Training und Qualifying es bald sind."""
         session_type, sample = raw.get("session_type"), self.session.last_sample
         lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
-        end = self._end_watch.update(raw.get("session_num"), effective_mode("auto", session_type) if session_type else None,
-                                     raw.get("state"), lap, self.session.progress.finished)
+        kind = effective_mode("auto", session_type) if session_type else None
+        end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap, self.session.progress.finished)
+        left = self._left_watch.update(raw.get("session_num"), kind, raw.get("state"), raw.get("time_remain"))
+        if left is not None:
+            self.engineer.on_time_left(left)
         if end is not None:
             print(f"\n{MODE_NAMES[end.kind]} beendet")
             self.engineer.on_session_end(end.kind)

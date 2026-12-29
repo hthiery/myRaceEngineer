@@ -112,6 +112,12 @@ SessionKind = Literal["training", "qualifying", "race"]
 class SessionEnd:
     kind: SessionKind
 
+
+@dataclass(frozen=True, slots=True)
+class SessionTimeLeft:
+    kind: SessionKind
+    minutes: int
+
 # --- Andere Fahrer (live.py, friendwatch.py, discord.py) -------------------------------
 
 FriendKind = Literal["here", "gone", "back", "pit_in", "pit_out", "off", "up", "down"]

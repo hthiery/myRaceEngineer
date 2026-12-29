@@ -13,7 +13,7 @@ from myraceengineer.callouts.base import (
     PRIO_START,
     Announcer,
 )
-from myraceengineer.events import DamageEvent, HalfTime, ProgressEvent, RaceSummary, Remaining, SessionKind, StartEvent
+from myraceengineer.events import DamageEvent, HalfTime, ProgressEvent, RaceSummary, Remaining, SessionKind, SessionTimeLeft, StartEvent
 from myraceengineer.phrases import speak_lap_time
 
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
@@ -95,3 +95,8 @@ class RaceCallouts(Announcer):
         told, self._finish_told = self._finish_told and kind == "race", False
         if "session" in self.callouts and not told:
             self._say(self._t[f"se_{kind}"], PRIO_LAP, "session", ttl=20)
+
+    def on_time_left(self, e: SessionTimeLeft) -> None:
+        """Training oder Qualifying ist bald vorbei, siehe session_end.TimeLeftWatcher."""
+        if "session" in self.callouts:
+            self._say(self._t[f"se_left_{e.kind}"].format(n=e.minutes), PRIO_LAP, "session", ttl=20)
