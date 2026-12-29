@@ -245,7 +245,9 @@ class Listener:
                 print(f"\nMikrofon: {rest}")
             if kind != "TEXT":
                 return
-            self._state, self._error = "ready", ""
+            self._error = ""
+            if self._state == "thinking":  # sonst ist die Taste schon wieder gedrückt, und das Loslassen ginge ins Leere
+                self._state = "ready"
         self._take(json.loads(rest))  # ohne Sperre: antwortet über die Session
 
     def _take(self, result: dict) -> None:
