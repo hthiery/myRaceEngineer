@@ -1875,7 +1875,15 @@ for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
   }
 }
 
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.activeElement.closest?.(".tip")?.firstElementChild.blur(); });
+/** Esc: erst schließen oder abbrechen, was offen ist, sonst in den Einstellungen wie „Zurück“. */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.repeat || e.isComposing) return;
+  const tip = document.activeElement.closest?.(".tip");
+  if (tip) tip.firstElementChild.blur();
+  else if (keyUI.learning) sendJSON("/api/button/learn", "POST", { cancel: true }).catch(() => {});
+  else if (location.hash.startsWith("#settings") && !document.querySelector("dialog[open]")
+    && !(CSS.supports("selector(:open)") && document.querySelector("select:open"))) document.getElementById("settings-back").click();
+});
 
 async function loadSettings(tab) {
   let data;
@@ -3623,6 +3631,7 @@ function waitForKey(ms) {
   let stop;
   const promise = new Promise((resolve) => {
     const onKey = (e) => {
+      if (e.key === "Escape") stop();
       const binding = keyBinding(e);
       if (!binding || e.repeat) return;
       e.preventDefault();

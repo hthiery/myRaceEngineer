@@ -244,3 +244,32 @@ def test_settings_can_be_saved_with_and_without_a_team(opened, team):
         page.click("form button[type=submit]")
     assert saved.value.ok and page.evaluate("fetch('/api/settings').then((r) => r.json())")["settings"]["listen"]["enabled"]
     assert page.evaluate("document.querySelectorAll('form :invalid').length") == 0 and errors == []
+
+
+def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
+    page, errors = opened({"display": {"lang": "de"}, "engineer": {"ask_button": "key:120"}}, "#setup")
+    here = lambda: page.evaluate("location.hash")  # noqa: E731
+    page.evaluate("location.hash = '#settings/buttons'")
+    page.locator("#settings-back").wait_for()
+
+    page.locator("#set-panel-buttons [data-clear]:visible").first.click()
+    assert page.locator("dialog[open]").count() == 1
+    page.keyboard.press("Escape")
+    assert page.locator("dialog[open]").count() == 0 and here() == "#settings/buttons"
+
+    learn = page.locator("#set-panel-buttons [data-learn]:visible").first
+    learn.click()
+    page.keyboard.press("Escape")
+    playwright.expect(learn).to_be_enabled(timeout=3000)
+    assert here() == "#settings/buttons"
+
+    page.locator("#set-tab-developer").click()
+    page.locator("#set-panel-developer .tip button").focus()
+    page.keyboard.press("Escape")
+    assert here() == "#settings/developer"
+
+    page.keyboard.press("Escape")
+    page.wait_for_function("location.hash === '#setup'", timeout=3000)
+    page.keyboard.press("Escape")
+    assert here() == "#setup"
+    assert [e for e in errors if not e.endswith("/api/button/learn")] == []  # abgebrochenes Anlernen meldet 409
