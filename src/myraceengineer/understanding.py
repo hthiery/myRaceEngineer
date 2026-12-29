@@ -60,14 +60,15 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "damage": ((2, ("schaden", "schäden", "kaputt", "beschädigt", "beschädigung", "defekt", "motor", "überhitzt", "zu heiß", "mit dem auto los", "auto los", "geht es dem auto", "geht's dem auto",
                         "auto in ordnung", "auto okay", "auto heil", "auto noch ganz", "zustand", "fahrzeugzustand", "geht es dem fahrzeug", "fahrzeug in ordnung")),
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
-                          "muss etwas repariert"))),  # sonst wäre es ein Boxenbefehl
+                          "muss etwas repariert",  # sonst wäre es ein Boxenbefehl
+                          "etwas kaputt", "was kaputt", "kaputt gegangen"))),  # „Unfall“ versteht die Erkennung oft als „Vorfälle“
         "name": ((2, ("heißt du", "du heißt", "dein name", "deinen namen", "nennst du dich", "wer bist du")),),
         "food": ((2, ("du gegessen",)),),
         "everything": ((2, ("antwort auf alles", "antwort auf alle fragen", "sinn des lebens")),),
-        "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
+        "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "nicht reden",
                           "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen",
-                          "rede weniger", "red weniger", "weniger reden", "redest zu viel", "redest mir zu viel", "rede mir zu viel", "ist mir zu viel", "ist das zu viel", "halt maul")),
-                     (0.6, ("ruhe",))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
+                          "rede weniger", "red weniger", "weniger reden", "redest zu viel", "redest mir zu viel", "rede mir zu viel", "ist mir zu viel", "ist das zu viel", "halt maul", "nicht so viel", "du nervst")),
+                     (0.6, ("ruhe", "klappe"))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
         "quiet_off": ((3, ("wieder reden", "wieder sprechen", "wieder ansagen", "rede wieder", "red wieder", "sprich wieder", "melde dich wieder", "darfst wieder",
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
                            "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
@@ -98,7 +99,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "name": ((2, ("your name", "who are you", "are you called")),),
         "food": ((2, ("did you eat", "have you eaten")),),
         "everything": ((2, ("answer to everything", "meaning of life")),),
-        "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "talk less", "talk too much", "talking too much", "leave me alone", "mute")),),
+        "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "talk less", "talk too much", "talking too much", "talk so much", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
         "pit": ((3, ("refuel", "add fuel", "fill up", "fill the tank", "tyres", "tires", "tyre", "tire", "repair", "repairs", "windscreen", "windshield")),),
@@ -118,6 +119,7 @@ COMMON = {
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
+           "unfall unfälle gegangen gewesen bei beim meinen sehr hoffentlich "
            "kaffee tee trinken hole holen hol heute morgen gestern abend schön schöner fenster tür aufmachen"),
     "en": ("i you he she it we they the a an my me your is are was were have has had do does did am be will can could may should how what who where when why which much many more left "
            "still until to for with of in on at and or but give tell say please thanks not no any some already soon big far away fast good here there new next last race lap laps car cars "
@@ -126,13 +128,16 @@ COMMON = {
 }
 
 
+# Nur als ganzer Satz: In "Was ist kaputt?" steckt das Wort auch
+WHOLE = {"de": {"was": "repeat", "hä": "repeat"}, "en": {"what": "repeat", "pardon": "repeat"}}
+
 _COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang])) for lang, common in COMMON.items()}
 
 
 def vocabulary(lang: str) -> list[str]:
     """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
-    return sorted(known | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
+    return sorted(known | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
 @dataclass(frozen=True)
@@ -207,6 +212,8 @@ def understand(text: str, lang: str, own: Own | None = None) -> Heard:
     for intent, phrases in (own or {}).items():
         if any(content(p, lang) == said for p in phrases):  # genau so gelernt
             return Heard("sure", (intent,), 1.0)
+    if whole := WHOLE[lang].get(" ".join(words(text))):
+        return Heard("sure", (whole,), 1.0)
     ranked = [r for r in rank(text, lang, own) if r[2] >= MAYBE]
     if not ranked:
         return Heard("unknown")

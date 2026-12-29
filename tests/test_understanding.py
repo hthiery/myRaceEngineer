@@ -25,13 +25,13 @@ SAID = {
         "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
         "damage": ["Was ist kaputt?", "Hab ich einen Schaden?", "Ist das Auto beschädigt?", "Wie lange dauert die Reparatur?", "Wie viel Schaden hab ich?", "Ist am Auto was kaputt?",
                    "Was ist mit dem Auto los?", "Ist der Motor zu heiß?", "Muss ich reparieren?", "Ist das Auto noch in Ordnung?", "Zustand", "Zustand des Fahrzeugs", "Wie ist der Zustand vom Auto?", "Fahrzeugzustand"],
-        "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
+        "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte", "Was?"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
         "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?", "Wird es nass?"],
         "name": ["Wie heißt du?", "wie heisst du", "Wie ist dein Name?", "Wer bist du?", "Wie heißt du eigentlich?"],
         "food": ["Was hast du gegessen?", "Was hast du heute gegessen?"],
         "everything": ["Was ist die Antwort auf alles?", "Antwort auf alles"],
-        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?", "Rede weniger", "Du redest mir zu viel", "Das ist mir zu viel", "Mir ist das zu viel"],
+        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?", "Rede weniger", "Du redest mir zu viel", "Das ist mir zu viel", "Mir ist das zu viel", "Red nicht so viel, du nervst"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen", "Regenreifen bitte"],
     },
@@ -47,7 +47,7 @@ SAID = {
         "corner": ["Any tip for the next corner?", "What about the next turn?"],
         "stint": ["When is the driver change?", "When am I up?", "Who drives next?", "How long is my stint?"],
         "damage": ["Is the car damaged?", "Do I have any damage?", "How long are the repairs?", "What is broken?", "How long will the repair take?", "Do I need repairs?", "Condition of the car", "What is the car's condition?"],
-        "repeat": ["Say again", "Can you repeat that?", "What did you say?"],
+        "repeat": ["Say again", "Can you repeat that?", "What did you say?", "What?"],
         "incidents": ["How many incidents do we have?", "How many x do I have?"],
         "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?", "How are the track conditions?"],
         "name": ["What is your name?", "Who are you?"],
@@ -134,7 +134,7 @@ def test_stand_is_not_taken_for_zustand():
 
 
 def test_ruhe_alone_is_confirmed_first():
-    for text in ("Wie viel Ruhe ist es", "Ruhe"):
+    for text in ("Wie viel Ruhe ist es", "Ruhe", "Klappe"):
         live, _ = session()
         heard, answer = live.on_spoken(text)
         assert (heard.kind, heard.intents, answer) == ("ask", ("quiet_on",), "Meinst du Funkstille?") and not live.engineer.quiet
@@ -263,3 +263,10 @@ def test_engineer_says_his_configured_name():
     assert live.on_spoken("Wie heißt du?")[1] == "Ich bin Anna-Lena."
     live.engineer.configure(engineer_name="")
     assert live.on_spoken("Wie heißt du?")[1] == "Ich bin dein Renningenieur."
+
+
+def test_broken_car_wins_over_a_misheard_accident():
+    """So kam „Ist bei meinem Unfall etwas kaputt gegangen?“ im Personentest an."""
+    heard = understand("ist beim vorfälle etwas kaputt gegangen", "de")
+    assert (heard.kind, heard.intents) == ("sure", ("damage",))
+    assert understand("wie viele vorfälle haben wir", "de").intents == ("incidents",) and understand("was ist das", "de").kind == "unknown"
