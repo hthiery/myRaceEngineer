@@ -810,7 +810,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           andere entfällt, auch das Bremssignal im Coaching. Oben im Dashboard steht dann „Funkstille“; ein Klick darauf beendet sie. In der
           nächsten Session ist sie wieder aus.</p>
         <p><b>Spracheingabe:</b> Halte die Sprechtaste, frag in eigenen Worten und lass los: „Reicht der Sprit?“, „Auf welchem Platz bin ich?“, „Wie war die letzte Runde?“, „Wie viel Uhr ist es?“,
-          „Wie lange noch?“, „Wer ist hinter mir?“, „Tipp für die nächste Kurve“, „Wann ist Fahrerwechsel?“, „Was ist kaputt?“, „Wie lange dauert die Reparatur?“, „Wie viele Zwischenfälle haben wir?“ (oder kurz „Incidents?“), „Regnet es?“, „Wie bitte?“ oder „Funkstille“. Ist etwas unklar, fragt der Renningenieur nach; geraten wird nie.
+          „Wie lange noch?“, „Wer ist hinter mir?“, „Tipp für die nächste Kurve“, „Wann ist Fahrerwechsel?“, „Was ist kaputt?“, „Wie lange dauert die Reparatur?“, „Wie viele Zwischenfälle haben wir?“ (das Wort „Incidents“ kennt das deutsche Sprachmodell nicht), „Regnet es?“, „Wie bitte?“ oder „Funkstille“. Ist etwas unklar, fragt der Renningenieur nach; geraten wird nie.
           Befehle für den Boxenstopp gehen noch nicht. So richtest du sie ein:</p>
         <ol>
           <li><code>pip install "myraceengineer[listen]"</code> installiert die Spracherkennung <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0). Danach die App neu starten.</li>
@@ -818,7 +818,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li>Das Sprachmodell laden (rund 45 MB, einmal je Sprache) und die Sprechtaste festlegen. Mit „Halten und sprechen“ probierst du es aus, auch ohne Session; gesprochen beantwortet er dann nur die Uhrzeit.</li>
         </ol>
         <p>Das Mikrofon ist nur offen, solange du die Taste hältst. Die Aufnahme wird auf deinem Rechner erkannt, nicht gespeichert und nirgendwohin geschickt. Oben im Dashboard steht
-          „Hört zu“ und danach kurz, was verstanden wurde. Ein kurzer heller Ton sagt dir, dass das Mikrofon offen ist, zwei tiefe Töne, dass nichts angekommen ist; beides lässt sich abschalten. Am besten geht es mit einem Headset, damit das Mikrofon weder Motor noch Renningenieur hört.</p>
+          „Hört zu“ und danach kurz, was verstanden wurde. Ein kurzer heller Ton sagt dir, dass das Mikrofon offen ist, zwei tiefe Töne, dass nichts angekommen ist; beides lässt sich abschalten. Am besten geht es mit einem Headset, damit das Mikrofon weder Motor noch Renningenieur hört.
+          Auf Wunsch schaltet dich die App in Discord stumm, solange du die Taste hältst. Dafür fragt Discord beim Einschalten einmal um Erlaubnis; warst du schon stumm, bleibst du es.</p>
         <p>Welche Ansagen im Rennen kommen, legst du auf der Einstellungsseite fest. Eine geladene Garage61-Runde bleibt im Rennen
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
@@ -865,7 +866,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <li>Download the speech model (about 45 MB, once per language) and assign the talk button. “Hold and speak” lets you try it, even without a session; it then only answers the time of day aloud.</li>
         </ol>
         <p>The microphone is only open while you hold the button. The recording is recognised on your PC, never stored and never sent anywhere. The top of the dashboard shows
-          “Listening” and then briefly what was understood. A short high tone tells you that the microphone is open, two low tones that nothing got through; you can switch both off. A headset works best, so the microphone hears neither the engine nor the race engineer.</p>
+          “Listening” and then briefly what was understood. A short high tone tells you that the microphone is open, two low tones that nothing got through; you can switch both off. A headset works best, so the microphone hears neither the engine nor the race engineer.
+          If you like, the app mutes you in Discord while you hold the button. Discord asks for your permission once when you turn it on; if you were already muted, you stay muted.</p>
         <p>You choose the race callouts on the settings page. A loaded Garage61 lap is parked during the race and applies again
           when you are back in practice.</p>
       </div>

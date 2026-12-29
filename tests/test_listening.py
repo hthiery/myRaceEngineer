@@ -179,6 +179,20 @@ def test_hold_ask_release(make):
     assert listener.state() == "ready"
 
 
+def test_discord_hears_when_the_button_is_held(make):
+    listener, store, _ = make()
+    talks = []
+    listener._on_talk = talks.append
+    assert until(lambda: listener.state() == "ready")
+    listener.press()
+    assert talks == [True]
+    listener.release()
+    assert talks == [True, False]
+    listener.press()
+    store.update({"listen": {"enabled": False}})  # mitten im Satz ausgeschaltet
+    assert until(lambda: talks[-1] is False and talks.count(True) == 2)
+
+
 def test_a_stuck_button_ends_by_itself(make, monkeypatch):
     monkeypatch.setattr(listening, "HOLD_S", 0.05)
     listener, _, texts = make()
@@ -314,8 +328,8 @@ def test_download_starts_listening_or_reports_why_not(make, monkeypatch, capsys)
 
 
 def test_settings():
-    assert validate({})["listen"] == {"enabled": False, "microphone": "", "tones": True}  # ab Werk aus
-    for bad in ({"enabled": 1}, {"tones": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
+    assert validate({})["listen"] == {"enabled": False, "microphone": "", "tones": True, "mute_discord": False}  # ab Werk aus
+    for bad in ({"enabled": 1}, {"tones": 1}, {"mute_discord": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
         with pytest.raises(SettingsError):
             validate({"listen": bad})
 

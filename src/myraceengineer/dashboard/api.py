@@ -548,7 +548,7 @@ def _listener(srv: DashboardServer) -> Listener:
 
 @route("GET", "listen")
 def _listen(srv: DashboardServer, req: Request) -> object:
-    status = _listener(srv).status()
+    status = {**_listener(srv).status(), **({"mute": srv.discord.mute_state()} if srv.discord is not None else {})}
     return {**status, "microphones": microphones()} if "microphones" in req.query else status
 
 
@@ -560,7 +560,7 @@ def _listen_control(srv: DashboardServer, req: Request) -> object:
     if not isinstance(action, str) or action not in actions:
         raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(actions)} sein")
     actions[action]()
-    return listener.status()
+    return _listen(srv, req)
 
 
 @route("GET", "demo")

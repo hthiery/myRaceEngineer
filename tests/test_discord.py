@@ -26,6 +26,7 @@ class FakeDiscord:
         self.channel = {"id": "10", "name": "Boxenfunk", "voice_states": [state("1", "Ich"), state("2", "Max")]}
         self.tokens, self.refuse, self.seen, self.subs, self.conn = {"gut"}, None, [], set(), None
         self.during_get = None
+        self.voice = {"mute": False, "deaf": False}
         self.server = socket.socket(socket.AF_UNIX)
         self.server.bind(str(path))
         self.server.listen()
@@ -72,6 +73,11 @@ class FakeDiscord:
             if self.during_get:
                 self.during_get()
             data = self.channel
+        elif cmd == "GET_VOICE_SETTINGS":
+            data = self.voice
+        elif cmd == "SET_VOICE_SETTINGS":
+            self.voice.update(args)
+            data = self.voice
         elif cmd == "SUBSCRIBE":
             self.subs.add((msg["evt"], args.get("channel_id")))
         elif cmd == "UNSUBSCRIBE":
@@ -283,6 +289,84 @@ def test_link_does_not_ask_on_its_own_and_stops_after_a_refusal(fake, tmp_path, 
         fake.refuse = None
         link.reconnect()
         wait_for(lambda: link.status()["state"] == "ok")
+    finally:
+        link.close()
+
+
+def test_muted_in_discord_while_talking(fake, tmp_path, monkeypatch):
+    calls, path = grants(monkeypatch, "gut", "gut"), tmp_path / "data" / "discord.json"
+    monkeypatch.setattr(discord.DiscordLink, "RETRY", 0.05)
+    store = SettingsStore(None)
+    link = discord.DiscordLink(store, path, lambda e: None)
+    scopes = lambda: [m["args"]["scopes"][-1] for _, m in fake.seen if m.get("cmd") == "AUTHORIZE"]  # noqa: E731
+    try:
+        store.update({"discord": CONFIG})
+        wait_for(lambda: link.status()["state"] == "ok")
+        link.talk(True)
+        time.sleep(0.1)
+        assert not fake.voice["mute"] and link.mute_state() == "off" and scopes() == ["rpc.voice.read"]
+        link.talk(False)
+
+        store.update({"listen": {"mute_discord": True}})  # Discord fragt nur nach diesem Klick
+        wait_for(lambda: link.mute_state() == "ok")
+        assert scopes() == ["rpc.voice.read", "rpc.voice.write"] and len(calls) == 2
+        link.talk(True)
+        wait_for(lambda: fake.voice["mute"])
+        link.talk(False)
+        wait_for(lambda: not fake.voice["mute"])
+
+        for already in ("mute", "deaf"):  # wer schon stumm war, bleibt es
+            fake.voice[already] = True
+            link.talk(True)
+            time.sleep(0.1)
+            link.talk(False)
+            time.sleep(0.1)
+            assert fake.voice[already]
+            fake.voice[already] = False
+
+        link.talk(True)
+        wait_for(lambda: fake.voice["mute"])
+        fake.conn.shutdown(socket.SHUT_RDWR)  # Verbindung weg, Discord bleibt stumm
+        link.talk(False)
+        wait_for(lambda: not fake.voice["mute"])
+        link.talk(True)
+        wait_for(lambda: fake.voice["mute"])
+    finally:
+        link.close()
+    assert not fake.voice["mute"] and not path.with_name("discord-stumm").exists()  # auch beim Beenden wieder offen
+
+
+def test_microphone_opens_again_after_a_crash(fake, tmp_path):
+    path = tmp_path / "data" / "discord.json"
+    discord.save_token(path, "1" * 18, {"access_token": "gut", "refresh_token": "", "expires_at": time.time() + 1e6, "mute": True})
+    path.with_name("discord-stumm").touch()
+    fake.voice["mute"] = True
+    store = SettingsStore(None)
+    store.update({"discord": CONFIG})
+    link = discord.DiscordLink(store, path, lambda e: None)
+    try:
+        wait_for(lambda: not fake.voice["mute"])
+        wait_for(lambda: not path.with_name("discord-stumm").exists())
+    finally:
+        link.close()
+
+
+def test_without_permission_to_mute_the_rest_goes_on(fake, tmp_path, monkeypatch, capsys):
+    grants(monkeypatch, "gut")
+    printed = []
+    store = SettingsStore(None)
+    link = discord.DiscordLink(store, tmp_path / "data" / "discord.json", lambda e: None)
+    try:
+        store.update({"discord": CONFIG})
+        wait_for(lambda: link.status()["state"] == "ok")
+        fake.refuse = {"code": 5000, "message": "invalid_scope"}
+        store.update({"listen": {"mute_discord": True}})
+        wait_for(lambda: printed.append(capsys.readouterr().out) or "Stummschalten nicht" in "".join(printed))
+        wait_for(lambda: link.mute_state() == "consent")
+        assert link.status()["channel"] == "Boxenfunk"
+        link.talk(True)
+        time.sleep(0.1)
+        assert not fake.voice["mute"]
     finally:
         link.close()
 
