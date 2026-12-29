@@ -35,7 +35,9 @@ API:
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
-  POST /api/listen                                Sprechtaste und Sprachmodell: {"action": "press"|"release"|"download"}
+  POST /api/listen                                Sprechtaste, Sprachmodell, Sprachtest: {"action": "press"|"release"|"download"|"trial"|"trial_end"}
+  GET  /api/phrases                               Eigene Wendungen, mögliche Eingaben und die Sätze des Sprachtests
+  POST /api/phrases                               Gehörtes zuordnen {"intent", "text"}, mit "remove": true vergessen
   POST /api/imports/delete                        Importierte Runde löschen: {"id"}
   GET  /api/garage61/drivers                      Fahrer der eigenen Garage61-Teams mit iRacing-Name und ID
   GET  /api/garage61/status[?refresh=1]           Verbindung zu Garage61 prüfen
@@ -63,8 +65,10 @@ from myraceengineer.imports import find_session, is_import
 from myraceengineer.listening import Listener
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
+from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
+from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
 from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
 
@@ -555,12 +559,34 @@ def _listen(srv: DashboardServer, req: Request) -> object:
 @route("POST", "listen")
 def _listen_control(srv: DashboardServer, req: Request) -> object:
     listener = _listener(srv)
-    actions = {"press": listener.press, "release": listener.release, "download": listener.download}
+    actions = {"press": listener.press, "release": listener.release, "download": listener.download,
+               "trial": lambda: listener.set_trial(True), "trial_end": lambda: listener.set_trial(False)}
     action = req.get("action")
     if not isinstance(action, str) or action not in actions:
         raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(actions)} sein")
     actions[action]()
     return _listen(srv, req)
+
+
+@route("GET", "phrases")
+def _phrases(srv: DashboardServer, req: Request) -> object:
+    settings = _settings(srv).get()
+    lang = settings["voice"]["lang"]
+    return {"lang": lang, "own": settings["listen"]["phrases"][lang], "intents": list(INTENTS[lang]),
+            "sentences": [{"intent": intent, "text": text} for intent, text in SENTENCES[lang]]}
+
+
+@route("POST", "phrases")
+def _phrases_change(srv: DashboardServer, req: Request) -> object:
+    store, intent, text = _settings(srv), req.get("intent"), req.get("text")
+    try:
+        if req.get("remove") is True:
+            forget(store, intent, text)
+        else:
+            learn(store, intent, text, sentence=True)
+    except PhraseError as exc:
+        raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
+    return _phrases(srv, req)
 
 
 @route("GET", "demo")

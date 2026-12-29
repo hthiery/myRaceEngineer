@@ -24,9 +24,10 @@ from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS, HOLD
 from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
 from myraceengineer.live import LiveSession, press
+from myraceengineer.phrasebook import forget, learn
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
-from myraceengineer.settings import DEFAULTS, MAX_PHRASES, SECRET_FIELDS, public_view
-from myraceengineer.understanding import INTENTS, Heard, content, understand, words
+from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
+from myraceengineer.understanding import INTENTS, Heard, words
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
 
@@ -223,30 +224,12 @@ class DevTools:
 
     def phrase(self, intent: object, text: object, remove: bool) -> dict:
         """Eigene Wendung ergänzen oder entfernen; sie gilt sofort."""
-        settings = self.runtime.store.get()
-        lang, phrases = settings["voice"]["lang"], settings["listen"]["phrases"]
-        if not isinstance(intent, str) or intent not in INTENTS[lang]:
-            raise DevError(f"Unbekannte Eingabe: {intent}")
-        own = phrases[lang].get(intent, [])
+        store = self.runtime.store
         if remove:
-            if text not in own:
-                raise DevError("Diese Wendung gibt es nicht")
-            left = [p for p in own if p != text]
-            phrases[lang] = {k: v for k, v in {**phrases[lang], intent: left}.items() if v}
-            self.runtime.store.update({"listen": {"phrases": phrases}})
+            forget(store, intent, text)
             return {"ok": True}
-        text = " ".join(words(text)) if isinstance(text, str) else ""
-        if not content(text, lang) or len(text) > 60:
-            raise DevError("Text fehlt oder ist zu lang")
-        if len(own) >= MAX_PHRASES:
-            raise DevError(f"Höchstens {MAX_PHRASES} eigene je Eingabe")
-        before = understand(text, lang, phrases[lang])
-        if before.kind == "sure" and before.intents == (intent,):
-            raise DevError("Das versteht er schon")
-        phrases[lang] = {**phrases[lang], intent: [*own, text]}
-        self.runtime.store.update({"listen": {"phrases": phrases}})
-        after = understand(text, lang, phrases[lang])
-        return {"ok": True, "added": text, "others": [i for i in after.intents if i != intent]}
+        added, others = learn(store, intent, text)
+        return {"ok": True, "added": added, "others": others}
 
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:

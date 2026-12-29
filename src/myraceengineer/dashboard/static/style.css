@@ -152,6 +152,22 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
 .talk-model, .talk-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .talk-model[hidden] { display: none; }
 .talk-try .btn { touch-action: none; user-select: none; }
+.talk-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.talk-fix[hidden] { display: none; }
+dialog.talk-trial { width: min(600px, calc(100vw - 32px)); }
+.talk-trial #talk-trial-sentence { margin: 16px 0 0; font-size: 24px; font-weight: 700; }
+.talk-trial #talk-trial-result { min-height: 3em; }
+.talk-trial h3 { margin: 18px 0 6px; font-size: 14px; }
+.button-line { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.button-line .btn { touch-action: none; user-select: none; }
+#talk-trial-steps { display: flex; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+#talk-trial-steps li { flex: 1; height: 8px; border-radius: 4px; background: var(--grid); }
+#talk-trial-steps .is-now { outline: 2px solid var(--accent); outline-offset: 1px; }
+#talk-trial-steps .is-good { background: var(--good); }
+#talk-trial-steps .is-bad { background: var(--bad); }
+#talk-own ul { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; margin: 0; padding: 0; overflow: auto; list-style: none; font-size: 13px; }
+#talk-own li { padding: 2px 4px 2px 10px; border: 1px solid var(--border); border-radius: 999px; }
+#talk-own button { padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 #talk-state { margin: 12px 0 0; }
 .on-air span { margin-left: 5px; }
 .on-air.is-on i { animation: on-air 0.7s ease-in-out infinite alternate; }

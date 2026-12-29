@@ -3346,14 +3346,123 @@ function renderTalkStatus(s) {
   setText("talk-mute-state", ["no_discord", "consent"].includes(s.mute) ? t(`talk.mute_${s.mute}`) : "");
   document.getElementById("talk-try").disabled = ["off", "no_package", "no_model", "starting"].includes(s.state);
   const h = s.heard, meant = h?.intents?.map((i) => t(`talk.i_${i}`)).join(` ${t("talk.or")} `);
+  trial.heard = h;
+  renderFix(h);
+  document.getElementById("talk-test").disabled = document.getElementById("talk-try").disabled;
+  if (h && h.id !== trial.seen) {
+    trial.seen = h.id;
+    if (trialBox.open) trialHeard(h);
+  }
   setText("talk-heard", !h ? "" : h.kind === "silent" || !h.text ? talkText(h) : `${talkText(h)} → ${meant || t("talk.unknown")}${h.answer ? `: ${h.answer}` : ""}`);
 }
+
+// Falsch Verstandenes zuordnen und Sprachtest. phrases = GET /api/phrases, bei einem älteren Server null
+const trial = { phrases: null, step: 0, done: [], heard: null, seen: 0, alive: 0, timer: 0 };
+const intentName = (i) => t(`talk.i_${i}`);
+
+async function loadPhrases() {
+  takePhrases(await getJSON("/api/phrases").catch(() => null));
+}
+function takePhrases(data) {
+  trial.phrases = data;
+  document.getElementById("talk-test").hidden = !data;
+  if (!data) return;
+  document.getElementById("talk-mean").replaceChildren(new Option(t("talk.choose"), ""), ...data.intents.filter((i) => i !== "pit").map((i) => new Option(intentName(i), i)));
+  const own = Object.entries(data.own).flatMap(([intent, texts]) => texts.map((text) => ({ intent, text })));
+  document.getElementById("talk-own").hidden = !own.length;
+  document.querySelector("#talk-own ul").replaceChildren(...own.map(({ intent, text }) => el("li", { text: `${talkText({ text })} → ${intentName(intent)}` }, [
+    el("button", { type: "button", text: "×", "aria-label": `${t("ask.clear")}: ${text}`, onclick: () => changePhrase({ intent, text, remove: true }) })])));
+}
+/** Liefert, ob es geklappt hat; sonst steht der Grund in der Meldung. */
+async function changePhrase(change) {
+  try {
+    takePhrases(await sendJSON("/api/phrases", "POST", change));
+    return true;
+  } catch (err) {
+    setText("talk-trial-result", `${err.message || err}.`);
+    setMessage(String(err.message || err), true);
+    return false;
+  }
+}
+
+/** Unter dem Gehörten: „Falsch verstanden?“, auch wenn er sich sicher war. */
+function renderFix(h) {
+  const row = document.getElementById("talk-fix"), select = document.getElementById("talk-mean");
+  row.hidden = !trial.phrases || !h?.text || row.dataset.fixed === String(h.id);
+  if (row.dataset.id === String(h?.id)) return;
+  row.dataset.id = h?.id;
+  select.value = "";
+}
+document.getElementById("talk-mean").addEventListener("change", async (e) => {
+  const row = document.getElementById("talk-fix"), intent = e.target.value, h = trial.heard;
+  if (!intent || !h) return;
+  if ((h.kind === "sure" && h.intents[0] === intent) || await changePhrase({ intent, text: h.text })) {
+    row.dataset.fixed = h.id;
+    row.hidden = true;
+    setMessage(t("talk.learned").replace("{text}", () => talkText(h)).replace("{name}", intentName(intent)));
+  }
+});
+
+const trialBox = document.getElementById("talk-trial");
+function renderTrial() {
+  const { sentences } = trial.phrases, now = sentences[trial.step], result = trial.done[trial.step];
+  document.getElementById("talk-trial-steps").replaceChildren(...sentences.map((s, i) => el("li", {
+    class: `${i === trial.step ? "is-now" : ""} ${trial.done[i] === true ? "is-good" : trial.done[i] === false ? "is-bad" : ""}`,
+    "aria-label": `${s.text}: ${trial.done[i] === true ? t("talk.good") : trial.done[i] === false ? t("talk.bad") : "–"}` })));
+  const good = trial.done.filter((x) => x === true).length;
+  setText("talk-trial-sentence", now ? talkText(now) : t("talk.score").replace("{n}", good).replace("{of}", sentences.length));
+  setText("talk-trial-hint", now ? t("talk.testHint").replace("{key}", () => settingsUI.data.button_labels?.talk || t("talk.below")) : t(good >= sentences.length - 1 ? "talk.scoreGood" : "talk.scoreBad"));
+  document.getElementById("talk-trial-try").hidden = !now;
+  document.getElementById("talk-trial-learn").hidden = !now || result !== false || !trial.heard?.text;
+  document.getElementById("talk-trial-next").textContent = now ? t(result === undefined ? "talk.skip" : "talk.next") : t("talk.again");
+}
+function trialStep(step) {
+  clearTimeout(trial.timer);
+  if (step === 0) trial.done = [];
+  trial.step = step;
+  setText("talk-trial-result", "");
+  renderTrial();
+}
+function trialHeard(h) {
+  const now = trial.phrases.sentences[trial.step];
+  if (!now) return;
+  clearTimeout(trial.timer);
+  const good = h.kind === "sure" && h.intents[0] === now.intent;
+  trial.done[trial.step] = good;
+  const meant = h.intents.map(intentName).join(` ${t("talk.or")} `);
+  setText("talk-trial-result", good ? `✓ ${t("talk.good")}` : h.kind === "silent" || !h.text ? `${talkText(h)}. ${t("talk.checkMic")}` : `${talkText(h)} → ${meant || t("talk.unknown")}. ${t("talk.wrong")}`);
+  renderTrial();
+  if (good) trial.timer = setTimeout(() => trialStep(trial.step + 1), 1200);
+}
+document.getElementById("talk-test").addEventListener("click", async () => {
+  await loadPhrases();
+  if (!trial.phrases) return;
+  const keep = () => sendJSON("/api/listen", "POST", { action: "trial" }).catch(() => {});  // läuft sonst nach 5 s ab
+  await keep();
+  trial.alive = setInterval(keep, 2000);
+  trialStep(0);
+  trialBox.showModal();
+});
+trialBox.addEventListener("close", () => {
+  clearInterval(trial.alive);
+  clearTimeout(trial.timer);
+  sendJSON("/api/listen", "POST", { action: "trial_end" }).catch(() => {});
+});
+document.getElementById("talk-trial-close").addEventListener("click", () => trialBox.close());
+document.getElementById("talk-trial-next").addEventListener("click", () => trialStep(trial.phrases.sentences[trial.step] ? trial.step + 1 : 0));
+document.getElementById("talk-trial-learn").addEventListener("click", async () => {
+  const now = trial.phrases.sentences[trial.step];
+  if (!await changePhrase({ intent: now.intent, text: trial.heard.text })) return;
+  trial.done[trial.step] = true;
+  trialStep(trial.step + 1);
+});
 
 /** Läuft nur, solange die Karte zu sehen ist. */
 async function pollTalk(first = false) {
   clearTimeout(talk.poll);
   const card = document.getElementById("set-talk");
   if (card.hidden || !card.offsetParent) return;
+  if (first) loadPhrases();
   const s = await getJSON(`/api/listen${first ? "?microphones=1" : ""}`).catch(() => null);
   if (s) renderTalkStatus(s);
   if (s?.microphones) fillMicrophones(s.microphones);
@@ -3369,7 +3478,7 @@ function fillMicrophones(found) {
 }
 
 document.getElementById("talk-download").addEventListener("click", () => sendTalk("download"));
-document.getElementById("talk-try").addEventListener("pointerdown", (e) => { e.preventDefault(); startTalk(); });
+for (const id of ["talk-try", "talk-trial-try"]) document.getElementById(id).addEventListener("pointerdown", (e) => { e.preventDefault(); startTalk(); });
 for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { if (!talk.key) stopTalk(); });
 
 /** Wartet auf eine erlaubte Taste; null nach Ablauf der Zeit oder stop(). */

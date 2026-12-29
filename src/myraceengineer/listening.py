@@ -21,10 +21,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from myraceengineer.settings import SettingsStore
-from myraceengineer.understanding import words
+from myraceengineer.understanding import vocabulary, words
 from myraceengineer.voice.cue import play_signal
 
 HOLD_S = 14.0  # länger spricht niemand: Die Taste klemmt oder das Loslassen ging verloren
+TRIAL_S = 5.0  # so lange gilt der Sprachtest ohne neue Meldung der Seite
 RETRY_S = 5.0  # frühestens so bald startet ein ausgefallener Hörprozess wieder
 
 
@@ -135,6 +136,7 @@ class Listener:
         self._download_error = ""
         self._heard: dict | None = None
         self._count = 0
+        self._trial_until = float("-inf")
         self._hold: threading.Timer | None = None
         self._closed = False
         store.subscribe(self._on_settings)
@@ -145,7 +147,8 @@ class Listener:
     def _wanted(self) -> tuple[str, str, tuple[str, ...]]:
         settings = self._store.get()
         lang, listen = settings["voice"]["lang"], settings["listen"]
-        return lang, listen["microphone"], tuple(sorted({w for own in listen["phrases"][lang].values() for p in own for w in words(p)}))
+        own = {w for phrases in listen["phrases"][lang].values() for p in phrases for w in words(p)}
+        return lang, listen["microphone"], tuple(sorted(own - set(vocabulary(lang))))
 
     def _model(self) -> Path:
         return self._folder / MODELS[self._wanted()[0]].name
@@ -260,6 +263,16 @@ class Listener:
         with self._lock:
             self._count += 1
             self._heard = {**heard, "id": self._count}
+
+    # --- Sprachtest ------------------------------------------------------------------
+
+    @property
+    def trial(self) -> bool:
+        """Sprachtest offen: nur verstehen, nichts ausführen und nicht antworten."""
+        return time.monotonic() < self._trial_until
+
+    def set_trial(self, on: bool) -> None:
+        self._trial_until = time.monotonic() + TRIAL_S if on else float("-inf")
 
     # --- Sprechtaste -----------------------------------------------------------------
 

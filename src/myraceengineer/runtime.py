@@ -232,14 +232,13 @@ class Runtime:
 
     def _on_spoken(self, text: str) -> dict:
         """Erkannter Text der Spracheingabe; ohne Session gibt es nur die Uhrzeit, sonst zeigt das Dashboard, was verstanden wurde."""
-        controller = self.controller
-        if controller is not None:
+        controller, trial, settings = self.controller, self.listener.trial, self.store.get()
+        if controller is not None and not trial:
             heard, answer = controller.on_spoken(text)
         else:
-            settings = self.store.get()
             voice = settings["voice"]
             heard, answer = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]]), ""
-            if heard.kind == "sure" and heard.intents == ("clock",):
+            if not trial and heard.kind == "sure" and heard.intents == ("clock",):
                 now = time.localtime()
                 answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"])
                 if voice["enabled"]:

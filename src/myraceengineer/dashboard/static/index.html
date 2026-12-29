@@ -1019,8 +1019,10 @@
           <p id="talk-state" role="status"></p>
           <div class="talk-try">
             <button type="button" class="btn" id="talk-try" data-i18n="talk.try"></button>
+            <button type="button" class="btn" id="talk-test" data-i18n="talk.test" hidden></button>
             <span id="talk-heard"></span>
           </div>
+          <label class="talk-fix" id="talk-fix" hidden><span class="muted small" data-i18n="talk.fix"></span> <select id="talk-mean"></select></label>
           </section>
           </div>
         </fieldset>
@@ -1303,6 +1305,20 @@
       <button type="button" class="btn" id="confirm-cancel" data-i18n="confirm.cancel" autofocus></button>
       <button type="button" class="btn btn-danger" id="confirm-ok"></button>
     </div>
+  </dialog>
+  <dialog id="talk-trial" class="confirm-box talk-trial" aria-labelledby="talk-trial-title">
+    <h2 id="talk-trial-title" data-i18n="talk.test"></h2>
+    <p class="muted" id="talk-trial-hint"></p>
+    <ol id="talk-trial-steps"></ol>
+    <p id="talk-trial-sentence"></p>
+    <p id="talk-trial-result" role="status"></p>
+    <div class="button-line">
+      <button type="button" class="btn" id="talk-trial-try" data-i18n="talk.try"></button>
+      <button type="button" class="btn" id="talk-trial-learn" data-i18n="talk.learn"></button>
+      <button type="button" class="btn" id="talk-trial-next"></button>
+    </div>
+    <div id="talk-own"><h3 data-i18n="talk.own"></h3><ul></ul></div>
+    <div class="form-actions"><button type="button" class="btn" id="talk-trial-close" data-i18n="talk.close"></button></div>
   </dialog>
   <script type="module" src="/app.js"></script>
 </body>
