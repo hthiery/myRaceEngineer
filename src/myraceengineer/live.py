@@ -530,6 +530,11 @@ class LiveSession:
         if intent == "clock":
             now = time.localtime()
             return engineer.answer_clock(now.tm_hour, now.tm_min)
+        if intent == "damage":
+            damage, pit = self.damage.report(), self._pit_info or {}
+            shown = {kind for kind, _ in damage or ()} | ({"repair", "repair_opt"} if pit.get("in_stall") else set())
+            repair, optional = (pit.get(kind) or 0.0 if kind in shown else 0.0 for kind in ("repair", "repair_opt"))
+            return engineer.answer_damage(damage, repair, optional)
         if intent == "stint":
             return engineer.answer_stint(self.stints.view)
         return engineer.reply("hear_not_yet")

@@ -21,6 +21,8 @@ SAID = {
         "behind": ["Wer ist hinter mir?", "Wie weit ist der hinter mir weg?", "Kommt von hinten jemand?", "Abstand zum Hintermann"],
         "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
         "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
+        "damage": ["Was ist kaputt?", "Hab ich einen Schaden?", "Ist das Auto beschädigt?", "Wie lange dauert die Reparatur?", "Wie viel Schaden hab ich?", "Ist am Auto was kaputt?",
+                   "Was ist mit dem Auto los?", "Ist der Motor zu heiß?", "Muss ich reparieren?", "Ist das Auto noch in Ordnung?"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen"],
@@ -35,6 +37,7 @@ SAID = {
         "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
         "corner": ["Any tip for the next corner?", "What about the next turn?"],
         "stint": ["When is the driver change?", "When am I up?", "Who drives next?", "How long is my stint?"],
+        "damage": ["Is the car damaged?", "Do I have any damage?", "How long are the repairs?", "What is broken?", "How long will the repair take?", "Do I need repairs?"],
         "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
         "quiet_off": ["You can talk again", "End radio silence"],
         "pit": ["Change the tyres", "Don't refuel", "No repairs"],
@@ -124,6 +127,11 @@ def test_answers():
     assert [eng.answer_clock(*x) for x in ((14, 5), (9, 0), (1, 30))] == ["Es ist 14 Uhr 5.", "Es ist 9 Uhr.", "Es ist ein Uhr 30."]
     english = session("en")[0].engineer
     assert [english.answer_clock(*x) for x in ((14, 5), (1, 0))] == ["It is 14:05.", "It is 1:00."]
+    assert eng.answer_damage([], 0, 0) == "Es sind keine Schäden gemeldet." and eng.answer_damage(None, 0, 0).startswith("Dazu fehlen")
+    assert eng.answer_damage([("repair", None), ("water", 121.6)], 42.3, 10) == (
+        "Schaden am Auto, das muss repariert werden. Wasser zu heiß, 122 Grad! Raus aus dem Windschatten. Reparatur, 43 Sekunden. Freiwillige Reparatur, 10 Sekunden.")
+    assert eng.answer_damage([("repair_opt", None)], 0, 0).endswith("Wie lange die Reparatur dauert, weiß ich erst in der Box.")
+    assert english.answer_damage([], 0, 0) == "No damage reported."
     after = {"driver": "Tim Muster", "me": False, "swap": True, "state": "next"}
     plan = {"rows": [after], "next_in": 1200.0}
     assert eng.answer_stint(plan) == "Noch 20 Minuten, dann Fahrerwechsel auf Tim."

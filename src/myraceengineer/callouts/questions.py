@@ -1,6 +1,8 @@
-"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
+"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Schäden, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
 
 from __future__ import annotations
+
+import math
 
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
 from myraceengineer.discord import sayable_name
@@ -55,6 +57,17 @@ class QuestionCallouts(Announcer):
 
     def answer_clock(self, hour: int, minute: int) -> str:
         return self._answer(speak_clock(hour, minute, self.lang))
+
+    def answer_damage(self, damage: list[tuple[str, float | None]] | None, repair: float, optional: float) -> str:
+        """damage: anstehende Warnungen mit Temperatur, siehe DamageWatcher.report(); dazu die Sekunden der nötigen und der freiwilligen Reparatur."""
+        t = self._t
+        if damage is None:
+            return self.reply("ans_no_data")
+        parts = [t[f"car_{kind}"].format(v=t["degrees"].format(n=round(value)) if value is not None else "") for kind, value in damage]
+        times = [t[key].format(n=math.ceil(seconds)) for key, seconds in (("pit_repair", repair), ("pit_repair_opt", optional)) if seconds > 0]
+        if not times and any(kind in ("repair", "repair_opt") for kind, _ in damage):
+            times = [t["ans_repair_open"]]
+        return self._answer(" ".join(parts + times) or t["ans_no_damage"], "damage")
 
     def answer_stint(self, plan: dict | None) -> str:
         """plan: Anzeige des Stintplans, siehe StintWatcher.view."""

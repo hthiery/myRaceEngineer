@@ -26,6 +26,7 @@ class DamageWatcher:
         self._since: dict[str, float] = {}
         self._said: dict[str, float] = {}
         self._values: dict[str, float | None] = {}
+        self._known = False
 
     def update(self, now: float, info: dict, rpm: float, in_pits: bool, cfg: dict) -> list[DamageEvent]:
         bits = info.get("engine")
@@ -34,6 +35,7 @@ class DamageWatcher:
         self._now, self._values = now, {"water": info.get("water"), "oil": info.get("oil")}
         if bits is None:
             return []
+        self._known = True
         events = []
         for kind, mask, option, _ in WARNINGS:
             active = bool(bits & mask)
@@ -61,6 +63,10 @@ class DamageWatcher:
     def active(self) -> list[str]:
         """Alles, was gerade ansteht, unabhängig von den Einstellungen für Ansage und Warnband."""
         return [kind for kind, *_ in WARNINGS if self._now - self._since.get(kind, self._now) >= HOLD_S]
+
+    def report(self) -> list[tuple[str, float | None]] | None:
+        """Für die Frage danach: alles, was ansteht, mit Temperatur; None, solange iRacing nichts dazu geliefert hat."""
+        return [(kind, self._values.get(kind)) for kind in self.active()] if self._known else None
 
     def alert(self, cfg: dict) -> dict | None:
         """Wichtigste anstehende Warnung fürs Warnband."""
