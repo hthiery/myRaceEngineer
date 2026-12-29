@@ -4,10 +4,12 @@
 import pytest
 
 from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.friends import call_names
 from myraceengineer.live import LiveSession
 from myraceengineer.phrases import TEXT
 from myraceengineer.understanding import INTENTS, Dialog, understand, words
 from myraceengineer.voice.speaker import CallbackSpeaker
+from myraceengineer.watchers.gaps import CarState
 
 SAID = {
     "de": {
@@ -270,3 +272,41 @@ def test_broken_car_wins_over_a_misheard_accident():
     heard = understand("ist beim vorfälle etwas kaputt gegangen", "de")
     assert (heard.kind, heard.intents) == ("sure", ("damage",))
     assert understand("wie viele vorfälle haben wir", "de").intents == ("incidents",) and understand("was ist das", "de").kind == "unknown"
+
+
+FRIENDS = [{"nickname": "", "iracing_name": "Max Beispiel", "iracing_id": 7}, {"nickname": "Speedy", "iracing_name": "Tom Muster", "iracing_id": 8},
+           {"nickname": "", "iracing_name": "Eva Probe", "iracing_id": 9}]
+
+
+@pytest.mark.parametrize("lang, text, who", [
+    ("de", "Wo liegt Max?", "Max"), ("de", "Auf welchem Platz ist Max denn?", "Max"), ("de", "Position Speedy", "Speedy"), ("de", "Wo ist Tom?", "Speedy"),
+    ("en", "What position is Max in?", "Max"), ("en", "Where is Eva?", "Eva"),
+    ("de", "Auf welchem Platz bin ich?", ""), ("de", "Max", ""), ("de", "Wo liegt Paul?", ""), ("de", "Wie weit ist Max weg?", "")])
+def test_asks_for_a_friend(lang, text, who):
+    heard = understand(text, lang, None, call_names(FRIENDS))
+    assert heard.who == who and (heard.intents == ("friend",)) == bool(who)
+
+
+def test_shared_first_names_need_a_nickname():
+    twins = [{"nickname": "Speedy", "iracing_name": "Max Muster"}, {"nickname": "Blitz", "iracing_name": "Max Probe"}, {"nickname": "", "iracing_name": ""}]
+    assert call_names(twins) == {"Speedy": ("Speedy",), "Blitz": ("Blitz",)}
+
+
+def test_place_of_a_friend_in_race_and_practice():
+    live, said = session()
+    live.known_friends = FRIENDS
+    ask = lambda text: live.on_spoken(text)[1]  # noqa: E731
+    assert ask("Wo liegt Max?") == "Max ist nicht in dieser Session."
+    drivers = [{"idx": i, "user_id": uid, "name": name, "me": i == 0, "same_class": i != 3, "best": best}
+               for i, uid, name, best in ((0, 1, "Ich", 90.0), (1, 7, "Max Beispiel", 89.0), (2, 8, "Tom Muster", None), (3, 9, "Eva Probe", 80.0))]
+    live.rivals.set_drivers(drivers)
+    live.race = False
+    assert ask("Wo liegt Max?") == "Max liegt auf Platz 1." and ask("Wo liegt Speedy?") == "Speedy hat noch keinen Platz." == said[-1]
+    live.race = True
+    cars = [CarState(i, str(i), "x", 3, 0.5, position=9, class_position=p) for i, p in ((0, 4), (1, 6), (3, 2))]
+    live.update_cars(cars, 0)
+    live.update_cars(cars[:1], 0)  # Max ist ausgestiegen, sein Platz bleibt bekannt
+    assert ask("Wo liegt Max?") == "Max liegt auf Platz 6." and ask("Wo ist Eva?") == "Eva liegt in einer anderen Klasse auf Platz 2."
+    live.race = False
+    live.update_cars(cars, 0)
+    assert ask("Wo liegt Max?") == "Max liegt auf Platz 1."

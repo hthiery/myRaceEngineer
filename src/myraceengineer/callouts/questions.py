@@ -62,6 +62,11 @@ class QuestionCallouts(Announcer):
     def answer_position(self, position: int | None) -> str:
         return self._answer(self._t["gap_pos"].format(p=position), "gap") if position else self.reply("ans_no_position")
 
+    def answer_friend(self, name: str, present: bool, position: int | None, same_class: bool) -> str:
+        """Platz eines Freundes, im Rennen in dessen Klasse."""
+        key = "ans_friend_absent" if not present else "ans_friend_open" if not position else "ans_friend" if same_class else "ans_friend_class"
+        return self._answer(self._t[key].format(name=sayable_name(name) or self._t["dc_someone"], p=position), "friends")
+
     def answer_last_lap(self, last: float | None, best: float | None) -> str:
         t = self._t
         if not last:

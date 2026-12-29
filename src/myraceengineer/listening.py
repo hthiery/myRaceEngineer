@@ -20,6 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from myraceengineer.friends import call_names
 from myraceengineer.settings import SettingsStore
 from myraceengineer.understanding import vocabulary, words
 from myraceengineer.voice.cue import play_signal
@@ -149,6 +150,7 @@ class Listener:
         settings = self._store.get()
         lang, listen = settings["voice"]["lang"], settings["listen"]
         own = {w for phrases in listen["phrases"][lang].values() for p in phrases for w in words(p)}
+        own |= {w for called in call_names(settings["friends"]["list"]).values() for name in called for w in words(name)}  # danach darf man fragen
         return lang, listen["microphone"], tuple(sorted(own - set(vocabulary(lang))))
 
     def _model(self) -> Path:
@@ -178,12 +180,17 @@ class Listener:
         with self._lock:
             return {"state": self.state(), "error": self._error, "heard": self._heard, "package": self._installed(),
                     "model": self._model().is_dir(), "size_mb": round(model.size / 1e6),
-                    "progress": None if self._download is None else next(iter(self._download.values())), "download_error": self._download_error}
+                    "unknown_names": self._unknown_names(), "progress": None if self._download is None else next(iter(self._download.values())), "download_error": self._download_error}
+
+    def _unknown_names(self) -> list[str]:
+        """Freunde, nach denen man nicht fragen kann: Das Sprachmodell kennt weder Rufnamen noch Vornamen."""
+        missing = self.missing or frozenset()
+        return [who for who, called in call_names(self._store.get()["friends"]["list"]).items() if all(missing.intersection(words(c)) or not words(c) for c in called)] if missing else []
 
     # --- Hörprozess ------------------------------------------------------------------
 
     def _on_settings(self, old: dict, new: dict) -> None:
-        if old["listen"] != new["listen"] or old["voice"]["lang"] != new["voice"]["lang"]:
+        if old["listen"] != new["listen"] or old["friends"] != new["friends"] or old["voice"]["lang"] != new["voice"]["lang"]:
             threading.Thread(target=self.sync, name="listen-sync", daemon=True).start()  # das Beenden kann dauern
 
     def sync(self) -> None:

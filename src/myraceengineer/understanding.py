@@ -30,6 +30,7 @@ ANSWER_S = 12.0  # so lange gilt eine Rückfrage
 Hints = tuple[tuple[float, tuple[str, ...]], ...]
 Own = Mapping[str, Iterable[str]]  # Absicht -> eigene Wendungen des Benutzers, siehe listen.phrases in den Einstellungen
 OWN_WEIGHT = 2.0
+Names = Mapping[str, Iterable[str]]  # Freund -> so wird er genannt, siehe friends.call_names()
 INTENTS: dict[str, dict[str, Hints]] = {
     "de": {
         "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
@@ -108,6 +109,9 @@ INTENTS: dict[str, dict[str, Hints]] = {
 # Sagen nichts über den Inhalt und stehen sonst mitten in einer Wendung ("sei mal ruhig")
 FILLERS = {"de": frozenset(("mal", "nochmal", "denn", "eigentlich", "doch", "jetzt", "gerade", "grad", "eben", "äh", "ähm")),
            "en": frozenset(("just", "now", "currently", "uh", "um", "please"))}
+# Zusammen mit dem Namen eines Freundes: Wo liegt er? Ohne Namen gilt davon nichts, deshalb steht es nicht in INTENTS.
+FRIEND = {"de": ("platz", "position", "platzierung", "rang", "wievielte", "wievielter", "vielte", "wo ist", "wo liegt", "wo steht", "wo fährt", "wo bleibt", "wie liegt", "wie steht"),
+          "en": ("position", "place", "where is", "where's", "how is")}
 SMALL_TALK = ("name", "food", "everything")  # feste Antwort, auch ohne Session
 YES = {"de": ("ja", "jawohl", "genau", "richtig", "stimmt", "jo", "jep", "korrekt", "bitte"), "en": ("yes", "yeah", "yep", "correct", "right", "exactly", "please")}
 NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen"), "en": ("no", "nope", "wrong", "never", "forget", "cancel")}
@@ -137,6 +141,7 @@ _COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang])) for lang, c
 def vocabulary(lang: str) -> list[str]:
     """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
+    known |= {w for p in FRIEND[lang] for w in words(p)}
     return sorted(known | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
@@ -147,6 +152,7 @@ class Heard:
     kind: str
     intents: tuple[str, ...] = ()
     confidence: float = 0.0
+    who: str = ""  # bei "friend": nach wem gefragt wird
 
 
 def words(text: str) -> list[str]:
@@ -207,13 +213,25 @@ def rank(text: str, lang: str, own: Own | None = None) -> list[tuple[str, float,
     return sorted(found, key=lambda x: -x[1])
 
 
-def understand(text: str, lang: str, own: Own | None = None) -> Heard:
+def _friend(said: list[str], lang: str, names: Names) -> str:
+    """Nach wessen Platz gefragt wird; leer = nach keinem. Namen müssen genau stimmen, geraten wird keiner."""
+    for who, called in names.items():
+        for name in sorted((words(c) for c in called), key=len, reverse=True):
+            at = next((i for i in range(len(said) - len(name) + 1) if name and said[i:i + len(name)] == name), None)
+            if at is not None and any(_find(words(p), said[:at] + said[at + len(name):]) >= GAP_QUALITY for p in FRIEND[lang]):
+                return who
+    return ""
+
+
+def understand(text: str, lang: str, own: Own | None = None, names: Names | None = None) -> Heard:
     said = content(text, lang)
     for intent, phrases in (own or {}).items():
         if any(content(p, lang) == said for p in phrases):  # genau so gelernt
             return Heard("sure", (intent,), 1.0)
     if whole := WHOLE[lang].get(" ".join(words(text))):
         return Heard("sure", (whole,), 1.0)
+    if who := _friend(said, lang, names or {}):
+        return Heard("sure", ("friend",), 1.0, who)
     ranked = [r for r in rank(text, lang, own) if r[2] >= MAYBE]
     if not ranked:
         return Heard("unknown")
@@ -231,11 +249,11 @@ class Dialog:
         self._asked: tuple[str, ...] = ()
         self._until = 0.0
 
-    def hear(self, text: str, lang: str, now: float, own: Own | None = None) -> Heard:
+    def hear(self, text: str, lang: str, now: float, own: Own | None = None, names: Names | None = None) -> Heard:
         asked = self._asked if now < self._until else ()
         self._asked = ()
         said = words(text)
-        result = understand(text, lang, own)
+        result = understand(text, lang, own, names)
         if asked and result.kind != "sure":
             if said and said[0] in NO[lang]:
                 return Heard("no")

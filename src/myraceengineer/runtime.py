@@ -18,7 +18,7 @@ from myraceengineer.devtools import DevServer, DevTools
 from myraceengineer.discord import DiscordLink
 from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
-from myraceengineer.friends import find_discord, short_name
+from myraceengineer.friends import call_names, find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
@@ -239,7 +239,7 @@ class Runtime:
             heard, answer = controller.on_spoken(text)
         else:
             voice = settings["voice"]
-            heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]])
+            heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]], call_names(settings["friends"]["list"]))
             answer = "" if trial else self._answer_idle(heard, settings)
             if answer and voice["enabled"]:
                 self.voice_test(answer)
