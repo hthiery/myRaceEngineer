@@ -54,7 +54,7 @@ class LiveController:
         self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
-        self.session_type = info.session_type
+        self.session_type = session.session_type = info.session_type
         if self.session_type is not None:  # sonst fehlt beim Einstieg direkt ins Rennen das Grün
             session.race = briefing.is_race(self.session_type)
         session.alone = briefing.is_alone(self.session_type)
@@ -262,7 +262,7 @@ class LiveController:
         """Von der Telemetrie-Schleife aufgerufen, wenn iRacing die Session wechselt."""
         if session_type == self.session_type:
             return
-        self.session_type = session_type
+        self.session_type = self.session.session_type = session_type
         self.session.race = briefing.is_race(session_type)
         self.session.alone = briefing.is_alone(session_type)
         self._update_mode(self.store.get())
