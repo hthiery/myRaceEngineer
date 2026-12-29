@@ -97,6 +97,7 @@ class LiveSession:
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
+        self.session_type: str | None = None  # wie iRacing sie nennt, für die Aufzeichnung; setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self.alone = False  # Einzel-Qualifying, setzt der LiveController
         self._grid: int | None = None  # Startplatz (in der Klasse)
@@ -180,7 +181,7 @@ class LiveSession:
         self._delta_trace = []
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
-            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap))
+            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap), session_type=self.session_type)
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
