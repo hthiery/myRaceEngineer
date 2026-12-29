@@ -21,6 +21,7 @@ from myraceengineer import listening
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.listening import MODELS, Listener, ListenError, Model, fetch
+from myraceengineer.phrases import TEXT
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.understanding import INTENTS, vocabulary, words
@@ -381,7 +382,7 @@ def test_talk_button_and_api(tmp_path, make):
         assert isinstance(call(path="listen?microphones=1")[1]["microphones"], list)
         assert call({"action": "press"})[1]["state"] == "listening" and rt.snapshot()["listen"]["state"] == "listening"
         assert call({"action": "release"})[0] == 200
-        assert until(lambda: call()[1]["heard"]) and call()[1]["heard"] == {"id": 1, "text": "wie viel sprit", "kind": "sure", "intents": ["fuel"], "answer": ""}
+        assert until(lambda: call()[1]["heard"]) and call()[1]["heard"] == {"id": 1, "text": "wie viel sprit", "kind": "sure", "intents": ["fuel"], "answer": TEXT["de"]["ans_no_session"]}
         assert call({"action": "quatsch"})[0] == 400 == call({"action": ["press"]})[0]
         rt.press_button("talk")
         assert rt.listener.state() == "listening"
@@ -445,13 +446,28 @@ def test_time_of_day_is_answered_without_a_session(tmp_path):
         rt.voice_test = said.append
         heard = rt._on_spoken("wieviel uhr ist es")
         assert heard["intents"] == ["clock"] and re.fullmatch(r"Es ist (ein|\d+) Uhr( \d+)?\.", heard["answer"]) and said == [heard["answer"]]
-        assert rt._on_spoken("wann startet das rennen")["answer"].endswith("weiß ich noch nicht.")
+        assert rt._on_spoken("wann startet das rennen")["answer"].endswith("in einer Session bin.")
         rt.store.update({"stints": {"enabled": True, "start_time": "20:15"}})
         assert rt._on_spoken("wann startet das rennen")["answer"] == "Laut Stintplan ist der Start für 20 Uhr 15 geplant."
         assert rt._on_spoken("was hast du gegessen")["answer"].startswith("Currywurst") and rt._on_spoken("was ist die antwort auf alles")["answer"] == said.pop() == "42"
         del said[1:]
-        assert rt._on_spoken("wie viel sprit")["answer"] == "" and len(said) == 1  # dafür braucht es eine Session
         rt.store.update({"voice": {"enabled": False}})
         assert rt._on_spoken("uhrzeit")["answer"] and len(said) == 1  # Ansagen aus: nur im Dashboard
+    finally:
+        rt.close()
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_questions_about_the_race_wait_for_a_session(tmp_path, lang):
+    rt, said = Runtime(SettingsStore(None), lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "sessions", tmp_path / "voices", record=False), []
+    try:
+        rt.store.update({"voice": {"lang": lang}})
+        rt.voice_test = said.append
+        later = TEXT[lang]["ans_no_session"]
+        for text in {"de": ("wie viel sprit", "auf welchem platz bin ich", "was ist kaputt", "wie ist der abstand", "wann startet das rennen"), "en": ("how much fuel", "is the car damaged")}[lang]:
+            assert rt._on_spoken(text)["answer"] == later == said.pop(), text
+        assert rt._on_spoken("blumenkohl")["answer"] == "" and not said
+        rt.listener.set_trial(True)
+        assert rt._on_spoken("sprit" if lang == "de" else "fuel")["answer"] == "" and not said  # Sprachtest: nur verstehen
     finally:
         rt.close()
