@@ -17,8 +17,8 @@ from myraceengineer.listening import MODELS
 from myraceengineer.persontest import TASKS, PersonTestError, problems, summary
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsStore
-from myraceengineer.understanding import understand
-from myraceengineer.voice.listen_worker import save, serve
+from myraceengineer.understanding import INTENTS, understand
+from myraceengineer.voice.listen_worker import RATE, hint, save, serve
 from myraceengineer.voice.speaker import NullSpeaker
 
 # Sagt der Reihe nach diese Sätze und legt eine Aufnahme an, wenn STOP eine Datei nennt
@@ -79,7 +79,7 @@ def test_what_is_read_aloud_is_understood(lang):
             assert heard.kind == "unknown", task
         elif task.kind != "free":
             assert (heard.kind, heard.intents) == ("sure", (task.intent,)), task
-    assert [(t.kind, t.intent) for t in TASKS["de"]] == [(t.kind, t.intent) for t in TASKS["en"]] and len({t.text for t in TASKS[lang]}) == 30
+    assert [(t.kind, t.intent) for t in TASKS["de"]] == [(t.kind, t.intent) for t in TASKS["en"]] and len({t.text for t in TASKS[lang]}) == len(TASKS[lang])
 
 
 def test_run_is_logged_and_nothing_is_carried_out(make, tmp_path):
@@ -98,21 +98,23 @@ def test_run_is_logged_and_nothing_is_carried_out(make, tmp_path):
     with pytest.raises(PersonTestError):
         test.start("P2", False)
     assert speak(test)["outcome"] == "ok"
+    assert test.status()["running"]["open"] == list(range(1, len(TASKS["de"])))
     test.go(1)
     assert speak(test)["outcome"] == "unknown"
     test.discard()  # verlesen
+    assert test.status()["running"]["open"][0] == 1
     assert speak(test)["outcome"] == "silent"  # nur angetippt
     assert speak(test)["outcome"] == "ok"
     test.go(2)
     assert speak(test)["outcome"] == "wrong" and not rt.controller.engineer.quiet
-    for bad in (30, -1, "1", True):
+    for bad in (len(TASKS["de"]), -1, "1", True):
         with pytest.raises(PersonTestError):
             test.go(bad)
     test.stop()
     assert rt.listener.trial  # endet nach wenigen Sekunden von selbst
     status = test.status()
     run = status["runs"][0]
-    assert (run["person"], run["right"], run["done"], run["of"], run["score"]) == ("P1", 2, 3, 30, {"read": [2, 3]})
+    assert (run["person"], run["right"], run["done"], run["of"], run["score"]) == ("P1", 2, 3, len(TASKS["de"]), {"read": [2, 3]})
     assert [(p["intent"], p["failed"]) for p in status["problems"]] == [("last_lap", [{"person": "P1", "heard": "funkstille", "outcome": "wrong"}])]
     assert list((tmp_path / "speechtests").rglob("*.wav")) == []  # ohne Zustimmung kein Ton
 
@@ -207,3 +209,20 @@ def test_worker_keeps_the_recording_only_when_asked(tmp_path):
     with wave.open(str(tmp_path / "mein ton.wav")) as w:
         assert w.getnframes() > 1000
     assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_every_question_has_a_task():
+    """Sonst fällt ein neues Thema im Personentest nicht auf. Die beiden Spaßfragen sind entbehrlich."""
+    for lang in ("de", "en"):
+        assert set(INTENTS[lang]) - {t.intent for t in TASKS[lang]} == {"food", "everything"}
+
+
+def test_hint_why_it_was_not_understood():
+    def tone(seconds, loud):
+        return [loud, -loud] * int(seconds * RATE / 2)
+
+    pause = tone(0.4, 30)
+    assert hint(array("h", pause + tone(1, 8000) + pause)) == ""
+    assert hint(array("h", pause + tone(1, 8000))) == "cut"
+    assert hint(array("h", pause + tone(1, 500) + pause)) == "quiet"
+    assert hint(array("h", tone(1.5, 8000))) == "" == hint(array("h", tone(0.05, 8000)))  # Dauerlärm, angetippt

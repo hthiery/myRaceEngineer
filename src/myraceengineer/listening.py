@@ -265,7 +265,7 @@ class Listener:
             self._signal("failed")
         with self._lock:
             self._count += 1
-            self._heard = {**heard, "id": self._count}
+            self._heard = {**heard, **({"hint": result["hint"]} if result.get("hint") else {}), "id": self._count}
 
     # --- Sprachtest ------------------------------------------------------------------
 

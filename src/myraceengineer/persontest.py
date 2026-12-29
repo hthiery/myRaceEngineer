@@ -46,24 +46,28 @@ TASKS: dict[str, tuple[Task, ...]] = {
         {"fuel": "Wie viel Sprit habe ich noch?", "position": "Auf welchem Platz bin ich?", "last_lap": "Wie war meine letzte Runde?", "time_left": "Wie lange noch bis zum Ende?",
          "clock": "Wie spät ist es?", "ahead": "Wie weit ist es zum Vordermann?", "behind": "Wer ist hinter mir?", "corner": "Gib mir einen Tipp für die nächste Kurve",
          "stint": "Wann ist Fahrerwechsel?", "repeat": "Kannst du das wiederholen?", "incidents": "Wie viele Zwischenfälle haben wir?", "weather": "Wie wird das Wetter?",
-         "damage": "Ist das Auto beschädigt?", "quiet_on": "Funkstille bitte", "quiet_off": "Du kannst wieder reden"},
+         "damage": "Ist das Auto beschädigt?", "quiet_on": "Funkstille bitte", "quiet_off": "Du kannst wieder reden",
+         "start": "Wann startet das Rennen?", "name": "Wie heißt du?", "pit": "Bitte einmal volltanken"},
         {"fuel": "Sprit", "position": "Platz", "weather": "Wetter", "damage": "Zustand", "behind": "Hintermann"},
         {"fuel": "Du willst wissen, ob das Benzin noch reicht. Wie fragst du?", "ahead": "Du willst wissen, wer vor dir fährt. Wie fragst du?",
          "time_left": "Du willst wissen, wann das Rennen vorbei ist. Wie fragst du?", "damage": "Du hattest einen Unfall und willst wissen, ob etwas kaputt ist. Wie fragst du?",
          "weather": "Der Himmel wird dunkel. Wie fragst du, ob es nass wird?", "quiet_on": "Der Renningenieur redet dir zu viel. Was sagst du ihm?",
          "repeat": "Du hast ihn akustisch nicht verstanden. Was sagst du?"},
-        ("Ich hole mir gleich einen Kaffee", "Das war ein schöner Abend gestern", "Kannst du bitte das Fenster aufmachen")),
+        ("Ich hole mir gleich einen Kaffee", "Das war ein schöner Abend gestern", "Kannst du bitte das Fenster aufmachen", "Moment, mein Telefon klingelt",
+         "Hast du gestern das Spiel gesehen", "Ich bin gleich wieder da", "Der Hund muss noch raus", "Was machst du am Wochenende")),
     "en": _tasks(
         {"fuel": "How much fuel do I have left?", "position": "What position am I in?", "last_lap": "How was my last lap?", "time_left": "How long until the end?",
          "clock": "What time is it?", "ahead": "Who is ahead of me?", "behind": "Who is behind me?", "corner": "Give me a tip for the next corner",
          "stint": "When is the driver change?", "repeat": "Can you repeat that?", "incidents": "How many incidents do we have?", "weather": "How is the weather?",
-         "damage": "Is the car damaged?", "quiet_on": "Radio silence please", "quiet_off": "You can talk again"},
+         "damage": "Is the car damaged?", "quiet_on": "Radio silence please", "quiet_off": "You can talk again",
+         "start": "When does the race start?", "name": "What is your name?", "pit": "Fill the tank please"},
         {"fuel": "Fuel", "position": "Position", "weather": "Weather", "damage": "Damage", "behind": "Behind"},
         {"fuel": "You want to know if you can make it on this tank. How do you ask?", "ahead": "You want to know who is driving in front of you. How do you ask?",
          "time_left": "You want to know when the race is over. How do you ask?", "damage": "You had a crash and want to know if something is broken. How do you ask?",
          "weather": "The sky is getting dark. How do you ask if it will get wet?", "quiet_on": "The race engineer talks too much. What do you tell him?",
          "repeat": "You did not hear what he said. What do you say?"},
-        ("I am going to get a coffee", "That was a lovely evening yesterday", "Could you open the window please")),
+        ("I am going to get a coffee", "That was a lovely evening yesterday", "Could you open the window please", "Hang on, my phone is ringing",
+         "Did you watch the game yesterday", "I will be right back", "The dog needs to go out", "What are you doing this weekend")),
 }
 
 
@@ -211,7 +215,7 @@ class PersonTest:
             return
         self._seen = heard["id"]
         task, name = self._log["tasks"][self._index], self._audio_name()
-        attempt = {"text": heard["text"], "silent": heard["kind"] == "silent", "discarded": False, "audio": name if (self._run / name).is_file() else ""}
+        attempt = {"text": heard["text"], "silent": heard["kind"] == "silent", "discarded": False, "audio": name if (self._run / name).is_file() else "", "hint": heard.get("hint", "")}
         attempt["outcome"] = outcome(task, attempt, self._log["lang"])
         task["attempts"].append(attempt)
         self._save()
@@ -235,7 +239,7 @@ class PersonTest:
             task = self._log["tasks"][self._index]
             return {"state": state["state"], "error": state["error"], "running": {
                 "person": self._log["person"], "audio": self._log["audio"], "index": self._index, "of": len(self._log["tasks"]), "kind": task["kind"], "intent": task["intent"],
-                "text": task["text"], "attempts": task["attempts"]}}
+                "text": task["text"], "attempts": task["attempts"], "open": [i for i, t in enumerate(self._log["tasks"]) if _counted(t) is None]}}
 
     def _runs(self) -> list[dict]:
         runs = []
