@@ -14,7 +14,7 @@ const CALLOUTS = {
   "Rennverlauf": { prog_minutes: "Restzeit", prog_laps: "Restrunden", prog_half: "Halbzeit", prog_gained: "Platz gewonnen", prog_lost: "Plätze verloren", prog_summary: "Im Ziel" },
   "Team": { tm_box: "Box diese Runde", tm_push: "Tempo machen" },
   "Stintplan": { st_plan: "Plan", st_soon: "Bald an die Box", st_box: "Diese Runde", st_late: "Überfällig", st_stop: "Pflichtstopp", st_heads_up: "Du bist bald dran", st_ready: "Mach dich bereit" },
-  "Ende der Session": { se_training: "Training beendet", se_qualifying: "Qualifying beendet", se_race: "Rennen beendet" },
+  "Ende der Session": { se_left_training: "Noch 10 Minuten Training", se_left_qualifying: "Noch 5 Minuten Qualifying", se_training: "Training beendet", se_qualifying: "Qualifying beendet", se_race: "Rennen beendet" },
   "Asetek": { as_mismatch: "Falsches Preset", as_needed: "Preset nicht bestätigt" },
   "Discord": { dc_joined: "Jemand kommt", dc_left: "Jemand geht" },
   "Freunde": { fr_best: "Bestzeiten beim Start", fr_here: "In der Session", fr_lap: "Runde", fr_lap_best: "Bestzeit", fr_pit_in: "An der Box", fr_pit_out: "Aus der Box", fr_off: "Neben der Strecke",

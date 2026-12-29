@@ -10,7 +10,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
-from myraceengineer.watchers.session_end import SessionEndWatcher
+from myraceengineer.watchers.session_end import SessionEndWatcher, TimeLeftWatcher
 
 
 def run(*steps):
@@ -66,8 +66,38 @@ def setup(settings=None, session_type="Practice"):
     return ctl, engineer, said
 
 
-def raw(state, num=0, kind="Practice"):
-    return {"session_num": num, "session_type": kind, "state": state}
+def raw(state, num=0, kind="Practice", left=None):
+    return {"session_num": num, "session_type": kind, "state": state, "time_remain": left}
+
+
+def left(*steps):
+    """Schritte (Nummer, Art, Zustand, Restzeit); liefert die Ansagen als (Schritt, Minuten)."""
+    w = TimeLeftWatcher()
+    return [(i, e.minutes) for i, step in enumerate(steps) if (e := w.update(*step))]
+
+
+@pytest.mark.parametrize("kind, minutes", [("training", 10), ("qualifying", 5)])
+def test_time_left_is_said_once(kind, minutes):
+    mark = minutes * 60.0
+    assert left(*((0, kind, 4, mark + x) for x in (900, 1, 0, -1, -30))) == [(2, minutes)]
+
+
+def test_time_left_only_when_it_is_true():
+    t, q = "training", "qualifying"
+    assert left((0, t, 4, 599.0), (0, t, 4, 598.0)) == []  # später dazugekommen
+    assert left((0, t, 4, 900.0), (0, t, 4, 500.0)) == []  # Aussetzer: 10 Minuten stimmen nicht mehr
+    assert left((0, t, 4, None), (0, t, 4, 590.0)) == []  # bisher unbegrenzt
+    assert left((1, q, 1, 301.0), (1, q, 1, 299.0), (1, q, 4, 299.0)) == []  # Countdown vor dem Start; Quali dauert nur 5 Minuten
+    assert left((0, "race", 4, 601.0), (0, "race", 4, 599.0), (0, "race", 4, 299.0)) == []  # siehe progress
+    assert left((0, t, 4, 601.0), (1, q, 4, 299.0), (1, q, 4, 298.0)) == []  # nächste Session
+
+
+def test_time_left_in_the_garage_and_in_the_car():
+    ctl, _, said = setup()
+    ctl.on_garage(raw(4, left=601.0)), ctl.on_garage(raw(4, left=600.0))
+    ctl.on_briefing_info(raw(4, 1, "Open Qualify", 301.0)), ctl.on_briefing_info(raw(4, 1, "Open Qualify", 299.0))
+    ctl.close()
+    assert [t for t in said if "Minuten" in t] == ["Noch 10 Minuten Training.", "Noch 5 Minuten Qualifying."]
 
 
 def test_told_in_the_garage_too():

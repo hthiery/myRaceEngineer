@@ -22,6 +22,7 @@ from myraceengineer.events import (
     RaceSummary,
     RejoinCar,
     RejoinClear,
+    SessionTimeLeft,
     Remaining,
     StartEvent,
     StintEvent,
@@ -136,6 +137,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "st_box": _stints(StintEvent("box", "Tim Keller", laps=1)), "st_late": _stints(StintEvent("late", "Tim Keller")),
     "st_stop": _stints(StintEvent("box", laps=1)), "st_heads_up": _stints(StintEvent("heads_up", minutes=10)), "st_ready": _stints(StintEvent("ready")),
     **{f"se_{k}": (lambda e, k=k: e.on_session_end(k)) for k in ("training", "qualifying", "race")},
+    "se_left_training": lambda e: e.on_time_left(SessionTimeLeft("training", 10)),
+    "se_left_qualifying": lambda e: e.on_time_left(SessionTimeLeft("qualifying", 5)),
     "tm_box": lambda e: e.on_team("Timmi", "", "box", True), "tm_push": lambda e: e.on_team("Timmi", "", "push", True),
     "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
     "as_needed": lambda e: e.announce_preset("GT3", ""),
@@ -172,7 +175,7 @@ KINDS = {
     "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
     "stints": ("st_plan", "st_soon", "st_box", "st_late", "st_heads_up", "st_ready"),
     "team": ("tm_box", "tm_push"),
-    "session": ("se_training", "se_qualifying", "se_race"),
+    "session": ("se_left_training", "se_left_qualifying", "se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }
 
