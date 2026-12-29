@@ -53,6 +53,21 @@ def test_every_lap_of_the_car_with_its_driver():
     assert not laps.update(3, 5.0, 1, None, "Heiko T", True) and laps.laps == []  # nächste Session
 
 
+def test_unscored_laps_show_up_with_a_rough_time():
+    """Wie am 28.12.2026: Für die Runde mit dem Fahrerwechsel meldet iRacing keine Zeit."""
+    laps, added = CarLaps(), []
+    for now, n, last, me in ((0, 28, 99.0, True), (100, 29, 100.5, True), (201, 30, 101.0, True), (260, 30, 101.0, True),
+                             (330, 30, 101.0, False), (340, 31, 101.0, False), (345, 31, 101.0, False), (351, 31, 101.0, False),
+                             (480, 32, 158.6, False), (580, 33, 100.0, False), (595, 33, 100.0, False)):
+        added.append(laps.update(2, float(now), n, last, "Heiko T" if me else "Ingo R", me))
+    assert [(x["lap"], x["time"], x["me"], x.get("approx")) for x in laps.laps] == [
+        (32, 100.0, False, None), (31, 158.6, False, None), (30, 139.0, True, True), (29, 101.0, True, None), (28, 100.5, True, None)]
+    assert laps.best == 100.0 and added.count(True) == 5
+    again = CarLaps()
+    again.recall(laps.memory())
+    assert again.laps == laps.laps and not again.update(2, 600.0, 33, 100.0, "Ingo R", False)
+
+
 def test_laps_survive_a_restart(tmp_path):
     def session():
         live = LiveSession(info=SimulatedSource(laps=1, realtime=False).session_info())
@@ -72,6 +87,8 @@ def test_laps_survive_a_restart(tmp_path):
     assert [(x["lap"], x["time"], x["me"]) for x in view["laps"]] == [(2, 103.0, True), (1, 101.0, True)] and view["best"] == 101.0
     log = LapLog(tmp_path / "neu")
     assert log.get(77)["laps"][1] == lap(1, 101.0, "Heiko T", True) and log.get(78) is None
+    log.put(77, {"session": 2, "time": 1.0, "laps": [{**lap(1, 200.0, "Heiko T", True), "approx": True}]})
+    assert log.get(77)["laps"][0]["approx"]
     for broken in ("", "[]", "{}", '{"event": 77, "state": {"session": 2, "time": 1, "laps": [{"lap": 1}]}}'):
         log.path.write_text(broken, encoding="utf-8")
         assert log.get(77) is None

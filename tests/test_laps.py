@@ -119,3 +119,26 @@ def test_rolling_back_over_the_line_is_no_lap():
     lap = det.feed(sample(100.5, 0.01, lap=2))
     assert lap.valid and lap.lap_time == pytest.approx(90.0)  # ab der ersten Überfahrt
     assert [s.lap_dist_pct for s in lap.samples] == [0.01, 0.02, 0.001, 0.005, 0.5, 0.99]
+
+
+def test_a_lap_ends_when_a_team_mate_takes_over():
+    """Zahlen vom 28.12.2026: in Runde 80 ausgestiegen, in Runde 90 wieder eingestiegen."""
+    det = LapDetector()
+    det.feed(sample(10525.0, 0.97, lap=79))
+    det.feed(sample(10651.0, 0.01, lap=80))
+    det.feed(sample(10790.1, 0.9803, lap=80, pit=True))
+    left = det.feed(sample(12303.5, 0.9805, lap=90, pit=True))
+    assert (left.number, left.complete, left.lap_time) == (80, False, None)
+    inlap = det.feed(sample(12608.3, 0.0001, lap=91, pit=True))
+    assert (inlap.number, inlap.complete, inlap.lap_time) == (90, False, None)
+    assert det.current.number == 91 and det.current.start_time is not None
+
+
+def test_getting_out_without_a_driver_change_keeps_the_lap():
+    det = LapDetector()
+    det.feed(sample(0.0, 0.0))
+    det.feed(sample(100.0, 0.98, pit=True))
+    assert det.feed(sample(1000.0, 0.98, pit=True)) is None
+    assert det.feed(sample(1010.0, 0.02, lap=2, pit=True)).lap_time > 1000
+    det.feed(sample(1100.0, 0.98, lap=2))
+    assert det.feed(sample(1104.0, 0.02, lap=3)).complete  # nur ein Aussetzer an der Linie

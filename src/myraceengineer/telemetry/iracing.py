@@ -92,7 +92,9 @@ class IRacingSource:
             self._last_tick = tick
             if fresh and self.rivals is not None and int(tick) % 2 == 0:  # 30 pro Sekunde reichen
                 self._feed_rivals()
-            if fresh and ir["IsOnTrack"]:
+            # Der erste Messpunkt nach dem Einsteigen ist leer: Runde 0 auf der Ziellinie. Er sähe wie eine Zielüberfahrt aus
+            empty = not ir["Lap"] and not ir["LapDistPct"] and not ir["Speed"]
+            if fresh and ir["IsOnTrack"] and not empty:
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
                     lap=int(ir["Lap"]),
