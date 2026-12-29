@@ -55,7 +55,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                    (4.5, ("wiederhole", "wiederholen"))),  # sonst steckt "wieder" darin: "Kannst du wieder ..."
         "incidents": ((2, ("incident", "incidents", "zwischenfall", "zwischenfälle", "vorfälle", "strafpunkte", "wie viele x", "inzidenz", "inzidenzen")),),  # so hört das deutsche Sprachmodell "Incidents", das Wort selbst kennt es nicht
         "weather": ((2, ("wetter", "regen", "regnet", "regnen", "strecke nass", "strecke trocken", "strecke feucht", "strecke rutschig", "warm ist die strecke", "heiß ist die strecke",
-                         "streckentemperatur")),
+                         "streckentemperatur", "es nass")),
                     (4.5, ("brauche ich regenreifen", "brauch ich regenreifen", "muss ich regenreifen", "zustand der strecke", "zustand strecke", "streckenzustand"))),
         "damage": ((2, ("schaden", "schäden", "kaputt", "beschädigt", "beschädigung", "defekt", "motor", "überhitzt", "zu heiß", "mit dem auto los", "auto los", "geht es dem auto", "geht's dem auto",
                         "auto in ordnung", "auto okay", "auto heil", "auto noch ganz", "zustand", "fahrzeugzustand", "geht es dem fahrzeug", "fahrzeug in ordnung")),
@@ -65,7 +65,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "food": ((2, ("du gegessen",)),),
         "everything": ((2, ("antwort auf alles", "antwort auf alle fragen", "sinn des lebens")),),
         "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
-                          "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),
+                          "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen",
+                          "rede weniger", "red weniger", "weniger reden", "redest zu viel", "redest mir zu viel", "rede mir zu viel", "ist mir zu viel", "ist das zu viel", "halt maul")),
                      (0.6, ("ruhe",))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
         "quiet_off": ((3, ("wieder reden", "wieder sprechen", "wieder ansagen", "rede wieder", "red wieder", "sprich wieder", "melde dich wieder", "darfst wieder",
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
@@ -93,11 +94,11 @@ INTENTS: dict[str, dict[str, Hints]] = {
                    (4.5, ("long are the repairs", "long are repairs", "repairs take", "repair take", "long to repair", "need repairs", "need to repair", "have to repair"))),
         "repeat": ((2, ("repeat", "say again", "say that again", "once more", "did you say", "did not get that", "didn't get that")),),
         "incidents": ((2, ("incident", "incidents", "penalty points", "many x")),),
-        "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "hot is the track")), (4.5, ("need wet tyres", "need wet tires", "condition of the track", "track condition", "track conditions"))),
+        "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "get wet", "hot is the track")), (4.5, ("need wet tyres", "need wet tires", "condition of the track", "track condition", "track conditions"))),
         "name": ((2, ("your name", "who are you", "are you called")),),
         "food": ((2, ("did you eat", "have you eaten")),),
         "everything": ((2, ("answer to everything", "meaning of life")),),
-        "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
+        "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "talk less", "talk too much", "talking too much", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
         "pit": ((3, ("refuel", "add fuel", "fill up", "fill the tank", "tyres", "tires", "tyre", "tire", "repair", "repairs", "windscreen", "windshield")),),
@@ -116,10 +117,12 @@ COMMON = {
            "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
-           "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt"),
+           "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
+           "kaffee tee trinken hole holen hol heute morgen gestern abend schön schöner fenster tür aufmachen"),
     "en": ("i you he she it we they the a an my me your is are was were have has had do does did am be will can could may should how what who where when why which much many more left "
            "still until to for with of in on at and or but give tell say please thanks not no any some already soon big far away fast good here there new next last race lap laps car cars "
-           "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop"),
+           "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop "
+           "coffee tea drink today tomorrow yesterday evening nice lovely window door open"),
 }
 
 
