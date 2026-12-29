@@ -27,11 +27,11 @@ SAID = {
                    "Was ist mit dem Auto los?", "Ist der Motor zu heiß?", "Muss ich reparieren?", "Ist das Auto noch in Ordnung?", "Zustand", "Zustand des Fahrzeugs", "Wie ist der Zustand vom Auto?", "Fahrzeugzustand"],
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
-        "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?"],
+        "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?", "Wird es nass?"],
         "name": ["Wie heißt du?", "wie heisst du", "Wie ist dein Name?", "Wer bist du?", "Wie heißt du eigentlich?"],
         "food": ["Was hast du gegessen?", "Was hast du heute gegessen?"],
         "everything": ["Was ist die Antwort auf alles?", "Antwort auf alles"],
-        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
+        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?", "Rede weniger", "Du redest mir zu viel", "Das ist mir zu viel", "Mir ist das zu viel"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen", "Regenreifen bitte"],
     },
@@ -53,7 +53,7 @@ SAID = {
         "name": ["What is your name?", "Who are you?"],
         "food": ["What did you eat?"],
         "everything": ["What is the answer to everything?"],
-        "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
+        "quiet_on": ["Be quiet please", "Stop talking", "Radio silence", "You talk too much"],
         "quiet_off": ["You can talk again", "End radio silence"],
         "pit": ["Change the tyres", "Don't refuel", "No repairs"],
     },
@@ -75,7 +75,7 @@ def test_misheard_words_are_asked_or_understood_but_never_something_else(text, i
 
 
 @pytest.mark.parametrize("text", ["", "?!", "Äh", "Hallo", "Das war gut", "Mir ist warm", "Danke dir", "Ich habe Hunger", "Das war knapp", "Mist, verbremst",
-                                  "Ich geh gleich schlafen", "Was gibt es zu essen", "Der spinnt doch", "Ja", "Nein"])
+                                  "Ich geh gleich schlafen", "Was gibt es zu essen", "Ich hole mir gleich einen Kaffee", "Das war ein schöner Abend gestern", "Wie viel ist zu viel", "Der spinnt doch", "Ja", "Nein"])
 def test_other_talk_is_not_guessed(text):
     assert understand(text, "de").kind == "unknown"
 
