@@ -30,6 +30,7 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
@@ -53,7 +54,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import asetek, friends, iracing_check, stintfile
+from myraceengineer import asetek, friends, iracing_check, stintfile, teams
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -65,7 +66,7 @@ from myraceengineer.profile import in_plan
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
 from myraceengineer.setups import compare_setups, overview
 from myraceengineer.voice.microphone import microphones
-from myraceengineer.watchers.stints import applies, plan, same, table
+from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
 
 if TYPE_CHECKING:
     from myraceengineer.dashboard.server import DashboardServer
@@ -342,7 +343,7 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
     settings = _settings(srv)
     if not isinstance(req.body, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
-    settings.update(req.body)
+    settings.update(teams.edit(req.body, settings.get()))
     return _settings_view(srv, req)
 
 
@@ -359,14 +360,27 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     total = cfg["race_minutes"] * 60 or known
     by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
     tank = live.get("tank_time") if fits and by_tank else None
-    stints = table(cfg, tank) if cfg["rows"] else plan(cfg, total, tank)  # eigene Zeilen auch ohne Rennlänge und alle
+    running = not isinstance(req.body, dict) or req.body.get("for_team", cfg["for_team"]) == cfg["for_team"]  # sonst der Plan eines anderen Teams
+    race = live.get("stints") if running and fits and not (live.get("demo") or {}).get("running") else None  # läuft das Rennen, steht fest, was gefahren ist
+    past = [Stint(r["driver"], r["start"], r["end"]) for r in race["rows"] if r["state"] == "done"] if race else []
+    if cfg["rows"]:
+        stints = table(cfg, tank, past)  # auch ohne Rennlänge und alle
+    elif race and past and all(cfg[k] == _settings(srv).get()["stints"][k] for k in PLAN_KEYS):  # unverändert: so, wie er gerade gilt
+        stints = [Stint(r["driver"], r["start"], r["end"]) for r in race["rows"]]
+    elif race and past and total and not moves(cfg):
+        stints = plan({**cfg, "rows": replan(cfg, total, past, race["at"], race["rows"][len(past)]["driver"]), "cycle": False}, total, tank, past)
+    else:
+        stints = plan(cfg, total, tank, past)
     return {"race_length": known, "event_id": ids[0] if ids else None, "event_fits": fits, "tank_time": tank, "total": total, "me": me,
+            "driven": len(past), "race_time": race["at"] if race else None,
             "stints": [{"driver": x.driver, "start": x.start, "end": x.end, "me": same(x.driver, me)} for x in stints]}
 
 
 @route("POST", "stints/export")
 def _stints_export(srv: DashboardServer, req: Request) -> object:
-    return stintfile.pack(validate({"stints": req.body}, _settings(srv).get())["stints"])
+    settings = _settings(srv).get()
+    plan, team = validate({"stints": req.body}, settings)["stints"], req.get("for_team")
+    return stintfile.pack({**plan, "for_team": team if team in settings["friends"]["teams"] else ""})
 
 
 @route("POST", "stints/import")
@@ -394,7 +408,8 @@ def _update_now(srv: DashboardServer, req: Request) -> object:
 def _discord(srv: DashboardServer, req: Request) -> object:
     if srv.discord is None:
         return {"state": "off"}
-    return {**srv.discord.status(), "people": srv.discord.people(), "avatars": srv.discord.avatars.urls()}
+    return {**srv.discord.status(), "people": srv.discord.people(), "avatars": srv.discord.avatars.urls(),
+            "own_picture": srv.discord.own_picture()}
 
 
 @route("POST", "discord")
@@ -403,6 +418,11 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     srv.discord.reconnect()
     return {"ok": True}
+
+
+@route("GET", "team")
+def _team(srv: DashboardServer, req: Request) -> object:
+    return srv.team.status() if srv.team is not None else {"team": "", "state": "off", "error": "", "peers": [], "me": "", "sending": False, "plan": None}
 
 
 @route("GET", "iracing")

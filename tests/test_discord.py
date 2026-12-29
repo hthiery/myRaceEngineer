@@ -302,8 +302,8 @@ def test_settings_names_and_api(tmp_path):
     (tmp_path / "old.json").write_text(json.dumps({"voice": {"callouts": ["laps"]}, "mode": {
         "coaching_callouts": [], "race_callouts": ["laps"], "callouts_version": 5}}))
     old = SettingsStore(tmp_path / "old.json").get()
-    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session"]
-    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session", "start", "stints"]
+    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session", "team"]
+    assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session", "start", "stints", "team"]
     assert [discord.sayable_name(n) for n in ("[TSR] Max Muster | 44", "xX_Eva_Xx", "🏁🏁", "O'Neil (Tim)")] == [
         "Max Muster", "xX Eva Xx", "", "O'Neil"]
 
@@ -312,7 +312,7 @@ def test_settings_names_and_api(tmp_path):
                  tmp_path / "sessions", tmp_path / "voices")
     try:
         server = rt.open_dashboard("127.0.0.1", 0)
-        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off", "people": [], "avatars": {}}
+        assert server.handle_api("GET", "/api/discord", {}) == {"state": "off", "people": [], "avatars": {}, "own_picture": None}
         assert rt.snapshot()["discord"] == {"state": "off"}
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None

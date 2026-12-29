@@ -256,7 +256,7 @@ class IRacingSource:
             "speed": _opt_float(_safe(lambda: ir["Speed"])),
             "on_pit_road": bool(_safe(lambda: ir["OnPitRoad"])),
             # Das eigene Auto, auch wenn im Teamrennen gerade ein anderer darin sitzt
-            "car_in_pits": bool(_safe(lambda: ir["CarIdxOnPitRoad"][player])),
+            "car_in_pits": self._car_in_pits(player),
             "car_driver": next((d.get("UserName") for d in drivers if d.get("CarIdx") == player), None),
             "car_driver_id": next((_to_int(d.get("UserID")) for d in drivers if d.get("CarIdx") == player), None),
             "grid_position": grid,
@@ -283,6 +283,12 @@ class IRacingSource:
             "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
             "pace_car": self._pace_car(driver_info),
         }
+
+    def _car_in_pits(self, idx: int | None) -> bool | None:
+        """None: Das Auto ist gerade nicht zu sehen, etwa solange beim Fahrerwechsel niemand darin sitzt."""
+        if idx is None or _safe(lambda: self._ir["CarIdxTrackSurface"][idx]) == -1:  # irsdk_NotInWorld
+            return None
+        return bool(_safe(lambda: self._ir["CarIdxOnPitRoad"][idx]))
 
     def _standing_start(self) -> bool | None:
         value = _to_int(((self._ir["WeekendInfo"] or {}).get("WeekendOptions") or {}).get("StandingStart"))

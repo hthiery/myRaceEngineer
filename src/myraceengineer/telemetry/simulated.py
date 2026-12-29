@@ -257,7 +257,8 @@ class SimulatedSource:
         self.skip_to = 0.0  # s Sitzungszeit: bis dahin ohne Wartezeit durchrechnen, siehe behind()
         self.teammate = ""  # übernimmt nach dem nächsten Boxenstopp das Auto
         self._mate_lap: tuple[int, float | None] | None = None  # seine Runde und wann sie begann; None = du fährst
-        self._mate_times: list[float] = []
+        self._my_lap: tuple[int, float] | None = None  # dasselbe, solange du fährst
+        self._car_times: list[float] = []  # Rundenzeiten des Autos, egal wer fuhr
         self._idle_due = 0.0
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
@@ -265,7 +266,7 @@ class SimulatedSource:
         self._pit_wanted = False  # von der Entwickler-Seite
         self._pit: str | None = None  # None, "near", "in", "stall" oder "out"
         self._pit_speed = 0.0
-        self._pit_until = 0.0
+        self._pit_until = self._pit_at = 0.0
         self._pit_fuel = self._pit_add = 0.0  # s noch zu tanken; l bestellt
         self._pit_pump_at = 0.0
         self._repair_until = 0.0
@@ -354,7 +355,7 @@ class SimulatedSource:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
             self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
-            self._pit_add, self._pit_pump_at = add, t + PIT_PUMP_S
+            self._pit_add, self._pit_pump_at, self._pit_at = add, t + PIT_PUMP_S, t
             self._repair_until, self._repair = t + self._repair, 0.0
         if self._pit == "stall":
             if t < self._pit_until + 1.0:  # Reaktionszeit nach dem Ende der Arbeiten
@@ -396,9 +397,16 @@ class SimulatedSource:
         return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
                 "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
-                "work": 0x10 if self._pit_fuel > 0 else 0, "fuel_add": self._pit_add,  # irsdk_PitSvFlags: nur tanken
+                "work": self._pit_work(), "fuel_add": self._pit_add,
                 "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
+
+    def _pit_work(self) -> int:
+        """irsdk_PitSvFlags: tanken und dabei die Reifen wechseln, einen nach dem anderen."""
+        if self._pit_fuel <= 0:
+            return 0
+        share = (self._state[0] - self._pit_at) / max(self._pit_until - self._pit_at, 0.1)
+        return 0x10 | sum(bit for i, bit in enumerate((0x1, 0x2, 0x8, 0x4)) if share < 0.08 + i * 0.22)
 
     def track_info(self) -> dict:
         """Wie IRacingSource.track_info."""
@@ -595,12 +603,16 @@ class SimulatedSource:
     def _seat(self, s: TelemetrySample) -> Iterator[TelemetrySample]:
         """Fährt der Teamkollege, gibt es wie bei iRacing keine Messpunkte, nur einmal pro Sekunde idle()."""
         if self._mate_lap is None:
+            if self._my_lap is None or s.lap != self._my_lap[0]:
+                if self._my_lap is not None and s.lap == self._my_lap[0] + 1:
+                    self._car_times.append(s.session_time - self._my_lap[1])
+                self._my_lap = s.lap, s.session_time
             yield s
             return
         lap, since = self._mate_lap
         if s.lap != lap:
             if since is not None:  # die erste Runde begann in der Box
-                self._mate_times.append(s.session_time - since)
+                self._car_times.append(s.session_time - since)
             self._mate_lap = s.lap, s.session_time
         if self.idle is not None and s.session_time >= self._idle_due:
             self._idle_due = s.session_time + 1.0
@@ -631,7 +643,7 @@ class SimulatedSource:
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
                                  on_pit_road=idx in pits,
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
-                                 **(self._rival_laps(idx, int(p)) if idx else self._mate_laps())))
+                                 **(self._rival_laps(idx, int(p)) if idx else self._car_laps())))
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
 
     def rename_nearby(self, names: list[str]) -> None:
@@ -642,8 +654,8 @@ class SimulatedSource:
             opponents[i] = (*opponents[i][:4], name)
         self._opponents = opponents
 
-    def _mate_laps(self) -> dict:
-        return {"last_lap": self._mate_times[-1], "best_lap": min(self._mate_times)} if self._mate_times else {}
+    def _car_laps(self) -> dict:
+        return {"last_lap": self._car_times[-1], "best_lap": min(self._car_times)} if self._car_times else {}
 
     def _rival_laps(self, idx: int, lap: int) -> dict:
         """Letzte und beste Rundenzeit eines Gegners; erfunden um seine Durchschnittszeit, Boxenstopps fehlen darin."""

@@ -6,6 +6,7 @@ import sys
 import time
 import wave
 from io import BytesIO
+from pathlib import Path
 
 import pytest
 
@@ -192,6 +193,18 @@ def test_radio_effect_limits_band_and_volume():
         assert f.getframerate() == hz and set(f.readframes(f.getnframes())) == {0}
 
 
+def test_radio_opens_before_the_callout_starts():
+    np = pytest.importorskip("numpy")
+    from myraceengineer.voice.piper_worker import RADIO_LEAD_S, radio_effect
+
+    hz, tone = 22050, np.sin(2 * np.pi * 1000 * np.arange(22050) / 22050)
+    out, plain = radio_effect(tone, hz, lead=RADIO_LEAD_S), radio_effect(tone, hz)
+    click, lead = int(0.04 * hz), int(RADIO_LEAD_S * hz)
+    pause = np.abs(out[click + lead // 5:click + lead * 4 // 5])  # an den Rändern schwingt der Filter nach
+    assert len(out) == len(plain) + lead and 0 < pause.max() < 0.1  # nur Rauschen, kein Loch
+    assert np.abs(out[click + lead:click + lead + 500]).max() > 0.5 < np.abs(plain[click:click + 500]).max()
+
+
 @pytest.mark.parametrize("lang", ["de", "en"])
 def test_variants_keep_placeholders(lang):
     fields = lambda text: sorted(re.findall(r"{(\w+)}", text))  # noqa: E731
@@ -275,3 +288,27 @@ def test_windows_voice_changes_pitch(tmp_path):
     if "READY" not in text:
         pytest.skip("keine Stimme installiert")
     assert "SSML" not in text and text.count("DONE") == 3
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Standardeingabe unter Windows")
+def test_helpers_do_not_need_the_inherited_input(monkeypatch):
+    """Wer die App startet, vererbt ihr manchmal eine unbrauchbare Standardeingabe (WinError 50)."""
+    import _winapi
+
+    from myraceengineer import version
+
+    real = _winapi.GetStdHandle
+
+    def get(which):
+        if which == _winapi.STD_INPUT_HANDLE:
+            raise OSError(50, "Die Anforderung wird nicht unterstützt")
+        return real(which)
+
+    monkeypatch.setattr(_winapi, "GetStdHandle", get)
+    assert isinstance(speaker._windows_voices(), list)
+    calls = []
+    monkeypatch.setattr(version, "from_describe", lambda text: calls.append(text) or "0.1.0")
+    monkeypatch.setattr(version, "_TAG", ("*",))
+    root = Path(version.__file__).resolve().parents[2]
+    if (root / ".git").exists():
+        assert version.from_git(root) == "0.1.0" and calls

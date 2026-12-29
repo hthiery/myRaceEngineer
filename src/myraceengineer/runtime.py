@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import deque
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
+from myraceengineer.callouts.team import worded
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
@@ -19,6 +21,7 @@ from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
@@ -26,12 +29,16 @@ from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
+from myraceengineer.stintlog import StintLog
+from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import understand
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
 from myraceengineer.voice.speaker import NullSpeaker
+
+MESSAGE_S = 3600.0  # so lange steht eine Nachricht aus dem Team ohne Session auf der Startseite
 
 
 def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=lambda: None):
@@ -106,6 +113,8 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
+        self._messages: deque[dict] = deque(maxlen=3)
+        self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken)
@@ -160,9 +169,34 @@ class Runtime:
     def snapshot(self) -> dict:
         live = self._live
         state = self.demo.snapshot() if live is None else {**live[0].snapshot(), **live[1].status()}
+        if waiting := state.get("waiting"):
+            car = self.demo.mate_car() if live is None else self.team.car(waiting["driver"], waiting["driver_id"], state["event_ids"])
+            state["waiting"] = {**waiting, "car": car, "team": live is None or self.store.get()["team"]["enabled"]}
         return self.dev.apply({**state, "on_air": self.on_air, "listen": self.listener.brief(), "demo": self.demo.status(), "restarted": self.restarted,
-                               "voice": self.store.get()["voice"]["enabled"],
+                               "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state), "team_link": self.team.status(),
+                               "team_messages": self._team_messages(),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
+
+    def _team_data(self) -> dict | None:
+        """Nur aus der echten Session, nie aus der Demo."""
+        live = self._live
+        return live[1].team_data() if live is not None else None
+
+    def _team_name(self) -> str:
+        settings = self.store.get()
+        return settings["voice"]["driver"] or settings["profile"]["name"]
+
+    def _on_team(self, name: str, text: str, hint: str, driving: bool) -> str:
+        live = self._live
+        if live is not None:
+            return live[1].engineer.on_team(name, text, hint, driving)
+        # ohne Session und in der Demo spricht niemand: sie steht auf der Startseite
+        self._messages.append({"time": time.time(), "text": worded(TEXT[self.store.get()["voice"]["lang"]], name, text, hint)})
+        return "shown"
+
+    def _team_messages(self) -> list[dict]:
+        """Nachrichten ohne Session, die neueste zuerst; alte verschwinden."""
+        return [m for m in reversed(list(self._messages)) if time.time() - m["time"] < MESSAGE_S]
 
     def _on_discord(self, events: list[DiscordEvent]) -> None:
         controller = self.controller
@@ -220,7 +254,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, updates=self.updates, listener=self.listener, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -262,6 +296,8 @@ class Runtime:
         engineer = make_engineer(settings, info)
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
+        session.stint_log = StintLog(self.data_dir) if self.record else None
+        session.lap_log = LapLog(self.data_dir) if self.record else None
         controller = LiveController(self.store, session, engineer, info, self.factory, self.garage61,
                                     history=SessionStore(self.data_dir))
         controller.start()
@@ -301,6 +337,7 @@ class Runtime:
         self._sync_dev(False)
         self.discord.close()
         self.listener.close()
+        self.team.close()
         live, self._live = self._live, None
         if live is not None:
             live[1].close()

@@ -1,4 +1,5 @@
 import json
+import socket
 import urllib.error
 import urllib.request
 
@@ -215,6 +216,22 @@ def test_api_put_blocks_foreign_origin_and_non_json(api):
     assert status == 200
 
 
+@pytest.mark.parametrize("path, header, status", [
+    ("/api/settings", "Origin: http://evil.example", 403), ("/api/settings", "Content-Type: text/plain", 415), ("/woanders", "X: 1", 404)])
+def test_refused_request_is_read_to_the_end(api, path, header, status):
+    """Antwortet der Server vorher und schließt, bricht Windows die Verbindung ab."""
+    srv, _, _ = api
+    host = srv.url.split("//")[1].rstrip("/")
+    with socket.create_connection(host.split(":"), timeout=5) as conn:
+        conn.sendall(f"PUT {path} HTTP/1.1\r\nHost: {host}\r\nContent-Length: 2\r\n{header}\r\n\r\n{{".encode())
+        conn.settimeout(0.2)
+        with pytest.raises(TimeoutError):
+            conn.recv(1)
+        conn.settimeout(5)
+        conn.sendall(b"}")
+        assert conn.recv(100).split()[1] == str(status).encode()
+
+
 def test_api_voices_and_voice_test(api):
     srv, _, said = api
     assert request(srv, "GET", "/api/voices") == (200, [{"name": "Test", "culture": "de-DE"}])
@@ -300,9 +317,9 @@ def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp
     path = tmp_path / "s.json"
     path.write_text(json.dumps({"voice": {"callouts": ["laps", "gaps"]}, "mode": {"callouts_version": 8}}), encoding="utf-8")
     store = SettingsStore(path)
-    assert callouts_for("qualifying", store.get()) == ["laps", "gaps", "asetek", "session"]  # galt dort bisher
+    assert callouts_for("qualifying", store.get()) == ["laps", "gaps", "asetek", "session", "team"]  # galt dort bisher
     store.update({"callouts": {"qualifying": ["laps", "corners"]}})
-    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session"]
+    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session", "team"]
     assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
 
 
@@ -331,7 +348,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -344,7 +361,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
 
     ctl.set_session_type("Race")
     assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
-                                                         "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start", "stints"}
+                                                         "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start", "stints", "team"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
     assert ctl.status()["mode"] == "race"
@@ -354,7 +371,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert spoken[-1].startswith("Trainingsmodus")
 
     store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
-    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session"} and live.external is not None
+    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"} and live.external is not None
     assert spoken[-1].startswith("Coaching")
     engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
     store.update({"mode": {"active": "training"}})

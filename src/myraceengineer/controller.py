@@ -6,6 +6,7 @@ import threading
 from dataclasses import replace
 import time
 from collections.abc import Callable
+from datetime import datetime
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
@@ -21,7 +22,7 @@ from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
 from myraceengineer.watchers.session_end import SessionEndWatcher
-from myraceengineer.watchers.stints import applies
+from myraceengineer.watchers.stints import ahead, applies
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
 SpeakerFactory = Callable[[dict], Speaker]
@@ -147,11 +148,22 @@ class LiveController:
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
             "incident_limit": self.engineer.incident_status(),
-            "race_length": self.race_length, "event_ids": self.event_ids, "tank_time": self.tank_time, "user": self.user,
+            "race_length": self.race_length, "event_ids": self.event_ids, "event": self._planned_event(), "tank_time": self.tank_time, "user": self.user,
+            "stints_ahead": self._stints_ahead(),
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
         }
+
+    def team_data(self) -> dict | None:
+        """Die eigenen Renndaten für die anderen im Team, siehe teamlink.py; None, wenn du nicht fährst."""
+        data, raw = self.session.team_data(), self.raw or {}
+        if data is None:
+            return None
+        user, known, incidents = raw.get("user") or {}, self.store.get()["profile"], self.engineer.incident_status()
+        return {**data, "driver": user.get("name") or known["name"], "driver_id": user.get("id") or known["iracing_id"],
+                "events": list(self.event_ids),
+                "incidents": {"count": incidents["count"], "limit": incidents["at"]} if incidents else None}
 
     # --- Start-Briefing ----------------------------------------------------------------
 
@@ -273,6 +285,22 @@ class LiveController:
         self.session.update_stints(raw, driving=False, tank_s=self.tank_time)
         self.session.update_waiting(raw, cars)
         self.learn_friends()
+
+    def _stints_ahead(self) -> dict | None:
+        """Für die Warteansicht im Training und Qualifying: der Plan, wie er im Rennen gelten wird."""
+        if self.session.teammate.view is None or self.session.race or not self._stints_apply({"event_ids": self.event_ids}):
+            return None
+        cfg = self.session.watch_cfg["stints"]
+        found = ahead(cfg, self.race_length or cfg["race_minutes"] * 60, self.tank_time, datetime.now())
+        for row in found["rows"] if found else ():
+            row["nickname"] = friends.nickname(self.session.nicknames, row["driver"])
+        return found
+
+    def _planned_event(self) -> dict | None:
+        """Das Event aus dem Stintplan, wenn iRacing gerade eine Session davon meldet, egal ob Training, Qualifying oder Rennen."""
+        cfg = self.store.get()["stints"]
+        here = cfg["enabled"] and cfg["event_id"] and applies(cfg, self.event_ids)
+        return {"id": cfg["event_id"], "name": cfg["name"]} if here else None
 
     def _stints_apply(self, raw: dict) -> bool:
         cfg = self.store.get()["stints"]
@@ -421,6 +449,7 @@ class LiveController:
         self.session.gaps.traffic_gap = e["traffic_gap"]
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
         self.session.watch_cfg["stints"] = {**settings["stints"], "me": profile.in_plan(settings["stints"], settings)}
+        self.session.nicknames = friends.nicknames(settings["friends"]["list"], self.session.watch_cfg["stints"]["me"], v["driver"])
         self.session.friends = [f for f in settings["friends"]["list"] if f["callouts"]]
         self.engineer.configure(
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,

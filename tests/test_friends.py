@@ -12,7 +12,7 @@ from test_rivals import call, live_setup
 
 
 def friend(name="", uid=0, team=False, nickname="", garage61="", callouts=True, discord="", discord_id=""):
-    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team, "callouts": callouts,
+    return {"nickname": nickname, "iracing_name": name, "iracing_id": uid, "garage61": garage61, "team": team, "teams": [], "callouts": callouts,
             "discord": discord, "discord_id": discord_id}
 
 

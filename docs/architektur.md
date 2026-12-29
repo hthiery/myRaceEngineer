@@ -12,7 +12,7 @@ Diese Ziele prägen den Aufbau:
 
 - **Die Telemetrie wartet auf niemanden.** iRacing liefert 60 Messpunkte pro Sekunde. Sprechen, Speichern und Netzwerkzugriffe laufen deshalb in eigenen Threads oder Prozessen.
 - **Alles geht auch ohne iRacing.** Simulator und aufgezeichnete Runden liefern dieselben Daten wie iRacing. So lassen sich Demo und Tests auch unter Linux ausführen.
-- **Wenig Abhängigkeiten.** Zur Laufzeit ist nur `pyirsdk` nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.
+- **Wenig Abhängigkeiten.** Zur Laufzeit sind nur `pyirsdk` und `paho-mqtt` (Team-Verbindung) nötig. Der Webserver stammt aus der Standardbibliothek, die Oberfläche ist JavaScript ohne Build-Schritt.
 - **Ein Fehler beendet nicht die Fahrt.** Fällt ein Nebendienst aus (Stimme, Garage 61, Discord), läuft der Rest weiter. Stürzt die Anwendung ab, startet ein Wächter sie neu.
 
 ## Der Weg eines Messpunkts

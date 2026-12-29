@@ -24,6 +24,7 @@ from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.listening import Listener
 from myraceengineer.settings import SettingsStore
+from myraceengineer.teamlink import TeamLink
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.webserver import WebServer
@@ -61,6 +62,7 @@ class DashboardServer:
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
         discord: DiscordLink | None = None,
+        team: TeamLink | None = None,
         updates: Updates | None = None,
         listener: Listener | None = None,
     ) -> None:
@@ -84,6 +86,7 @@ class DashboardServer:
         self.buttons = buttons
         self.dev_url = dev_url
         self.discord = discord
+        self.team = team
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
         handler = self._make_handler()
@@ -241,15 +244,15 @@ class DashboardServer:
             def _write(self, method: str) -> None:
                 url = urlparse(self.path)
                 if not url.path.startswith("/api/"):
-                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Nicht gefunden"})
+                    self._refuse(HTTPStatus.NOT_FOUND, "Nicht gefunden")
                     return
                 # Schutz gegen fremde Webseiten (CSRF): nur JSON und nur vom eigenen Ursprung
                 origin = self.headers.get("Origin")
                 if origin and urlparse(origin).netloc != self.headers.get("Host"):
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Fremder Ursprung"})
+                    self._refuse(HTTPStatus.FORBIDDEN, "Fremder Ursprung")
                     return
                 if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                    self._send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "JSON erwartet"})
+                    self._refuse(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "JSON erwartet")
                     return
                 try:
                     length = int(self.headers.get("Content-Length") or 0)
@@ -265,6 +268,14 @@ class DashboardServer:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Ungültiges JSON"})
                     return
                 self._api(method, url, body)
+
+            def _refuse(self, status: HTTPStatus, error: str) -> None:
+                """Ablehnen, ohne den Inhalt anzusehen. Gelesen wird er trotzdem: Schließt der Server vorher, bricht Windows
+                die Verbindung ab, und die Antwort kommt manchmal nicht an."""
+                length = self.headers.get("Content-Length") or ""
+                if length.isdecimal() and int(length) <= MAX_BODY:
+                    self.rfile.read(int(length))
+                self._send_json(status, {"error": error})
 
             def _api(self, method: str, url, body: object = None) -> None:
                 try:

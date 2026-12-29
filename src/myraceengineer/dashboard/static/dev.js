@@ -12,6 +12,7 @@ const CALLOUTS = {
   "Flaggen": { flag_green: "Grün, los", flag_yellow: "Gelb", flag_yellow_at: "Gelb mit Entfernung", flag_hazard: "Gefahrenstelle", flag_clear: "Strecke frei", flag_blue: "Blau", flag_white: "Letzte Runde", flag_checkered: "Zielflagge", flag_red: "Rot", flag_debris: "Trümmer", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Disqualifikation" },
   "Schäden und Motor": { car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" },
   "Rennverlauf": { prog_minutes: "Restzeit", prog_laps: "Restrunden", prog_half: "Halbzeit", prog_gained: "Platz gewonnen", prog_lost: "Plätze verloren", prog_summary: "Im Ziel" },
+  "Team": { tm_box: "Box diese Runde", tm_push: "Tempo machen" },
   "Stintplan": { st_plan: "Plan", st_soon: "Bald an die Box", st_box: "Diese Runde", st_late: "Überfällig", st_stop: "Pflichtstopp", st_heads_up: "Du bist bald dran", st_ready: "Mach dich bereit" },
   "Ende der Session": { se_training: "Training beendet", se_qualifying: "Qualifying beendet", se_race: "Rennen beendet" },
   "Asetek": { as_mismatch: "Falsches Preset", as_needed: "Preset nicht bestätigt" },
@@ -47,7 +48,7 @@ const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", w
   car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
 const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Boxenausfahrt": "line-pit", "Incidents und Strafen": "line-incidents",
   "Kontakte": "contact", "Start und Wetter": "line-weather",
-  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Stintplan": "laps", "Ende der Session": "checkered", "Rennstart": "flag", "Discord": "discord", "Freunde": "friends" };
+  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Stintplan": "laps", "Team": "friends", "Ende der Session": "checkered", "Rennstart": "flag", "Discord": "discord", "Freunde": "friends" };
 const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage", storage: "delete" };
 
 let demoRunning = false;

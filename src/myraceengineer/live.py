@@ -10,12 +10,15 @@ from myraceengineer import friends
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
+from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.setups import SetupLog
 from myraceengineer.settings import DEFAULTS
+from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import Dialog, Heard
+from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
@@ -24,15 +27,17 @@ from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
+from myraceengineer.watchers.pitstop import PitStop
 from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
 from myraceengineer.watchers.stints import StintWatcher, applies
-from myraceengineer.watchers.teammate import TeammateWatcher
+from myraceengineer.watchers.teammate import TeammateWatcher, mate_driving
 
 RANKING_DELAY_S = 4.0  # s nach der Linie: so lange braucht iRacing, bis die neue Zeit in der Liste steht
 REJOIN_QUIET_S = 15.0  # s: so lange meldet der Verkehr kein Auto, das bei der Boxenausfahrt schon angesagt wurde
+DRIVING_S = 3.0  # s ohne Messpunkt: du sitzt nicht mehr im Auto
 RACING = 4  # irsdk_SessionState: das Rennen läuft
 _DELTA_STEP = 0.005  # alle 0,5 % der Runde einen Punkt der Delta-Kurve merken
 
@@ -72,6 +77,7 @@ class LiveSession:
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
         self.pit = PitWatcher()
+        self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
         self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
@@ -79,11 +85,17 @@ class LiveSession:
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.start = StartWatcher()
         self.stints = StintWatcher()
+        self.stint_log: StintLog | None = None  # merkt sich gefahrene Stints über einen Neustart der App, setzt Runtime
         self.teammate = TeammateWatcher()
+        self.car_laps = CarLaps()  # Runden des Autos, auch die der Teamkollegen
+        self.lap_log: LapLog | None = None  # rettet sie über einen Neustart der App, setzt Runtime
+        self._laps_event: int | None = None  # SubSessionID, zu der der gerettete Stand schon gelesen ist
+        self._own_car: CarState | None = None
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
+        self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self.alone = False  # Einzel-Qualifying, setzt der LiveController
@@ -123,6 +135,7 @@ class LiveSession:
                 self.teammate.clear()
             if self._last is not None and s.session_time < self._last.session_time:
                 self.gaps.new_session()
+                self.stop.clear()
             if finished is not None:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
@@ -218,6 +231,7 @@ class LiveSession:
     def update_cars(self, cars: list[CarState], player_idx: int) -> None:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
+            self._own_car = next((c for c in cars if c.idx == player_idx), None)
             lap_time = self._gap_lap_time()
             near = [c for c in cars if c.idx == player_idx] if self.alone else cars  # wer wirklich um dich herum fährt
             events = self.gaps.update(near, player_idx, lap_time)
@@ -296,6 +310,8 @@ class LiveSession:
             flag = (self.flags.alert(self.watch_cfg["flags"]) or {}).get("kind")
             events = self.pit.update(self._last, info, self.fuel.status(self._last), self.gaps.race,
                                      called=flag in ("flag_black", "flag_repair"))
+            s, lane = self._last, self.pit.view or {}
+            self.stop.update(s.session_time, s.lap, s.on_pit_road, s.fuel_level, info, lane.get("remaining"))
             if self.engineer is not None:
                 self.engineer.on_pit(events)
 
@@ -371,6 +387,7 @@ class LiveSession:
                 self.engineer.on_start(events)
             self.setups.on_car_state(info)
             if info:
+                self._log_lap(info, self._own_car)
                 self._race_total = info.get("time_total"), info.get("laps_total")
                 self._grid = info.get("grid_class_position") or info.get("grid_position")
 
@@ -384,6 +401,7 @@ class LiveSession:
                 self._green_at = None
                 return
             running = state in (RACING, None)
+            fresh = running and self._green_at is None
             if not running or self._green_at is None or now < self._green_at:
                 self._green_at = now
             lap_time, total, remain = self._gap_lap_time(), info.get("time_total"), info.get("time_remain")
@@ -397,17 +415,46 @@ class LiveSession:
             cfg = self.watch_cfg["stints"]
             if not applies(cfg, info.get("event_ids") or ()):  # Plan für ein anderes Event
                 cfg = {**cfg, "enabled": False}
-            events = self.stints.update(cfg, t, total, lap_time, bool(info.get("car_in_pits")), driving,
+            event = next(iter(info.get("event_ids") or ()), None)  # die SubSessionID: nur dieses eine Rennen
+            log = self.stint_log if event is not None and self.stints.override is None else None
+            if fresh and log is not None and (saved := log.get(event)) is not None:
+                self.stints.recall(saved, t)
+            events = self.stints.update(cfg, t, total, lap_time, info.get("car_in_pits", False), driving,
                                         info.get("car_driver") or "", running, tank_s, left)
+            if log is not None and (memory := self.stints.memory()) is not None:
+                log.put(event, memory)
+            for row in self.stints.view["rows"] if self.stints.view else ():
+                row["nickname"] = friends.nickname(self.nicknames, row["driver"])
             if self.engineer is not None:
-                self.engineer.on_stints(events)
+                self.engineer.on_stints([replace(e, nickname=friends.nickname(self.nicknames, e.driver)) for e in events])
+
+    def _log_lap(self, info: dict, car: CarState | None) -> None:
+        """Einmal pro Sekunde, egal wer fährt: eine neue Runde des Autos in die Liste aufnehmen."""
+        event = next(iter(info.get("event_ids") or ()), None)
+        if self.lap_log is not None and event is not None and event != self._laps_event:
+            self._laps_event = event
+            if (saved := self.lap_log.get(event)) is not None:
+                self.car_laps.recall(saved)
+        if car is None:
+            return
+        added = self.car_laps.update(info.get("session_num"), info.get("time") or 0.0, car.lap, car.last_lap,
+                                     info.get("car_driver") or "", not mate_driving(info))
+        if added and self.lap_log is not None and event is not None:
+            self.lap_log.put(event, self.car_laps.memory())
 
     def update_waiting(self, info: dict, cars: tuple[list[CarState], int] | None) -> None:
         """Einmal pro Sekunde, solange du nicht im Auto sitzt: Stand für die Warteansicht."""
         with self._lock:
             plan = self.stints.view
             planned = plan is not None and any(r["driver"] for r in plan["rows"])
-            self.teammate.update(info, *(cars or ([], None)), planned)
+            near, player_idx = cars or ([], None)
+            self.teammate.update(info, near, player_idx, planned)
+            self._own_car = None
+            self._log_lap(info, next((c for c in near if c.idx == player_idx), None))
+            if self.teammate.view is not None:
+                self.teammate.view["best"] = self.car_laps.best
+                self.teammate.view["laps"] = [{**x, "nickname": friends.nickname(self.nicknames, x["driver"])} for x in self.car_laps.laps]
+                self.teammate.view["nickname"] = friends.nickname(self.nicknames, self.teammate.view["driver"])
 
     def update_remaining(self, time_remain: float | None, laps_remain: int | None) -> None:
         """Rest der Session, solange man nicht im Auto sitzt; alles andere bleibt beim letzten Messpunkt."""
@@ -525,6 +572,15 @@ class LiveSession:
     def last_sample(self) -> TelemetrySample | None:
         return self._last
 
+    def team_data(self) -> dict | None:
+        """Was die Wartenden im Team von iRacing nicht erfahren; None, solange keine Messpunkte kommen."""
+        with self._lock:
+            if self._last is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
+                return None
+            fuel = self.fuel.status(self._last)
+            return {"fuel": {k: round(v, 2) if (v := fuel[k]) is not None else None for k in ("level", "per_lap", "laps_left", "laps_to_go", "to_add")}
+                    if fuel else None, "damage": self.damage.active(), "stop": self.stop.view}
+
     def alert_inputs(self) -> tuple[dict | None, dict | None]:
         """Verkehr und Sprit fürs Warnband; in der Boxengasse ist beides überholt."""
         with self._lock:
@@ -588,6 +644,7 @@ class LiveSession:
                 "gaps": self.gaps.status(),
                 "traffic": self.gaps.traffic(),
                 "pit": self.pit.view and {**self.pit.view, "rejoin": self.rejoin.view},
+                "stop": self.stop.view,
                 "flag_metres": (self._flag_alert() or {}).get("metres"),
                 "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None,
                 "start": self.start.view if self.watch_cfg["start"]["display"] else None,

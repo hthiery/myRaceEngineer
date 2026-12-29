@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from myraceengineer.friends import slug
+
 # Aufbau bis Version 9: Ansagen je Modus
 _TRAINING, _COACHING, _RACE = ("voice", "callouts"), ("mode", "coaching_callouts"), ("mode", "race_callouts")
 
@@ -134,9 +136,47 @@ def _stints(raw: dict) -> None:
         kinds.append("stints")
 
 
+def _team(raw: dict) -> None:
+    for kinds in raw.get("callouts", {}).values():
+        if isinstance(kinds, list) and "team" not in kinds:
+            kinds.append("team")
+
+
+def _team_plans(raw: dict) -> None:
+    """Jedes Team hat jetzt seinen eigenen Stintplan, und eines ist aktiv. Der bisherige Plan, der Name auf dem Broker und
+    Teammitglieder ohne Team brauchen dafür eines."""
+    def section(name: str) -> dict:
+        return raw.get(name, {})
+
+    listed, names = section("friends").get("list"), section("friends").get("teams")
+    friends = [f for f in listed if isinstance(f, dict)] if isinstance(listed, list) else []
+    members = [f for f in friends if f.get("team") is True]
+    own = [f["teams"] for f in members if isinstance(f.get("teams"), list)]
+    found = {x.casefold(): x for group in [names if isinstance(names, list) else [], *own] for x in reversed(group) if isinstance(x, str) and x.strip()}
+    teams = [x for x in (names if isinstance(names, list) else []) if isinstance(x, str) and x.strip()]
+    teams += [x for key, x in found.items() if key not in {n.casefold() for n in teams}]
+    link, plan = section("team"), section("stints")
+    broker, wanted = link.get("name"), plan.get("for_team")
+    on_broker = next((x for x in teams if broker and slug(x) == broker), None)
+    if isinstance(broker, str) and broker and on_broker is None:
+        teams.append(on_broker := broker)
+    loose = [f for f in members if not f.get("teams")]
+    if not teams and (loose or any(plan.get(key) for key in ("drivers", "rows", "stops"))):
+        teams.append("Team")
+    if not teams:
+        return
+    chosen = next((x for x in teams if isinstance(wanted, str) and x.casefold() == wanted.casefold()), None)
+    active = on_broker if on_broker and link.get("enabled") else chosen or on_broker or teams[0]
+    for f in loose:
+        f["teams"] = [active]
+    raw.setdefault("friends", {})["teams"] = teams
+    raw.pop("teams", None)
+    raw["teams"] = {"active": active, "plans": {}}  # muss nach "friends" stehen
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team, _team_plans)
 VERSION = len(STEPS)
 
 

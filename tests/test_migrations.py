@@ -27,8 +27,8 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
     path = write(tmp_path, V9)
     before = path.read_bytes()
     data = SettingsStore(path).get()
-    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session"], "qualifying": ["laps", "asetek", "session"], "race": ["fuel", "pit", "asetek", "session", "start", "stints"],
-                                "coaching": ["asetek", "session"]}
+    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session", "team"], "qualifying": ["laps", "asetek", "session", "team"], "race": ["fuel", "pit", "asetek", "session", "start", "stints", "team"],
+                                "coaching": ["asetek", "session", "team"]}
     assert data["mode"] == {"active": "race"} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert list(saved)[0] == "version" and saved.pop("version") == VERSION and saved == data  # gleich umgestellt gespeichert
@@ -145,12 +145,12 @@ def test_preset_callout_becomes_a_choice_per_mode():
     old = {"version": 10, "asetek": {"enabled": True}, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "asetek", "session"] and new["race"] == ["asetek", "session", "start", "stints"] and "asetek" in new["coaching"]
+    assert new["training"] == ["laps", "asetek", "session", "team"] and new["race"] == ["asetek", "session", "start", "stints", "team"] and "asetek" in new["coaching"]
     off = {"version": 10, "asetek": {"announce": False}, "callouts": {"training": ["laps"]}}
     migrate(off)
     assert "announce" not in off["asetek"]
     new = validate(off)["callouts"]
-    assert new["training"] == ["laps", "session"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
+    assert new["training"] == ["laps", "session", "team"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
 
 
 def test_band_switches_become_a_choice_per_mode():
@@ -168,18 +168,25 @@ def test_session_end_is_on_for_everyone():
     old = {"version": 12, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "session"] and new["race"] == ["session", "start", "stints"] and "session" in new["qualifying"]
+    assert new["training"] == ["laps", "session", "team"] and new["race"] == ["session", "start", "stints", "team"] and "session" in new["qualifying"]
 
 
 def test_race_start_is_on_in_races_only():
     old = {"version": 13, "callouts": {"training": ["laps"], "race": ["laps"]}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["race"] == ["laps", "start", "stints"] and not any("start" in new[m] for m in ("training", "qualifying", "coaching"))
+    assert new["race"] == ["laps", "start", "stints", "team"] and not any("start" in new[m] for m in ("training", "qualifying", "coaching"))
 
 
 def test_stint_plan_is_on_in_races_only():
     old = {"version": 14, "callouts": {"training": ["laps"], "race": ["laps", "start"]}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["race"] == ["laps", "start", "stints"] and not any("stints" in new[m] for m in ("training", "qualifying", "coaching"))
+    assert new["race"] == ["laps", "start", "stints", "team"] and not any("stints" in new[m] for m in ("training", "qualifying", "coaching"))
+
+
+def test_team_messages_are_on_for_everyone():
+    old = {"version": 15, "callouts": {"training": [], "race": ["laps"]}}
+    migrate(old)
+    new = validate(old)["callouts"]
+    assert new["training"] == ["team"] and new["race"] == ["laps", "team"] and all("team" in kinds for kinds in new.values())

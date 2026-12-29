@@ -1,11 +1,14 @@
 """Freundesliste: Fahrer aus iRacing wiedererkennen.
 
-Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "callouts"}. Die ID ist eindeutig und bleibt
+Ein Eintrag ist {"nickname", "iracing_name", "iracing_id", "garage61", "discord", "discord_id", "team", "teams", "callouts"}. Die ID ist eindeutig und bleibt
 bei einer Umbenennung gleich; ohne sie (0) zählt der volle Name. Dasselbe gilt für Discord. Hier wird nichts gespeichert und
 nichts angesagt; was es über Freunde zu sagen gibt, findet watchers/friendwatch.py.
 """
 
 from __future__ import annotations
+
+import re
+import unicodedata
 
 
 def _key(name: str) -> str:
@@ -32,12 +35,22 @@ def short_name(friend: dict, name: str = "") -> str:
     return friend["nickname"] or (words[0] if words else "")
 
 
+def nicknames(friends: list[dict], me: str = "", driver: str = "") -> dict[str, str]:
+    """Rufnamen zu vollen Namen, für nickname(); me und driver: der eigene Name und die eigene Anrede."""
+    names = {_key(f["iracing_name"]): f["nickname"] for f in friends if f["iracing_name"] and f["nickname"]}
+    return names | ({_key(me): driver} if me and driver else {})
+
+
+def nickname(names: dict[str, str], name: str | None) -> str:
+    return names.get(_key(name or ""), "")
+
+
 def add(friends: list[dict], driver: dict) -> list[dict]:
     """Liste mit diesem Fahrer; wer schon darin steht, bleibt unverändert."""
     if find(friends, driver) is not None:
         return friends
     return [*friends, {"nickname": "", "iracing_name": " ".join((driver.get("name") or "").split()), "iracing_id": driver_id(driver),
-                         "garage61": "", "discord": "", "discord_id": "", "team": False, "callouts": True}]
+                         "garage61": "", "discord": "", "discord_id": "", "team": False, "teams": [], "callouts": True}]
 
 
 def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:
@@ -72,3 +85,12 @@ def learn_discord(friends: list[dict], people: dict[str, list[str]]) -> list[dic
             taken.add(ids[0])
         result.append(f)
     return result
+
+
+def slug(name: str) -> str:
+    """So steht ein Team im Thema auf dem Broker; wie teamSlug() in app.js."""
+    name = name.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        name = name.replace(a, b)
+    plain = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9_-]+", "-", plain).strip("-")[:40]

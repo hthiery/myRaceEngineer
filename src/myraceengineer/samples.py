@@ -136,6 +136,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "st_box": _stints(StintEvent("box", "Tim Keller", laps=1)), "st_late": _stints(StintEvent("late", "Tim Keller")),
     "st_stop": _stints(StintEvent("box", laps=1)), "st_heads_up": _stints(StintEvent("heads_up", minutes=10)), "st_ready": _stints(StintEvent("ready")),
     **{f"se_{k}": (lambda e, k=k: e.on_session_end(k)) for k in ("training", "qualifying", "race")},
+    "tm_box": lambda e: e.on_team("Timmi", "", "box", True), "tm_push": lambda e: e.on_team("Timmi", "", "push", True),
     "as_mismatch": lambda e: e.announce_preset("GT3", "F1"),
     "as_needed": lambda e: e.announce_preset("GT3", ""),
     "dc_joined": lambda e: e.on_discord([DiscordEvent("joined", "Max")]),
@@ -170,6 +171,7 @@ KINDS = {
     "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
     "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
     "stints": ("st_plan", "st_soon", "st_box", "st_late", "st_heads_up", "st_ready"),
+    "team": ("tm_box", "tm_push"),
     "session": ("se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }

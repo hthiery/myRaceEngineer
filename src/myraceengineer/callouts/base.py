@@ -11,7 +11,7 @@ from myraceengineer.phrases import TEXT, Phrases
 from myraceengineer.voice.speaker import Speaker
 
 # Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
-QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin"})
+QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin", "team"})
 
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1

@@ -38,6 +38,7 @@
       <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
       <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
       <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
+      <a class="icon-btn" href="#settings/connection" data-integration="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg></a>
     </div>
     <div class="tools">
       <button id="flip-toggle" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="live.flip">
@@ -114,7 +115,12 @@
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
       <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
-      <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+      <div id="live-links" class="live-links">
+        <div id="live-event" class="live-event" data-i18n-title="ev.hint" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="ev.here"></span><b id="live-event-name"></b></div>
+        <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+        <div id="live-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b id="live-mates-state"></b><strong id="live-mates-team"></strong><ul id="live-mates-list" class="team-peers"></ul></div>
+        <ol id="live-messages" class="callouts team-messages" hidden></ol>
+      </div>
       <div id="live-stints" class="live-stints" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><b id="live-stints-next"></b><ol id="live-stints-rows"></ol></div>
       <section id="live-team" class="live-team" aria-labelledby="team-driver" hidden>
         <div class="live-info">
@@ -128,12 +134,12 @@
             <strong id="team-turn-in" class="num"></strong>
             <span id="team-turn-at" class="num"></span>
           </div>
-          <div class="card"><h2 id="team-driver"></h2><span id="team-where"></span></div>
+          <div class="card"><div class="team-driver"><h2 id="team-driver"></h2><span id="team-face"></span></div><span id="team-where"></span><ul class="stop-jobs" id="team-stop"></ul></div>
           <div class="card"><h2 data-i18n="live.position"></h2><strong id="team-pos" class="num"></strong></div>
           <div class="card"><h2 id="team-remain-label"></h2><strong id="team-remain" class="num"></strong></div>
         </div>
         <div class="team-lists">
-          <section class="card" id="team-plan"><h2 data-i18n="team.plan"></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
+          <section class="card" id="team-plan"><h2 class="team-plan-head"><span data-i18n="team.plan"></span><span id="team-plan-name"></span></h2><ol id="team-plan-rows" class="team-rows"></ol></section>
           <section class="card">
             <h2 data-i18n="team.gaps"></h2>
             <dl class="team-gaps">
@@ -141,7 +147,12 @@
               <div><dt data-i18n="live.behind"></dt><dd><strong id="team-behind" class="num"></strong><span id="team-behind-sub"></span></dd></div>
             </dl>
           </section>
-          <section class="card"><h2 id="team-laps-title"></h2><ol id="team-laps" class="team-rows"></ol></section>
+          <section class="card" id="team-car" hidden><h2 data-i18n="team.car"></h2><ol id="team-car-rows" class="team-rows"></ol><span id="team-car-note" class="muted small"></span></section>
+          <section class="card"><h2 id="team-laps-title"></h2><ol id="team-laps" class="team-rows" tabindex="0" data-i18n-title="team.lapsHint"></ol></section>
+          <section class="card" id="team-trend" hidden>
+            <h2><span data-i18n="team.trend"></span><span class="trend-best"><i class="trend-key"></i><span id="team-trend-best"></span></span></h2>
+            <div class="trend-plot"><span class="trend-scale num" id="team-trend-scale"></span><div class="trend-bars" id="team-trend-bars" role="img"></div></div>
+          </section>
           <section class="card"><h2 data-i18n="live.callouts"></h2><ol id="team-callouts" class="callouts" tabindex="0"></ol></section>
         </div>
       </section>
@@ -184,6 +195,7 @@
             <div id="live-pit" class="is-off">
               <div class="live-caption"><h2><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-box"></use></svg><span data-i18n="pit.title"></span></h2><span id="pit-limiter"></span></div>
               <div id="pit-main"></div>
+              <ul class="stop-jobs" id="pit-jobs"></ul>
               <div class="gap-line" aria-hidden="true"><i id="pit-stall"></i><b id="pit-me"></b></div>
               <div class="gap-names"><span id="pit-state"></span><span id="pit-limit"></span></div>
             </div>
@@ -387,12 +399,10 @@
           <div class="tabs settings-tabs" role="tablist" aria-labelledby="settings-open">
             <button type="button" class="tab" role="tab" id="set-tab-voice" aria-controls="set-panel-voice" data-settings-tab="voice"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span data-i18n="set.tabVoice"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-callouts" aria-controls="set-panel-callouts" data-settings-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabCallouts"></span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-settings-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-settings-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-dashboard" aria-controls="set-panel-dashboard" data-settings-tab="dashboard"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-monitor"></use></svg><span data-i18n="set.tabDashboard"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-buttons" aria-controls="set-panel-buttons" data-settings-tab="buttons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span data-i18n="set.tabButtons"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-friends" aria-controls="set-panel-friends" data-settings-tab="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="set.tabFriends"></span></button>
-            <button type="button" class="tab" role="tab" id="set-tab-stints" aria-controls="set-panel-stints" data-settings-tab="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="set.tabStints"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-team" aria-controls="set-panel-team" data-settings-tab="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="tl.title"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
@@ -433,386 +443,404 @@
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-callouts" aria-labelledby="set-tab-callouts" data-settings-panel="callouts">
-          <div class="set-cols">
-          <section class="card set-col">
-          <div class="tip-head"><h2 data-i18n="set.groupDriving"></h2><span class="tip"><button type="button" aria-labelledby="tip-driving"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-driving"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.masterHint"></span></span></span></div>
-          <div class="table-wrap">
-            <table class="callout-table">
-              <thead><tr>
-                <th scope="col" data-i18n="set.callout"></th>
-                <th scope="col" id="co-training" data-i18n="mode.training"></th>
-                <th scope="col" id="co-qualifying" data-i18n="mode.qualifying"></th>
-                <th scope="col" id="co-race" data-i18n="mode.race"></th>
-                <th scope="col" id="co-coaching" data-i18n="mode.coaching"></th>
-              </tr></thead>
-              <tbody>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="sectors"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sectors"></use></svg><span id="co-sectors" data-i18n="set.calloutSectors"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="sectors" aria-labelledby="co-sectors co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="sectors" aria-labelledby="co-sectors co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="sectors" aria-labelledby="co-sectors co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="sectors" aria-labelledby="co-sectors co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="laps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-laps" data-i18n="set.calloutLaps"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="laps" aria-labelledby="co-laps co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="laps" aria-labelledby="co-laps co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="laps" aria-labelledby="co-laps co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="laps" aria-labelledby="co-laps co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span id="co-corners" data-i18n="set.calloutCorners"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" checked disabled aria-labelledby="co-corners co-coaching" aria-describedby="co-hint"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="fuel"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-fuel"></use></svg><span id="co-fuel" data-i18n="set.calloutFuel"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="fuel" aria-labelledby="co-fuel co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="fuel" aria-labelledby="co-fuel co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="fuel" aria-labelledby="co-fuel co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="fuel" aria-labelledby="co-fuel co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="pit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-pit"></use></svg><span id="co-pit" data-i18n="set.calloutPit"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="pit" aria-labelledby="co-pit co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="pit" aria-labelledby="co-pit co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="pit" aria-labelledby="co-pit co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="pit" aria-labelledby="co-pit co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="rejoin"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-pit"></use></svg><span id="co-rejoin" data-i18n="set.calloutRejoin" data-i18n-title="set.calloutRejoinHint"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="rejoin" aria-labelledby="co-rejoin co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="rejoin" aria-labelledby="co-rejoin co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="rejoin" aria-labelledby="co-rejoin co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="rejoin" aria-labelledby="co-rejoin co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span id="co-damage" data-i18n="set.calloutDamage"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="damage" aria-labelledby="co-damage co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="damage" aria-labelledby="co-damage co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="damage" aria-labelledby="co-damage co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="damage" aria-labelledby="co-damage co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-briefing"></use></svg><span id="co-briefing" data-i18n="set.calloutBriefing"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="briefing" aria-labelledby="co-briefing co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span id="co-start" data-i18n="set.calloutStart"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="start" aria-labelledby="co-start co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="weather"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-weather"></use></svg><span id="co-weather" data-i18n="set.calloutWeather"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="weather" aria-labelledby="co-weather co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="weather" aria-labelledby="co-weather co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="weather" aria-labelledby="co-weather co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="weather" aria-labelledby="co-weather co-coaching"></label></td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-callouts">
+            <button type="button" class="tab" role="tab" id="set-tab-kinds" aria-controls="set-panel-kinds" data-callout-tab="kinds"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg><span data-i18n="set.tabKinds"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-corners" aria-controls="set-panel-corners" data-callout-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="set.tabCorners"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-options" aria-controls="set-panel-options" data-callout-tab="options"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-options"></use></svg><span data-i18n="set.tabOptions"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-incidents" aria-controls="set-panel-incidents" data-callout-tab="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span data-i18n="set.tabIncidents"></span></button>
           </div>
-          </section>
-          <section class="card set-col">
-          <div class="tip-head"><h2 data-i18n="set.groupAround"></h2><span class="tip"><button type="button" aria-labelledby="tip-around"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-around"><span data-i18n="set.testHint"></span> <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></span></span></div>
-          <div class="table-wrap">
-            <table class="callout-table">
-              <thead><tr>
-                <th scope="col" data-i18n="set.callout"></th>
-                <th scope="col" data-i18n="mode.training"></th>
-                <th scope="col" data-i18n="mode.qualifying"></th>
-                <th scope="col" data-i18n="mode.race"></th>
-                <th scope="col" data-i18n="mode.coaching"></th>
-              </tr></thead>
-              <tbody>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span id="co-spotter" data-i18n="set.calloutSpotter"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="spotter" aria-labelledby="co-spotter co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="spotter" aria-labelledby="co-spotter co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="spotter" aria-labelledby="co-spotter co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="spotter" aria-labelledby="co-spotter co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span id="co-flags" data-i18n="set.calloutFlags"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="flags" aria-labelledby="co-flags co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="flags" aria-labelledby="co-flags co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="flags" aria-labelledby="co-flags co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="flags" aria-labelledby="co-flags co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="gaps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-gaps"></use></svg><span id="co-gaps" data-i18n="set.calloutGaps"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="gaps" aria-labelledby="co-gaps co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="gaps" aria-labelledby="co-gaps co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="gaps" aria-labelledby="co-gaps co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="gaps" aria-labelledby="co-gaps co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><span class="row-field"><span><button type="button" class="co-test" data-callout="traffic"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-traffic"></use></svg><span id="co-traffic" data-i18n="set.calloutTraffic"></span></button></span><label><span data-i18n="set.trafficBelow"></span><input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" data-i18n-title="set.trafficGap" aria-describedby="set-traffic-hint"><span>s</span></label></span></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="traffic" aria-labelledby="co-traffic co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span id="co-progress" data-i18n="set.calloutProgress"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="progress" aria-labelledby="co-progress co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span id="co-incidents" data-i18n="set.calloutIncidents"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="incidents" aria-labelledby="co-incidents co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="incidents" aria-labelledby="co-incidents co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="incidents" aria-labelledby="co-incidents co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="incidents" aria-labelledby="co-incidents co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="contact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-contact"></use></svg><span id="co-contact" data-i18n="set.calloutContact"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="contact" aria-labelledby="co-contact co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="contact" aria-labelledby="co-contact co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="contact" aria-labelledby="co-contact co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-stints" data-i18n="set.calloutStints"></span></button></th>
-                  <td class="muted">–</td>
-                  <td class="muted">–</td>
-                  <td><label><input type="checkbox" name="callouts.race" value="stints" aria-labelledby="co-stints co-race"></label></td>
-                  <td class="muted">–</td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends" data-i18n-title="set.calloutFriendsHint"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="friends" aria-labelledby="co-friends co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="friends" aria-labelledby="co-friends co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="friends" aria-labelledby="co-friends co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="friends" aria-labelledby="co-friends co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="session"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span id="co-session" data-i18n="set.calloutSession" data-i18n-title="set.calloutSessionHint"></span></button></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="session" aria-labelledby="co-session co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="session" aria-labelledby="co-session co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="session" aria-labelledby="co-session co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="session" aria-labelledby="co-session co-coaching"></label></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          </section>
-          <section class="card set-integrations">
-          <div class="table-wrap">
-            <table class="callout-table">
-              <thead><tr>
-                <th scope="col"><h2 data-i18n="set.tabIntegrations"></h2></th>
-                <th scope="col" data-i18n="mode.training"></th>
-                <th scope="col" data-i18n="mode.qualifying"></th>
-                <th scope="col" data-i18n="mode.race"></th>
-                <th scope="col" data-i18n="mode.coaching"></th>
-              </tr></thead>
-              <tbody>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-discord" data-i18n="set.calloutDiscord" data-i18n-title="set.calloutDiscordHint"></span></button> <a class="link small" data-integration-off="discord" href="#settings/discord" data-i18n="set.integrationOff" hidden></a></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="discord" aria-labelledby="co-discord co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="discord" aria-labelledby="co-discord co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="discord" aria-labelledby="co-discord co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
-                </tr>
-                <tr>
-                  <th scope="row"><button type="button" class="co-test" data-callout="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span id="co-asetek" data-i18n="set.calloutAsetek" data-i18n-title="set.calloutAsetekHint"></span></button> <a class="link small" data-integration-off="asetek" href="#settings/asetek" data-i18n="set.integrationOff" hidden></a></th>
-                  <td><label><input type="checkbox" name="callouts.training" value="asetek" aria-labelledby="co-asetek co-training"></label></td>
-                  <td><label><input type="checkbox" name="callouts.qualifying" value="asetek" aria-labelledby="co-asetek co-qualifying"></label></td>
-                  <td><label><input type="checkbox" name="callouts.race" value="asetek" aria-labelledby="co-asetek co-race"></label></td>
-                  <td><label><input type="checkbox" name="callouts.coaching" value="asetek" aria-labelledby="co-asetek co-coaching"></label></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          </section>
-          </div>
-          <section class="card set-corners">
-          <div class="tip-head"><h2 data-i18n="set.tabCorners"></h2><span class="tip"><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span>
-            <div class="field-group">
-              <div class="field-group" id="set-g61-lap" hidden>
-                <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
-                <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
+          <fieldset role="tabpanel" id="set-panel-kinds" aria-labelledby="set-tab-kinds" data-callout-panel="kinds">
+            <div class="set-cols">
+            <section class="card set-col">
+            <div class="tip-head"><h2 data-i18n="set.groupDriving"></h2><span class="tip"><button type="button" aria-labelledby="tip-driving"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-driving"><span id="co-hint" data-i18n="set.coachingHint"></span> <span data-i18n="set.masterHint"></span></span></span></div>
+            <div class="table-wrap">
+              <table class="callout-table">
+                <thead><tr>
+                  <th scope="col" data-i18n="set.callout"></th>
+                  <th scope="col" id="co-training" data-i18n="mode.training"></th>
+                  <th scope="col" id="co-qualifying" data-i18n="mode.qualifying"></th>
+                  <th scope="col" id="co-race" data-i18n="mode.race"></th>
+                  <th scope="col" id="co-coaching" data-i18n="mode.coaching"></th>
+                </tr></thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="sectors"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-sectors"></use></svg><span id="co-sectors" data-i18n="set.calloutSectors"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="sectors" aria-labelledby="co-sectors co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="sectors" aria-labelledby="co-sectors co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="sectors" aria-labelledby="co-sectors co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="sectors" aria-labelledby="co-sectors co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="laps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-laps" data-i18n="set.calloutLaps"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="laps" aria-labelledby="co-laps co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="laps" aria-labelledby="co-laps co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="laps" aria-labelledby="co-laps co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="laps" aria-labelledby="co-laps co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span id="co-corners" data-i18n="set.calloutCorners"></span></button></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" checked disabled aria-labelledby="co-corners co-coaching" aria-describedby="co-hint"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="fuel"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-fuel"></use></svg><span id="co-fuel" data-i18n="set.calloutFuel"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="fuel" aria-labelledby="co-fuel co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="fuel" aria-labelledby="co-fuel co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="fuel" aria-labelledby="co-fuel co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="fuel" aria-labelledby="co-fuel co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="pit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-pit"></use></svg><span id="co-pit" data-i18n="set.calloutPit"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="pit" aria-labelledby="co-pit co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="pit" aria-labelledby="co-pit co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="pit" aria-labelledby="co-pit co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="pit" aria-labelledby="co-pit co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="rejoin"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-pit"></use></svg><span id="co-rejoin" data-i18n="set.calloutRejoin" data-i18n-title="set.calloutRejoinHint"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="rejoin" aria-labelledby="co-rejoin co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="rejoin" aria-labelledby="co-rejoin co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="rejoin" aria-labelledby="co-rejoin co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="rejoin" aria-labelledby="co-rejoin co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span id="co-damage" data-i18n="set.calloutDamage"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="damage" aria-labelledby="co-damage co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="damage" aria-labelledby="co-damage co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="damage" aria-labelledby="co-damage co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="damage" aria-labelledby="co-damage co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-briefing"></use></svg><span id="co-briefing" data-i18n="set.calloutBriefing"></span></button></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" name="callouts.race" value="briefing" aria-labelledby="co-briefing co-race"></label></td>
+                    <td class="muted">–</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span id="co-start" data-i18n="set.calloutStart"></span></button></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" name="callouts.race" value="start" aria-labelledby="co-start co-race"></label></td>
+                    <td class="muted">–</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="weather"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-weather"></use></svg><span id="co-weather" data-i18n="set.calloutWeather"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="weather" aria-labelledby="co-weather co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="weather" aria-labelledby="co-weather co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="weather" aria-labelledby="co-weather co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="weather" aria-labelledby="co-weather co-coaching"></label></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            </section>
+            <section class="card set-col">
+            <div class="tip-head"><h2 data-i18n="set.groupAround"></h2><span class="tip"><button type="button" aria-labelledby="tip-around"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-around"><span data-i18n="set.testHint"></span> <span id="set-traffic-hint" data-i18n="set.trafficHint"></span></span></span></div>
+            <div class="table-wrap">
+              <table class="callout-table">
+                <thead><tr>
+                  <th scope="col" data-i18n="set.callout"></th>
+                  <th scope="col" data-i18n="mode.training"></th>
+                  <th scope="col" data-i18n="mode.qualifying"></th>
+                  <th scope="col" data-i18n="mode.race"></th>
+                  <th scope="col" data-i18n="mode.coaching"></th>
+                </tr></thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span id="co-spotter" data-i18n="set.calloutSpotter"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="spotter" aria-labelledby="co-spotter co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="spotter" aria-labelledby="co-spotter co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="spotter" aria-labelledby="co-spotter co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="spotter" aria-labelledby="co-spotter co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span id="co-flags" data-i18n="set.calloutFlags"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="flags" aria-labelledby="co-flags co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="flags" aria-labelledby="co-flags co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="flags" aria-labelledby="co-flags co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="flags" aria-labelledby="co-flags co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="gaps"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-gaps"></use></svg><span id="co-gaps" data-i18n="set.calloutGaps"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="gaps" aria-labelledby="co-gaps co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="gaps" aria-labelledby="co-gaps co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="gaps" aria-labelledby="co-gaps co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="gaps" aria-labelledby="co-gaps co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><span class="row-field"><span><button type="button" class="co-test" data-callout="traffic"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-traffic"></use></svg><span id="co-traffic" data-i18n="set.calloutTraffic"></span></button></span><label><span data-i18n="set.trafficBelow"></span><input type="number" name="engineer.traffic_gap" min="0" max="10" step="0.1" class="num" data-i18n-title="set.trafficGap" aria-describedby="set-traffic-hint"><span>s</span></label></span></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" name="callouts.race" value="traffic" aria-labelledby="co-traffic co-race"></label></td>
+                    <td class="muted">–</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span id="co-progress" data-i18n="set.calloutProgress"></span></button></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" name="callouts.race" value="progress" aria-labelledby="co-progress co-race"></label></td>
+                    <td class="muted">–</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="incidents"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-incidents"></use></svg><span id="co-incidents" data-i18n="set.calloutIncidents"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="incidents" aria-labelledby="co-incidents co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="incidents" aria-labelledby="co-incidents co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="incidents" aria-labelledby="co-incidents co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="incidents" aria-labelledby="co-incidents co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="contact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-contact"></use></svg><span id="co-contact" data-i18n="set.calloutContact"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="contact" aria-labelledby="co-contact co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="contact" aria-labelledby="co-contact co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="contact" aria-labelledby="co-contact co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="contact" aria-labelledby="co-contact co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span id="co-stints" data-i18n="set.calloutStints"></span></button></th>
+                    <td class="muted">–</td>
+                    <td class="muted">–</td>
+                    <td><label><input type="checkbox" name="callouts.race" value="stints" aria-labelledby="co-stints co-race"></label></td>
+                    <td class="muted">–</td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-team" data-i18n="set.calloutTeam" data-i18n-title="set.calloutTeamHint"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="team" aria-labelledby="co-team co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="team" aria-labelledby="co-team co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="team" aria-labelledby="co-team co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="team" aria-labelledby="co-team co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="friends"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span id="co-friends" data-i18n="set.calloutFriends" data-i18n-title="set.calloutFriendsHint"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="friends" aria-labelledby="co-friends co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="friends" aria-labelledby="co-friends co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="friends" aria-labelledby="co-friends co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="friends" aria-labelledby="co-friends co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="session"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span id="co-session" data-i18n="set.calloutSession" data-i18n-title="set.calloutSessionHint"></span></button></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="session" aria-labelledby="co-session co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="session" aria-labelledby="co-session co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="session" aria-labelledby="co-session co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="session" aria-labelledby="co-session co-coaching"></label></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            </section>
+            <section class="card set-integrations">
+            <div class="table-wrap">
+              <table class="callout-table">
+                <thead><tr>
+                  <th scope="col"><h2 data-i18n="set.tabIntegrations"></h2></th>
+                  <th scope="col" data-i18n="mode.training"></th>
+                  <th scope="col" data-i18n="mode.qualifying"></th>
+                  <th scope="col" data-i18n="mode.race"></th>
+                  <th scope="col" data-i18n="mode.coaching"></th>
+                </tr></thead>
+                <tbody>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span id="co-discord" data-i18n="set.calloutDiscord" data-i18n-title="set.calloutDiscordHint"></span></button> <a class="link small" data-integration-off="discord" href="#settings/discord" data-i18n="set.integrationOff" hidden></a></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="discord" aria-labelledby="co-discord co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="discord" aria-labelledby="co-discord co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="discord" aria-labelledby="co-discord co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="discord" aria-labelledby="co-discord co-coaching"></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row"><button type="button" class="co-test" data-callout="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span id="co-asetek" data-i18n="set.calloutAsetek" data-i18n-title="set.calloutAsetekHint"></span></button> <a class="link small" data-integration-off="asetek" href="#settings/asetek" data-i18n="set.integrationOff" hidden></a></th>
+                    <td><label><input type="checkbox" name="callouts.training" value="asetek" aria-labelledby="co-asetek co-training"></label></td>
+                    <td><label><input type="checkbox" name="callouts.qualifying" value="asetek" aria-labelledby="co-asetek co-qualifying"></label></td>
+                    <td><label><input type="checkbox" name="callouts.race" value="asetek" aria-labelledby="co-asetek co-race"></label></td>
+                    <td><label><input type="checkbox" name="callouts.coaching" value="asetek" aria-labelledby="co-asetek co-coaching"></label></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            </section>
+            </div>
+          </fieldset>
+
+          <fieldset role="tabpanel" id="set-panel-corners" aria-labelledby="set-tab-corners" data-callout-panel="corners">
+            <section class="card set-corners">
+            <div class="tip-head"><h2 data-i18n="set.tabCorners"></h2><span class="tip"><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span>
+              <div class="field-group">
+                <div class="field-group" id="set-g61-lap" hidden>
+                  <span><span data-i18n="set.g61Lap"></span> <b id="set-g61-lap-text"></b></span>
+                  <button type="button" id="set-g61-lap-clear" class="btn btn-quiet" data-i18n="set.g61LapClear"></button>
+                </div>
+                <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
+                <label class="check"><input type="checkbox" name="engineer.gear_feedback"> <span data-i18n="set.gearFeedback"></span></label>
               </div>
-              <label class="check"><input type="checkbox" name="engineer.brake_feedback"> <span data-i18n="set.brakeFeedback"></span></label>
-              <label class="check"><input type="checkbox" name="engineer.gear_feedback"> <span data-i18n="set.gearFeedback"></span></label>
             </div>
-          </div>
-          <div class="form-grid">
-            <label><span data-i18n="set.minCornerLoss"></span>
-              <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
-            </label>
-            <label><span data-i18n="set.cornerTiming"></span>
-              <select name="engineer.corner_timing">
-                <option value="before" data-i18n="set.timingBefore"></option>
-                <option value="after" data-i18n="set.timingAfter"></option>
-              </select>
-            </label>
-            <label><span data-i18n="set.cornerTips"></span>
-              <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
-            </label>
-            <label><span data-i18n="set.brakeCue"></span>
-              <select name="engineer.brake_cue">
-                <option value="voice" data-i18n="set.brakeCueVoice"></option>
-                <option value="tone" data-i18n="set.brakeCueTone"></option>
-                <option value="off" data-i18n="set.brakeCueOff"></option>
-              </select>
-            </label>
-            <label><span data-i18n="set.brakeLead"></span>
-              <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
-            </label>
-            <label><span data-i18n="set.g61Reference"></span>
-              <select name="garage61.reference">
-                <option value="own" data-i18n="set.refOwn"></option>
-                <option value="alltime" data-i18n="set.refAlltime"></option>
-                <option value="garage61" data-i18n="set.refG61"></option>
-              </select>
-            </label>
-          </div>
-          </section>
-        </fieldset>
+            <div class="form-grid">
+              <label><span data-i18n="set.minCornerLoss"></span>
+                <input type="number" name="engineer.min_corner_loss" min="0.01" max="2" step="0.01" class="num">
+              </label>
+              <label><span data-i18n="set.cornerTiming"></span>
+                <select name="engineer.corner_timing">
+                  <option value="before" data-i18n="set.timingBefore"></option>
+                  <option value="after" data-i18n="set.timingAfter"></option>
+                </select>
+              </label>
+              <label><span data-i18n="set.cornerTips"></span>
+                <input type="number" name="engineer.corner_tips" min="1" max="5" step="1" class="num">
+              </label>
+              <label><span data-i18n="set.brakeCue"></span>
+                <select name="engineer.brake_cue">
+                  <option value="voice" data-i18n="set.brakeCueVoice"></option>
+                  <option value="tone" data-i18n="set.brakeCueTone"></option>
+                  <option value="off" data-i18n="set.brakeCueOff"></option>
+                </select>
+              </label>
+              <label><span data-i18n="set.brakeLead"></span>
+                <input type="number" name="engineer.brake_lead" min="0" max="1.5" step="0.05" class="num">
+              </label>
+              <label><span data-i18n="set.g61Reference"></span>
+                <select name="garage61.reference">
+                  <option value="own" data-i18n="set.refOwn"></option>
+                  <option value="alltime" data-i18n="set.refAlltime"></option>
+                  <option value="garage61" data-i18n="set.refG61"></option>
+                </select>
+              </label>
+            </div>
+            </section>
+          </fieldset>
 
-        <fieldset role="tabpanel" id="set-panel-options" aria-labelledby="set-tab-options" data-settings-panel="options">
-          <div class="set-cols">
-          <section class="card set-col">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span data-i18n="set.calloutSpotter"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-spotter"><span data-i18n="opt.spotHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="spotter.clear"> <span data-i18n="opt.spotClear"></span></label>
-              <label class="check"><input type="checkbox" name="spotter.display"> <span data-i18n="opt.spotDisplay"></span></label>
+          <fieldset role="tabpanel" id="set-panel-options" aria-labelledby="set-tab-options" data-callout-panel="options">
+            <div class="set-cols">
+            <section class="card set-col">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-spotter"></use></svg><span data-i18n="set.calloutSpotter"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-spotter"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-spotter"><span data-i18n="opt.spotHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="spotter.clear"> <span data-i18n="opt.spotClear"></span></label>
+                <label class="check"><input type="checkbox" name="spotter.display"> <span data-i18n="opt.spotDisplay"></span></label>
+              </div>
+              <div class="form-grid">
+                <label><span data-i18n="opt.spotRepeat"></span>
+                  <input type="number" name="spotter.repeat_s" min="0" max="60" step="1" class="num">
+                </label>
+              </div>
+            </section>
+            <section class="card set-col hue-amber">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span data-i18n="set.calloutFlags"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-flags"><span data-i18n="opt.flagHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="flags.green"> <span data-i18n="opt.flag_green"></span></label>
+                <label class="check"><input type="checkbox" name="flags.yellow"> <span data-i18n="opt.flag_yellow"></span></label>
+                <label class="check"><input type="checkbox" name="flags.distance"> <span data-i18n="opt.flag_distance"></span></label>
+                <label class="check"><input type="checkbox" name="flags.blue"> <span data-i18n="opt.flag_blue"></span></label>
+                <label class="check"><input type="checkbox" name="flags.white"> <span data-i18n="opt.flag_white"></span></label>
+                <label class="check"><input type="checkbox" name="flags.checkered"> <span data-i18n="opt.flag_checkered"></span></label>
+                <label class="check"><input type="checkbox" name="flags.black"> <span data-i18n="opt.flag_black"></span></label>
+                <label class="check"><input type="checkbox" name="flags.red"> <span data-i18n="opt.flag_red"></span></label>
+                <label class="check"><input type="checkbox" name="flags.debris"> <span data-i18n="opt.flag_debris"></span></label>
+              </div>
+            </section>
+            <section class="card set-col hue-pink">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span data-i18n="set.calloutDamage"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-damage"><span data-i18n="opt.dmgHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="damage.body"> <span data-i18n="opt.dmg_body"></span></label>
+                <label class="check"><input type="checkbox" name="damage.water"> <span data-i18n="opt.dmg_water"></span></label>
+                <label class="check"><input type="checkbox" name="damage.oil"> <span data-i18n="opt.dmg_oil"></span></label>
+                <label class="check"><input type="checkbox" name="damage.pressure"> <span data-i18n="opt.dmg_pressure"></span></label>
+              </div>
+              <div class="form-grid">
+                <label><span data-i18n="opt.waterMax"></span>
+                  <input type="number" name="damage.water_max" min="0" max="200" step="1" class="num">
+                </label>
+                <label><span data-i18n="opt.oilMax"></span>
+                  <input type="number" name="damage.oil_max" min="0" max="250" step="1" class="num">
+                </label>
+                <label><span data-i18n="opt.dmgRepeat"></span>
+                  <input type="number" name="damage.repeat_s" min="0" max="3600" step="1" class="num">
+                </label>
+              </div>
+            </section>
+            <section class="card set-col hue-violet">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span data-i18n="set.calloutProgress"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-progress"><span data-i18n="opt.progHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="progress.half"> <span data-i18n="opt.half"></span></label>
+                <label class="check"><input type="checkbox" name="progress.position"> <span data-i18n="opt.position"></span></label>
+                <label class="check"><input type="checkbox" name="progress.summary"> <span data-i18n="opt.summary"></span></label>
+              </div>
+              <div class="form-grid">
+                <label><span data-i18n="opt.minutes"></span>
+                  <input type="text" name="progress.minutes" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
+                </label>
+                <label><span data-i18n="opt.laps"></span>
+                  <input type="text" name="progress.laps" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
+                </label>
+              </div>
+            </section>
+            <section class="card set-col" id="set-briefing">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-briefing"></use></svg><span data-i18n="set.calloutBriefing"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-briefing"><span data-i18n="opt.briefHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="briefing.position"> <span data-i18n="opt.brief_position"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.neighbours"> <span data-i18n="opt.brief_neighbours"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.fuel"> <span data-i18n="opt.brief_fuel"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.fuel_laps"> <span data-i18n="opt.brief_fuel_laps"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.fuel_finish"> <span data-i18n="opt.brief_fuel_finish"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.quali_fuel"> <span data-i18n="opt.brief_quali_fuel"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.race"> <span data-i18n="opt.brief_race"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.temps"> <span data-i18n="opt.brief_temps"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.weather"> <span data-i18n="opt.brief_weather"></span></label>
+                <label class="check"><input type="checkbox" name="briefing.aids"> <span data-i18n="opt.brief_aids"></span></label>
+              </div>
+            </section>
+            <section class="card set-col hue-amber" id="set-start">
+            <div class="tip-head"><h2><button type="button" class="co-test" data-callout="start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span data-i18n="set.calloutStart"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-start"><span data-i18n="opt.startHint"></span></span></span></div>
+              <div class="field-group">
+                <label class="check"><input type="checkbox" name="start.ready"> <span data-i18n="opt.start_ready"></span></label>
+                <label class="check"><input type="checkbox" name="start.formation"> <span data-i18n="opt.start_formation"></span></label>
+                <label class="check"><input type="checkbox" name="start.pace_car"> <span data-i18n="opt.start_pace_car"></span></label>
+                <label class="check"><input type="checkbox" name="start.display"> <span data-i18n="opt.start_display"></span></label>
+              </div>
+              <div class="form-grid">
+                <label><span data-i18n="opt.start_seconds"></span>
+                  <input type="text" name="start.seconds" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
+                </label>
+              </div>
+            </section>
             </div>
-            <div class="form-grid">
-              <label><span data-i18n="opt.spotRepeat"></span>
-                <input type="number" name="spotter.repeat_s" min="0" max="60" step="1" class="num">
-              </label>
-            </div>
-          </section>
-          <section class="card set-col hue-amber">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-flags"></use></svg><span data-i18n="set.calloutFlags"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-flags"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-flags"><span data-i18n="opt.flagHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="flags.green"> <span data-i18n="opt.flag_green"></span></label>
-              <label class="check"><input type="checkbox" name="flags.yellow"> <span data-i18n="opt.flag_yellow"></span></label>
-              <label class="check"><input type="checkbox" name="flags.distance"> <span data-i18n="opt.flag_distance"></span></label>
-              <label class="check"><input type="checkbox" name="flags.blue"> <span data-i18n="opt.flag_blue"></span></label>
-              <label class="check"><input type="checkbox" name="flags.white"> <span data-i18n="opt.flag_white"></span></label>
-              <label class="check"><input type="checkbox" name="flags.checkered"> <span data-i18n="opt.flag_checkered"></span></label>
-              <label class="check"><input type="checkbox" name="flags.black"> <span data-i18n="opt.flag_black"></span></label>
-              <label class="check"><input type="checkbox" name="flags.red"> <span data-i18n="opt.flag_red"></span></label>
-              <label class="check"><input type="checkbox" name="flags.debris"> <span data-i18n="opt.flag_debris"></span></label>
-            </div>
-          </section>
-          <section class="card set-col hue-pink">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-line-damage"></use></svg><span data-i18n="set.calloutDamage"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-damage"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-damage"><span data-i18n="opt.dmgHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="damage.body"> <span data-i18n="opt.dmg_body"></span></label>
-              <label class="check"><input type="checkbox" name="damage.water"> <span data-i18n="opt.dmg_water"></span></label>
-              <label class="check"><input type="checkbox" name="damage.oil"> <span data-i18n="opt.dmg_oil"></span></label>
-              <label class="check"><input type="checkbox" name="damage.pressure"> <span data-i18n="opt.dmg_pressure"></span></label>
-            </div>
-            <div class="form-grid">
-              <label><span data-i18n="opt.waterMax"></span>
-                <input type="number" name="damage.water_max" min="0" max="200" step="1" class="num">
-              </label>
-              <label><span data-i18n="opt.oilMax"></span>
-                <input type="number" name="damage.oil_max" min="0" max="250" step="1" class="num">
-              </label>
-              <label><span data-i18n="opt.dmgRepeat"></span>
-                <input type="number" name="damage.repeat_s" min="0" max="3600" step="1" class="num">
-              </label>
-            </div>
-          </section>
-          <section class="card set-col hue-violet">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-progress"></use></svg><span data-i18n="set.calloutProgress"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-progress"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-progress"><span data-i18n="opt.progHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="progress.half"> <span data-i18n="opt.half"></span></label>
-              <label class="check"><input type="checkbox" name="progress.position"> <span data-i18n="opt.position"></span></label>
-              <label class="check"><input type="checkbox" name="progress.summary"> <span data-i18n="opt.summary"></span></label>
-            </div>
-            <div class="form-grid">
-              <label><span data-i18n="opt.minutes"></span>
-                <input type="text" name="progress.minutes" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
-              </label>
-              <label><span data-i18n="opt.laps"></span>
-                <input type="text" name="progress.laps" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
-              </label>
-            </div>
-          </section>
-          <section class="card set-col" id="set-briefing">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-briefing"></use></svg><span data-i18n="set.calloutBriefing"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-briefing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-briefing"><span data-i18n="opt.briefHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="briefing.position"> <span data-i18n="opt.brief_position"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.neighbours"> <span data-i18n="opt.brief_neighbours"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.fuel"> <span data-i18n="opt.brief_fuel"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.fuel_laps"> <span data-i18n="opt.brief_fuel_laps"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.fuel_finish"> <span data-i18n="opt.brief_fuel_finish"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.quali_fuel"> <span data-i18n="opt.brief_quali_fuel"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.race"> <span data-i18n="opt.brief_race"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.temps"> <span data-i18n="opt.brief_temps"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.weather"> <span data-i18n="opt.brief_weather"></span></label>
-              <label class="check"><input type="checkbox" name="briefing.aids"> <span data-i18n="opt.brief_aids"></span></label>
-            </div>
-          </section>
-          <section class="card set-col hue-amber" id="set-start">
-          <div class="tip-head"><h2><button type="button" class="co-test" data-callout="start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-flag"></use></svg><span data-i18n="set.calloutStart"></span></button></h2><span class="tip"><button type="button" aria-labelledby="tip-start"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-start"><span data-i18n="opt.startHint"></span></span></span></div>
-            <div class="field-group">
-              <label class="check"><input type="checkbox" name="start.ready"> <span data-i18n="opt.start_ready"></span></label>
-              <label class="check"><input type="checkbox" name="start.formation"> <span data-i18n="opt.start_formation"></span></label>
-              <label class="check"><input type="checkbox" name="start.pace_car"> <span data-i18n="opt.start_pace_car"></span></label>
-              <label class="check"><input type="checkbox" name="start.display"> <span data-i18n="opt.start_display"></span></label>
-            </div>
-            <div class="form-grid">
-              <label><span data-i18n="opt.start_seconds"></span>
-                <input type="text" name="start.seconds" inputmode="numeric" class="num" data-list data-i18n-placeholder="opt.none">
-              </label>
-            </div>
-          </section>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        <fieldset role="tabpanel" id="set-panel-incidents" aria-labelledby="set-tab-incidents" data-settings-panel="incidents">
-          <div class="set-cols">
-          <section class="card set-col hue-violet">
-          <div class="tip-head"><h2 data-i18n="set.groupContact"></h2><span class="tip"><button type="button" aria-labelledby="tip-contact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-contact"><span id="set-contact-hint" data-i18n="set.contactHint"></span></span></span></div>
-          <div class="form-grid contact-grid">
-            <label><span data-i18n="set.contact"></span>
-              <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
-                <option value="dry" data-i18n="set.contactDry"></option>
-                <option value="strong" data-i18n="set.contactStrong"></option>
-              </select>
-            </label>
-            <div class="contact-texts">
-              <label for="set-contact-texts" data-i18n="set.contactTexts"></label>
-              <button type="button" class="btn btn-quiet" id="set-contact-play" data-i18n="set.contactPlay" data-i18n-title="set.contactPlayHint"></button>
-              <textarea name="engineer.contact_texts" id="set-contact-texts" rows="3" data-i18n-placeholder="set.contactTextsHint" aria-describedby="set-contact-hint"></textarea>
+          <fieldset role="tabpanel" id="set-panel-incidents" aria-labelledby="set-tab-incidents" data-callout-panel="incidents">
+            <div class="set-cols">
+            <section class="card set-col hue-violet">
+            <div class="tip-head"><h2 data-i18n="set.groupContact"></h2><span class="tip"><button type="button" aria-labelledby="tip-contact"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-contact"><span id="set-contact-hint" data-i18n="set.contactHint"></span></span></span></div>
+            <div class="form-grid contact-grid">
+              <label><span data-i18n="set.contact"></span>
+                <select name="engineer.contact_comments" aria-describedby="set-contact-hint">
+                  <option value="dry" data-i18n="set.contactDry"></option>
+                  <option value="strong" data-i18n="set.contactStrong"></option>
+                </select>
+              </label>
+              <div class="contact-texts">
+                <label for="set-contact-texts" data-i18n="set.contactTexts"></label>
+                <button type="button" class="btn btn-quiet" id="set-contact-play" data-i18n="set.contactPlay" data-i18n-title="set.contactPlayHint"></button>
+                <textarea name="engineer.contact_texts" id="set-contact-texts" rows="3" data-i18n-placeholder="set.contactTextsHint" aria-describedby="set-contact-hint"></textarea>
+              </div>
             </div>
-          </div>
-          </section>
-          <section class="card set-col hue-amber">
-          <div class="tip-head"><h2 data-i18n="set.groupPenalty"></h2><span class="tip"><button type="button" aria-labelledby="tip-penalty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-penalty"><span id="set-penalty-hint" data-i18n="set.penaltyHint"></span></span></span></div>
-          <div class="form-grid">
-            <label><span data-i18n="set.penaltyAt"></span>
-              <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
-            </label>
-            <label><span data-i18n="set.penaltyEvery"></span>
-              <input type="number" name="engineer.penalty_every" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
-            </label>
-            <label><span data-i18n="set.penaltyKind"></span>
-              <select name="engineer.penalty_kind">
-                <option value="drive_through" data-i18n="penalty.drive_through"></option>
-                <option value="stop_go" data-i18n="penalty.stop_go"></option>
-              </select>
-            </label>
-          </div>
-          </section>
-          </div>
+            </section>
+            <section class="card set-col hue-amber">
+            <div class="tip-head"><h2 data-i18n="set.groupPenalty"></h2><span class="tip"><button type="button" aria-labelledby="tip-penalty"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-penalty"><span id="set-penalty-hint" data-i18n="set.penaltyHint"></span></span></span></div>
+            <div class="form-grid">
+              <label><span data-i18n="set.penaltyAt"></span>
+                <input type="number" name="engineer.penalty_at" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
+              </label>
+              <label><span data-i18n="set.penaltyEvery"></span>
+                <input type="number" name="engineer.penalty_every" min="0" max="999" step="1" class="num" aria-describedby="set-penalty-hint">
+              </label>
+              <label><span data-i18n="set.penaltyKind"></span>
+                <select name="engineer.penalty_kind">
+                  <option value="drive_through" data-i18n="penalty.drive_through"></option>
+                  <option value="stop_go" data-i18n="penalty.stop_go"></option>
+                </select>
+              </label>
+            </div>
+            </section>
+            </div>
+          </fieldset>
         </fieldset>
 
         <fieldset role="tabpanel" id="set-panel-dashboard" aria-labelledby="set-tab-dashboard" data-settings-panel="dashboard">
@@ -1001,7 +1029,7 @@
                 <th scope="col" data-i18n="fr.id"></th>
                 <th scope="col">Garage61</th>
                 <th scope="col">Discord</th>
-                <th scope="col" data-i18n="fr.team"></th>
+                <th scope="col" data-i18n="fr.teams"></th>
                 <th scope="col" data-i18n="fr.callouts"></th>
                 <th></th>
               </tr></thead>
@@ -1014,67 +1042,126 @@
           <p class="muted small" id="fr-g61" role="status"></p>
         </fieldset>
 
-        <!-- Weitere Dienste: ein Reiter und ein Feld mit demselben Namen genügen -->
-        <fieldset role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-settings-panel="stints">
-          <section class="card stint-main">
-            <div class="tip-head"><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></div>
-            <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
-            <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
-          </section>
-          <div class="set-cols">
-            <div class="stint-stack">
-              <section class="card set-col" role="group" aria-labelledby="sp-drivers-title">
-                <h2 id="sp-drivers-title" data-i18n="sp.drivers"></h2>
-                <ul id="sp-drivers"></ul>
-                <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/friends" data-i18n="set.tabFriends"></a></p>
-                <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
-              </section>
-              <section class="card set-col" role="group" aria-labelledby="sp-race-title">
-                <h2 id="sp-race-title" data-i18n="sp.cardRace"></h2>
-                <div class="form-grid">
-                  <label data-i18n-title="sp.startHint"><span data-i18n="sp.start"></span><input type="text" name="stints.start_time" class="num" inputmode="numeric" maxlength="5" placeholder="19:30" pattern="([01]?[0-9]|2[0-3])[:.]?[0-5][0-9]" autocomplete="off"></label>
-                  <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
-                  <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
-                </div>
-                <button type="button" class="btn" id="sp-event" hidden></button>
-              </section>
-              <section class="card set-col" role="group" aria-labelledby="sp-rules-title">
-                <h2 id="sp-rules-title" data-i18n="sp.cardRules"></h2>
-                <div class="form-grid">
-                  <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
-                  <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
-                  <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
-                  <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
-                </div>
-              </section>
+        <!-- Team: oben die Wahl des Teams, darunter gilt alles für dieses Team; nur die Verbindung haben alle gemeinsam -->
+        <fieldset role="tabpanel" id="set-panel-team" aria-labelledby="set-tab-team" data-settings-panel="team">
+          <div class="team-bar">
+            <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-team">
+              <button type="button" class="tab" role="tab" id="set-tab-members" aria-controls="set-panel-members" data-team-tab="members"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><span data-i18n="tm.members"></span></button>
+              <button type="button" class="tab" role="tab" id="set-tab-stints" aria-controls="set-panel-stints" data-team-tab="stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="set.tabStints"></span></button>
+              <button type="button" class="tab" role="tab" id="set-tab-connection" aria-controls="set-panel-connection" data-team-tab="connection"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="tm.connection"></span></button>
             </div>
-            <div class="stint-stack">
-              <section class="card set-col" aria-labelledby="sp-preview-title">
-                <h2 id="sp-preview-title" data-i18n="sp.table"></h2>
-                <p class="muted small" id="sp-mode"></p>
-                <p class="muted" id="sp-note" role="status"></p>
-                <div class="stint-table" tabindex="0"><table>
-                  <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
-                  <tbody id="sp-rows"></tbody>
-                </table></div>
-                <div class="stint-actions">
-                  <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
-                  <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
-                </div>
-              </section>
-              <section class="card set-col" role="group" aria-labelledby="sp-share-title">
-                <h2 id="sp-share-title" data-i18n="sp.cardShare"></h2>
-                <p class="muted small" data-i18n="sp.shareHint"></p>
-                <div class="stint-actions">
-                  <button type="button" class="btn" id="sp-export" data-i18n="sp.export" data-i18n-title="sp.exportHint"></button>
-                  <button type="button" class="btn" id="sp-import" data-i18n="sp.import" data-i18n-title="sp.importHint"></button>
-                  <input type="file" id="sp-file" accept=".json" hidden>
-                </div>
-                <p class="muted" id="sp-shared" role="status"></p>
-              </section>
-            </div>
+            <label class="team-pick" id="tm-pick-wrap"><span data-i18n="tl.title"></span><select id="tm-pick"></select></label>
+            <button type="button" class="btn" id="tm-activate" data-i18n="tm.activate" data-i18n-title="tm.activeHint"></button>
+            <span id="tm-active" class="good-text" data-i18n-title="tm.activeHint"></span>
           </div>
+          <p id="tm-old" class="notice" data-i18n="dc.restart" hidden></p>
+          <fieldset class="card" role="tabpanel" id="set-panel-members" aria-labelledby="set-tab-members" data-team-panel="members">
+            <legend><h2 data-i18n="tm.members"></h2><span class="tip"><button type="button" aria-labelledby="tip-members"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-members" data-i18n="tm.intro"></span></span></legend>
+            <div class="team-name" id="tm-edit">
+              <label><span data-i18n="tm.name"></span><input type="text" id="tm-name" maxlength="40" autocomplete="off"></label>
+              <button type="button" class="btn btn-quiet" id="tm-remove" data-i18n="tm.remove"></button>
+            </div>
+            <p class="muted" id="tm-none" data-i18n="tm.none"></p>
+            <ul id="tm-members" class="team-members"></ul>
+            <p class="muted small" id="tm-friends"><span data-i18n="tm.fromFriends"></span> <a href="#settings/friends" data-i18n="set.tabFriends"></a></p>
+            <div class="team-name">
+              <label><span data-i18n="tm.new"></span><input type="text" id="tm-new" maxlength="40" autocomplete="off" data-i18n-placeholder="tm.example"></label>
+              <button type="button" class="btn" id="tm-add" data-i18n="tm.add"></button>
+            </div>
+          </fieldset>
+          <p class="notice" id="tm-first" hidden><span data-i18n="tm.first"></span> <a href="#settings/members" data-i18n="tm.members"></a></p>
+          <fieldset role="tabpanel" id="set-panel-stints" aria-labelledby="set-tab-stints" data-team-panel="stints">
+            <section class="card stint-main">
+              <div class="tip-head"><h2 data-i18n="set.tabStints"></h2><span class="tip"><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span></div>
+              <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
+              <label class="stint-window stint-name"><span data-i18n="sp.name"></span><input type="text" name="stints.name" maxlength="60" autocomplete="off" data-i18n-placeholder="sp.nameExample"></label>
+              <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
+            </section>
+            <div class="set-cols">
+              <div class="stint-stack">
+                <section class="card set-col" role="group" aria-labelledby="sp-drivers-title">
+                  <h2 id="sp-drivers-title" data-i18n="sp.drivers"></h2>
+                  <ul id="sp-drivers"></ul>
+                  <p class="muted small"><span data-i18n="sp.driversHint"></span> <a href="#settings/members" data-i18n="tm.members"></a></p>
+                  <p id="sp-me" hidden><span data-i18n="sp.whoAreYou"></span> <a href="#settings/voice" data-i18n="set.tabVoice"></a></p>
+                </section>
+                <section class="card set-col" role="group" aria-labelledby="sp-race-title">
+                  <h2 id="sp-race-title" data-i18n="sp.cardRace"></h2>
+                  <div class="form-grid">
+                    <label data-i18n-title="sp.startHint"><span data-i18n="sp.start"></span><input type="text" name="stints.start_time" class="num" inputmode="numeric" maxlength="5" placeholder="19:30" pattern="([01]?[0-9]|2[0-3])[:.]?[0-5][0-9]" autocomplete="off"></label>
+                    <label><span data-i18n="sp.race"></span><input type="number" name="stints.race_minutes" min="0" max="2880" required></label>
+                    <label data-i18n-title="sp.eventHint"><span data-i18n="sp.event"></span><input type="text" name="stints.event_id" inputmode="numeric" pattern=" *[0-9]{0,12} *" autocomplete="off" data-i18n-placeholder="sp.eventAny"></label>
+                  </div>
+                  <button type="button" class="btn" id="sp-event" hidden></button>
+                </section>
+                <section class="card set-col" role="group" aria-labelledby="sp-rules-title">
+                  <h2 id="sp-rules-title" data-i18n="sp.cardRules"></h2>
+                  <div class="form-grid">
+                    <label><span data-i18n="sp.by"></span><select name="stints.stint_by"><option value="time" data-i18n="sp.byTime"></option><option value="fuel" data-i18n="sp.byFuel"></option></select></label>
+                    <label><span id="sp-minutes" data-i18n="sp.minutes"></span><input type="number" name="stints.stint_minutes" min="5" max="600" required></label>
+                    <label><span data-i18n="sp.changes"></span><input type="text" name="stints.change_minutes" inputmode="numeric" placeholder="55, 110" pattern="[0-9,; ]*" autocomplete="off"></label>
+                    <label><span data-i18n="sp.stops"></span><input type="number" name="stints.stops" min="0" max="40" required></label>
+                  </div>
+                </section>
+              </div>
+              <div class="stint-stack">
+                <section class="card set-col" aria-labelledby="sp-preview-title">
+                  <h2 id="sp-preview-title" data-i18n="sp.table"></h2>
+                  <p class="muted small" id="sp-mode"></p>
+                  <p class="muted" id="sp-note" role="status"></p>
+                  <div class="stint-table" tabindex="0"><table>
+                    <thead><tr><th scope="col" data-i18n="sp.from"></th><th scope="col" data-i18n="sp.to"></th><th scope="col" data-i18n="sp.driver"></th><th scope="col" data-i18n="sp.length"></th><th></th></tr></thead>
+                    <tbody id="sp-rows"></tbody>
+                  </table></div>
+                  <div class="stint-actions">
+                    <button type="button" class="btn" id="sp-add" data-i18n="sp.add"></button>
+                    <button type="button" class="btn" id="sp-auto" data-i18n="sp.auto" data-i18n-title="sp.autoHint" hidden></button>
+                  </div>
+                </section>
+                <section class="card set-col" role="group" aria-labelledby="sp-share-title">
+                  <h2 id="sp-share-title" data-i18n="sp.cardShare"></h2>
+                  <p class="muted small"><span id="sp-share-hint"></span> <a id="sp-share-link" href="#settings/connection" data-i18n="tl.heading"></a></p>
+                  <div id="sp-newer" class="notice stint-newer" role="status" hidden><span id="sp-newer-text"></span> <button type="button" class="btn" data-i18n="sp.take"></button></div>
+                  <div class="stint-actions">
+                    <button type="button" class="btn" id="sp-export" data-i18n="sp.export" data-i18n-title="sp.exportHint"></button>
+                    <button type="button" class="btn" id="sp-import" data-i18n="sp.import" data-i18n-title="sp.importHint"></button>
+                    <input type="file" id="sp-file" accept=".json" hidden>
+                  </div>
+                  <p class="muted" id="sp-shared" role="status"></p>
+                </section>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-connection" aria-labelledby="set-tab-connection" data-team-panel="connection">
+            <legend><h2 data-i18n="tl.heading"></h2><span class="tip"><button type="button" aria-labelledby="tip-team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-team"><span data-i18n="tl.intro"></span> <span data-i18n="tl.privacy"></span></span></span></legend>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="team.enabled"> <span data-i18n="tl.enabled"></span></label>
+            </div>
+            <div class="form-grid">
+              <label><span data-i18n="tl.host"></span>
+                <input type="text" name="team.host" maxlength="260" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="abc.eu-central-1.emqxsl.com" aria-describedby="tl-help">
+              </label>
+              <label><span data-i18n="tl.port"></span>
+                <input type="number" name="team.port" min="1" max="65535" required class="num">
+              </label>
+              <label><span data-i18n="tl.user"></span>
+                <input type="text" name="team.user" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false">
+              </label>
+              <label><span data-i18n="tl.password"></span>
+                <input type="password" name="team.password" maxlength="200" autocomplete="new-password" spellcheck="false">
+              </label>
+            </div>
+            <p class="muted small" id="tl-topic"></p>
+            <p class="muted small" id="tl-help"><span data-i18n="tl.help"></span></p>
+            <div class="field-group">
+              <button type="button" id="tl-connect" class="btn" data-i18n="dc.connect"></button>
+              <button type="button" id="tl-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
+            </div>
+            <div id="tl-status" class="notice" role="status"></div>
+            <ul id="tl-peers" class="team-peers" data-i18n-title="tl.connected"></ul>
+          </fieldset>
         </fieldset>
+        <!-- Weitere Dienste: ein Reiter und ein Feld mit demselben Namen genügen -->
         <fieldset role="tabpanel" id="set-panel-integrations" aria-labelledby="set-tab-integrations" data-settings-panel="integrations">
           <div class="tabs settings-tabs sub-tabs" role="tablist" aria-labelledby="set-tab-integrations">
             <button type="button" class="tab" role="tab" id="set-tab-iracing" aria-controls="set-panel-iracing" data-integration-tab="iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span>iRacing</span></button>

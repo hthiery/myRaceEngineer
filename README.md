@@ -18,7 +18,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
-- Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box und Antworten
+- Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“ oder „Wer ist hinter mir?“; alles läuft auf dem eigenen Rechner
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Ansage, wenn Training, Qualifying oder Rennen beendet ist
@@ -31,8 +31,13 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
-- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist; als Datei im Team austauschbar
-- Warteansicht, solange ein Teamkollege fährt: wann du dran bist, Position, Abstände und seine letzten Runden
+- Mehrere Teams mit eigenen Mitgliedern und eigenem Stintplan; das aktive gilt im Rennen und für die Team-Verbindung
+- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten und gegen Änderungen gesperrt; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
+- Anzeige in der Live-Ansicht, wenn die Session zum Event oder zur Liga aus dem Stintplan gehört
+- Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und alle gefahrenen Runden des Autos mit Fahrer und Abstand zu dessen schnellster
+- Boxenstopp live: Reparatur, Tankmenge, Reifen und Standzeit, für den Fahrer in der Boxengasse und für die Wartenden im Team
+- Rundenverlauf in der Warteansicht als Balkendiagramm, die schnellste Runde in Lila
+- Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, derselbe Stintplan bei allen und Nachrichten an den Fahrer, die ihm vorgelesen werden
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
@@ -57,7 +62,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
-- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
+- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, mit Anzeige, wer in welchem Team ist; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
 - Freunde ihrem Discord-Namen zuordnen: Beim Kommen und Gehen im Sprachkanal wird der Rufname angesagt, ihr Profilbild erscheint in der Live-Ansicht und in der Freundesliste
 - Live-Ansicht schon vor dem Einsteigen: Sessionart, Restzeit, Wetter, Fahrerliste, Freunde, Bestzeiten und Ansagen
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
@@ -171,11 +176,13 @@ src/myraceengineer/
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
     devtools.py             Entwickler-Seite (eigener Webserver)
+    laplog.py               Runden des Autos über einen Neustart merken
     pitlanes.py             Ein- und Ausfahrt der Boxengasse je Strecke merken
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     discord.py              Sprachkanal aus dem lokalen Discord-Client
+    teamlink.py             Renndaten und Stintplan im Team teilen (MQTT)
     avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
@@ -193,13 +200,16 @@ src/myraceengineer/
     penalties.py            Incident-Grenzen
     briefing.py             Start-Briefing
     profile.py              Wer du bist: voller Name und iRacing-ID
-    stintfile.py            Stintplan als Datei zum Weitergeben im Team
+    stintfile.py            Stintplan zum Weitergeben im Team
+    teams.py                Teams: je Team ein Stintplan, eines ist aktiv
+    stintlog.py             Gefahrene Stints über einen Neustart merken
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
     watchers/rivals.py      Andere Fahrer: Zeitenliste und Runden
     watchers/friendwatch.py Freunde auf der Strecke: Runden, Platz, Box, Ausritte
     watchers/pit.py         Boxenstopp: Zeitpunkt, Spritmenge, Position danach, Boxengasse
+    watchers/pitstop.py     Was beim Boxenstopp passiert: Tanken, Reifen, Reparatur
     watchers/stopclock.py   Standzeit beim Boxenstopp schätzen (Tanken, Reifen, Reparatur)
     watchers/rejoin.py      Boxenausfahrt: Strecke frei oder wer kommt
     watchers/fuel.py        Verbrauch, Reichweite, Bedarf
@@ -211,7 +221,8 @@ src/myraceengineer/
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
     watchers/start.py       Ablauf vor dem Rennstart
     watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
-    watchers/teammate.py    Warteansicht: Platz, Abstände und Runden, während ein Teamkollege fährt
+    watchers/teammate.py    Warteansicht: Platz und Abstände, während ein Teamkollege fährt
+    watchers/carlaps.py     Runden des Autos mit Fahrer
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl
   Renningenieur
@@ -222,6 +233,7 @@ src/myraceengineer/
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
     callouts/stints.py      Ansagen zum Stintplan
+    callouts/team.py        Nachrichten aus dem Team
     callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil
