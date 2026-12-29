@@ -578,6 +578,14 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 .button-row .btn { padding-inline: 0; }
 .button-row .field-label, .talk-mic .field-label { width: auto; font-size: inherit; }
 .talk-mic { display: grid; grid-template-columns: minmax(0, 1fr) 294px; align-items: center; gap: 8px 12px; width: 100%; }
+.mic-test { display: grid; grid-template-columns: max-content minmax(60px, 1fr) minmax(0, 200px); align-items: center; gap: 8px 12px; width: 100%; }
+.mic-test[hidden] { display: none; }
+.mic-level { height: 14px; border-radius: 7px; background: var(--grid); overflow: hidden; }
+.mic-level i { display: block; width: 0; height: 100%; background: var(--good); transition: width 80ms linear; }
+.mic-level.is-quiet i { background: var(--text-secondary); }
+.mic-level.is-loud i { background: var(--bad); }
+#mic-result.is-good { color: var(--good); font-weight: 700; }
+#mic-result.is-bad { color: var(--bad); font-weight: 700; }
 .talk-mic select { width: 100%; min-width: 0; }
 @media (max-width: 560px) { .button-row { grid-template-columns: minmax(0, 1fr) 132px 28px; } .button-row .field-label, .talk-mic > * { grid-column: 1 / -1; } }
 

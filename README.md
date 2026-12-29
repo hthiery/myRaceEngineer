@@ -19,7 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
-- Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“ oder „Wer ist hinter mir?“; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort
+- Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“ oder „Wer ist hinter mir?“; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
 - Ansage, wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt

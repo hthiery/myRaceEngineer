@@ -3457,12 +3457,51 @@ document.getElementById("talk-trial-learn").addEventListener("click", async () =
   trialStep(trial.step + 1);
 });
 
+// Mikrofontest: Pegel des gewählten Mikrofons, auch vor dem Speichern und ohne Sprachmodell
+const mic = { running: false, timer: 0 };
+function renderMic(s) {
+  mic.running = s.running;
+  const bar = document.getElementById("mic-level"), text = document.getElementById("mic-result");
+  document.getElementById("mic-test").hidden = false;
+  document.getElementById("mic-start").textContent = t(s.running ? "talk.micStop" : "talk.micTest");
+  bar.firstElementChild.style.width = `${s.level}%`;
+  bar.setAttribute("aria-valuenow", s.level);
+  bar.className = `mic-level ${s.result === "loud" ? "is-loud" : s.result === "good" ? "" : "is-quiet"}`;
+  const waiting = s.running && ["silent", "quiet"].includes(s.result);  // Grundrauschen ist noch keine Sprache
+  setText("mic-result", s.error ? `✗ ${s.error}` : !s.result ? "" : waiting ? t("talk.micSpeak") : `${s.result === "good" ? "✓" : s.result === "silent" ? "✗" : "!"} ${t(`talk.mic_${s.result}`)}`);
+  text.className = s.error || (s.result === "silent" && !waiting) ? "is-bad" : s.result === "good" ? "is-good" : "";
+}
+async function pollMic() {
+  clearTimeout(mic.timer);
+  const s = await getJSON("/api/microphone").catch(() => null);  // ein älterer Server kennt den Test nicht
+  if (!s) mic.running = false;
+  else renderMic(s);
+  clearTimeout(mic.timer);
+  if (!mic.running) return;
+  if (document.getElementById("set-talk").offsetParent) mic.timer = setTimeout(pollMic, 80);
+  else testMic({ stop: true });
+}
+async function testMic(body) {
+  clearTimeout(mic.timer);
+  try {
+    renderMic(await sendJSON("/api/microphone", "POST", body));
+    pollMic();
+  } catch (err) {
+    setText("mic-result", String(err.message || err));
+  }
+}
+document.getElementById("mic-start").addEventListener("click", () => testMic(mic.running ? { stop: true } : { microphone: field("listen.microphone").value }));
+field("listen.microphone").addEventListener("change", (e) => { if (mic.running) testMic({ microphone: e.target.value }); });
+
 /** Läuft nur, solange die Karte zu sehen ist. */
 async function pollTalk(first = false) {
   clearTimeout(talk.poll);
   const card = document.getElementById("set-talk");
   if (card.hidden || !card.offsetParent) return;
-  if (first) loadPhrases();
+  if (first) {
+    loadPhrases();
+    pollMic();
+  }
   const s = await getJSON(`/api/listen${first ? "?microphones=1" : ""}`).catch(() => null);
   if (s) renderTalkStatus(s);
   if (s?.microphones) fillMicrophones(s.microphones);

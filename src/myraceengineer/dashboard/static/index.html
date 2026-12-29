@@ -1002,6 +1002,11 @@
           <div class="field-group">
             <label class="check"><input type="checkbox" name="listen.enabled"> <span data-i18n="talk.enabled"></span></label>
             <label class="talk-mic"><span class="field-label" data-i18n="talk.microphone"></span><select name="listen.microphone"></select></label>
+            <div class="mic-test" id="mic-test" hidden>
+              <button type="button" class="btn" id="mic-start" data-i18n="talk.micTest"></button>
+              <div class="mic-level" id="mic-level" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-title="talk.micLevel"><i></i></div>
+              <span id="mic-result" role="status"></span>
+            </div>
             <label class="check"><input type="checkbox" name="listen.tones"> <span data-i18n="talk.tones"></span></label>
             <label class="check" id="talk-mute"><input type="checkbox" name="listen.mute_discord"> <span><span data-i18n="talk.mute"></span> <span class="muted small" id="talk-mute-state" role="status"></span></span></label>
             <div class="button-row" data-button="talk">

@@ -6,6 +6,7 @@ pip install -e ".[browser]" && python -m pytest -n 0 tests/test_browser.py
 
 import shutil
 import sys
+import threading
 
 import pytest
 
@@ -180,3 +181,30 @@ def test_voice_test_learns_what_was_misheard(opened):
     page.wait_for_selector("#talk-own", state="hidden", timeout=5000)
     page.click("#talk-trial-close")
     assert errors == []
+
+
+def test_microphone_test_shows_whether_something_comes_in(opened, monkeypatch):
+    from myraceengineer.dashboard import server
+    from myraceengineer.voice.meter import MicrophoneMeter
+
+    class Mic:
+        def __init__(self, device):
+            self.block, self.closed = (b"\x00\x20" if device == "" else b"\x00\x00") * 320, threading.Event()
+
+        def read(self):
+            return b"" if self.closed.wait(0.01) else self.block
+
+        def close(self):
+            self.closed.set()
+
+    monkeypatch.setattr(server, "MicrophoneMeter", lambda: MicrophoneMeter(Mic))
+    page, errors = opened({"display": {"lang": "de"}, "listen": {"enabled": True}}, "#settings/buttons")
+    page.click("#mic-start")
+    page.wait_for_selector("#mic-result.is-good", timeout=5000)
+    assert page.inner_text("#mic-result") == "✓ Eingabe erkannt" and height(page) <= SCREEN["height"]
+    page.wait_for_function("parseInt(document.querySelector('#mic-level i').style.width) > 50", timeout=5000)
+    page.evaluate("() => { const s = document.querySelector('[name=\"listen.microphone\"]'); s.append(new Option('Stumm', 'stumm')); s.value = 'stumm'; s.dispatchEvent(new Event('change')); }")
+    page.wait_for_function("document.getElementById('mic-result').textContent.startsWith('Sprich')", timeout=5000)
+    page.click("#mic-start")
+    page.wait_for_selector("#mic-result.is-bad", timeout=5000)
+    assert "Es kommt nichts an" in page.inner_text("#mic-result") and errors == []
