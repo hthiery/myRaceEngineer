@@ -187,7 +187,7 @@ class DevTools:
         with self._example_lock:
             if self._example is None:
                 self._example = example_session(self.runtime.store.get())
-            self._example.engineer.configure(lang=voice["lang"], varied=voice["varied"], driver=voice["driver"])
+            self._example.engineer.configure(lang=voice["lang"], varied=voice["varied"], driver=voice["driver"], engineer_name=voice["engineer_name"])
             text = ask(self._example)
         self.runtime.voice_test(text, queue=True)  # spricht sie gerade noch, steht die Antwort nur auf der Seite
         return text

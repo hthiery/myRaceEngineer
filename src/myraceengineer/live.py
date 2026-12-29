@@ -544,7 +544,7 @@ class LiveSession:
             repair, optional = (pit.get(kind) or 0.0 if kind in shown else 0.0 for kind in ("repair", "repair_opt"))
             return engineer.answer_damage(damage, repair, optional)
         if intent in SMALL_TALK:
-            return engineer.reply(f"ans_{intent}")
+            return engineer.answer_small_talk(intent)
         if intent == "repeat":
             return engineer.repeat_last()
         if intent == "incidents":

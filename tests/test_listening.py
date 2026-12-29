@@ -448,6 +448,9 @@ def test_time_of_day_is_answered_without_a_session(tmp_path):
         assert rt._on_spoken("wann startet das rennen")["answer"].endswith("weiß ich noch nicht.")
         rt.store.update({"stints": {"enabled": True, "start_time": "20:15"}})
         assert rt._on_spoken("wann startet das rennen")["answer"] == "Laut Stintplan ist der Start für 20 Uhr 15 geplant."
+        assert rt._on_spoken("wie heisst du")["answer"] == "Ich bin Thorsten."
+        rt.store.update({"voice": {"engineer_name": " Anna  Lena "}})
+        assert rt._on_spoken("wie heisst du")["answer"] == "Ich bin Anna Lena."
         assert rt._on_spoken("was hast du gegessen")["answer"].startswith("Currywurst") and rt._on_spoken("was ist die antwort auf alles")["answer"] == said.pop() == "42"
         del said[1:]
         assert rt._on_spoken("wie viel sprit")["answer"] == "" and len(said) == 1  # dafür braucht es eine Session

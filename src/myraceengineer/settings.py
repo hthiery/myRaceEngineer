@@ -67,6 +67,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
     },
     "voice": {
         "enabled": True,
+        "engineer_name": "Thorsten",  # so nennt er sich auf „Wie heißt du?“; leer = ohne Namen
         "driver": "",  # so spricht der Renningenieur dich an; leer = ohne Namen
         "lang": "de",
         "name": "",  # leer = erste Stimme passend zur Sprache
@@ -371,9 +372,10 @@ def _check_voice(v: dict) -> None:
         raise SettingsError("voice.lang: de oder en")
     if not isinstance(v["name"], str) or len(v["name"]) > 80 or any(c in v["name"] for c in "'\"`$;\r\n"):
         raise SettingsError("voice.name: ungültiger Stimmenname")
-    if not isinstance(v["driver"], str) or len(v["driver"]) > 30 or any(not c.isalnum() and c not in " -'’." for c in v["driver"]):
-        raise SettingsError("voice.driver: höchstens 30 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
-    v["driver"] = " ".join(v["driver"].split())
+    for key in ("driver", "engineer_name"):
+        if not isinstance(v[key], str) or len(v[key]) > 30 or any(not c.isalnum() and c not in " -'’." for c in v[key]):
+            raise SettingsError(f"voice.{key}: höchstens 30 Buchstaben, Ziffern, Leerzeichen, Bindestriche oder Punkte")
+        v[key] = " ".join(v[key].split())
     v["rate"] = _int(v["rate"], "voice.rate", -10, 10)
     v["volume"] = _int(v["volume"], "voice.volume", 0, 100)
 
