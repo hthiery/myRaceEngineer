@@ -113,6 +113,40 @@ for line in sys.stdin:
 """
 
 
+def test_person_test_from_start_to_result(opened):
+    page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}, "listen": {"enabled": True, "tones": False}}, worker=SPOKEN)
+    page.wait_for_function("fetch('/api/listen').then((r) => r.json()).then((s) => s.state === 'ready')", timeout=10_000)
+    page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#persons`"))
+    page.fill("#persons-start input", "P1")
+    page.click("#persons-start button")
+    task = lambda text: page.wait_for_function("(x) => document.getElementById('persons-text').textContent.includes(x)", arg=text, timeout=5000)  # noqa: E731
+    result = lambda text: page.wait_for_function("(x) => document.getElementById('persons-result').textContent.includes(x)", arg=text, timeout=5000)  # noqa: E731
+    task("Wie viel Sprit")
+
+    def speak():
+        page.keyboard.down(" ")
+        page.wait_for_timeout(150)
+        page.keyboard.up(" ")
+
+    speak()
+    page.wait_for_selector("#persons-mark.is-good", timeout=5000)
+    task("Auf welchem Platz")  # verstanden: von selbst weiter
+    assert page.inner_text("#persons-mark") == ""
+    speak()
+    result("ganz gut hier")
+    assert page.is_visible("#persons-mark.is-bad")
+    assert height(page) <= SCREEN["height"]
+    page.keyboard.press("Enter")
+    task("letzte Runde")
+    page.click("#persons-stop")
+    page.wait_for_selector("#persons-problems tr", timeout=5000)
+    assert "1 von 2 (28 offen)" in page.inner_text("#persons-runs") and "ganz gut hier" in page.inner_text("#persons-problems")
+    page.click("#persons-runs button")
+    page.click("#persons-runs button.is-danger")
+    page.wait_for_selector("#persons-results", state="hidden", timeout=5000)
+    assert errors == []
+
+
 def test_voice_test_learns_what_was_misheard(opened):
     page, errors = opened({"display": {"lang": "de"}, "listen": {"enabled": True, "tones": False}}, "#settings/buttons", worker=SPOKEN)
     page.wait_for_function("!document.getElementById('talk-test').disabled && !document.getElementById('talk-test').hidden", timeout=10_000)

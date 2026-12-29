@@ -137,6 +137,7 @@ class Listener:
         self._heard: dict | None = None
         self._count = 0
         self._trial_until = float("-inf")
+        self.keep: Path | None = None  # im Probebetrieb: Aufnahme hier als WAV behalten, nur beim Personentest mit Zustimmung
         self._hold: threading.Timer | None = None
         self._closed = False
         store.subscribe(self._on_settings)
@@ -296,7 +297,7 @@ class Listener:
 
     def release(self) -> None:
         with self._lock:
-            if self._state == "listening" and self._send("STOP"):
+            if self._state == "listening" and self._send(f"STOP {self.keep}" if self.keep and self.trial else "STOP"):
                 self._cancel_hold()
                 self._state = "thinking"
 

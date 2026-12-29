@@ -28,6 +28,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.phrases import TEXT, Phrases, speak_clock
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
+from myraceengineer.persontest import PersonTest
 from myraceengineer.settings import SettingsStore
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
@@ -118,6 +119,7 @@ class Runtime:
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken, on_talk=self.discord.talk)
+        self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
             self.buttons.start()
