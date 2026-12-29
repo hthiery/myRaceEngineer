@@ -50,6 +50,24 @@ def test_slow_pump_is_measured_and_the_tank_is_the_limit():
     assert est[0.5] is None and est[3.0] == pytest.approx(30 / 0.64 + 0.8 + 0.5 - 3.0, abs=1.0)
 
 
+def test_tyres_come_after_the_required_repair():
+    """Stopp vom 28.12.2026: Pflichtreparatur, danach zwei Reifen fast zugleich; frei war die Mannschaft gut 12 s nach der Reparatur."""
+    clock = StopClock()
+    est = stop(clock, 154.8, repair=142.6, tyres=((144.7, 1), (146.3, 1)))
+    assert all(est[t] == pytest.approx(154.8 - t, abs=2.0) for t in (0.5, 3.0, 60.0, 142.0, 145.0, 147.0, 152.0))
+    # derselbe Tag, ohne Pflichtreparatur: 11 s, und der erste Stopp hat keine falsche Zeit pro Reifen hinterlassen
+    est = stop(clock, 11.0, tyres=((0.7, 1), (2.3, 1)))
+    assert all(est[t] == pytest.approx(11.0 - t, abs=1.5) for t in (0.5, 2.5, 6.0))
+
+
+def test_repair_with_fuel_and_tyres():
+    clock, four = StopClock(), ((31.0, 1), (36.0, 1), (41.0, 1), (46.0, 1))
+    est = stop(clock, 51.5, repair=30.0, litres=50.0, tyres=four)  # getankt wird schon während der Reparatur
+    assert est[3.0] == pytest.approx(48.5, abs=1.0) and est[20.0] == pytest.approx(31.5, abs=1.0)
+    est = stop(clock, 51.0, repair=30.0, litres=50.0, fuel_from=31.0)  # hier erst danach
+    assert est[10.0] == pytest.approx(41.0, abs=1.5)
+
+
 def test_no_estimate_without_known_work():
     clock = StopClock()
     assert clock.update(1, {"work": 0, "fuel_add": 0.0, "repair": 0.0}, 5.0) is None  # etwa nur freiwillige Reparatur
