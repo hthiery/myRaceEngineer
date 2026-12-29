@@ -15,6 +15,7 @@ from myraceengineer import asetek
 from myraceengineer.alerts import RACE_ONLY, SITUATIONS
 from myraceengineer.buttons import ACTIONS, valid_binding
 from myraceengineer.files import write_text
+from myraceengineer.friends import slug
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
 from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
@@ -25,8 +26,8 @@ MAX_CONTACT_TEXT = 200  # Zeichen
 MAX_FRIENDS = 60
 MAX_FRIEND_NAME = 60  # Zeichen
 MAX_NICKNAME = 30
-MAX_TEAMS = 12
-MAX_TEAM_NAME = 30
+MAX_TEAMS = 20
+MAX_TEAM_NAME = 40
 MAX_STINTS = 40
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team")
@@ -185,7 +186,7 @@ DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
 DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
     "enabled": False,
     "name": "",  # für das Event, z. B. "24 h Spa"
-    "for_team": "",  # Team aus der Freundesliste, das den Plan fährt; leer = alle Teammitglieder stehen zur Wahl
+    "for_team": "",  # Team, dem der Plan gehört; setzt validate()
     "drivers": [],  # iRacing-Namen in der Reihenfolge der Stints, danach von vorn; zweimal hintereinander = Doppelstint
     "stint_by": "time",  # "time" = stint_minutes, "fuel" = bis der Tank leer ist (stint_minutes als Schätzung, bis der Verbrauch bekannt ist)
     "stint_minutes": 60,
@@ -215,7 +216,7 @@ DEFAULTS["team"] = {  # Renndaten und Stintplan im Team über einen MQTT-Broker,
     "port": 8883,  # verschlüsselt; nur auf diesem Rechner (localhost) geht es ohne
     "user": "",
     "password": "",
-    "name": "",  # bei allen im Team gleich
+    "name": "",  # bei allen im Team gleich; mit einem aktiven Team setzt ihn validate()
 }
 
 DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
@@ -228,6 +229,11 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
 DEFAULTS["friends"] = {  # siehe friends.py
     "teams": [],  # selbst angelegte Teams (Namen); wer dazugehört, steht je Freund in "teams"
     "list": [],  # {"nickname" (leer = Vorname), "iracing_name", "iracing_id" (0 = unbekannt), "garage61" (Kennung, Slug), "discord" (Name), "discord_id" ("" = unbekannt), "team", "teams" (Namen, nur mit "team"), "callouts" (Ansagen): gehört zu deinem Team}
+}
+
+DEFAULTS["teams"] = {  # siehe teams.py; nach "friends", weil _salvage() die Bereiche der Reihe nach prüft
+    "active": "",  # aus friends.teams: Sein Plan steht in "stints", mit ihm verbindet sich die App
+    "plans": {},  # Name -> Stintplan der anderen Teams, aufgebaut wie "stints"
 }
 
 SECRET_FIELDS = {("garage61", "token"), ("discord", "client_secret"), ("team", "password")}
@@ -473,6 +479,27 @@ def _check_friends(f: dict) -> None:
         friend["teams"] = [spelled[name.casefold()] for name in friend["teams"]]
 
 
+def _check_teams(t: dict) -> None:
+    if not isinstance(t["active"], str) or not isinstance(t["plans"], dict):
+        raise SettingsError("teams: active als Text und plans als Objekt erwartet")
+    plans = {}
+    for name, plan in t["plans"].items():
+        if not isinstance(plan, dict) or not plan.keys() <= DEFAULTS["stints"].keys():
+            raise SettingsError(f"teams.plans: ungültiger Stintplan für {name}")
+        plans[name] = {**copy.deepcopy(DEFAULTS["stints"]), **plan}
+        _check_stints(plans[name])
+    t["plans"] = plans
+
+
+def _link_teams(s: dict) -> None:
+    """Nur Teams aus der Freundesliste zählen; das aktive bestimmt, wem der Plan gehört und wie es auf dem Broker heißt."""
+    t, known = s["teams"], {name.casefold(): name for name in s["friends"]["teams"]}
+    t["active"] = known.get(t["active"].casefold(), "")
+    t["plans"] = {name: {**plan, "for_team": name} for key, plan in t["plans"].items() if (name := known.get(key.casefold())) and name != t["active"]}
+    if t["active"]:
+        s["stints"]["for_team"], s["team"]["name"] = t["active"], slug(t["active"])
+
+
 def _check_asetek(a: dict) -> None:
     a.update(_asetek(a))
 
@@ -579,6 +606,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "profile": _check_profile,
     "stints": _check_stints,
     "friends": _check_friends,
+    "teams": _check_teams,
     "asetek": _check_asetek,
     "discord": _check_discord,
     "team": _check_team,
@@ -615,6 +643,7 @@ def validate(data: dict, base: dict | None = None) -> dict:
 
     for section, check in _CHECKS.items():
         check(result[section])
+    _link_teams(result)
     return result
 
 
@@ -635,6 +664,10 @@ def _drop_unknown(section: str, values: dict) -> tuple[dict, list[str]]:
         unknown = {k for e in entries if isinstance(e, dict) for k in e if k not in FRIEND_KEYS}
         bad += [f"friends.list: {k}" for k in sorted(unknown)]
         values["list"] = [{k: v for k, v in e.items() if k in FRIEND_KEYS} if isinstance(e, dict) else e for e in entries]
+    elif section == "teams" and isinstance(values.get("plans"), dict):
+        plans = {name: plan for name, plan in values["plans"].items() if isinstance(plan, dict)}
+        bad += [f"teams.plans: {k}" for k in sorted({k for plan in plans.values() for k in plan if k not in DEFAULTS["stints"]})]
+        values["plans"] = {name: {k: v for k, v in plan.items() if k in DEFAULTS["stints"]} for name, plan in plans.items()}
     return values, bad
 
 

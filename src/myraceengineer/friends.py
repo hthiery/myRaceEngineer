@@ -7,6 +7,9 @@ nichts angesagt; was es über Freunde zu sagen gibt, findet watchers/friendwatch
 
 from __future__ import annotations
 
+import re
+import unicodedata
+
 
 def _key(name: str) -> str:
     return " ".join(name.split()).casefold()
@@ -82,3 +85,12 @@ def learn_discord(friends: list[dict], people: dict[str, list[str]]) -> list[dic
             taken.add(ids[0])
         result.append(f)
     return result
+
+
+def slug(name: str) -> str:
+    """So steht ein Team im Thema auf dem Broker; wie teamSlug() in app.js."""
+    name = name.lower()
+    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
+        name = name.replace(a, b)
+    plain = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9_-]+", "-", plain).strip("-")[:40]

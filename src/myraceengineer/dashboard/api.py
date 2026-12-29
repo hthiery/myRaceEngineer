@@ -52,7 +52,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import asetek, friends, iracing_check, stintfile
+from myraceengineer import asetek, friends, iracing_check, stintfile, teams
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -339,12 +339,7 @@ def _settings_change(srv: DashboardServer, req: Request) -> object:
     settings = _settings(srv)
     if not isinstance(req.body, dict):
         raise ApiError(HTTPStatus.BAD_REQUEST, "JSON-Objekt erwartet")
-    body = req.body
-    if isinstance(body.get("stints"), dict):
-        old = settings.get()["stints"]
-        if stintfile.differs(old, validate({"stints": body["stints"]}, settings.get())["stints"]):  # von Hand geändert: gilt ab jetzt als neuester
-            body = {**body, "stints": {**body["stints"], "changed": stintfile.stamp(old), "changed_by": ""}}
-    settings.update(body)
+    settings.update(teams.edit(req.body, settings.get()))
     return _settings_view(srv, req)
 
 
@@ -361,7 +356,8 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
     total = cfg["race_minutes"] * 60 or known
     by_tank = not all(r["minutes"] for r in cfg["rows"]) if cfg["rows"] else cfg["stint_by"] == "fuel"
     tank = live.get("tank_time") if fits and by_tank else None
-    race = live.get("stints") if fits and not (live.get("demo") or {}).get("running") else None  # läuft das Rennen, steht fest, was gefahren ist
+    running = not isinstance(req.body, dict) or req.body.get("for_team", cfg["for_team"]) == cfg["for_team"]  # sonst der Plan eines anderen Teams
+    race = live.get("stints") if running and fits and not (live.get("demo") or {}).get("running") else None  # läuft das Rennen, steht fest, was gefahren ist
     past = [Stint(r["driver"], r["start"], r["end"]) for r in race["rows"] if r["state"] == "done"] if race else []
     if cfg["rows"]:
         stints = table(cfg, tank, past)  # auch ohne Rennlänge und alle
@@ -378,7 +374,9 @@ def _stints_preview(srv: DashboardServer, req: Request) -> object:
 
 @route("POST", "stints/export")
 def _stints_export(srv: DashboardServer, req: Request) -> object:
-    return stintfile.pack(validate({"stints": req.body}, _settings(srv).get())["stints"])
+    settings = _settings(srv).get()
+    plan, team = validate({"stints": req.body}, settings)["stints"], req.get("for_team")
+    return stintfile.pack({**plan, "for_team": team if team in settings["friends"]["teams"] else ""})
 
 
 @route("POST", "stints/import")
