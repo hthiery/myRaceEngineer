@@ -263,7 +263,7 @@ def _setups(srv: DashboardServer, req: Request) -> object:
 def _setups_current(srv: DashboardServer, req: Request) -> object:
     access = _access(srv)
     setup = access[0].current_setup() if access else None
-    if setup is None:
+    if access is None or setup is None:
         return {"setup": None}
     info = access[0].info
     combo = {k: getattr(info, k, None) for k in ("car", "track", "track_config", "car_id", "track_id")}
