@@ -3339,7 +3339,7 @@ function renderTalkStatus(s) {
   setText("talk-state", error ? `${error}.` : t(`talk.state_${!s.package ? "no_package" : !s.model ? "no_model" : s.state}`));
   document.getElementById("talk-try").disabled = ["off", "no_package", "no_model", "starting"].includes(s.state);
   const h = s.heard, meant = h?.intents?.map((i) => t(`talk.i_${i}`)).join(` ${t("talk.or")} `);
-  setText("talk-heard", !h ? "" : h.kind === "silent" || !h.text ? talkText(h) : `${talkText(h)} → ${meant || t("talk.unknown")}`);
+  setText("talk-heard", !h ? "" : h.kind === "silent" || !h.text ? talkText(h) : `${talkText(h)} → ${meant || t("talk.unknown")}${h.answer ? `: ${h.answer}` : ""}`);
 }
 
 /** Läuft nur, solange die Karte zu sehen ist. */

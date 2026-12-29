@@ -25,7 +25,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
-from myraceengineer.phrases import TEXT, Phrases
+from myraceengineer.phrases import TEXT, Phrases, speak_clock
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.settings import SettingsStore
@@ -231,9 +231,18 @@ class Runtime:
             self.listener.release()
 
     def _on_spoken(self, text: str) -> dict:
-        """Erkannter Text der Spracheingabe; ohne Session zeigt das Dashboard nur, was verstanden wurde."""
+        """Erkannter Text der Spracheingabe; ohne Session gibt es nur die Uhrzeit, sonst zeigt das Dashboard, was verstanden wurde."""
         controller = self.controller
-        heard, answer = controller.on_spoken(text) if controller is not None else (understand(text, self.store.get()["voice"]["lang"]), "")
+        if controller is not None:
+            heard, answer = controller.on_spoken(text)
+        else:
+            voice = self.store.get()["voice"]
+            heard, answer = understand(text, voice["lang"]), ""
+            if heard.kind == "sure" and heard.intents == ("clock",):
+                now = time.localtime()
+                answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"])
+                if voice["enabled"]:
+                    self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
 
     def _ask_corner(self) -> str | None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
 from myraceengineer.discord import sayable_name
-from myraceengineer.phrases import num, speak_amount, speak_lap_time
+from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time
 
 
 class QuestionCallouts(Announcer):
@@ -54,8 +54,7 @@ class QuestionCallouts(Announcer):
         return self._answer(t["ans_minutes_1"] if minutes <= 1 else t["ans_minutes"].format(n=minutes))
 
     def answer_clock(self, hour: int, minute: int) -> str:
-        t = self._t
-        return self._answer((t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}"))
+        return self._answer(speak_clock(hour, minute, self.lang))
 
     def answer_stint(self, plan: dict | None) -> str:
         """plan: Anzeige des Stintplans, siehe StintWatcher.view."""

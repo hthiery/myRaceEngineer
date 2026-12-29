@@ -800,6 +800,12 @@ def speak_amount(seconds: float, lang: str) -> str:
     return t["seconds"].format(s=num(s, 0 if tenths % 10 == 0 else 1, lang))
 
 
+def speak_clock(hour: int, minute: int, lang: str) -> str:
+    """Uhrzeit als Antwort: 'Es ist 14 Uhr 5.' / 'It is 14:05.'."""
+    t = TEXT[lang]
+    return (t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}")
+
+
 def speak_lap_time(seconds: float, lang: str) -> str:
     """Rundenzeit sprechbar: '1 Minute 28,3' / '1 minute 28.3'."""
     t = TEXT[lang]
