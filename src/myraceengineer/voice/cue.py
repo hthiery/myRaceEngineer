@@ -1,7 +1,7 @@
-"""Bremssignal: ein vorab erzeugter kurzer Klang, der ohne Warteschlange sofort abgespielt wird.
+"""Kurze Klänge, die ohne Warteschlange sofort abgespielt werden: Bremssignal und Signaltöne der Spracheingabe.
 
 "voice" = das Wort "Jetzt" (nur mit Piper-Stimme, sonst Töne), "tone" = zwei tiefe Töne und ein hoher;
-der hohe Ton ist der Bremspunkt.
+der hohe Ton ist der Bremspunkt. SIGNALS: Mikrofon offen, nicht verstanden.
 """
 
 from __future__ import annotations
@@ -19,13 +19,20 @@ from pathlib import Path
 
 RATE = 22050
 TONE_LEAD_S = 1.0  # so lange vor dem Bremspunkt beginnt der Countdown
+SIGNALS = {"open": ((0.0, 1000, 0.07),), "failed": ((0.0, 440, 0.1), (0.14, 330, 0.16))}  # Beginn in s, Hz, Dauer in s
 WORD = {"de": "Jetzt!", "en": "Now!"}
 
 
 def tone_wav(volume: int) -> bytes:
     """Countdown als WAV: tiefe Töne bei 0 und 0,5 s, der hohe bei TONE_LEAD_S."""
-    out = array.array("h", bytes(2 * int((TONE_LEAD_S + 0.25) * RATE)))
-    for start, freq, length in ((0.0, 700, 0.09), (TONE_LEAD_S / 2, 700, 0.09), (TONE_LEAD_S, 1300, 0.22)):
+    return _tones(((0.0, 700, 0.09), (TONE_LEAD_S / 2, 700, 0.09), (TONE_LEAD_S, 1300, 0.22)), volume)
+
+
+def _tones(tones: tuple[tuple[float, int, float], ...], volume: int) -> bytes:
+    """tones: Beginn in s, Frequenz in Hz, Dauer in s."""
+    start, _, length = tones[-1]
+    out = array.array("h", bytes(2 * int((start + length + 0.03) * RATE)))
+    for start, freq, length in tones:
         n = int(length * RATE)
         for i in range(n):
             fade = min(1.0, i / 100, (n - i) / 400)  # ohne Knacken
@@ -63,6 +70,26 @@ def _play_file(path: Path) -> None:
     import winsound
 
     winsound.PlaySound(str(path), winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+
+
+def _play_data(data: bytes) -> None:
+    if sys.platform != "win32":
+        play_wav(data)
+        return
+    import winsound
+
+    winsound.PlaySound(data, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+
+
+def play_signal(kind: str, volume: int) -> None:
+    """Signalton aus SIGNALS; kehrt sofort zurück."""
+    def run() -> None:
+        try:
+            _play_data(_tones(SIGNALS[kind], volume))
+        except (ImportError, RuntimeError, OSError, subprocess.SubprocessError):
+            pass  # kein Ausgabegerät
+
+    threading.Thread(target=run, name="signal", daemon=True).start()
 
 
 class BrakeCue:

@@ -1935,6 +1935,8 @@ function fillSettings() {
   fillDisplay();
   document.getElementById("set-talk").hidden = !st.listen;  // ältere Anwendung
   field("listen.enabled").checked = !!st.listen?.enabled;
+  field("listen.tones").checked = !!st.listen?.tones;
+  field("listen.tones").parentElement.hidden = st.listen?.tones === undefined;  // älterer Server
   if (st.listen && field("listen.microphone").options.length) field("listen.microphone").value = st.listen.microphone;
   for (const section of OPTION_SECTIONS) {
     for (const [key, value] of Object.entries(st[section] ?? {})) {
@@ -2753,7 +2755,8 @@ function collectSettings() {
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
         : typeof old === "boolean" ? form.querySelector(`input[name="alerts.race"][value="${key}"]`).checked
           : Number(field(`alerts.${key}`).value)])) } : {}),
-    ...(listen ? { listen: { enabled: field("listen.enabled").checked, microphone: field("listen.microphone").options.length ? field("listen.microphone").value : listen.microphone } } : {}),
+    ...(listen ? { listen: { enabled: field("listen.enabled").checked, microphone: field("listen.microphone").options.length ? field("listen.microphone").value : listen.microphone,
+      ...(listen.tones === undefined ? {} : { tones: field("listen.tones").checked }) } } : {}),
     ...Object.fromEntries(OPTION_SECTIONS.filter((x) => x in settingsUI.data.settings).map((section) => [section,
       Object.fromEntries(Object.keys(settingsUI.data.settings[section]).map((key) => {
         const input = field(`${section}.${key}`);

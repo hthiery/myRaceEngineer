@@ -41,6 +41,7 @@ def silent_cues(monkeypatch):
     from myraceengineer.voice import cue
 
     monkeypatch.setattr(cue, "_play_file", lambda path: None)
+    monkeypatch.setattr(cue, "_play_data", lambda data: None)
 
 
 @pytest.fixture(autouse=True)
