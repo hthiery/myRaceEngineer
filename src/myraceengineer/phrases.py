@@ -734,7 +734,7 @@ VARIANTS = {
         "fuel_low": ["Sprit wird knapp, nur noch {laps} Runden."],
         "ready": ["Funkcheck. Ich bin bereit, viel Erfolg.", "Funk ist an. Gute Fahrt.", "Funk steht. Dann mal los."],
         "radio_check": ["Verbindung steht. Wir können dich hören.", "Laut und deutlich. Wir sind startklar.",
-                        "Die Box hört dich. Alles klar."],  # weiches Ende: nach „t“ entstünde vor dem Namen eine Pause
+                        "Die Box hört dich. Alles klar."],
     },
     "en": {
         "sector_even": ["Sector {n}: same pace.", "Sector {n}: no change.", "Sector {n}: on target."],

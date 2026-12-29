@@ -16,7 +16,6 @@ from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.demo import DemoRunner
 from myraceengineer.devtools import DevServer, DevTools
 from myraceengineer.discord import DiscordLink
-from myraceengineer.engineer import address
 from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import find_discord, short_name
@@ -59,7 +58,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
             return False
         if not text:
             key = (v["lang"], v["varied"])
-            text = address(phrases.setdefault(key, Phrases(*key))["radio_check"], v["driver"], end=True)
+            text = phrases.setdefault(key, Phrases(*key))["radio_check"]  # ohne Namen, so will es der Benutzer
         if live:
             playing.release()
             speaker.say(text, priority=3, **tone)
