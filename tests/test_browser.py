@@ -116,7 +116,10 @@ for line in sys.stdin:
 
 def test_person_test_from_start_to_result(opened):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}, "listen": {"enabled": True, "tones": False}}, worker=SPOKEN)
-    page.wait_for_function("fetch('/api/listen').then((r) => r.json()).then((s) => s.state === 'ready')", timeout=10_000)
+    for _ in range(100):  # wait_for_function wartet nicht auf das Ergebnis von fetch
+        if page.evaluate("fetch('/api/listen').then((r) => r.json())")["state"] == "ready":
+            break
+        page.wait_for_timeout(100)
     page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#persons`"))
     page.fill("#persons-start input", "P1")
     page.click("#persons-start button")
@@ -216,6 +219,7 @@ def test_settings_can_be_saved_with_and_without_a_team(opened, team):
     page, errors = opened({"display": {"lang": "de"}, **team}, "#settings/buttons")
     page.wait_for_function("document.querySelector('[name=\"voice.lang\"]').value === 'de'")
     page.evaluate("document.querySelector('[name=\"listen.enabled\"]').checked = true")
-    page.click("form button[type=submit]")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.listen.enabled)", timeout=5000)
+    with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method != "GET", timeout=5000) as saved:
+        page.click("form button[type=submit]")
+    assert saved.value.ok and page.evaluate("fetch('/api/settings').then((r) => r.json())")["settings"]["listen"]["enabled"]
     assert page.evaluate("document.querySelectorAll('form :invalid').length") == 0 and errors == []
