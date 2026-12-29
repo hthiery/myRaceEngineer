@@ -40,6 +40,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, derselbe Stintplan bei allen und Nachrichten an den Fahrer, die ihm vorgelesen werden
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
+- Natürliche Stimme (Piper) auf Klick aus den Einstellungen installieren, Deutsch und Englisch; ohne sie spricht die Stimme des Systems
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
 - Boxenausfahrt (auch im Training): frei oder Auto kommt; im Rennen auch, ob es hinter dir platziert ist, dich überrundet oder nicht dein Gegner ist
@@ -117,7 +118,7 @@ mre live --no-record             # nur anzeigen
 mre live --dashboard             # zusätzlich Web-Dashboard mit Live-Ansicht
 mre live --no-voice              # ohne Sprachansagen (Standard: an, --voice-lang en für Englisch)
 mre dashboard                    # gespeicherte Sessions auswerten
-mre voices                       # installierte Windows-Stimmen
+mre voices                       # installierte Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 

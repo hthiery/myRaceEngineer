@@ -28,6 +28,7 @@ from myraceengineer.teamlink import TeamLink
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.voice.meter import MicrophoneMeter
+from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -66,6 +67,7 @@ class DashboardServer:
         team: TeamLink | None = None,
         updates: Updates | None = None,
         listener: Listener | None = None,
+        piper: PiperInstaller | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -75,6 +77,7 @@ class DashboardServer:
         self.settings = settings
         self.updates = updates
         self.listener = listener
+        self.piper = piper
         self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61

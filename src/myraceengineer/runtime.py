@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 
@@ -36,6 +36,7 @@ from myraceengineer.understanding import SMALL_TALK, Heard, understand
 from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
+from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.voice.speaker import NullSpeaker
 from myraceengineer.watchers.stints import planned_clock
 
@@ -119,6 +120,8 @@ class Runtime:
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken, on_talk=self.discord.talk)
+        self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
+        self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
         self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
@@ -154,6 +157,15 @@ class Runtime:
         self._revived = time.monotonic()
         print("Die Sprachausgabe ist ausgefallen und startet neu")
         threading.Thread(target=controller.restart_voice, name="voice-restart", daemon=True).start()
+
+    def _on_new_voice(self) -> None:
+        """Frisch installiert: überall anbieten und, wenn die Wahl darauf fällt, sofort damit sprechen."""
+        if self.server is not None:
+            self.server.voices_cache = None
+        self.on_voices()
+        controller = self.controller
+        if controller is not None and not self.store.get()["voice"]["name"]:  # sonst ist eine andere Stimme gewählt
+            controller.restart_voice()
 
     # --- Zustand ---------------------------------------------------------------------
 
@@ -278,7 +290,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, piper=self.piper, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -361,6 +373,7 @@ class Runtime:
         self._sync_dev(False)
         self.discord.close()
         self.listener.close()
+        self.piper.close()
         self.team.close()
         live, self._live = self._live, None
         if live is not None:

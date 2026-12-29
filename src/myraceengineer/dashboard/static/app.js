@@ -1910,6 +1910,62 @@ function fillVoiceOptions(current) {
   sel.value = current || "";
 }
 
+// Natürliche Stimme auf Klick installieren; gefragt wird nur, solange die Karte offen ist und eine Stimme fehlt oder gerade kommt
+const piper = { status: null, missing: false, lang: "", done: "" };
+
+async function loadPiper() {
+  if (piper.asking || piper.missing || !panelShown("set-panel-voice")) return;
+  const lang = field("voice.lang").value;
+  if (piper.status && piper.lang === lang && !piper.status.step && piper.status.voices[lang].installed) return;
+  piper.asking = true;
+  try {
+    await takePiper(await getJSON("/api/piper"));
+  } catch (err) {
+    piper.missing = !piper.status;  // älterer Server ohne diese Adresse
+  } finally {
+    piper.asking = false;
+  }
+}
+setInterval(loadPiper, 1000);
+
+async function takePiper(status) {
+  const before = piper.status;
+  piper.status = status;
+  piper.lang = field("voice.lang").value;
+  if (before?.step && !status.step && !status.error) {
+    settingsUI.voices = await getJSON("/api/voices").catch(() => settingsUI.voices);
+    piper.done = piper.wanted;
+    fillVoiceOptions(document.getElementById("set-voice-name").value);
+  }
+  renderPiper();
+}
+
+function renderPiper() {
+  const s = piper.status, lang = field("voice.lang").value, voice = s?.voices[lang];
+  if (!voice) return;
+  document.getElementById("voice-install").hidden = voice.installed && !s.step;
+  const button = document.getElementById("voice-install-start"), progress = document.getElementById("voice-install-progress");
+  button.textContent = t("set.piperInstall").replace("{name}", voice.label).replace("{mb}", voice.size_mb);
+  button.disabled = Boolean(s.step || s.obstacle);
+  progress.hidden = !s.step;
+  if (s.progress == null) progress.removeAttribute("value");  // ohne Wert läuft der Balken nur hin und her
+  else progress.value = s.progress;
+  const text = s.step ? t(`set.piper_${s.step}`) : s.error ? t("set.piperError").replace("{e}", () => s.error)
+    : voice.installed ? (piper.done === lang ? t("set.piperDone") : "") : s.obstacle ? t(`set.piperNo_${s.obstacle}`) : "";
+  setText("voice-install-state", text);
+  document.getElementById("voice-install-state").hidden = !text;
+}
+document.getElementById("voice-install-start").addEventListener("click", async () => {
+  const lang = piper.wanted = field("voice.lang").value;
+  piper.done = "";
+  try {
+    await takePiper(await sendJSON("/api/piper", "POST", { lang }));
+  } catch (err) {
+    showError(err);
+  }
+});
+field("voice.lang").addEventListener("change", () => { renderPiper(); loadPiper(); });
+
 function fillSettings() {
   const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
   document.getElementById("set-offline").hidden = isLive;

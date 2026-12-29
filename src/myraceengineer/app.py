@@ -73,6 +73,7 @@ class App:
         self.store.subscribe(self._on_settings)
         self._thread = threading.Thread(target=self._sessions, name="sessions", daemon=True)
         self._thread.start()
+        self.runtime.on_voices = self._load_voices
         threading.Thread(target=self._load_voices, name="voices", daemon=True).start()
         if self.runtime.notice is not None:
             threading.Thread(target=self._announce_restart, name="notice", daemon=True).start()

@@ -39,7 +39,9 @@ sudo apt install espeak-ng   # einfache Stimme
 
 **2. Natürliche Stimme (empfohlen)**
 
-Ohne diesen Schritt spricht die Windows-Stimme. Unter Linux `.venv/bin/python` und `~/.local/share/myraceengineer/voices` schreiben (`data/voices`, wenn es im Projekt schon ein `data/` gibt). Piper steht unter der GPL-3.0. Englisch: `en_US-ryan-medium`.
+Am einfachsten in der laufenden App: Einstellungen → Ansagen → Stimme → **Natürliche Stimme installieren**. Ohne sie spricht die Windows-Stimme.
+
+Von Hand geht es so. Unter Linux `.venv/bin/python` und `~/.local/share/myraceengineer/voices` schreiben (`data/voices`, wenn es im Projekt schon ein `data/` gibt). Piper steht unter der GPL-3.0. Englisch: `en_US-norman-medium`.
 
 ```powershell
 .venv\Scripts\python -m pip install -e ".[voice]"
