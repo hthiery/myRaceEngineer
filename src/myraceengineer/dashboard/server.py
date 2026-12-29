@@ -27,6 +27,7 @@ from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
+from myraceengineer.voice.meter import MicrophoneMeter
 from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -74,6 +75,7 @@ class DashboardServer:
         self.settings = settings
         self.updates = updates
         self.listener = listener
+        self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61
         self.voices = voices
@@ -128,6 +130,7 @@ class DashboardServer:
 
     def stop(self) -> None:
         self._stopping.set()
+        self.meter.stop()
         self.httpd.shutdown()
         self.httpd.server_close()
 

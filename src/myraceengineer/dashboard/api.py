@@ -35,6 +35,8 @@ API:
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
+  GET  /api/microphone                            Mikrofontest: Pegel 0 bis 100 und ob etwas ankommt
+  POST /api/microphone                            Mikrofontest: {"microphone": Name, leer = Standard} beginnt, {"stop": true} beendet
   POST /api/listen                                Sprechtaste, Sprachmodell, Sprachtest: {"action": "press"|"release"|"download"|"trial"|"trial_end"}
   GET  /api/phrases                               Eigene Wendungen, mögliche Eingaben und die Sätze des Sprachtests
   POST /api/phrases                               Gehörtes zuordnen {"intent", "text"}, mit "remove": true vergessen
@@ -566,6 +568,23 @@ def _listen_control(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(actions)} sein")
     actions[action]()
     return _listen(srv, req)
+
+
+@route("GET", "microphone")
+def _microphone(srv: DashboardServer, req: Request) -> object:
+    return srv.meter.status()
+
+
+@route("POST", "microphone")
+def _microphone_test(srv: DashboardServer, req: Request) -> object:
+    if req.get("stop") is True:
+        srv.meter.stop()
+    else:
+        device = req.texts("microphone")["microphone"]
+        if len(device) > 300:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "Name des Mikrofons zu lang")
+        srv.meter.start(device)
+    return srv.meter.status()
 
 
 @route("GET", "phrases")
