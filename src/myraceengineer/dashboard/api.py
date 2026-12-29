@@ -19,6 +19,8 @@ API:
   POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
   POST /api/stints/export                         Diese Eingaben als Datei zum Weitergeben
   POST /api/stints/import                         Datei eines Teammitglieds prüfen: {"text"}; liefert den Plan, ohne zu speichern
+  GET  /api/about                                 Version, Urheber und Lizenz der App und aller fremden Teile
+  GET  /api/about/license?part=<Name>             Lizenztext dazu; leer, wenn er nicht auf dem Rechner liegt
   GET  /api/voices                                Installierte Stimmen
   GET  /api/piper                                 Natürliche Stimme: installiert, Größe, Fortschritt; POST {"lang": "de"|"en"} installiert sie
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
@@ -60,7 +62,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import asetek, friends, iracing_check, stintfile, teams
+from myraceengineer import about, asetek, friends, iracing_check, stintfile, teams
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -490,6 +492,19 @@ def _piper_install(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.BAD_REQUEST, "lang muss de oder en sein")
     installer.start(lang)
     return installer.status()
+
+
+@route("GET", "about")
+def _about(srv: DashboardServer, req: Request) -> object:
+    return {**about.overview(), "version": srv.version}
+
+
+@route("GET", "about/license")
+def _about_license(srv: DashboardServer, req: Request) -> object:
+    text = about.text(_str_param(req.query, "part"))
+    if text is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Diesen Teil gibt es nicht")
+    return {"text": text}
 
 
 @route("GET", "voices")

@@ -74,6 +74,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
+- „Über“ in den Einstellungen: Urheber und Lizenztexte der App und aller fremden Teile
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
 - Demo ohne iRacing, mit Vor- und Zurückspulen: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
@@ -173,6 +174,7 @@ src/myraceengineer/
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
     updates.py              Gibt es auf GitHub eine neuere Version?
+    about.py                Urheber und Lizenzen der App und aller fremden Teile
     folders.py              Wo Einstellungen und Daten liegen (Windows, Linux, Entwicklung)
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
@@ -260,3 +262,8 @@ src/myraceengineer/
     webserver.py            Webserver für Dashboard und Entwickler-Seite, lehnt belegte Ports ab
     dashboard/              Webserver und Browser-Oberfläche
 ```
+
+## Lizenz
+
+© 2026 Heiko Thiery, [PolyForm Noncommercial License 1.0.0](LICENSE.md): Nutzen, Ändern und Weitergeben ist für nicht kommerzielle Zwecke erlaubt.
+Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über“ (`about.py`).

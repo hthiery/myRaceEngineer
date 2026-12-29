@@ -1,0 +1,66 @@
+import re
+
+import pytest
+from importlib.metadata import PackageNotFoundError, distribution
+from packaging.requirements import Requirement
+
+from myraceengineer import about
+from myraceengineer.dashboard import DashboardServer
+
+PYPROJECT = about.Path(__file__).parents[1] / "pyproject.toml"
+
+
+def needed(names):
+    """Alle installierten Pakete, die diese mitbringen, auch über mehrere Ecken."""
+    seen, todo = set(), list(names)
+    while todo:
+        name = re.sub(r"[-_.]+", "-", todo.pop()).lower()
+        if name in seen:
+            continue
+        try:
+            requires = distribution(name).requires or []
+        except PackageNotFoundError:
+            continue
+        seen.add(name)
+        found = [Requirement(r) for r in requires]
+        todo += [r.name for r in found if r.marker is None or r.marker.evaluate({"extra": ""})]
+    return seen
+
+
+def test_every_package_the_app_brings_along_is_named():
+    import tomllib
+
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    wanted = [Requirement(r).name for r in [*project["dependencies"], *project["optional-dependencies"]["voice"]]]
+    named = {p.package.lower() for p in about.PARTS if p.package}
+    assert {n.lower() for n in wanted} <= named
+    assert needed(wanted) <= named
+
+
+def test_every_installed_part_has_its_licence_text():
+    for part in about.PARTS:
+        if part.file or part.package and about._installed(part.package) is not None:
+            assert len(about.text(part.name)) > 200, part.name
+    assert about.text("gibt es nicht") is None
+    assert "Barlow Project Authors" in about.text("Barlow") and "Mihail Latyshov" in about.text("pyirsdk")
+
+
+def test_own_licence_forbids_commercial_use():
+    own = about.text(about.NAME)
+    assert own.startswith("Required Notice: Copyright 2026 Heiko Thiery") and "PolyForm Noncommercial License 1.0.0" in own
+    assert 'license = "PolyForm-Noncommercial-1.0.0"' in PYPROJECT.read_text(encoding="utf-8")
+
+
+def test_api(tmp_path):
+    srv = DashboardServer(tmp_path, port=0)
+    try:
+        data = srv.handle_api("GET", "/api/about", {})
+        assert data["license"] == about.LICENSE and data["version"]
+        names = [p["name"] for p in data["parts"]]
+        assert {"Python", "Barlow", "Phosphor Icons", "pyirsdk", "piper-tts"} <= set(names)
+        assert "MIT License" in srv.handle_api("GET", "/api/about/license", {"part": ["Phosphor Icons"]})["text"]
+        with pytest.raises(Exception) as exc:
+            srv.handle_api("GET", "/api/about/license", {"part": ["../x"]})
+        assert exc.value.status == 404
+    finally:
+        srv.httpd.server_close()

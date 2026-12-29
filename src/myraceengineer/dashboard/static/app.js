@@ -1858,6 +1858,7 @@ function showSettingsTab(name, focus = false) {
   if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tabName(inside ? selectedTab(inside) : tab)}`);
   if (inside === integrationTabs) loadIracing();
   if (tabName(tab) === "buttons") pollTalk(true);
+  if (tabName(tab) === "about") loadAbout();
   if (focus) (wanted || tab).focus();
 }
 for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
@@ -1897,6 +1898,39 @@ async function loadSettings(tab) {
   fillSettings();
   showSettingsTab(tab);
 }
+
+// Urheber und Lizenzen
+const aboutBox = document.getElementById("about-box");
+
+async function loadAbout() {
+  const data = settingsUI.about ??= await getJSON("/api/about").catch(() => null);
+  if (!data) return;  // älterer Server
+  document.getElementById("about-name").textContent = `${data.name} ${data.version}`;
+  document.getElementById("about-copyright").textContent = data.copyright;
+  const own = document.getElementById("about-own");
+  own.textContent = data.license;
+  own.onclick = () => showLicense({ ...data, holder: data.copyright });
+  for (const [id, optional] of [["about-parts", false], ["about-optional", true]]) {
+    document.getElementById(id).replaceChildren(...data.parts.filter((p) => p.optional === optional).map((p) => el("li", {}, [
+      el("button", { type: "button", class: "link", text: `${p.name} ${p.version}`.trim(), onclick: () => showLicense({ ...p, holder: `© ${p.holder}` }) }),
+      el("span", { class: "small", text: p.license }),
+      el("span", { class: "small muted", text: `© ${p.holder}`, title: p.holder }),
+    ])));
+  }
+}
+
+async function showLicense(part) {
+  document.getElementById("about-title").textContent = `${part.name}: ${part.license}`;
+  document.getElementById("about-holder").textContent = part.holder;
+  const link = document.getElementById("about-link"), text = document.getElementById("about-text");
+  link.href = link.textContent = part.url;
+  text.textContent = "";
+  aboutBox.showModal();
+  const { text: found } = await getJSON(`/api/about/license?part=${encodeURIComponent(part.name)}`).catch(() => ({ text: "" }));
+  if (link.textContent === part.url) text.textContent = found || t("about.noText");
+  text.scrollTop = 0;
+}
+document.getElementById("about-close").addEventListener("click", () => aboutBox.close());
 
 function fillVoiceOptions(current) {
   const sel = document.getElementById("set-voice-name");
@@ -2081,6 +2115,7 @@ function fillSettings() {
   field("app.update_voice").checked = !!st.app.update_voice;
   field("app.update_voice").closest("label").hidden = !("update_voice" in st.app);
   updateVoiceUsable();
+  document.getElementById("set-tab-about").hidden = false;
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
   const devLink = document.getElementById("set-dev-link");
