@@ -239,7 +239,8 @@ class PersonTest:
             task = self._log["tasks"][self._index]
             return {"state": state["state"], "error": state["error"], "running": {
                 "person": self._log["person"], "audio": self._log["audio"], "index": self._index, "of": len(self._log["tasks"]), "kind": task["kind"], "intent": task["intent"],
-                "text": task["text"], "attempts": task["attempts"], "open": [i for i, t in enumerate(self._log["tasks"]) if _counted(t) is None]}}
+                "text": task["text"], "attempts": task["attempts"], "kinds": [t["kind"] for t in self._log["tasks"]],
+                "open": [i for i, t in enumerate(self._log["tasks"]) if _counted(t) is None]}}
 
     def _runs(self) -> list[dict]:
         runs = []

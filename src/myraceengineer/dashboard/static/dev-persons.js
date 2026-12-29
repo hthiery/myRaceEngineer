@@ -2,7 +2,8 @@
 import { INTENTS } from "/dev.js";
 
 const $ = (id) => document.getElementById(id);
-const HOW = { read: "Lies vor:", word: "Sag nur dieses Wort:", free: "Frag mit deinen eigenen Worten:", nothing: "Lies vor (darf nichts auslösen):" };
+const HOW = { read: "Vorlesen", word: "Vorlesen: nur dieses Wort", free: "Eigene Worte", nothing: "Vorlesen" };
+const NOTE = { read: "Lies genau diesen Satz vor.", word: "Sag nur dieses eine Wort.", free: "Nicht vorlesen! Sag es so, wie du es im Rennen sagen würdest.", nothing: "Lies genau diesen Satz vor. Der Renningenieur soll darauf nicht reagieren." };
 const RESULT = { ok: "Verstanden", asked: "Er würde nachfragen", wrong: "Falsch verstanden", unknown: "Nicht verstanden", silent: "Nichts gehört. Noch einmal, und die Taste bis zum Ende halten" };
 const HINT = { quiet: "Du bist sehr leise: näher ans Mikrofon.", cut: "Die Taste ging zu früh hoch: bis zum Satzende halten." };
 let again = false;  // am Ende kommt Übersprungenes noch einmal dran, aber nur einmal
@@ -31,10 +32,17 @@ function act(action, more = {}) {
 function showRun(state) {
   const key = `${run.index}:${run.attempts.length}:${run.attempts.at(-1)?.discarded}`, last = run.attempts.at(-1);
   $("persons-step").textContent = `${run.person}: Aufgabe ${run.index + 1} von ${run.of}${again ? ", übersprungene Aufgabe" : ""}${run.audio ? ", Ton wird gespeichert" : ""}`;
-  $("persons-progress").max = run.of;
-  $("persons-progress").value = run.index + 1;
+  const bar = $("persons-progress");
+  bar.setAttribute("aria-valuemax", run.of);
+  bar.setAttribute("aria-valuenow", run.index + 1);
+  if (bar.children.length !== run.of) bar.replaceChildren(...run.kinds.map(() => document.createElement("i")));
+  run.kinds.forEach((kind, i) => {
+    bar.children[i].className = `${kind === "free" ? "is-free" : ""} ${run.open.includes(i) ? "" : "is-done"} ${i === run.index ? "is-now" : ""}`;
+  });
   $("persons-how").textContent = HOW[run.kind];
-  $("persons-text").textContent = run.text;
+  $("persons-text").textContent = run.kind === "free" ? run.text : `„${run.text}“`;  // Anführungszeichen: genau so sprechen
+  $("persons-note").textContent = NOTE[run.kind];
+  $("persons-task").classList.toggle("is-free", run.kind === "free");
   $("persons-back").disabled = run.index === 0;
   $("persons-discard").disabled = !last || last.discarded;
   $("persons-talk").classList.toggle("is-active", state === "listening");

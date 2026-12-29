@@ -146,6 +146,14 @@ def test_person_test_from_start_to_result(opened):
     assert height(page) <= SCREEN["height"]
     page.keyboard.press("Enter")
     task("letzte Runde")
+    assert page.inner_text("#persons-how") == "Vorlesen" and page.locator("#persons-task.is-free").count() == 0
+    free = next(i for i, t in enumerate(TASKS["de"]) if t.kind == "free")
+    page.evaluate("(index) => fetch('/api/persons', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'go', index})})", free)
+    page.wait_for_selector("#persons-task.is-free", timeout=5000)
+    assert page.inner_text("#persons-how") == "Eigene Worte" and "Nicht vorlesen" in page.inner_text("#persons-note") and height(page) <= SCREEN["height"]
+    fields = page.locator("#persons-progress i")
+    assert fields.count() == len(TASKS["de"]) and page.locator("#persons-progress .is-free").count() == sum(t.kind == "free" for t in TASKS["de"])
+    assert page.locator("#persons-progress .is-done").count() == 2 and "is-now" in fields.nth(free).get_attribute("class")
     last = len(TASKS["de"]) - 1
     to_last = f"fetch('/api/persons', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify({{action: 'go', index: {last}}})}})"
     page.evaluate(to_last)
