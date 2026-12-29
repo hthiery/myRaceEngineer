@@ -28,7 +28,9 @@ RESCAN_S = 5.0  # so oft wird ein fehlendes Gerät neu gesucht
 LEARN_S = 10.0
 
 # Ansage oder Befehl -> Einstellung unter "engineer"
-ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button", "quiet": "quiet_button"}
+ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button", "quiet": "quiet_button",
+           "talk": "talk_button"}
+HOLD = {"talk"}  # wirkt, solange der Knopf gehalten wird
 
 KEYS = {
     **{0x70 + i: f"F{i + 1}" for i in range(24)},
@@ -230,9 +232,10 @@ def describe(binding: str) -> str:
 class ButtonWatcher:
     """Beobachtet im Hintergrund die festgelegten Knöpfe (Ansage -> Bindung, leer = keiner)."""
 
-    def __init__(self, bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object], source=None) -> None:
+    def __init__(self, bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object], source=None,
+                 on_release: Callable[[str], object] = lambda action: None) -> None:
         self._bindings = bindings
-        self._on_press = on_press
+        self._on_press, self._on_release = on_press, on_release
         self._source = source if source is not None else make_input()
         self._io = threading.Lock()  # Beobachten und Festlegen nicht gleichzeitig
         self._learning = threading.Lock()
@@ -254,8 +257,13 @@ class ButtonWatcher:
     def _run(self) -> None:
         held: dict[tuple[str, str], bool] = {}  # (Ansage, Bindung) -> zuletzt gedrückt
         last_press: dict[str, float] = {}
+        holding: dict[str, str] = {}  # gehaltene Sprechtaste -> Bindung
         while not self._stop.wait(POLL_S):
             current = {(action, binding) for action, binding in self._bindings().items() if binding}
+            for action, binding in list(holding.items()):
+                if (action, binding) not in current:  # während des Haltens anders belegt
+                    del holding[action]
+                    self._call(self._on_release, action)
             held = {key: down for key, down in held.items() if key in current}
             for key in current:
                 action, binding = key
@@ -263,14 +271,21 @@ class ButtonWatcher:
                     down = self._source.is_pressed(binding)
                 was_down = held.get(key, True)  # gerade festgelegt: der Knopf ist oft noch gedrückt
                 held[key] = down
+                if not down and holding.pop(action, None):
+                    self._call(self._on_release, action)
                 if not down or was_down or self._learning.locked() \
-                        or time.monotonic() - last_press.get(action, 0.0) <= REPEAT_S:
+                        or action not in HOLD and time.monotonic() - last_press.get(action, 0.0) <= REPEAT_S:
                     continue
                 last_press[action] = time.monotonic()
-                try:
-                    self._on_press(action)
-                except Exception as exc:  # ein Knopfdruck darf die Beobachtung nie beenden
-                    print(f"\nKnopf: {exc}")
+                if action in HOLD:
+                    holding[action] = binding
+                self._call(self._on_press, action)
+
+    def _call(self, fn: Callable[[str], object], action: str) -> None:
+        try:
+            fn(action)
+        except Exception as exc:  # ein Knopfdruck darf die Beobachtung nie beenden
+            print(f"\nKnopf: {exc}")
 
     def press(self, action: str) -> object:
         """Auslösen wie mit dem Knopf, z. B. für eine Taste im Dashboard."""
@@ -310,12 +325,13 @@ def make_input() -> WindowsInput | LinuxInput:
     return WindowsInput() if sys.platform == "win32" else LinuxInput()
 
 
-def make_watcher(bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object]) -> ButtonWatcher | None:
+def make_watcher(bindings: Callable[[], dict[str, str]], on_press: Callable[[str], object],
+                 on_release: Callable[[str], object] = lambda action: None) -> ButtonWatcher | None:
     """None, wenn Knöpfe hier nicht lesbar sind (weder Windows noch Linux)."""
     if sys.platform != "win32" and not sys.platform.startswith("linux"):
         return None
     try:
-        return ButtonWatcher(bindings, on_press)
+        return ButtonWatcher(bindings, on_press, on_release=on_release)
     except (OSError, AttributeError) as exc:
         print(f"Knöpfe nicht lesbar: {exc}")
         return None

@@ -13,15 +13,16 @@ SAID = {
     "de": {
         "fuel": ["Wie viel Sprit hab ich noch?", "Reicht der Tank noch?", "Komm ich mit dem Benzin hin?", "Wie viele Runden noch mit dem Sprit?", "Muss ich nochmal tanken oder reicht der Sprit?",
                  "Wie ist der Spritstand", "Sag mal, wie lange hält der Sprit denn noch?", "Wie weit komme ich mit dem Tank", "Ist genug Kraftstoff drin?", "Muss ich noch tanken?"],
-        "position": ["Auf welchem Platz bin ich?", "Welche Position hab ich gerade?", "Wo liege ich im Rennen?", "Der Wievielte bin ich?", "Wo bin ich gerade?", "Platz?"],
+        "position": ["Auf welchem Platz bin ich?", "Welche Position hab ich gerade?", "Wo liege ich im Rennen?", "Der Wievielte bin ich?", "Wo bin ich gerade?", "Platz?", "Der wie vielte bin ich"],
         "last_lap": ["Wie war die letzte Runde?", "Was war meine Rundenzeit?", "Sag mir die Zeit der letzten Runde", "Wie war die Runde?", "Wie schnell war die letzte Runde?", "Was bin ich für eine Zeit gefahren?"],
-        "time_left": ["Wie lange noch?", "Wie viele Runden noch?", "Wie lange geht das Rennen noch?", "Wie viel Zeit ist noch übrig?", "Wann ist das Rennen zu Ende?", "Wie viele Runden sind es noch?", "Ist das Rennen bald vorbei?"],
-        "ahead": ["Wer ist vor mir?", "Wie groß ist der Abstand nach vorne?", "Wie weit ist der Vordermann weg?", "Was macht der vor mir?"],
+        "time_left": ["Wie lange noch?", "Wie viele Runden noch?", "Wie lange geht das Rennen noch?", "Wie viel Zeit ist noch übrig?", "Wann ist das Rennen zu Ende?", "Wie viele Runden sind es noch?", "Ist das Rennen bald vorbei?", "Wie lang geht das Rennen noch?", "Was kommt noch?"],
+        "clock": ["Uhrzeit", "Wieviel Uhr ist es?", "Wie viel Uhr ist es gerade?", "Wie spät ist es?", "Sag mir mal die Uhrzeit", "Uhr Zeit"],
+        "ahead": ["Wer ist vor mir?", "Wie groß ist der Abstand nach vorne?", "Wie weit ist der Vordermann weg?", "Was macht der vor mir?", "Wie weit zum Nächsten?"],
         "behind": ["Wer ist hinter mir?", "Wie weit ist der hinter mir weg?", "Kommt von hinten jemand?", "Abstand zum Hintermann"],
         "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
-        "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?"],
-        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden"],
-        "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig"],
+        "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
+        "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
+        "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
         "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen"],
     },
     "en": {
@@ -29,6 +30,7 @@ SAID = {
         "position": ["What position am I in?", "Where am I?", "What place am I?"],
         "last_lap": ["How was my last lap?", "What was my lap time?", "Tell me the last lap"],
         "time_left": ["How long to go?", "How many laps left?", "How much time is left?"],
+        "clock": ["What time is it?", "What's the time?", "Tell me the time of day"],
         "ahead": ["Who is ahead of me?", "What's the gap to the car in front?", "How far is the guy ahead?"],
         "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
         "corner": ["Any tip for the next corner?", "What about the next turn?"],
@@ -119,6 +121,9 @@ def test_answers():
     assert eng.answer_last_lap(90.0, 90.0).endswith("Das ist deine Bestzeit.")
     assert [eng.answer_time_left(*x) for x in ((1500, None), (20, None), (900, 5), (900, 1), (None, None))] == [
         "Noch 25 Minuten.", "Noch etwa eine Minute.", "Noch 5 Runden.", "Das ist die letzte Runde.", "Diese Session hat kein festes Ende."]
+    assert [eng.answer_clock(*x) for x in ((14, 5), (9, 0), (1, 30))] == ["Es ist 14 Uhr 5.", "Es ist 9 Uhr.", "Es ist ein Uhr 30."]
+    english = session("en")[0].engineer
+    assert [english.answer_clock(*x) for x in ((14, 5), (1, 0))] == ["It is 14:05.", "It is 1:00."]
     after = {"driver": "Tim Muster", "me": False, "swap": True, "state": "next"}
     plan = {"rows": [after], "next_in": 1200.0}
     assert eng.answer_stint(plan) == "Noch 20 Minuten, dann Fahrerwechsel auf Tim."

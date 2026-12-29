@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
-from myraceengineer.buttons import ACTIONS
+from myraceengineer.buttons import ACTIONS, HOLD
 from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
 from myraceengineer.live import LiveSession, press
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
@@ -173,7 +173,7 @@ class DevTools:
         return {"ok": True}
 
     def button(self, action: str) -> dict:
-        if action not in ACTIONS:
+        if action not in ACTIONS or action in HOLD:
             raise DevError(f"Unbekannter Knopf: {action}")
         text = self.runtime.press_button(action)
         if text is not None:

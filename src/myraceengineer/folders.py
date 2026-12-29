@@ -25,6 +25,11 @@ class Folders:
     garage61: Path  # Zwischenspeicher
     log: Path  # Datei
 
+    @property
+    def speech(self) -> Path:
+        """Sprachmodelle der Spracheingabe."""
+        return self.voices.with_name("speech")
+
     @classmethod
     def beside(cls, settings: Path) -> Folders:
         """Alles zusammen in einem Ordner."""

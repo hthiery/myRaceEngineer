@@ -104,12 +104,12 @@ def test_button_api(tmp_path):
         assert post("next-corner")[0] == 409
         src.after_read = lambda: src.down.add("key:120")
         status, view = post("button/learn")
-        assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": "", "quiet": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "F9", "ahead": "", "behind": "", "quiet": "", "talk": ""}
         assert store.get()["engineer"]["ask_button"] == "key:120"
         src.down.clear()
         src.after_read = lambda: src.down.add("key:120")  # derselbe Knopf wandert zur neuen Ansage
         status, view = post("button/learn", b'{"action": "ahead"}')
-        assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": "", "quiet": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "", "ahead": "F9", "behind": "", "quiet": "", "talk": ""}
         assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
         assert post("button", b'{"action": "ahead"}')[0] == 409  # keine Session
         watcher._on_press = lambda action: f"Ansage {action}"
@@ -135,5 +135,27 @@ def test_each_button_triggers_its_own_callout():
         assert _until(lambda: presses == ["ahead", "behind"])
         time.sleep(0.1)
         assert presses == ["ahead", "behind"]
+    finally:
+        watcher.stop()
+
+
+def test_talk_button_counts_while_it_is_held():
+    src, seen, bound = FakeInput(), [], {"talk": WHEEL, "quiet": "key:120"}
+    watcher = ButtonWatcher(lambda: dict(bound), lambda a: seen.append(f"+{a}"), src, on_release=lambda a: seen.append(f"-{a}"))
+    watcher.start()
+    try:
+        time.sleep(0.1)
+        for n in (1, 2):  # auch schnell hintereinander
+            src.down.add(WHEEL)
+            assert _until(lambda n=n: seen == ["+talk", "-talk"] * (n - 1) + ["+talk"])
+            src.down.discard(WHEEL)
+            assert _until(lambda n=n: seen == ["+talk", "-talk"] * n)
+        src.down |= {WHEEL, "key:120"}
+        assert _until(lambda: {"+quiet"} < set(seen) and len(seen) == 6)
+        bound["talk"] = ""  # beim Halten entfernt
+        assert _until(lambda: seen[-1] == "-talk")
+        src.down.clear()
+        time.sleep(0.1)
+        assert seen.count("-talk") == 3 and "-quiet" not in seen
     finally:
         watcher.stop()

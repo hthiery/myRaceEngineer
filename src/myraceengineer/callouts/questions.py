@@ -1,10 +1,10 @@
-"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
+"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
 
 from __future__ import annotations
 
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
 from myraceengineer.discord import sayable_name
-from myraceengineer.phrases import num, speak_amount, speak_lap_time
+from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time
 
 
 class QuestionCallouts(Announcer):
@@ -52,6 +52,9 @@ class QuestionCallouts(Announcer):
             return self.reply("ans_no_end")
         minutes = round(seconds / 60)
         return self._answer(t["ans_minutes_1"] if minutes <= 1 else t["ans_minutes"].format(n=minutes))
+
+    def answer_clock(self, hour: int, minute: int) -> str:
+        return self._answer(speak_clock(hour, minute, self.lang))
 
     def answer_stint(self, plan: dict | None) -> str:
         """plan: Anzeige des Stintplans, siehe StintWatcher.view."""

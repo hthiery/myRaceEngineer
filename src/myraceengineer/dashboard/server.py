@@ -22,6 +22,7 @@ from myraceengineer.dashboard.api import ApiError
 from myraceengineer.demo import DemoRunner
 from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.listening import Listener
 from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.updates import Updates
@@ -63,6 +64,7 @@ class DashboardServer:
         discord: DiscordLink | None = None,
         team: TeamLink | None = None,
         updates: Updates | None = None,
+        listener: Listener | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -71,6 +73,7 @@ class DashboardServer:
         self._stopping = threading.Event()
         self.settings = settings
         self.updates = updates
+        self.listener = listener
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61
         self.voices = voices

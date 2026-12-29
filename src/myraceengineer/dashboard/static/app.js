@@ -1159,6 +1159,7 @@ function showLive(s) {
   live.last = s;
   renderSides(s.connected && !s.waiting ? s.side : null);
   renderOnAir(s.on_air);
+  renderTalk(s.listen);
   renderQuiet(s);
   if (joined) loadRivals();
   if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
@@ -1208,6 +1209,7 @@ async function checkQuiet() {
   const s = await getJSON("/api/live", { signal: AbortSignal.timeout(4000) }).catch(() => null);
   renderQuiet(s);
   if (!live.stream) renderOnAir(s?.on_air);
+  if (!live.stream) renderTalk(s?.listen);
 }
 /** Klick auf „Funk“: Funkcheck mit der eingestellten Stimme. Solange etwas zu hören ist, zählt der Klick nicht. */
 let radioCheckAt = 0;
@@ -1231,6 +1233,7 @@ function renderFast() {
   const s = live.last;
   renderSides(s?.connected && !s.waiting ? s.side : null);
   renderOnAir(s?.on_air);
+  renderTalk(s?.listen);
   if (!s?.connected || s.waiting) return;
   const flag = (s.alerts ?? []).findIndex((a) => a.kind.startsWith("flag_") && a.metres != null);
   if (flag >= 0 && s.flag_metres != null) document.getElementById("live-warning").children[flag].lastElementChild.textContent = fmtMetres(s.flag_metres);
@@ -1851,6 +1854,7 @@ function showSettingsTab(name, focus = false) {
   const inside = SUB_TABS[tabName(tab)];
   if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tabName(inside ? selectedTab(inside) : tab)}`);
   if (inside === integrationTabs) loadIracing();
+  if (tabName(tab) === "buttons") pollTalk(true);
   if (focus) (wanted || tab).focus();
 }
 for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
@@ -1929,6 +1933,9 @@ function fillSettings() {
     } else field(`alerts.${key}`).value = value;
   }
   fillDisplay();
+  document.getElementById("set-talk").hidden = !st.listen;  // ältere Anwendung
+  field("listen.enabled").checked = !!st.listen?.enabled;
+  if (st.listen && field("listen.microphone").options.length) field("listen.microphone").value = st.listen.microphone;
   for (const section of OPTION_SECTIONS) {
     for (const [key, value] of Object.entries(st[section] ?? {})) {
       const input = field(`${section}.${key}`);
@@ -2703,7 +2710,7 @@ function changedDisplay() {
 }
 
 function collectSettings() {
-  const newer = !!settingsUI.data.settings.callouts;
+  const newer = !!settingsUI.data.settings.callouts, { listen } = settingsUI.data.settings;
   const chosen = Object.fromEntries(["training", "qualifying", "race", "coaching"].map((mode) =>
     [mode, [...form.querySelectorAll(`input[name="callouts.${mode}"]:checked`)].map((cb) => cb.value)]));
   const payload = {
@@ -2746,6 +2753,7 @@ function collectSettings() {
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
         : typeof old === "boolean" ? form.querySelector(`input[name="alerts.race"][value="${key}"]`).checked
           : Number(field(`alerts.${key}`).value)])) } : {}),
+    ...(listen ? { listen: { enabled: field("listen.enabled").checked, microphone: field("listen.microphone").options.length ? field("listen.microphone").value : listen.microphone } } : {}),
     ...Object.fromEntries(OPTION_SECTIONS.filter((x) => x in settingsUI.data.settings).map((section) => [section,
       Object.fromEntries(Object.keys(settingsUI.data.settings[section]).map((key) => {
         const input = field(`${section}.${key}`);
@@ -3227,8 +3235,8 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
     box.textContent = String(err.message || err);
   }
 });
-const BUTTON_ROWS = [...document.querySelectorAll("#set-ask [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button" };
+const BUTTON_ROWS = [...document.querySelectorAll("#set-panel-buttons [data-button]")];
+const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", talk: "talk_button" };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {
@@ -3238,7 +3246,9 @@ function renderButtons() {
     const action = row.dataset.button;
     row.hidden = !(action in labels); // ältere App läuft noch: nur der Kurven-Knopf
     row.querySelector("b").textContent = labels[action] || t("ask.none");
-    row.querySelector("[data-clear]").hidden = !labels[action];
+    const clear = row.querySelector("[data-clear]");
+    clear.hidden = !labels[action];
+    clear.setAttribute("aria-label", `${t("ask.clear")}: ${row.querySelector(".field-label").textContent}`);
   }
 }
 
@@ -3254,7 +3264,7 @@ const keyUI = { actions: {}, learning: false }; // actions: "key:120" -> Abfrage
 
 function useKeys(data) {
   keyUI.actions = data?.button_keys === false
-    ? Object.fromEntries(Object.entries(BUTTON_SETTINGS).map(([action, key]) => [data.settings.engineer[key], action])
+    ? Object.fromEntries(Object.entries(BUTTON_SETTINGS).map(([action, key]) => [data.settings.engineer[key] ?? "", action])
       .filter(([binding]) => binding.startsWith("key:"))) : {};
 }
 
@@ -3266,10 +3276,94 @@ document.addEventListener("keydown", (e) => {
   if (!action || keyUI.learning || typing) return;
   e.preventDefault();
   if (e.repeat) return;
+  if (action === "talk") {
+    startTalk();
+    return;
+  }
   sendJSON("/api/button", "POST", { action }).catch((err) => {
     document.getElementById("set-ask-hint").textContent = `${err.message || err}.`;
   });
 });
+
+document.addEventListener("keyup", (e) => { if (`key:${KEY_CODES[e.code]}` === talk.key) stopTalk(); });
+
+// Spracheingabe: Sprechtaste im Dashboard, Anzeige in der Kopfzeile, Karte in den Einstellungen
+const TALK_SHOWN_MS = 5000;
+const talk = { key: null, down: false, id: undefined, until: 0, timer: 0, poll: 0, sending: Promise.resolve() };
+
+/** Der Reihe nach senden: Das Loslassen darf das Drücken nicht überholen. */
+function sendTalk(action) {
+  talk.sending = talk.sending.then(() => sendJSON("/api/listen", "POST", { action })).then(renderTalkStatus)
+    .catch((err) => console.warn("Spracheingabe:", err));
+}
+function startTalk() {
+  if (talk.down) return;
+  talk.down = true;
+  talk.key = Object.keys(keyUI.actions).find((k) => keyUI.actions[k] === "talk") ?? null;
+  sendTalk("press");
+}
+function stopTalk() {
+  if (!talk.down) return;
+  talk.down = false;
+  sendTalk("release");
+}
+window.addEventListener("blur", stopTalk); // das Loslassen käme sonst nicht mehr an
+
+const talkText = (h) => h.kind === "silent" ? t("talk.silent") : h.text ? (getLang() === "de" ? `„${h.text}“` : `“${h.text}”`) : t("talk.unknown");
+
+/** Kopfzeile: "Hört zu", danach ein paar Sekunden, was gehört wurde. */
+function renderTalk(s) {
+  const box = document.getElementById("talk-now"), id = s?.heard?.id ?? 0;
+  if (talk.id !== undefined && id !== talk.id && id) {
+    talk.until = Date.now() + TALK_SHOWN_MS;
+    clearTimeout(talk.timer);
+    talk.timer = setTimeout(() => { box.hidden = true; }, TALK_SHOWN_MS);
+  }
+  talk.id = id;
+  const busy = s?.state === "listening" ? t("talk.listening") : s?.state === "thinking" ? t("talk.thinking") : "";
+  const text = busy || (s?.heard && Date.now() < talk.until ? talkText(s.heard) : "");
+  box.hidden = !text;
+  if (text && box.lastElementChild.textContent !== text) box.lastElementChild.textContent = text;
+}
+
+/** Karte in den Einstellungen. */
+function renderTalkStatus(s) {
+  renderTalk(s.state === "off" ? null : s);
+  document.getElementById("talk-model").hidden = s.model;
+  const button = document.getElementById("talk-download"), progress = document.getElementById("talk-progress");
+  button.textContent = t("talk.download").replace("{mb}", s.size_mb);
+  button.disabled = s.progress != null;
+  progress.hidden = s.progress == null;
+  progress.value = s.progress ?? 0;
+  const error = s.download_error || s.error;
+  setText("talk-state", error ? `${error}.` : t(`talk.state_${!s.package ? "no_package" : !s.model ? "no_model" : s.state}`));
+  document.getElementById("talk-try").disabled = ["off", "no_package", "no_model", "starting"].includes(s.state);
+  const h = s.heard, meant = h?.intents?.map((i) => t(`talk.i_${i}`)).join(` ${t("talk.or")} `);
+  setText("talk-heard", !h ? "" : h.kind === "silent" || !h.text ? talkText(h) : `${talkText(h)} → ${meant || t("talk.unknown")}${h.answer ? `: ${h.answer}` : ""}`);
+}
+
+/** Läuft nur, solange die Karte zu sehen ist. */
+async function pollTalk(first = false) {
+  clearTimeout(talk.poll);
+  const card = document.getElementById("set-talk");
+  if (card.hidden || !card.offsetParent) return;
+  const s = await getJSON(`/api/listen${first ? "?microphones=1" : ""}`).catch(() => null);
+  if (s) renderTalkStatus(s);
+  if (s?.microphones) fillMicrophones(s.microphones);
+  clearTimeout(talk.poll);
+  talk.poll = setTimeout(pollTalk, s && ["listening", "thinking", "starting"].includes(s.state) || s?.progress != null ? 250 : 1000);
+}
+
+function fillMicrophones(found) {
+  const select = field("listen.microphone"), chosen = select.options.length ? select.value : settingsUI.data.settings.listen.microphone;
+  const list = found.some((m) => m.id === chosen) || !chosen ? found : [...found, { id: chosen, label: `${chosen} (${t("talk.micGone")})` }];
+  select.replaceChildren(el("option", { value: "", text: t("talk.micDefault") }), ...list.map((m) => el("option", { value: m.id, text: m.label })));
+  select.value = chosen;
+}
+
+document.getElementById("talk-download").addEventListener("click", () => sendTalk("download"));
+document.getElementById("talk-try").addEventListener("pointerdown", (e) => { e.preventDefault(); startTalk(); });
+for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, () => { if (!talk.key) stopTalk(); });
 
 /** Wartet auf eine erlaubte Taste; null nach Ablauf der Zeit oder stop(). */
 function waitForKey(ms) {

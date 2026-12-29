@@ -21,6 +21,7 @@ MAX_GAP = 2
 GAP_QUALITY = 0.95
 ANSWER_S = 12.0  # so lange gilt eine Rückfrage
 
+# "mein stimmt" und "vielte": So hört Vosk "mein Stint" und "wievielte", die beide in seinem Wortschatz fehlen.
 # Absicht -> Hinweise (Gewicht, Wendungen). Von einem Hinweis zählt die beste Wendung.
 # 2 = das Thema selbst, 1 = eindeutige Wendung, darunter nur ein Anhaltspunkt; 3 = geht dem Thema vor.
 Hints = tuple[tuple[float, tuple[str, ...]], ...]
@@ -29,24 +30,26 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
                  (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken")),
                  (0.3, ("reicht", "reichen", "liter", "wie weit", "verbrauch", "leer", "komme ich", "komm ich"))),
-        "position": ((2, ("platz", "position", "platzierung", "rang", "der wievielte", "die wievielte", "wievielter bin")),
+        "position": ((2, ("platz", "position", "platzierung", "rang", "der wievielte", "die wievielte", "wievielter bin", "vielte bin")),
                      (1, ("wo bin ich", "wo liege ich", "wo stehe ich", "wo lieg ich", "wo steh ich", "wie liege ich", "wie stehe ich"))),
         "last_lap": ((2, ("letzte runde", "letzten runde", "rundenzeit", "letzte zeit", "vorige runde")),
                      (1, ("war die runde", "war meine runde", "meine zeit", "gute runde", "wie schnell war ich", "zeit gefahren", "das eine runde")),
                      (0.6, ("wie schnell", "wie gut war")), (0.2, ("runde", "zeit", "war"))),
         "time_left": ((1, ("wie lange noch", "wie lang noch", "restzeit", "restliche zeit", "runden noch", "noch runden", "ende des rennens", "zu ende", "zeit noch",
-                           "noch zeit", "minuten noch", "noch minuten", "bis zum ende", "bis zum ziel", "bis ins ziel", "wie lange geht", "wie lange dauert", "wann ist schluss", "wann ist ende", "rennen vorbei")),
+                           "noch zeit", "minuten noch", "noch minuten", "bis zum ende", "bis zum ziel", "bis ins ziel", "wie lange geht", "wie lang geht", "wie lange dauert", "wie lang dauert", "was kommt noch", "wann ist schluss", "wann ist ende", "rennen vorbei")),
                       (0.3, ("noch", "übrig", "wie lange"))),
-        "ahead": ((2, ("vor mir", "vordermann", "vorne", "vorn", "voraus", "vor uns")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
+        "clock": ((1, ("uhrzeit", "uhr", "wie spät")),),  # nur 1: "Um wie viel Uhr ist Fahrerwechsel?" fragt nach dem Stint
+        "ahead": ((2, ("vor mir", "vordermann", "vorne", "vorn", "voraus", "vor uns")), (1.2, ("weit zum nächsten", "abstand zum nächsten")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
         "behind": ((2, ("hinter mir", "hintermann", "hinten", "hinter uns", "verfolger")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
         "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
         "stint": ((2, ("stint", "stintplan", "fahrerwechsel", "bin ich dran", "ich dran", "löst mich ab", "ablösung", "nächste fahrer", "nächster fahrer",
-                       "wer fährt als nächstes", "wer fährt danach", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
+                       "wer fährt als nächstes", "wer fährt danach", "mein stimmt", "meinem stimmt", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
         "quiet_on": ((2, ("funkstille", "ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
                           "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),),
         "quiet_off": ((3, ("wieder reden", "wieder sprechen", "wieder ansagen", "rede wieder", "red wieder", "sprich wieder", "melde dich wieder", "darfst wieder",
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
-                           "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),),
+                           "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
+                      (1, ("kannst reden", "darfst reden", "kannst sprechen", "darfst sprechen"))),
         "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
     },
     "en": {
@@ -57,6 +60,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                      (0.6, ("how fast", "how quick")), (0.2, ("lap", "time", "was"))),
         "time_left": ((1, ("how long", "time left", "laps left", "time remaining", "laps remaining", "laps to go", "time to go", "many laps", "much time",
                            "much longer", "race over", "until the end", "to the end", "to the finish")), (0.3, ("left", "remaining", "still"))),
+        "clock": ((1, ("what time is it", "what is the time", "what's the time", "time of day", "o'clock", "clock")),),
         "ahead": ((2, ("ahead", "in front", "front of me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
         "behind": ((2, ("behind", "chasing me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
         "corner": ((2, ("corner", "turn", "chicane", "braking point", "hairpin")), (0.3, ("next", "tip", "brake"))),
@@ -73,6 +77,24 @@ FILLERS = {"de": frozenset(("mal", "nochmal", "denn", "eigentlich", "doch", "jet
            "en": frozenset(("just", "now", "currently", "uh", "um", "please"))}
 YES = {"de": ("ja", "jawohl", "genau", "richtig", "stimmt", "jo", "jep", "korrekt", "bitte"), "en": ("yes", "yeah", "yep", "correct", "right", "exactly", "please")}
 NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen"), "en": ("no", "nope", "wrong", "never", "forget", "cancel")}
+
+# Für die Spracherkennung: häufige Wörter rund um die Fragen. Ohne sie presst sie Fremdes in die Wörter, die etwas auslösen.
+COMMON = {
+    "de": ("ich du er sie es wir der die das den dem des da ein eine einen einer mein meine meinem mir mich dir ist sind war hab habe haben hat bin wird wie was wer wo wann wohin "
+           "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
+           "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos idiot essen "
+           "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
+           "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt"),
+    "en": ("i you he she it we they the a an my me your is are was were have has had do does did am be will can could may should how what who where when why which much many more left "
+           "still until to for with of in on at and or but give tell say please thanks not no any some already soon big far away fast good here there new next last race lap laps car cars "
+           "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop"),
+}
+
+
+def vocabulary(lang: str) -> list[str]:
+    """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
+    known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
+    return sorted(known | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
 @dataclass(frozen=True)

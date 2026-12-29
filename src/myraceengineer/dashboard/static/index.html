@@ -21,6 +21,7 @@
       <button type="button" id="quiet-now" class="quiet-now" data-i18n-title="live.quietEnd" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg><span data-i18n="live.quiet"></span></button>
       <button type="button" id="on-air" class="on-air" data-i18n-title="live.onAirTest"><i></i><i></i><i></i><i></i><i></i><span data-i18n="live.onAir"></span></button>
       <div id="voice-off" class="voice-off" data-i18n-title="live.voiceOffHint" role="img" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-mic-off"></use></svg><span data-i18n="live.voiceOff"></span></div>
+      <div id="talk-now" class="talk-now" role="status" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg><span></span></div>
     </div>
     <div id="mode-switch" class="segmented" role="group" data-i18n-title="mode.title" hidden>
       <span id="mode-label" class="sr-only" data-i18n="mode.label"></span>
@@ -958,34 +959,62 @@
           </div>
         </fieldset>
 
-        <fieldset class="card" role="tabpanel" id="set-panel-buttons" aria-labelledby="set-tab-buttons" data-settings-panel="buttons">
-          <legend><h2 data-i18n="set.tabButtons"></h2></legend>
+        <fieldset role="tabpanel" id="set-panel-buttons" aria-labelledby="set-tab-buttons" data-settings-panel="buttons">
+          <div class="set-cols">
+          <section class="card set-col">
+          <h2 data-i18n="set.tabButtons"></h2>
           <div class="field-group" id="set-ask">
             <div class="button-row" data-button="corner">
               <span class="field-label" data-i18n="ask.button"></span>
               <b></b>
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
-              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
             <div class="button-row" data-button="ahead">
               <span class="field-label" data-i18n="ask.buttonAhead"></span>
               <b></b>
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
-              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
             <div class="button-row" data-button="behind">
               <span class="field-label" data-i18n="ask.buttonBehind"></span>
               <b></b>
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
-              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
             <div class="button-row" data-button="quiet">
               <span class="field-label" data-i18n="ask.buttonQuiet"></span>
               <b></b>
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
-              <button type="button" class="btn btn-quiet" data-clear data-i18n="ask.clear"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
             <span class="muted small" id="set-ask-hint" role="status"></span>
+          </div>
+          </section>
+          <section class="card set-col" id="set-talk">
+          <h2 data-i18n="talk.title"></h2>
+          <p class="muted small" data-i18n="talk.intro"></p>
+          <div class="field-group">
+            <label class="check"><input type="checkbox" name="listen.enabled"> <span data-i18n="talk.enabled"></span></label>
+            <label class="talk-mic"><span class="field-label" data-i18n="talk.microphone"></span><select name="listen.microphone"></select></label>
+            <div class="button-row" data-button="talk">
+              <span class="field-label" data-i18n="talk.button"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
+          </div>
+          <div class="talk-model" id="talk-model">
+            <button type="button" class="btn" id="talk-download"></button>
+            <progress id="talk-progress" max="1" hidden></progress>
+            <span class="muted small" data-i18n="talk.modelHint"></span>
+          </div>
+          <p id="talk-state" role="status"></p>
+          <div class="talk-try">
+            <button type="button" class="btn" id="talk-try" data-i18n="talk.try"></button>
+            <span id="talk-heard"></span>
+          </div>
+          </section>
           </div>
         </fieldset>
 

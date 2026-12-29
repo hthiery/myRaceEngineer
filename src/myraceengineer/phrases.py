@@ -244,6 +244,7 @@ TEXT = {
         "it_position": "deinen Platz",
         "it_last_lap": "deine letzte Runde",
         "it_time_left": "die Restzeit",
+        "it_clock": "die Uhrzeit",
         "it_ahead": "den Vordermann",
         "it_behind": "den Hintermann",
         "it_corner": "die nächste Kurve",
@@ -262,6 +263,9 @@ TEXT = {
         "ans_laps_1": "Das ist die letzte Runde.",
         "ans_minutes": "Noch {n} Minuten.",
         "ans_minutes_1": "Noch etwa eine Minute.",
+        "ans_clock": "Es ist {h} Uhr {m}.",
+        "ans_clock_full": "Es ist {h} Uhr.",
+        "ans_clock_one": "ein",
         "ans_no_end": "Diese Session hat kein festes Ende.",
         "ans_no_stint": "Gerade läuft kein Stintplan.",
         "ans_last_stint": "Es kommt kein Wechsel mehr.",
@@ -562,6 +566,7 @@ TEXT = {
         "it_position": "your position",
         "it_last_lap": "your last lap",
         "it_time_left": "the time left",
+        "it_clock": "the time of day",
         "it_ahead": "the car ahead",
         "it_behind": "the car behind",
         "it_corner": "the next corner",
@@ -580,6 +585,9 @@ TEXT = {
         "ans_laps_1": "This is the last lap.",
         "ans_minutes": "{n} minutes to go.",
         "ans_minutes_1": "About one minute to go.",
+        "ans_clock": "It is {h}:{mm}.",
+        "ans_clock_full": "It is {h}:00.",
+        "ans_clock_one": "1",
         "ans_no_end": "This session has no fixed end.",
         "ans_no_stint": "There is no stint plan running.",
         "ans_last_stint": "There are no more changes.",
@@ -790,6 +798,12 @@ def speak_amount(seconds: float, lang: str) -> str:
     if tenths == 10:
         return t["second_1"]
     return t["seconds"].format(s=num(s, 0 if tenths % 10 == 0 else 1, lang))
+
+
+def speak_clock(hour: int, minute: int, lang: str) -> str:
+    """Uhrzeit als Antwort: 'Es ist 14 Uhr 5.' / 'It is 14:05.'."""
+    t = TEXT[lang]
+    return (t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}")
 
 
 def speak_lap_time(seconds: float, lang: str) -> str:
