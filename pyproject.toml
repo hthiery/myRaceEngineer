@@ -11,13 +11,14 @@ requires-python = ">=3.11"
 dependencies = [
     "pyirsdk>=1.3",
     "paho-mqtt>=2.1,<3",  # EPL-2.0 oder BSD; Renndaten im Team teilen
+    # Apache 2.0; Spracheingabe. Nur dort, wo es fertige Pakete gibt: Sonst ließe sich die App gar nicht installieren
+    "vosk>=0.3.45; (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64' or platform_machine == 'armv7l'))",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-xdist>=3", "pytest-cov>=6", "ruff>=0.17,<0.18", "mypy>=2.5,<2.6"]
 browser = ["playwright>=1.60"]  # Apache 2.0; nur für tests/test_browser.py, braucht dazu Chrome
 voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für die App
-listen = ["vosk>=0.3.45"]  # Apache 2.0; Spracheingabe, nicht nötig für die App
 
 [project.scripts]
 mre = "myraceengineer.cli:main"

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks callouts (German/English) and serves a browser dashboard. The only required runtime dependencies are `pyirsdk` and `paho-mqtt` (team connection); the web server is Python's stdlib and the front end is plain JS without a build step.
+myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks callouts (German/English) and serves a browser dashboard. The only required runtime dependencies are `pyirsdk`, `paho-mqtt` (team connection) and `vosk` (voice input, only on platforms with a ready-made package); the web server is Python's stdlib and the front end is plain JS without a build step.
 
 ## Commands
 
