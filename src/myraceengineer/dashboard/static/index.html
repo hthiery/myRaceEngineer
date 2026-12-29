@@ -415,6 +415,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-about" aria-controls="set-panel-about" data-settings-tab="about"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span data-i18n="set.tabAbout"></span></button>
           </div>
         </div>
 
@@ -1302,6 +1303,16 @@
           <p hidden><span data-i18n="set.developerOpen"></span> <a id="set-dev-link" class="link" target="_blank" rel="noopener noreferrer"></a></p>
         </fieldset>
 
+        <fieldset class="card" role="tabpanel" id="set-panel-about" aria-labelledby="set-tab-about" data-settings-panel="about">
+          <legend><h2 data-i18n="set.tabAbout"></h2></legend>
+          <p><b id="about-name"></b> <span id="about-copyright"></span> · <span data-i18n="about.own"></span> <button type="button" class="link" id="about-own"></button></p>
+          <h3 data-i18n="about.parts"></h3>
+          <ul class="about-parts" id="about-parts"></ul>
+          <h3 data-i18n="about.optional"></h3>
+          <ul class="about-parts" id="about-optional"></ul>
+          <p class="small muted" data-i18n="about.marks"></p>
+        </fieldset>
+
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" data-i18n="set.save"></button>
           <span id="set-message" class="muted" role="status"></span>
@@ -1313,6 +1324,12 @@
   </main>
 
   <div id="tooltip" class="tooltip" hidden></div>
+  <dialog id="about-box" class="confirm-box about-box" aria-labelledby="about-title">
+    <h2 id="about-title"></h2>
+    <p><span id="about-holder"></span> · <a id="about-link" class="link" target="_blank" rel="noopener noreferrer"></a></p>
+    <pre id="about-text" tabindex="0"></pre>
+    <div class="form-actions"><button type="button" class="btn" id="about-close" data-i18n="talk.close" autofocus></button></div>
+  </dialog>
   <dialog id="confirm-box" class="confirm-box" aria-labelledby="confirm-title" aria-describedby="confirm-text">
     <h2 id="confirm-title"></h2>
     <p id="confirm-text" class="muted"></p>
