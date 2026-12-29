@@ -24,7 +24,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
-from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_start
+from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.persontest import PersonTest
@@ -246,7 +246,7 @@ class Runtime:
                 if voice["enabled"]:
                     self.voice_test(answer)
             if not trial and heard.kind == "sure" and heard.intents[0] in SMALL_TALK:
-                answer = TEXT[voice["lang"]][f"ans_{heard.intents[0]}"]
+                answer = speak_small_talk(heard.intents[0], voice["engineer_name"], voice["lang"])
                 if voice["enabled"]:
                     self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}

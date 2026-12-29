@@ -79,6 +79,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         varied: bool | None = None,
         mode: str | None = None,
         driver: str | None = None,
+        engineer_name: str | None = None,
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
         gear_feedback: bool | None = None,
@@ -132,6 +133,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self.contact_texts = list(contact_texts)
         if driver is not None:
             self.driver = driver
+        if engineer_name is not None:
+            self.name = engineer_name
         if speaker is not None:
             self.speaker = speaker
 

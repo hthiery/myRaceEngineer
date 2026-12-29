@@ -28,6 +28,7 @@ SAID = {
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
         "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?"],
+        "name": ["Wie heißt du?", "wie heisst du", "Wie ist dein Name?", "Wer bist du?", "Wie heißt du eigentlich?"],
         "food": ["Was hast du gegessen?", "Was hast du heute gegessen?"],
         "everything": ["Was ist die Antwort auf alles?", "Antwort auf alles"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
@@ -49,6 +50,7 @@ SAID = {
         "repeat": ["Say again", "Can you repeat that?", "What did you say?"],
         "incidents": ["How many incidents do we have?", "How many x do I have?"],
         "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?", "How are the track conditions?"],
+        "name": ["What is your name?", "Who are you?"],
         "food": ["What did you eat?"],
         "everything": ["What is the answer to everything?"],
         "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
@@ -252,3 +254,12 @@ def test_small_talk():
     assert live.on_spoken("Was hast du gegessen?")[1] == "Currywurst mit Pommes, aber ist jetzt irrelevant."
     assert live.on_spoken("Was ist die Antwort auf alles?")[1] == "42"
     assert understand("Was hast du gesagt?", "de").intents == ("repeat",)
+
+
+def test_engineer_says_his_configured_name():
+    live, _ = session()
+    assert live.on_spoken("Wie heißt du?")[1] == "Ich bin Thorsten."
+    live.engineer.configure(engineer_name="Anna-Lena")
+    assert live.on_spoken("Wie heißt du?")[1] == "Ich bin Anna-Lena."
+    live.engineer.configure(engineer_name="")
+    assert live.on_spoken("Wie heißt du?")[1] == "Ich bin dein Renningenieur."

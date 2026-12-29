@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from myraceengineer.phrases import TEXT, Phrases
+from myraceengineer.settings import DEFAULTS
 from myraceengineer.voice.speaker import Speaker
 
 # Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
@@ -62,6 +63,7 @@ class Announcer:
         self.callouts = frozenset(callouts)
         self.track_length_m = track_length_m
         self.driver = ""  # Name für die Anrede
+        self.name = str(DEFAULTS["voice"]["engineer_name"])  # so heißt er selbst
         self.mode = "training"
         self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
         self.history: deque[dict] = deque(maxlen=history)

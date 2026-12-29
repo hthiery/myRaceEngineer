@@ -1916,6 +1916,8 @@ function fillSettings() {
   fillVoiceOptions(st.voice.name);
   field("voice.rate").value = st.voice.rate;
   field("voice.volume").value = st.voice.volume;
+  field("voice.engineer_name").value = st.voice.engineer_name ?? "";
+  field("voice.engineer_name").closest("label").hidden = !("engineer_name" in st.voice);
   field("voice.driver").value = st.voice.driver || "";
   document.getElementById("set-profile").querySelectorAll("[name^=profile]").forEach((input) => { input.disabled = !st.profile; });
   field("profile.name").value = st.profile?.name || "";
@@ -2728,6 +2730,7 @@ function collectSettings() {
       ...("varied" in settingsUI.data.settings.voice
         ? { varied: field("voice.varied").checked, radio: field("voice.radio").checked } : {}),
       ...("driver" in settingsUI.data.settings.voice ? { driver: field("voice.driver").value.trim() } : {}),
+      ...("engineer_name" in settingsUI.data.settings.voice ? { engineer_name: field("voice.engineer_name").value.trim() } : {}),
       ...(newer ? {} : { callouts: chosen.training }),
     },
     ...(newer ? { callouts: chosen } : { mode: { race_callouts: chosen.race, coaching_callouts: chosen.coaching,

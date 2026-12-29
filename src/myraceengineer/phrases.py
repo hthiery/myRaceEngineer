@@ -254,6 +254,7 @@ TEXT = {
         "it_repeat": "die letzte Ansage noch einmal",
         "it_incidents": "deine Incidents",
         "it_weather": "das Wetter",
+        "it_name": "meinen Namen",
         "it_food": "mein Essen",
         "it_everything": "die Antwort auf alles",
         "it_quiet_on": "Funkstille",
@@ -289,6 +290,8 @@ TEXT = {
         "ans_incidents": "{n} {word}.",
         "ans_incidents_limit": "Noch {left} bis zur nächsten Strafe.",
         "ans_incidents_dq": "Noch {left} bis zur Disqualifikation.",
+        "ans_name": "Ich bin {name}.",
+        "ans_no_name": "Ich bin dein Renningenieur.",
         "ans_food": "Currywurst mit Pommes, aber ist jetzt irrelevant.",
         "ans_everything": "42",
         "ans_no_rain": "Es regnet nicht.",
@@ -604,6 +607,7 @@ TEXT = {
         "it_repeat": "the last message again",
         "it_incidents": "your incidents",
         "it_weather": "the weather",
+        "it_name": "my name",
         "it_food": "my lunch",
         "it_everything": "the answer to everything",
         "it_quiet_on": "radio silence",
@@ -639,6 +643,8 @@ TEXT = {
         "ans_incidents": "{n} {word}.",
         "ans_incidents_limit": "{left} more until the next penalty.",
         "ans_incidents_dq": "{left} more until disqualification.",
+        "ans_name": "I am {name}.",
+        "ans_no_name": "I am your race engineer.",
         "ans_food": "Currywurst with fries, but that is irrelevant right now.",
         "ans_everything": "42",
         "ans_no_rain": "It is not raining.",
@@ -860,6 +866,11 @@ def speak_clock(hour: int, minute: int, lang: str) -> str:
     """Uhrzeit als Antwort: 'Es ist 14 Uhr 5.' / 'It is 14:05.'."""
     t = TEXT[lang]
     return (t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}")
+
+
+def speak_small_talk(intent: str, name: str, lang: str) -> str:
+    """Feste Antwort auf eine Frage aus understanding.SMALL_TALK; name: so heißt der Renningenieur."""
+    return TEXT[lang]["ans_no_name" if intent == "name" and not name else f"ans_{intent}"].format(name=name)
 
 
 def speak_start(at: tuple[int, int] | None, lang: str) -> str:

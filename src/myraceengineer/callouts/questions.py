@@ -7,7 +7,7 @@ import math
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
 from myraceengineer.discord import sayable_name
 from myraceengineer.briefing import STATE_GET_IN_CAR, STATE_RACING, is_race
-from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time, speak_start
+from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time, speak_small_talk, speak_start
 
 
 class QuestionCallouts(Announcer):
@@ -79,6 +79,9 @@ class QuestionCallouts(Announcer):
             return self.reply("ans_no_end")
         minutes = round(seconds / 60)
         return self._answer(t["ans_minutes_1"] if minutes <= 1 else t["ans_minutes"].format(n=minutes))
+
+    def answer_small_talk(self, intent: str) -> str:
+        return self._answer(speak_small_talk(intent, self.name, self.lang))
 
     def answer_start(self, raw: dict | None, planned: tuple[int, int] | None) -> str:
         """raw wie von briefing_info(); planned: Uhrzeit aus dem Stintplan, falls er für dieses Rennen gilt."""
