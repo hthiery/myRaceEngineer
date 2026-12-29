@@ -713,13 +713,14 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>Die <b>Einstellungen</b> (Zahnrad oben rechts im Dashboard) bündeln alles, was sich während der Fahrt ändern lässt.
           Läuft <code>mre live --dashboard</code>, wirkt <b>Speichern</b> sofort in der laufenden Session; sonst beim nächsten Start. <b>Speichern</b> gilt für alle Reiter zugleich. Erklärungen zu einer Kachel erscheinen, wenn du auf das „i“ neben der Überschrift zeigst. <b>Zurück</b> führt auf die Seite, von der aus du die Einstellungen geöffnet hast; was nicht gespeichert ist, geht dabei verloren.</p>
         <ul>
-          <li><b>Profil &amp; Stimme:</b> dein voller Name und deine iRacing-ID (kommen von selbst aus iRacing, sobald du verbunden bist, oder du trägst sie ein), die Anrede in den Ansagen, Sprachansagen ein/aus, Sprache, Stimme, Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
+          <li><b>Profil:</b> dein voller Name und deine iRacing-ID (kommen von selbst aus iRacing, sobald du verbunden bist, oder du trägst sie ein) und die Anrede in den Ansagen.</li>
+          <li><b>Ansagen → Stimme:</b> Sprachansagen ein/aus, Sprache, Stimme, Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
           <li><b>Ansagen → Auswahl:</b> Tabellen, welche Ansagen in Training, Quali, Rennen und Coaching kommen. Ein Klick auf den Namen spielt ein Beispiel, jeder weitere das nächste.</li>
           <li><b>Ansagen → Kurven &amp; Referenz:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta.</li>
           <li><b>Ansagen → Spotter, Flaggen, Auto &amp; Start:</b> was Spotter, Flaggen, Schäden, Rennverlauf, Start-Briefing und Rennstart im Einzelnen melden. Ein Klick auf eine Überschrift spielt ein Beispiel.</li>
           <li><b>Ansagen → Kontakte &amp; Strafen:</b> Ton und eigene Texte nach Kontakten, eigene Strafgrenze.</li>
           <li><b>Dashboard:</b> Sprache des Dashboards (Deutsch oder Englisch), Farben (hell, dunkel oder wie das System) und welche Meldungen das Warnband zeigt, zum Teil mit eigener Schwelle. Hier startest du auch die Demo.</li>
-          <li><b>Lenkradknöpfe:</b> Knöpfe für die Abfragen festlegen (unter Linux wirken Tasten nur, solange das Dashboard im Vordergrund ist).</li>
+          <li><b>Eingaben:</b> Tasten für die Abfragen festlegen, am Lenkrad oder auf der Tastatur (unter Linux wirkt die Tastatur nur, solange das Dashboard im Vordergrund ist) und die Spracheingabe einrichten.</li>
           <li><b>Freunde:</b> Tabelle der Fahrer, die du kennst, mit Rufname (leer = Vorname) und iRacing-Name oder iRacing-ID; die Spalte „Teams“ zeigt, wer in welchem Team fährt. Festgelegt wird das unter Team → Mitglieder. Die Zeitenliste der Live-Ansicht hebt sie hervor, und ein Klick auf das Symbol vor einem Namen nimmt den Fahrer auf. Eine fehlende ID wird in der nächsten gemeinsamen Session nachgetragen, wenn der volle Name eindeutig ist. Mit Garage61-Token schlägt die Tabelle die Fahrer deiner Teams vor und trägt ID und Garage61-Zuordnung gleich ein. In der Spalte „Discord“ ordnest du einem Freund seinen Discord-Namen zu; wer seit dem Start im Sprachkanal war, wird vorgeschlagen. Kommt oder geht er, nennt die Ansage seinen Rufnamen (ohne Rufnamen den Vornamen). Die Discord-ID wird mitgespeichert, damit es auch nach einer Umbenennung klappt. Sobald ein zugeordneter Freund im Sprachkanal war, erscheint sein Discord-Profilbild hier und in der Live-Ansicht. Es wird auf deinem Rechner gespeichert und gelöscht, wenn du die Zuordnung entfernst.</li>
           <li><b>Team:</b> für jedes Team, in dem du fährst, eigene Mitglieder und ein eigener Stintplan. Rechts oben wählst du, welches Team du bearbeitest. Eines ist das aktive: Sein Stintplan gilt im Rennen, und mit ihm verbindet sich die App; „Zum aktiven Team machen“ wechselt es, wirksam mit „Speichern“. Unter <b>Mitglieder</b> legst du Teams an, benennst sie um oder löschst sie und hakst an, wer aus deiner Freundesliste dazugehört; jemand kann in mehreren Teams sein. Mit einem gelöschten Team verschwindet auch sein Stintplan. Unter <b>Stintplan</b> planst du, wer wann fährt (siehe Ansage <code>stints</code>).</li>
           <li><b>Integrationen:</b> Die Symbole in der Titelleiste zeigen den Zustand von Garage61, Discord, Asetek und Team-Verbindung: grün = verbunden, orange = es fehlt noch etwas, rot = Fehler, grau = ausgeschaltet. Bist du in Discord in einem Sprachkanal, ist das Discord-Symbol grün ausgefüllt; das Team-Symbol, sobald noch jemand aus dem Team verbunden ist. Zeigst du darauf, steht er als Text da; ein Klick öffnet die Einstellungen dazu.</li>
@@ -743,13 +744,14 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>The <b>settings</b> (gear icon at the top right of the dashboard) collect everything you can change while driving.
           While <code>mre live --dashboard</code> runs, <b>Save</b> applies immediately to the running session; otherwise at the next start. <b>Save</b> covers all tabs at once. Point at the “i” next to a heading to read about that card. <b>Back</b> returns to the page you opened the settings from; anything not saved is lost.</p>
         <ul>
-          <li><b>Profile &amp; voice:</b> your full name and iRacing ID (filled in from iRacing as soon as you are connected, or entered by you), how callouts address you, voice callouts on/off, language, voice, rate, volume. <b>Test callout</b> speaks a short sentence.</li>
+          <li><b>Profile:</b> your full name and iRacing ID (filled in from iRacing as soon as you are connected, or entered by you) and how callouts address you.</li>
+          <li><b>Callouts → Voice:</b> voice callouts on/off, language, voice, rate, volume. <b>Test callout</b> speaks a short sentence.</li>
           <li><b>Callouts → Selection:</b> tables of which callouts you get in practice, quali, races and coaching. Click a name to hear an example, click again for the next one.</li>
           <li><b>Callouts → Corners &amp; reference:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta.</li>
           <li><b>Callouts → Spotter, flags, car &amp; start:</b> what exactly spotter, flags, damage, race progress, start briefing and race start report. Click a heading to hear an example.</li>
           <li><b>Callouts → Contact &amp; penalties:</b> tone and your own texts after contact, your own penalty limit.</li>
           <li><b>Dashboard:</b> dashboard language (German or English), colours (light, dark or same as system) and which messages the warning band shows, some with their own threshold. The demo is started here as well.</li>
-          <li><b>Wheel buttons:</b> assign buttons for the queries (on Linux, keys only work while the dashboard is in the foreground).</li>
+          <li><b>Inputs:</b> assign buttons for the queries, on the wheel or the keyboard (on Linux, the keyboard only works while the dashboard is in the foreground) and set up voice input.</li>
           <li><b>Friends:</b> a table of drivers you know, with a nickname (empty = first name) and their iRacing name or iRacing ID; the “Teams” column shows who drives in which team. You choose that under Team → Members. The timing list in the live view highlights them, and a click on the icon in front of a name adds that driver. A missing ID is filled in during your next shared session if the full name is unambiguous. With a Garage61 token the table suggests the drivers of your teams and fills in the ID and the Garage61 link right away. In the “Discord” column you assign a friend’s Discord name; whoever has been in the voice channel since the start is suggested. When they join or leave, the callout uses their nickname (or first name if empty). The Discord ID is stored too, so it keeps working after a rename. Once an assigned friend has been in the voice channel, their Discord profile picture appears here and in the live view. It is stored on your computer and deleted when you remove the assignment.</li>
           <li><b>Team:</b> for each team you race in, its own members and its own stint plan. Choose at the top right which team you are editing. One is the active team: its stint plan applies in races, and the app connects with it; “Make this the active team” switches, effective once you click “Save”. Under <b>Members</b> you add, rename or delete teams and tick who from your friends list belongs to them; someone can be in more than one. Deleting a team also deletes its stint plan. Under <b>Stint plan</b> you plan who drives when (see callout <code>stints</code>).</li>
           <li><b>Integrations:</b> the icons in the title bar show the state of Garage61, Discord, Asetek and the team connection: green = connected, orange = something is still missing, red = error, grey = turned off. While you are in a Discord voice channel, the Discord icon is filled green; the team icon is filled as soon as someone else from the team is connected. Point at one to read it as text; a click opens its settings.</li>
@@ -799,7 +801,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Beispiel „Nimm Kurve 5 im dritten Gang“. Still bleibt es, wenn die Referenz keine Gänge enthält (mitgeschriebene Runden anderer Fahrer) oder aus einem
           anderen Auto stammt. Beide Urteile schaltest du unter Einstellungen → Ansagen einzeln ab.</p>
         <p><b>Tipp auf Knopfdruck:</b> In jedem Modus kannst du den Tipp für die nächste Kurve abfragen, sobald du eine gültige Vergleichsrunde hast, auch wenn die Kurve nicht zu den
-          angesagten gehört. Von selbst kommen Tipps und das Ergebnis danach nur im Coaching. Den Knopf legst du unter Einstellungen → Lenkradknöpfe mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
+          angesagten gehört. Von selbst kommen Tipps und das Ergebnis danach nur im Coaching. Den Knopf legst du unter Einstellungen → Eingaben mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
           Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Es gehen die ersten 32 Knöpfe pro Gerät. In der
           Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
         <p><b>Vordermann und Hintermann auf Knopfdruck:</b> Zwei weitere Knöpfe sagen in jedem Modus sofort an, wer in der Wertung vor
@@ -814,7 +816,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Befehle für den Boxenstopp gehen noch nicht. So richtest du sie ein:</p>
         <ol>
           <li><code>pip install "myraceengineer[listen]"</code> installiert die Spracherkennung <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0). Danach die App neu starten.</li>
-          <li>Unter Einstellungen → Lenkradknöpfe die Spracheingabe einschalten, das Mikrofon wählen und speichern.</li>
+          <li>Unter Einstellungen → Eingaben die Spracheingabe einschalten, das Mikrofon wählen und speichern.</li>
           <li>Das Sprachmodell laden (rund 45 MB, einmal je Sprache) und die Sprechtaste festlegen. Mit „Halten und sprechen“ probierst du es aus, auch ohne Session; gesprochen beantwortet er dann nur die Uhrzeit.</li>
         </ol>
         <p>Das Mikrofon ist nur offen, solange du die Taste hältst. Die Aufnahme wird auf deinem Rechner erkannt, nicht gespeichert und nirgendwohin geschickt. Oben im Dashboard steht
@@ -848,7 +850,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           example “Take turn 5 in third gear”. It stays silent when the reference contains no gears (recorded laps of other drivers) or comes from a
           different car. Both verdicts can be switched off separately under Settings → Callouts.</p>
         <p><b>Tip on demand:</b> In every mode you can ask for the tip for the next corner once there is a valid lap to compare with, even if the corner is not one of the announced
-          ones. Only in coaching do tips, and the result afterwards, come on their own. Assign the button under Settings → Wheel buttons with “Assign button”: on the wheel, or a function, numpad or navigation key.
+          ones. Only in coaching do tips, and the result afterwards, come on their own. Assign the button under Settings → Inputs with “Assign button”: on the wheel, or a function, numpad or navigation key.
           iRacing still receives the button. The first 32 buttons per device work. The live view also has a “Say the tip” button.</p>
         <p><b>Car ahead and behind on demand:</b> Two more buttons say right away, in every mode, who is ahead of or behind you in the
           standings and by how much, even if the “Gaps” callout is off. In a race this is the gap on track, otherwise the gap between
@@ -862,7 +864,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           Pit stop commands do not work yet. To set it up:</p>
         <ol>
           <li><code>pip install "myraceengineer[listen]"</code> installs the speech recognition <a href="https://alphacephei.com/vosk/">Vosk</a> (Apache 2.0). Restart the app afterwards.</li>
-          <li>Under Settings → Wheel buttons, turn on voice input, choose the microphone and save.</li>
+          <li>Under Settings → Inputs, turn on voice input, choose the microphone and save.</li>
           <li>Download the speech model (about 45 MB, once per language) and assign the talk button. “Hold and speak” lets you try it, even without a session; it then only answers the time of day aloud.</li>
         </ol>
         <p>The microphone is only open while you hold the button. The recording is recognised on your PC, never stored and never sent anywhere. The top of the dashboard shows
