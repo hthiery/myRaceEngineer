@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import re
+import time
 
 from myraceengineer.analysis import SessionStore, _same_combo, lap_stats
 from myraceengineer.recorder import read_session
@@ -101,6 +102,32 @@ def _pressure(text) -> float | None:
 def _used(tyres: dict) -> bool:
     """Neue Reifen (überall volles Profil) sagen nichts über die letzte Fahrt."""
     return any(t < 99.95 for w in tyres.values() for t in w["tread"])
+
+
+class LoadedSetup:
+    """Das gerade in iRacing geladene Setup, auch in der Garage, und der Stand, gegen den Änderungen zählen."""
+
+    def __init__(self) -> None:
+        self.info: dict | None = None
+        self.base: dict | None = None  # zuletzt gefahren, vor der ersten Fahrt der erste gesehene Stand
+        self.driven = False
+        self.changed_at: float | None = None  # time.time() der letzten Änderung
+
+    def update(self, info: dict | None, on_track: bool = False) -> None:
+        if not info or not info.get("values"):  # iRacing lädt noch
+            return
+        entry = {"name": info.get("name"), "fixed": bool(info.get("fixed")), "modified": bool(info.get("modified")), "values": info["values"]}
+        if self.info is not None and self.info["values"] != entry["values"]:
+            self.changed_at = time.time()
+        self.info = entry
+        if on_track or self.base is None:
+            self.base = entry
+        self.driven = self.driven or on_track
+
+    def view(self) -> dict | None:
+        if self.info is None or self.base is None:
+            return None
+        return {**self.info, "base": self.base["values"], "driven": self.driven, "changed_at": self.changed_at}
 
 
 class SetupLog:
@@ -206,6 +233,15 @@ def overview(store: SessionStore, session_id: str | None = None) -> dict:
         "selected": selected["id"] if selected else None,
         "setups": _group([m for m in metas if _same_combo(m, selected)]) if selected else [],
     }
+
+
+def newest_session(store: SessionStore, combo: dict) -> str | None:
+    """Neueste Session mit Setup für dieses Auto auf dieser Strecke."""
+    for s in store.list_sessions():
+        meta = read_session(store.base_dir / s["id"])
+        if meta.get("setups") and _same_combo(meta, combo):
+            return str(s["id"])
+    return None
 
 
 def _group(metas: list[dict]) -> list[dict]:

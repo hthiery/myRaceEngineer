@@ -3716,7 +3716,7 @@ modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coachi
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
-const setupUI = { data: null, a: null, b: null, cmp: null };
+const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "" };
 
 // "Chassis.LeftFront.SpringRate" → "Vorne links" / "Federrate"; Unbekanntes bleibt lesbar auf Englisch
 function setupLabel(word) {
@@ -3822,8 +3822,58 @@ function renderSetups() {
       el("td", { text: fmtNumber(c.abs) }), el("td", { text: fmtNumber(c.tc) }), el("td", { text: c.laps }),
       el("td", { class: "time", text: fmtTime(c.best) }), el("td", { text: fmtTime(c.median) }),
     ]))) : el("p", { class: "muted", text: t("setup.noLaps") }));
-  renderSetupValues(chosen.values);
+  document.getElementById("setup-values").replaceChildren(setupValues(chosen.values));
 }
+
+// Das in iRacing geladene Setup, auch in der Garage; fragt jede Sekunde nach, solange die Seite offen ist
+async function loadSetupNow() {
+  if (document.hidden || document.getElementById("view-setup").hidden || setupUI.asking) return;
+  setupUI.asking = true;
+  try {
+    let now = await getJSON("/api/setups/current");
+    const key = now.setup ? [now.car, now.track, now.track_config].join("|") : null;
+    if (key && key !== setupUI.nowKey) {  // neues Auto oder neue Strecke: passende Aufzeichnungen dazu zeigen
+      now = await getJSON("/api/setups/current?find=1");
+      setupUI.base = "";
+      if (now.session && now.session !== setupUI.data?.selected) await loadSetups(now.session);
+    }
+    setupUI.nowKey = key;
+    setupUI.now = now.setup ? now : null;
+    const text = JSON.stringify(now);
+    if (text !== setupUI.nowText) renderSetupNow();
+    setupUI.nowText = text;
+  } catch (err) {  // Server beendet oder noch ohne diese Adresse
+    setupUI.now = setupUI.nowKey = null;
+    setupUI.nowText = "";
+    renderSetupNow();
+  } finally {
+    setupUI.asking = false;
+  }
+}
+setInterval(loadSetupNow, 1000);
+
+function renderSetupNow() {
+  const { now, data } = setupUI;
+  document.getElementById("setup-now").hidden = !now;
+  if (!now) return;
+  const { setup } = now;
+  document.getElementById("setup-now-title").textContent = `${t("setup.now")}: ${setupTitle(setup)}`;
+  setText("setup-now-combo", [now.car, now.track, now.track_config].filter(Boolean).join(" · "));
+  const combo = data?.combos.find((c) => c.id === data.selected);
+  const others = combo?.car === now.car ? data.setups : [];
+  const base = others.find((s) => s.id === setupUI.base);
+  const place = combo && combo.track !== now.track ? ` · ${combo.track}` : "";
+  document.getElementById("setup-now-base").replaceChildren(
+    el("option", { value: "", selected: !base, text: t(setup.driven ? "setup.nowDriven" : "setup.nowFirst") }),
+    ...others.map((s) => el("option", { value: s.id, selected: s === base,
+      text: `${setupTitle(s)}${place}${s.best ? ` · ${fmtTime(s.best)}` : ""}` })));
+  const before = base ? base.values : setup.base;
+  const count = Object.keys(setup.values).filter((k) => k in before && before[k] !== setup.values[k]).length;
+  setText("setup-now-state", (count ? t("setup.nowCount").replace("{n}", count) : t("setup.nowSame"))
+    + (setup.changed_at ? ` ${t("setup.nowChanged").replace("{t}", new Date(setup.changed_at * 1000).toLocaleTimeString(getLang()))}` : ""));
+  document.getElementById("setup-now-values").replaceChildren(setupValues(setup.values, before));
+}
+document.getElementById("setup-now-base").addEventListener("change", (e) => { setupUI.base = e.target.value; renderSetupNow(); });
 
 function renderSetupCompare() {
   const cmp = setupUI.cmp;
@@ -3868,21 +3918,22 @@ function renderSetupTyres(tyres) {
     })));
 }
 
-function renderSetupValues(values) {
+function setupValues(values, before = {}) {  // before: Werte, von denen Abweichungen markiert werden
   const groups = new Map();
   for (const [key, value] of Object.entries(values)) {
     const { group, name } = setupName(key);
     if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push([name, value]);
+    groups.get(group).push([name, value, key in before && before[key] !== value ? before[key] : null]);
   }
-  document.getElementById("setup-values").replaceChildren(el("div", { class: "setup-groups" },
+  return el("div", { class: "setup-groups" },
     [...groups].map(([group, rows]) => el("section", {}, [
       el("h4", { text: group }),
-      el("dl", {}, rows.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })])),
-    ]))));
+      el("dl", {}, rows.flatMap(([name, value, old]) => [el("dt", { text: name }), old == null ? el("dd", { text: value })
+        : el("dd", { class: "changed" }, [el("b", { text: value }), el("span", { class: "muted small", text: ` ${t("setup.insteadOf").replace("{v}", old)}` })])])),
+    ])));
 }
 
-document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value));
+document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value).then(renderSetupNow));
 
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
@@ -3902,7 +3953,7 @@ function route() {
     loadSettings(id);
   } else if (current === "setup") {
     stopLive();
-    loadSetups(setupUI.data?.selected);
+    loadSetups(setupUI.data?.selected).then(() => { renderSetupNow(); loadSetupNow(); });
   } else {
     stopLive();
     const wanted = id ? decodeURIComponent(id) : analysis.sessionId;
@@ -3953,7 +4004,7 @@ onLangChange(() => {
   markIntegrations();
   checkUpdate();
   renderMode();
-  renderSetups();
+  renderSetups(); renderSetupNow();
   live.lapsKey = null;
   renderLive();
 });

@@ -57,7 +57,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Aufzeichnung jeder Runde (60 Messungen pro Sekunde) als CSV, dazu eine `session.json`
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
-- Setup-Seite: geladenes Setup, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
+- Setup-Seite: geladenes Setup live, auch in der Garage, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
 
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing

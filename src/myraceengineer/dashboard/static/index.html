@@ -268,6 +268,15 @@
     <!-- Setup-Ansicht -->
     <section id="view-setup" class="view" hidden>
       <p class="wip-note" data-i18n="wip.note"></p>
+      <div class="card" id="setup-now" hidden>
+        <h2 id="setup-now-title"></h2>
+        <p class="muted" id="setup-now-combo"></p>
+        <div class="filters">
+          <label><span data-i18n="setup.nowBase"></span><select id="setup-now-base"></select></label>
+        </div>
+        <p id="setup-now-state" role="status"></p>
+        <div id="setup-now-values"></div>
+      </div>
       <div id="setup-empty" class="notice" role="status" hidden></div>
       <div id="setup-content" class="view" hidden>
         <div class="filters">
