@@ -36,7 +36,7 @@ function showRun(state) {
   $("persons-back").disabled = run.index === 0;
   $("persons-discard").disabled = !last || last.discarded;
   $("persons-talk").classList.toggle("is-active", state === "listening");
-  $("persons-next").textContent = run.index + 1 < run.of ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
+  $("persons-next").textContent = !last ? "Überspringen" : run.index + 1 < run.of ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
   if (key === seen) return;
   const mark = $("persons-mark"), rated = last && !last.discarded && last.outcome !== "silent";  // nichts gehört zählt nicht
   mark.className = !rated ? "" : last.outcome === "ok" ? "is-good" : "is-bad";
@@ -135,7 +135,10 @@ document.addEventListener("keydown", (e) => {
   if (e.key === " ") {
     e.preventDefault();
     if (!e.repeat) press();
-  } else if (e.key === "Enter" && !e.repeat && e.target.tagName !== "BUTTON") next();
+  } else if (e.key === "Enter" && (e.target.tagName !== "BUTTON" || e.target.id === "persons-next")) {
+    e.preventDefault();  // auch auf „Weiter“: Ungesprochenes überspringt nur ein Klick, sonst ginge kurz nach dem Häkchen eine Aufgabe verloren
+    if (!e.repeat && run.attempts.length) next();
+  }
 });
 document.addEventListener("keyup", (e) => {
   if (e.key !== " " || !run || !visible()) return;

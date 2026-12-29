@@ -135,6 +135,9 @@ def test_person_test_from_start_to_result(opened):
     speak()
     page.wait_for_selector("#persons-mark.is-good", timeout=5000)
     task("Auf welchem Platz")  # verstanden: von selbst weiter
+    page.keyboard.press("Enter")  # wer da noch selbst weiterschalten will, darf die neue Aufgabe nicht überspringen
+    page.wait_for_timeout(500)
+    task("Auf welchem Platz")
     assert page.inner_text("#persons-mark") == ""
     speak()
     result("ganz gut hier")
@@ -217,7 +220,7 @@ def test_microphone_test_shows_whether_something_comes_in(opened, monkeypatch):
 def test_settings_can_be_saved_with_and_without_a_team(opened, team):
     """Ohne Team blieben die Pflichtfelder des Stintplans leer; der Browser speicherte dann gar nichts, ohne es zu sagen."""
     page, errors = opened({"display": {"lang": "de"}, **team}, "#settings/buttons")
-    page.wait_for_function("document.querySelector('[name=\"voice.lang\"]').value === 'de'")
+    page.wait_for_function("document.querySelector('[name=\"voice.engineer_name\"]').value")  # erst dann sind die Einstellungen im Formular
     page.evaluate("document.querySelector('[name=\"listen.enabled\"]').checked = true")
     with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method != "GET", timeout=5000) as saved:
         page.click("form button[type=submit]")
