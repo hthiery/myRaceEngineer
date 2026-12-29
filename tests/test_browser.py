@@ -12,6 +12,7 @@ import pytest
 
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.imports import ImportStore
+from myraceengineer.persontest import TASKS
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsStore
 from myraceengineer.voice.speaker import NullSpeaker
@@ -110,7 +111,7 @@ print("READY", flush=True)
 for line in sys.stdin:
     if line.strip() == "STOP":
         text = next(said)
-        print("TEXT", json.dumps({"text": text, "silent": not text}), flush=True)
+        print("TEXT", json.dumps({"text": text, "silent": not text, "hint": "cut" if text == "ganz gut hier" else ""}), flush=True)
 """
 
 
@@ -141,13 +142,30 @@ def test_person_test_from_start_to_result(opened):
     assert page.inner_text("#persons-mark") == ""
     speak()
     result("ganz gut hier")
-    assert page.is_visible("#persons-mark.is-bad")
+    assert page.is_visible("#persons-mark.is-bad") and "bis zum Satzende halten" in page.inner_text("#persons-result")
     assert height(page) <= SCREEN["height"]
     page.keyboard.press("Enter")
     task("letzte Runde")
-    page.click("#persons-stop")
+    assert page.inner_text("#persons-how") == "Vorlesen" and page.locator("#persons-task.is-free").count() == 0
+    free = next(i for i, t in enumerate(TASKS["de"]) if t.kind == "free")
+    page.evaluate("(index) => fetch('/api/persons', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'go', index})})", free)
+    page.wait_for_selector("#persons-task.is-free", timeout=5000)
+    assert page.inner_text("#persons-how") == "Eigene Worte" and "Nicht vorlesen" in page.inner_text("#persons-note") and height(page) <= SCREEN["height"]
+    fields = page.locator("#persons-progress i")
+    assert fields.count() == len(TASKS["de"]) and page.locator("#persons-progress .is-free").count() == sum(t.kind == "free" for t in TASKS["de"])
+    assert page.locator("#persons-progress .is-done").count() == 2 and "is-now" in fields.nth(free).get_attribute("class")
+    last = len(TASKS["de"]) - 1
+    to_last = f"fetch('/api/persons', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify({{action: 'go', index: {last}}})}})"
+    page.evaluate(to_last)
+    task(TASKS["de"][last].text)
+    page.click("#persons-next")
+    task("letzte Runde")  # Übersprungenes kommt am Ende noch einmal, aber nur einmal
+    assert "übersprungene Aufgabe" in page.inner_text("#persons-step")
+    page.evaluate(to_last)
+    task(TASKS["de"][last].text)
+    page.click("#persons-next")
     page.wait_for_selector("#persons-problems tr", timeout=5000)
-    assert "1 von 2 (28 offen)" in page.inner_text("#persons-runs") and "ganz gut hier" in page.inner_text("#persons-problems")
+    assert f"1 von 2 ({last - 1} offen)" in page.inner_text("#persons-runs") and "ganz gut hier" in page.inner_text("#persons-problems")
     page.click("#persons-runs button")
     page.click("#persons-runs button.is-danger")
     page.wait_for_selector("#persons-results", state="hidden", timeout=5000)

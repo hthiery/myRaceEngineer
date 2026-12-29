@@ -2,8 +2,11 @@
 import { INTENTS } from "/dev.js";
 
 const $ = (id) => document.getElementById(id);
-const HOW = { read: "Lies vor:", word: "Sag nur dieses Wort:", free: "Frag mit deinen eigenen Worten:", nothing: "Lies vor (darf nichts auslösen):" };
+const HOW = { read: "Vorlesen", word: "Vorlesen: nur dieses Wort", free: "Eigene Worte", nothing: "Vorlesen" };
+const NOTE = { read: "Lies genau diesen Satz vor.", word: "Sag nur dieses eine Wort.", free: "Nicht vorlesen! Sag es so, wie du es im Rennen sagen würdest.", nothing: "Lies genau diesen Satz vor. Der Renningenieur soll darauf nicht reagieren." };
 const RESULT = { ok: "Verstanden", asked: "Er würde nachfragen", wrong: "Falsch verstanden", unknown: "Nicht verstanden", silent: "Nichts gehört. Noch einmal, und die Taste bis zum Ende halten" };
+const HINT = { quiet: "Du bist sehr leise: näher ans Mikrofon.", cut: "Die Taste ging zu früh hoch: bis zum Satzende halten." };
+let again = false;  // am Ende kommt Übersprungenes noch einmal dran, aber nur einmal
 let run = null, seen = "", advance = 0, held = false, timer = 0, shown = "", chain = Promise.resolve();
 
 const visible = () => !$("dev-panel-persons").hidden;
@@ -28,22 +31,29 @@ function act(action, more = {}) {
 
 function showRun(state) {
   const key = `${run.index}:${run.attempts.length}:${run.attempts.at(-1)?.discarded}`, last = run.attempts.at(-1);
-  $("persons-step").textContent = `${run.person}: Aufgabe ${run.index + 1} von ${run.of}${run.audio ? ", Ton wird gespeichert" : ""}`;
-  $("persons-progress").max = run.of;
-  $("persons-progress").value = run.index + 1;
+  $("persons-step").textContent = `${run.person}: Aufgabe ${run.index + 1} von ${run.of}${again ? ", übersprungene Aufgabe" : ""}${run.audio ? ", Ton wird gespeichert" : ""}`;
+  const bar = $("persons-progress");
+  bar.setAttribute("aria-valuemax", run.of);
+  bar.setAttribute("aria-valuenow", run.index + 1);
+  if (bar.children.length !== run.of) bar.replaceChildren(...run.kinds.map(() => document.createElement("i")));
+  run.kinds.forEach((kind, i) => {
+    bar.children[i].className = `${kind === "free" ? "is-free" : ""} ${run.open.includes(i) ? "" : "is-done"} ${i === run.index ? "is-now" : ""}`;
+  });
   $("persons-how").textContent = HOW[run.kind];
-  $("persons-text").textContent = run.text;
+  $("persons-text").textContent = run.kind === "free" ? run.text : `„${run.text}“`;  // Anführungszeichen: genau so sprechen
+  $("persons-note").textContent = NOTE[run.kind];
+  $("persons-task").classList.toggle("is-free", run.kind === "free");
   $("persons-back").disabled = run.index === 0;
   $("persons-discard").disabled = !last || last.discarded;
   $("persons-talk").classList.toggle("is-active", state === "listening");
-  $("persons-next").textContent = !last ? "Überspringen" : run.index + 1 < run.of ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
+  $("persons-next").textContent = !last ? "Überspringen" : following() !== undefined ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
   if (key === seen) return;
   const mark = $("persons-mark"), rated = last && !last.discarded && last.outcome !== "silent";  // nichts gehört zählt nicht
   mark.className = !rated ? "" : last.outcome === "ok" ? "is-good" : "is-bad";
   mark.textContent = !rated ? "" : last.outcome === "ok" ? "✓" : "✗";
   const spoken = seen.startsWith(`${run.index}:`);
   seen = key;
-  $("persons-result").textContent = !last ? "" : last.discarded ? "Zählt nicht. Noch einmal bitte" : `${last.text ? `„${last.text}“ → ` : ""}${run.kind === "nothing" && last.outcome === "ok" ? "Richtig, löst nichts aus" : RESULT[last.outcome]}`;
+  $("persons-result").textContent = !last ? "" : last.discarded ? "Zählt nicht. Noch einmal bitte" : `${last.text ? `„${last.text}“ → ` : ""}${run.kind === "nothing" && last.outcome === "ok" ? "Richtig, löst nichts aus" : RESULT[last.outcome]}${last.outcome !== "ok" && HINT[last.hint] ? `. ${HINT[last.hint]}` : ""}`;
   if (spoken && last && !last.discarded && last.outcome === "ok") advance = setTimeout(next, 1300);
 }
 
@@ -92,6 +102,7 @@ async function load() {
       if (data.error) $("persons-result").textContent = data.error;
     } else {
       seen = "";
+      again = false;
       showResults(data);
     }
   }
@@ -99,10 +110,18 @@ async function load() {
   timer = setTimeout(load, run ? 300 : 3000);
 }
 
+/** Die nächste Aufgabe; nach der letzten die erste übersprungene, undefined = fertig. */
+function following() {
+  const open = run.open.filter((i) => i !== run.index);
+  if (again) return open.find((i) => i > run.index);
+  return run.index + 1 < run.of ? run.index + 1 : open[0];
+}
 function next() {
   if (!run) return;
-  if (run.index + 1 < run.of) act("go", { index: run.index + 1 });
-  else act("stop");
+  const index = following();
+  if (index === undefined) return act("stop");
+  if (index < run.index) again = true;
+  act("go", { index });
 }
 function press() {
   if (held || !run) return;

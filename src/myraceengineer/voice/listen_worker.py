@@ -3,7 +3,7 @@
 Läuft getrennt von der App, damit die Erkennung die Telemetrie nicht bremst. Das Mikrofon ist nur zwischen START und STOP
 offen; die Aufnahme bleibt im Arbeitsspeicher und wird nach der Erkennung verworfen, außer STOP nennt eine Datei (Personentest).
 Aufruf: python -m myraceengineer.voice.listen_worker MODELL SPRACHE [MIKROFON [WÖRTER]], WÖRTER = weitere als JSON-Liste
-Eingabe je Zeile: START, STOP [WAV-Datei]. Ausgabe je Zeile: MISSING [Wörter, die das Modell nicht kennt], READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent"}, ERROR Grund.
+Eingabe je Zeile: START, STOP [WAV-Datei]. Ausgabe je Zeile: MISSING [Wörter, die das Modell nicht kennt], READY, OPEN (ab jetzt wird aufgenommen), TEXT {"text", "silent" [, "hint": quiet oder cut]}, ERROR Grund.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ MIN_S = 0.3  # kürzer ist kein Satz, die Taste wurde nur angetippt
 SILENT = 100  # Spitzenwert von 32767; darunter liefert das Mikrofon praktisch nichts
 LOUD = 0.6  # auf diesen Spitzenwert wird leise Sprache angehoben
 MAX_GAIN = 20.0
+QUIET = 1000  # leiser reicht MAX_GAIN nicht mehr ganz
 UNKNOWN = "[unk]"  # so nennt Vosk alles außerhalb des Wortschatzes
 
 
@@ -89,6 +90,19 @@ def result(sound: array[int], recognize: Callable[[bytes], str]) -> dict[str, ob
     return {"text": " ".join(w for w in heard if w != UNKNOWN), "silent": not heard}
 
 
+def hint(sound: array[int]) -> str:
+    """Woran es gelegen haben kann: quiet = zu leise, cut = am Ende wird noch gesprochen, die Taste ging zu früh hoch. Sonst leer."""
+    if max(map(abs, sound), default=0) < QUIET:
+        return "quiet"
+    step = RATE // 50
+    loud = [sum(x * x for x in sound[i:i + step]) / step for i in range(0, len(sound) - step + 1, step)]
+    ranked = sorted(loud)
+    if len(loud) < 10:
+        return ""
+    floor, speech, end = ranked[len(ranked) // 10], ranked[len(ranked) * 9 // 10], sum(loud[-3:]) / 3
+    return "cut" if end > speech / 4 and speech > 30 * floor else ""  # bei Dauerlärm ist das Ende immer laut
+
+
 def save(sound: array[int], path: str) -> None:
     try:
         with wave.open(path, "wb") as out:
@@ -115,7 +129,10 @@ def serve(commands: Iterable[str], out: Callable[[str], None], recognize: Callab
                 sound, recording = recording.finish(), None
                 if path and sound:
                     save(sound, path)
-                out("TEXT " + json.dumps(result(sound, recognize)))
+                heard = result(sound, recognize)
+                if not heard["silent"] and (why := hint(sound)):
+                    heard["hint"] = why
+                out("TEXT " + json.dumps(heard))
     finally:
         if recording is not None:  # die App ist weg: Mikrofon schließen
             recording.finish()
