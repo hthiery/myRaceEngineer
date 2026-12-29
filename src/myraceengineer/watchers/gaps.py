@@ -30,6 +30,11 @@ NEARBY_S = 10.0  # s: so nah zeigt die Positionsanzeige auch andere Autos als de
 NEARBY_MAX = 8  # höchstens so viele je Seite
 
 
+SLOW = 10.0  # m/s: darunter stehst oder rollst du, etwa nach einem Unfall, und alle fahren an dir vorbei
+SLOW_HOLD_S = 5.0  # s: so lange gilt das noch, wenn du wieder Fahrt aufnimmst
+FREE_S = 5.0  # s: war es hinter dir so lange frei, lohnt sich wieder eine Warnung
+
+
 @dataclass(frozen=True, slots=True)
 class CarState:
     idx: int
@@ -331,3 +336,24 @@ def best_lap_ranking(drivers: list[dict]) -> dict | None:
 
     return {"position": mine + 1, "count": len(timed), "best": best,
             "ahead": neighbour(mine - 1), "behind": neighbour(mine + 1)}
+
+
+class SlowFilter:
+    """Stehst oder rollst du auf der Strecke, wird nicht jedes Auto angesagt, das vorbeifährt, nur das erste einer Gruppe."""
+
+    def __init__(self) -> None:
+        self._slow = self._busy = -1e9  # zuletzt langsam; zuletzt ein Auto von hinten nah
+
+    def update(self, now: float, slow: bool, new: list[tuple[str, Traffic]], near: bool) -> list[tuple[str, Traffic]]:
+        """new: neu anzusagender Verkehr, near: ist hinter dir gerade jemand nah? Liefert, was übrig bleibt."""
+        if now < max(self._slow, self._busy):  # neue Session
+            self.__init__()  # type: ignore[misc]
+        if slow:
+            self._slow = now
+        if now - self._slow > SLOW_HOLD_S:
+            self._busy = -1e9
+            return new
+        free = now - self._busy > FREE_S
+        if near:
+            self._busy = now
+        return [(side, t) for side, t in new if side == "behind" and free][:1]  # voraus holst du niemanden ein

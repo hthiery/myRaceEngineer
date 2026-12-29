@@ -24,7 +24,7 @@ from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
 from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
-from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
+from myraceengineer.watchers.gaps import SLOW, CarState, Gap, GapTracker, SlowFilter, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
 from myraceengineer.watchers.pitstop import PitStop
@@ -77,6 +77,7 @@ class LiveSession:
         self.phrases: dict[str, dict[str, list[str]]] = {}  # Sprache -> eigene Wendungen, siehe listen.phrases
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
+        self._slow_filter = SlowFilter()
         self.pit = PitWatcher()
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
@@ -254,7 +255,7 @@ class LiveSession:
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind,
                                           close_ahead=self._with_nickname(events.close_ahead, cars))
-                    self.engineer.on_traffic(self._with_nicknames(events.traffic, cars))
+                    self.engineer.on_traffic(self._with_nicknames(self._thin_out(events.traffic), cars))
                     self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
                 self._announce_ranking(events.line)
 
@@ -281,6 +282,13 @@ class LiveSession:
         car = next((c for c in cars if gap is not None and c.idx == gap.idx), None)
         friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name}) if car is not None else None
         return replace(gap, nickname=friends.short_name(friend, gap.name)) if gap is not None and friend else gap
+
+    def _thin_out(self, traffic: list[tuple[str, Traffic]]) -> list[tuple[str, Traffic]]:
+        """Nach einem Unfall fährt das halbe Feld vorbei; angesagt wird dann nur das erste Auto."""
+        s, near = self._last, self.gaps.traffic()
+        if s is None:
+            return traffic
+        return self._slow_filter.update(s.session_time, s.speed < SLOW and not s.on_pit_road, traffic, bool(near and near["behind"]))
 
     def _with_nicknames(self, traffic: list[tuple[str, Traffic]], cars: list[CarState]) -> list[tuple[str, Traffic]]:
         """Freunde heißen in der Ansage so, wie sie in der Freundesliste stehen."""
