@@ -38,6 +38,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "time_left": ((1, ("wie lange noch", "wie lang noch", "restzeit", "restliche zeit", "runden noch", "noch runden", "ende des rennens", "zu ende", "zeit noch",
                            "noch zeit", "minuten noch", "noch minuten", "bis zum ende", "bis zum ziel", "bis ins ziel", "wie lange geht", "wie lang geht", "wie lange dauert", "wie lang dauert", "was kommt noch", "wann ist schluss", "wann ist ende", "rennen vorbei")),
                       (0.3, ("noch", "übrig", "wie lange"))),
+        "clock": ((1, ("uhrzeit", "uhr", "wie spät")),),  # nur 1: "Um wie viel Uhr ist Fahrerwechsel?" fragt nach dem Stint
         "ahead": ((2, ("vor mir", "vordermann", "vorne", "vorn", "voraus", "vor uns")), (1.2, ("weit zum nächsten", "abstand zum nächsten")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
         "behind": ((2, ("hinter mir", "hintermann", "hinten", "hinter uns", "verfolger")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
         "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
@@ -59,6 +60,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                      (0.6, ("how fast", "how quick")), (0.2, ("lap", "time", "was"))),
         "time_left": ((1, ("how long", "time left", "laps left", "time remaining", "laps remaining", "laps to go", "time to go", "many laps", "much time",
                            "much longer", "race over", "until the end", "to the end", "to the finish")), (0.3, ("left", "remaining", "still"))),
+        "clock": ((1, ("what time is it", "what is the time", "what's the time", "time of day", "o'clock", "clock")),),
         "ahead": ((2, ("ahead", "in front", "front of me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
         "behind": ((2, ("behind", "chasing me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
         "corner": ((2, ("corner", "turn", "chicane", "braking point", "hairpin")), (0.3, ("next", "tip", "brake"))),

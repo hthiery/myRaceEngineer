@@ -527,6 +527,9 @@ class LiveSession:
         if intent == "time_left":
             seconds, laps = (s.session_time_remain, s.session_laps_remain) if s else self._remain
             return engineer.answer_time_left(seconds, laps)
+        if intent == "clock":
+            now = time.localtime()
+            return engineer.answer_clock(now.tm_hour, now.tm_min)
         if intent == "stint":
             return engineer.answer_stint(self.stints.view)
         return engineer.reply("hear_not_yet")

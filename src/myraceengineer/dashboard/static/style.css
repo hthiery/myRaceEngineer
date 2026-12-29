@@ -555,9 +555,15 @@ tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); 
 #view-analysis .tile:nth-child(5n) { --hue: var(--hue-amber); }
 
 /* Knöpfe festlegen */
-.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: 100%; }
+/* feste Spalten, damit Belegung und Knöpfe in allen Zeilen untereinander stehen: Abfrage, Belegung, festlegen, entfernen */
+.button-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px 132px 28px; align-items: center; gap: 8px 12px; width: 100%; }
 .button-row[hidden] { display: none; }
-.button-row .field-label { flex: 0 1 340px; }
+.button-row b { overflow-wrap: anywhere; }
+.button-row .btn { padding-inline: 0; }
+.button-row .field-label, .talk-mic .field-label { width: auto; font-size: inherit; }
+.talk-mic { display: grid; grid-template-columns: minmax(0, 1fr) 294px; align-items: center; gap: 8px 12px; width: 100%; }
+.talk-mic select { width: 100%; min-width: 0; }
+@media (max-width: 560px) { .button-row { grid-template-columns: minmax(0, 1fr) 132px 28px; } .button-row .field-label, .talk-mic > * { grid-column: 1 / -1; } }
 
 /* Hauptanwendung läuft nicht: Hinweis zeigen, veraltete Live-Werte und wirkungslose Bedienung ausblenden */
 .app-down {

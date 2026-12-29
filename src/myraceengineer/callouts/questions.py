@@ -1,4 +1,4 @@
-"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
+"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
 
 from __future__ import annotations
 
@@ -52,6 +52,10 @@ class QuestionCallouts(Announcer):
             return self.reply("ans_no_end")
         minutes = round(seconds / 60)
         return self._answer(t["ans_minutes_1"] if minutes <= 1 else t["ans_minutes"].format(n=minutes))
+
+    def answer_clock(self, hour: int, minute: int) -> str:
+        t = self._t
+        return self._answer((t["ans_clock"] if minute else t["ans_clock_full"]).format(h=t["ans_clock_one"] if hour == 1 else hour, m=minute, mm=f"{minute:02}"))
 
     def answer_stint(self, plan: dict | None) -> str:
         """plan: Anzeige des Stintplans, siehe StintWatcher.view."""

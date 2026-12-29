@@ -3246,7 +3246,9 @@ function renderButtons() {
     const action = row.dataset.button;
     row.hidden = !(action in labels); // ältere App läuft noch: nur der Kurven-Knopf
     row.querySelector("b").textContent = labels[action] || t("ask.none");
-    row.querySelector("[data-clear]").hidden = !labels[action];
+    const clear = row.querySelector("[data-clear]");
+    clear.hidden = !labels[action];
+    clear.setAttribute("aria-label", `${t("ask.clear")}: ${row.querySelector(".field-label").textContent}`);
   }
 }
 
