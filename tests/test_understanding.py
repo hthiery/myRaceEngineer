@@ -21,9 +21,12 @@ SAID = {
         "behind": ["Wer ist hinter mir?", "Wie weit ist der hinter mir weg?", "Kommt von hinten jemand?", "Abstand zum Hintermann"],
         "corner": ["Was ist mit der nächsten Kurve?", "Gib mir einen Tipp für die Kurve", "Wo muss ich in der nächsten Kurve bremsen?"],
         "stint": ["Wann ist Fahrerwechsel?", "Wie lange noch bis zum Fahrerwechsel?", "Wann bin ich dran?", "Wer fährt als nächstes?", "Wie lange geht mein Stint noch?", "Um wie viel Uhr ist Fahrerwechsel?"],
+        "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte"],
+        "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?"],
+        "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?"],
         "quiet_on": ["Sei mal ruhig", "Funkstille bitte", "Halt die Klappe!", "Jetzt nicht reden", "Lass mich in Ruhe", "Kannst du bitte mal still sein?", "Hör auf zu reden", "Kannst du bitte nicht reden?"],
         "quiet_off": ["Du darfst wieder reden", "Funkstille beenden", "Du kannst jetzt wieder sprechen", "Keine Funkstille mehr", "Sei nicht mehr ruhig", "Kannst du da reden", "Kannst du wieder reden?"],
-        "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen"],
+        "pit": ["Vier neue Reifen bitte", "Nicht tanken", "Volltanken bitte", "Mach die Scheibe sauber", "Keine Reparatur", "Tank voll machen", "Regenreifen bitte"],
     },
     "en": {
         "fuel": ["How much fuel do I have left?", "Is the fuel enough?", "How many laps of fuel are left?", "Will I make it with this tank?", "Do I need to refuel?"],
@@ -35,6 +38,9 @@ SAID = {
         "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
         "corner": ["Any tip for the next corner?", "What about the next turn?"],
         "stint": ["When is the driver change?", "When am I up?", "Who drives next?", "How long is my stint?"],
+        "repeat": ["Say again", "Can you repeat that?", "What did you say?"],
+        "incidents": ["How many incidents do we have?", "How many x do I have?"],
+        "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?"],
         "quiet_on": ["Be quiet please", "Stop talking", "Radio silence"],
         "quiet_off": ["You can talk again", "End radio silence"],
         "pit": ["Change the tyres", "Don't refuel", "No repairs"],
@@ -56,7 +62,7 @@ def test_misheard_words_are_asked_or_understood_but_never_something_else(text, i
     assert heard.kind != "unknown" and heard.intents == (intent,), heard
 
 
-@pytest.mark.parametrize("text", ["", "?!", "Äh", "Hallo", "Wie wird das Wetter?", "Mir ist warm", "Danke dir", "Ich habe Hunger", "Das war knapp", "Mist, verbremst",
+@pytest.mark.parametrize("text", ["", "?!", "Äh", "Hallo", "Das war gut", "Mir ist warm", "Danke dir", "Ich habe Hunger", "Das war knapp", "Mist, verbremst",
                                   "Ich geh gleich schlafen", "Was gibt es zu essen", "Der spinnt doch", "Ja", "Nein"])
 def test_other_talk_is_not_guessed(text):
     assert understand(text, "de").kind == "unknown"
@@ -109,6 +115,31 @@ def test_spoken_silence_does_not_toggle():
     live.on_spoken("Du darfst wieder reden")
     live.on_spoken("Du darfst wieder reden")
     assert not live.engineer.quiet
+
+
+def test_repeats_the_last_callout_but_nothing_fleeting():
+    live, said = session()
+    assert live.on_spoken("Wie bitte?")[1] == "Bisher habe ich nichts gesagt."
+    live.engineer.answer_clock(14, 5)
+    live.on_spoken("Bla")  # "nicht verstanden" ist keine Ansage zum Wiederholen
+    live.engineer.on_spotter(["left"])
+    assert said[-1] == "Links!"
+    for _ in range(2):
+        assert live.on_spoken("Wiederhole das")[1] == "Zuletzt: Es ist 14 Uhr 5."
+
+
+def test_incidents_and_weather():
+    eng = session()[0].engineer
+    status = {"count": 12, "given": 0, "at": 17, "kind": "drive", "left": 5}
+    assert eng.answer_incidents(3, None) == "3 Incidents." and eng.answer_incidents(0, None).startswith("Ohne Incident")
+    assert eng.answer_incidents(3, status) == "12 Incidents. Noch 5 bis zur nächsten Strafe."  # im Team zählen alle
+    assert eng.answer_incidents(3, {**status, "kind": "dq"}).endswith("bis zur Disqualifikation.")
+    assert eng.answer_incidents(None, None).startswith("Dazu fehlen")
+    dry = {"wetness": 1, "rain": False, "verdict": None, "track_temp": 23.6, "air_temp": 18.0}
+    assert eng.answer_weather(dry) == "Es regnet nicht. Strecke trocken. Der Asphalt hat 24 Grad."
+    wet = eng.answer_weather({**dry, "wetness": 5, "rain": True, "verdict": "wrong_dry", "track_temp": None})
+    assert wet == "Es regnet. Achtung, falsche Reifen: Strecke nass, Regenreifen wären richtig."
+    assert eng.answer_weather({**dry, "wetness": None, "track_temp": None}) == "Es regnet nicht."
 
 
 def test_answers():

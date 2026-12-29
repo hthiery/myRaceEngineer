@@ -13,6 +13,9 @@ from myraceengineer.voice.speaker import Speaker
 # Das kommt auch bei Funkstille; Antworten auf Knopfdruck ebenso
 QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin", "team"})
 
+# Nur im Augenblick wahr: "Links!" darf später niemand wiederholen
+FLEETING = frozenset({"spotter", "rejoin"})
+
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1
 PRIO_SECTOR = 1
@@ -63,6 +66,7 @@ class Announcer:
         self.quiet = False  # Funkstille: nur noch QUIET_KINDS und Antworten
         self.history: deque[dict] = deque(maxlen=history)
         self.behind: Callable[[], float] = lambda: 0.0  # s, die eine Demo beim Spulen noch aufholt; so lange bleibt es still
+        self.last_text = ""  # letzte Ansage zum Wiederholen
         self._varied = False
         self._t = Phrases(lang, self._varied)
 
@@ -87,6 +91,8 @@ class Announcer:
         mood: "happy" oder "sad" klingt erfreut oder enttäuscht."""
         if self.quiet and not answer and kind not in QUIET_KINDS:
             return
+        if kind not in FLEETING:
+            self.last_text = text
         behind = self.behind()
         self.history.append({"time": time.time() - behind, "kind": kind, "text": text})
         if behind:

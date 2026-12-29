@@ -29,7 +29,7 @@ const CALLOUTS = {
 };
 const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
 const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
-  stint: "Fahrerwechsel", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
+  stint: "Fahrerwechsel", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
