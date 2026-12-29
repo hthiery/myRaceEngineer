@@ -129,9 +129,12 @@ def test_person_test_from_start_to_result(opened):
         page.keyboard.up(" ")
 
     speak()
+    page.wait_for_selector("#persons-mark.is-good", timeout=5000)
     task("Auf welchem Platz")  # verstanden: von selbst weiter
+    assert page.inner_text("#persons-mark") == ""
     speak()
     result("ganz gut hier")
+    assert page.is_visible("#persons-mark.is-bad")
     assert height(page) <= SCREEN["height"]
     page.keyboard.press("Enter")
     task("letzte Runde")

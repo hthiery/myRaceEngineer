@@ -3,7 +3,7 @@ import { INTENTS } from "/dev.js";
 
 const $ = (id) => document.getElementById(id);
 const HOW = { read: "Lies vor:", word: "Sag nur dieses Wort:", free: "Frag mit deinen eigenen Worten:", nothing: "Lies vor (darf nichts auslösen):" };
-const RESULT = { ok: "✓ Verstanden", asked: "Er würde nachfragen", wrong: "Falsch verstanden", unknown: "Nicht verstanden", silent: "Nichts gehört. Noch einmal, und die Taste bis zum Ende halten" };
+const RESULT = { ok: "Verstanden", asked: "Er würde nachfragen", wrong: "Falsch verstanden", unknown: "Nicht verstanden", silent: "Nichts gehört. Noch einmal, und die Taste bis zum Ende halten" };
 let run = null, seen = "", advance = 0, held = false, timer = 0, shown = "", chain = Promise.resolve();
 
 const visible = () => !$("dev-panel-persons").hidden;
@@ -38,10 +38,13 @@ function showRun(state) {
   $("persons-talk").classList.toggle("is-active", state === "listening");
   $("persons-next").textContent = run.index + 1 < run.of ? "Weiter (Eingabetaste)" : "Fertig (Eingabetaste)";
   if (key === seen) return;
+  const mark = $("persons-mark"), rated = last && !last.discarded && last.outcome !== "silent";  // nichts gehört zählt nicht
+  mark.className = !rated ? "" : last.outcome === "ok" ? "is-good" : "is-bad";
+  mark.textContent = !rated ? "" : last.outcome === "ok" ? "✓" : "✗";
   const spoken = seen.startsWith(`${run.index}:`);
   seen = key;
-  $("persons-result").textContent = !last ? "" : last.discarded ? "Zählt nicht. Noch einmal bitte" : `${last.text ? `„${last.text}“ → ` : ""}${RESULT[last.outcome]}`;
-  if (spoken && last && !last.discarded && last.outcome === "ok") advance = setTimeout(next, 1000);
+  $("persons-result").textContent = !last ? "" : last.discarded ? "Zählt nicht. Noch einmal bitte" : `${last.text ? `„${last.text}“ → ` : ""}${run.kind === "nothing" && last.outcome === "ok" ? "Richtig, löst nichts aus" : RESULT[last.outcome]}`;
+  if (spoken && last && !last.discarded && last.outcome === "ok") advance = setTimeout(next, 1300);
 }
 
 const rate = ([right, of] = [0, 0]) => (of ? `${right} von ${of}` : "–");

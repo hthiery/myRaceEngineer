@@ -45,7 +45,12 @@
     #persons-text { margin: 4px 0 12px; font-size: 32px; font-weight: 700; }
     #persons-how, #persons-step { margin: 12px 0 0; }
     #persons-progress { width: 100%; }
-    #persons-result { min-height: 1.6em; font-size: 18px; }
+    .persons-answer { display: flex; align-items: center; gap: 16px; min-height: 80px; margin: 0 0 12px; }
+    #persons-result { margin: 0; font-size: 18px; }
+    #persons-mark { flex: none; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; color: #fff; font-size: 48px; font-weight: 700; line-height: 1; }
+    #persons-mark:empty { display: none; }
+    #persons-mark.is-good { background: #1a7f37; }
+    #persons-mark.is-bad { background: #c62828; }
     #persons-talk { min-height: 56px; touch-action: none; user-select: none; }
     #persons-start input[type=text] { flex: 0 1 260px; }
     #dev-message { min-height: 1.5em; margin: 8px 24px 0; }
@@ -128,7 +133,7 @@
       <progress id="persons-progress" value="0"></progress>
       <p id="persons-how"></p>
       <p id="persons-text"></p>
-      <p id="persons-result" role="status"></p>
+      <div class="persons-answer"><span id="persons-mark" aria-hidden="true"></span><p id="persons-result" role="status"></p></div>
       <div class="row">
         <button type="button" class="btn" id="persons-talk">Halten und sprechen (Leertaste)</button>
         <button type="button" class="btn" id="persons-next">Weiter (Eingabetaste)</button>
