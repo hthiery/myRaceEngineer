@@ -496,12 +496,12 @@ def _piper_install(srv: DashboardServer, req: Request) -> object:
 
 @route("GET", "about")
 def _about(srv: DashboardServer, req: Request) -> object:
-    return {**about.overview(), "version": srv.version}
+    return {**about.overview(srv.piper.folder if srv.piper else None), "version": srv.version}
 
 
 @route("GET", "about/license")
 def _about_license(srv: DashboardServer, req: Request) -> object:
-    text = about.text(_str_param(req.query, "part"))
+    text = about.text(_str_param(req.query, "part"), srv.piper.folder if srv.piper else None)
     if text is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Diesen Teil gibt es nicht")
     return {"text": text}

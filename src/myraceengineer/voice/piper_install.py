@@ -120,6 +120,7 @@ class PiperInstaller:
         self._error = ""
         self._proc: subprocess.Popen[bytes] | None = None
         self._closed = False
+        self.folder = own_piper(self._voices_dir)
 
     def _ready(self) -> bool:
         return piper_in_app() or own_piper(self._voices_dir).is_dir()

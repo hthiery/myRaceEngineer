@@ -64,3 +64,16 @@ def test_api(tmp_path):
         assert exc.value.status == 404
     finally:
         srv.httpd.server_close()
+
+
+def test_finds_piper_where_the_app_installs_it(tmp_path, monkeypatch):
+    info = tmp_path / "piper_tts-9.9.9.dist-info"
+    (info / "licenses").mkdir(parents=True)
+    (info / "METADATA").write_text("Metadata-Version: 2.4\nName: piper-tts\nVersion: 9.9.9\n", encoding="utf-8")
+    (info / "licenses" / "COPYING").write_text("GNU GENERAL PUBLIC LICENSE", encoding="utf-8")
+    (info / "RECORD").write_text("piper_tts-9.9.9.dist-info/licenses/COPYING,,\n", encoding="utf-8")
+    monkeypatch.setattr(about.sys, "path", [])  # im Python der App fehlt Piper
+    assert about.text("piper-tts") == ""
+    assert about.text("piper-tts", tmp_path) == "GNU GENERAL PUBLIC LICENSE"
+    piper = next(p for p in about.overview(tmp_path)["parts"] if p["name"] == "piper-tts")
+    assert piper["version"] == "9.9.9"

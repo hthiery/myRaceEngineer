@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 import sys
 from dataclasses import dataclass
-from importlib.metadata import Distribution, PackageNotFoundError, distribution
+from importlib.metadata import Distribution, distributions
 from pathlib import Path
 
 NAME, COPYRIGHT, LICENSE = "myRaceEngineer", "© 2026 Heiko Thiery", "PolyForm Noncommercial 1.0.0"
@@ -67,11 +67,10 @@ PARTS = (
 )
 
 
-def _installed(package: str) -> Distribution | None:
-    try:
-        return distribution(package) if package else None
-    except PackageNotFoundError:
-        return None
+def _installed(package: str, folder: Path | None = None) -> Distribution | None:
+    """folder: dort liegt Piper, wenn die App es installiert hat (piper_install.py)."""
+    path = [*sys.path, str(folder)] if folder is not None else sys.path
+    return next(iter(distributions(name=package, path=path)), None) if package else None
 
 
 def _texts(dist: Distribution) -> str:
@@ -102,7 +101,7 @@ def _apache() -> str:
     return _texts(dist).split("\n\n\n")[0] if dist is not None else ""
 
 
-def text(name: str) -> str | None:
+def text(name: str, folder: Path | None = None) -> str | None:
     """Lizenztext; leer, wenn er nicht auf dem Rechner liegt, None bei unbekanntem Namen."""
     if name == NAME:
         return _own_text()
@@ -114,15 +113,15 @@ def text(name: str) -> str | None:
         return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
     if part.file:
         return (_STATIC / part.file).read_text(encoding="utf-8")
-    dist = _installed(part.package)
+    dist = _installed(part.package, folder)
     return (_texts(dist) if dist is not None else "") or (_apache() if part.license == "Apache-2.0" else "")
 
 
-def overview() -> dict[str, object]:
+def overview(folder: Path | None = None) -> dict[str, object]:
     """Was mit der App kommt, steht nur da, wenn es installiert ist (colorama braucht nur Windows)."""
     parts = []
     for p in PARTS:
-        dist = _installed(p.package)
+        dist = _installed(p.package, folder)
         if p.package and dist is None and not p.optional:
             continue
         version = sys.version.split()[0] if p.name == "Python" else dist.version if dist is not None else ""
