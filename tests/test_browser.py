@@ -1,0 +1,97 @@
+"""Das Dashboard in einem echten Browser: Lädt jede Seite ohne Fehler und passt sie auf einen Bildschirm?
+
+Braucht das Paket playwright und ein installiertes Chrome (siehe .github/workflows/browser.yml), sonst wird übersprungen:
+pip install -e ".[browser]" && python -m pytest -n 0 tests/test_browser.py
+"""
+
+import shutil
+
+import pytest
+
+from myraceengineer.garage61 import Garage61Service
+from myraceengineer.imports import ImportStore
+from myraceengineer.runtime import Runtime
+from myraceengineer.settings import SettingsStore
+from myraceengineer.voice.speaker import NullSpeaker
+
+playwright = pytest.importorskip("playwright.sync_api")
+pytestmark = pytest.mark.skipif(not shutil.which("google-chrome"), reason="Chrome fehlt")
+
+SCREEN = {"width": 1366, "height": 768}  # so klein darf der Bildschirm sein
+TEAM = {"friends": {"teams": ["Team A"]}, "teams": {"active": "Team A"}}
+
+
+@pytest.fixture(scope="module")
+def chrome():
+    with playwright.sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def opened(chrome, tmp_path):
+    """Öffnet das Dashboard mit diesen Einstellungen und liefert die Seite und alle Fehler der Seite."""
+    runtimes, pages = [], []
+
+    def start(changes, address=""):
+        store = SettingsStore(None)
+        for section, values in changes.items():
+            store.update({section: values})
+        rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: "", imports=ImportStore(tmp_path / "imports")), tmp_path / "sessions", tmp_path / "voices", record=False)
+        runtimes.append(rt)
+        url = rt.open_dashboard("127.0.0.1", 0).url
+        page, errors = chrome.new_page(viewport=SCREEN), []
+        pages.append(page)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "Failed to load" not in m.text else None)
+        page.goto(url + address)
+        return page, errors
+
+    yield start
+    for page in pages:
+        page.close()
+    for rt in runtimes:
+        rt.close()
+
+
+def height(page):
+    return page.evaluate("document.documentElement.scrollHeight")
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize("team", [{}, TEAM], ids=["frisch", "mit Team"])
+def test_every_settings_tab_loads_and_fits(opened, lang, team):
+    page, errors = opened({"display": {"lang": lang}, "voice": {"volume": 40}, **team}, "#settings")
+    page.wait_for_function("document.querySelector('[name=\"voice.volume\"]').value === '40'", timeout=10_000)  # die Werte stehen in den Feldern
+    seen, too_high = [], []
+    for main in page.locator("[data-settings-tab]:visible").all():
+        main.click()
+        name = main.get_attribute("data-settings-tab")
+        assert page.locator("[data-settings-panel]:visible").count() == 1, name
+        inner = page.locator("[data-callout-tab]:visible, [data-integration-tab]:visible, [data-team-tab]:visible").all()
+        for tab in inner or [main]:
+            tab.click()
+            page.wait_for_timeout(150)  # manche Karten holen ihre Daten erst jetzt
+            seen.append(page.evaluate("location.hash"))
+            if height(page) > SCREEN["height"]:
+                too_high.append((seen[-1], height(page)))
+    assert errors == [] and too_high == []
+    assert len(seen) == len(set(seen)) >= 15, seen
+
+
+@pytest.mark.parametrize("view", ["live", "analysis", "setup"])
+def test_views_load(opened, view):
+    page, errors = opened({}, f"#{view}")
+    page.wait_for_selector(f"#view-{view}:visible", timeout=10_000)
+    page.wait_for_timeout(500)
+    assert errors == []
+
+
+def test_live_view_of_the_demo_fits(opened):
+    page, errors = opened({})
+    page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start'})})")
+    page.wait_for_function("document.getElementById('live-lap').textContent !== ''", timeout=20_000)
+    page.wait_for_timeout(1000)
+    assert errors == [] and height(page) <= SCREEN["height"]
