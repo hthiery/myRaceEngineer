@@ -117,9 +117,11 @@ def _command(model: Path, lang: str, device: str) -> list[str]:
 
 class Listener:
     def __init__(self, store: SettingsStore, folder: Path, on_text: Callable[[str], dict],
-                 command: Callable[[Path, str, str], list[str]] = _command, installed: Callable[[], bool] = package_installed) -> None:
+                 command: Callable[[Path, str, str], list[str]] = _command, installed: Callable[[], bool] = package_installed,
+                 on_talk: Callable[[bool], None] = lambda on: None) -> None:
         self._store, self._folder, self._on_text = store, Path(folder), on_text
         self._command, self._installed = command, installed
+        self._on_talk = on_talk  # Sprechtaste gehalten: ja oder nein; muss sofort zurückkehren
         self._lock = threading.RLock()
         self._worker: _Worker | None = None
         self._running: tuple[str, str] | None = None  # Sprache und Mikrofon des laufenden Prozesses
@@ -248,6 +250,7 @@ class Listener:
             if self._worker is None or self._state in ("starting", "listening"):
                 return
             if self._send("START"):
+                self._on_talk(True)
                 self._state, self._error = "listening", ""
                 self._hold = threading.Timer(HOLD_S, self.release)
                 self._hold.daemon = True
@@ -269,6 +272,7 @@ class Listener:
             return False
 
     def _cancel_hold(self) -> None:
+        self._on_talk(False)
         if self._hold is not None:
             self._hold.cancel()
             self._hold = None

@@ -2,7 +2,8 @@
 
 Der Client bietet dafür eine Named Pipe (Windows) bzw. einen Unix-Socket an. Ins Internet geht nur der Tausch
 des Zugangscodes gegen ein Token (discord.com), danach läuft alles lokal. Gelesen werden nur Sprachkanäle,
-keine Nachrichten; Namen werden nicht gespeichert.
+keine Nachrichten; Namen werden nicht gespeichert. Auf Wunsch schaltet die App das eigene Mikrofon in Discord
+stumm, solange die Sprechtaste gehalten wird; nur dafür fragt sie nach MUTE_SCOPE.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ from myraceengineer.friends import find, learn_discord
 
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 SCOPES = ("rpc", "rpc.voice.read")
+MUTE_SCOPE = "rpc.voice.write"
 HANDSHAKE, FRAME, CLOSE, PING, PONG = range(5)
 MAX_FRAME = 16 * 1024 * 1024
 ANSWER_TIMEOUT = 10.0
@@ -179,6 +181,7 @@ class Client:
     """Eine Verbindung zum Client. Nur aus einem Thread benutzen: poll() regelmäßig aufrufen."""
 
     avatar: str | None = None  # Kennung des eigenen Profilbilds, bekannt ab der Anmeldung
+    may_mute = False  # Discord hat das Stummschalten erlaubt
 
     def __init__(self, client_id: str, cancelled: Callable[[], bool] = lambda: False) -> None:
         self.client_id = client_id
@@ -199,9 +202,10 @@ class Client:
     def close(self) -> None:
         self._pipe.close()
 
-    def authorize(self) -> str:
+    def authorize(self, mute: bool = False) -> str:
         """Discord fragt den Benutzer um Erlaubnis; Ergebnis ist ein Code für request_token()."""
-        return self._command("AUTHORIZE", {"client_id": self.client_id, "scopes": list(SCOPES)}, CONSENT_TIMEOUT)["code"]
+        scopes = [*SCOPES, *([MUTE_SCOPE] if mute else [])]
+        return self._command("AUTHORIZE", {"client_id": self.client_id, "scopes": scopes}, CONSENT_TIMEOUT)["code"]
 
     def login(self, access_token: str) -> None:
         user = self._command("AUTHENTICATE", {"access_token": access_token})["user"]
@@ -211,6 +215,22 @@ class Client:
         """Ab jetzt dem Sprachkanal folgen, in dem der Benutzer ist."""
         self._command("SUBSCRIBE", {}, evt="VOICE_CHANNEL_SELECT")
         self._enter()
+
+    def release(self, last: Callable[[Client], None]) -> None:
+        """Vor dem Schließen noch etwas erledigen, auch wenn schon abgebrochen wurde."""
+        self._cancelled = lambda: False
+        try:
+            last(self)
+        except (DiscordError, OSError):
+            pass  # Discord ist weg
+
+    def silent(self) -> bool:
+        """Mikrofon stumm? Wer nichts hört, sendet auch nichts."""
+        now = self._command("GET_VOICE_SETTINGS")
+        return bool(now["mute"] or now["deaf"])
+
+    def mute(self, on: bool) -> None:
+        self._command("SET_VOICE_SETTINGS", {"mute": on})
 
     def poll(self, timeout: float = 0.0) -> list[DiscordEvent]:
         """Was seit dem letzten Aufruf geschah: channel, joined, left, speaking, silent."""
@@ -368,31 +388,44 @@ def save_token(path: Path | None, client_id: str, token: dict) -> None:
 
 
 def connect(client_id: str, secret: str, path: Path | None, ask: Callable[[], bool] = lambda: True,
-            cancelled: Callable[[], bool] = lambda: False) -> Client:
-    """Verbinden und anmelden. ask() wird vor der Rückfrage in Discord gerufen und kann sie ablehnen."""
+            cancelled: Callable[[], bool] = lambda: False, mute: bool = False) -> Client:
+    """Verbinden und anmelden. ask() wird vor der Rückfrage in Discord gerufen und kann sie ablehnen.
+
+    mute: auch das Stummschalten erlauben lassen. Ohne die Erlaubnis dafür geht alles andere weiter wie bisher."""
     client = Client(client_id, cancelled)
     try:
         token = load_token(path, client_id)
         if token.get("refresh_token") and token.get("expires_at", 0) < time.time() + 3600:
             try:
-                token = request_token(client_id, secret, grant_type="refresh_token", refresh_token=token["refresh_token"])
+                token = {**request_token(client_id, secret, grant_type="refresh_token", refresh_token=token["refresh_token"]), "mute": token.get("mute", False)}
                 save_token(path, client_id, token)
             except DiscordError as exc:
                 if exc.code != "invalid_grant":  # sonst neu um Erlaubnis fragen
                     raise
                 token = {}
+        more = bool(token.get("access_token")) and mute and not token.get("mute")
+        if more and ask():
+            try:
+                token = {**request_token(client_id, secret, grant_type="authorization_code", code=client.authorize(True)), "mute": True}
+                save_token(path, client_id, token)
+            except DiscordError as exc:
+                if exc.code is None:
+                    raise
+                print(f"Discord erlaubt das Stummschalten nicht: {exc}")
         if token.get("access_token"):
             try:
                 client.login(token["access_token"])
+                client.may_mute = bool(token.get("mute"))
                 return client
             except DiscordError as exc:
                 if exc.code is None:  # keine Antwort oder Verbindung weg: das Token ist nicht schuld
                     raise
         if not ask():
             raise LoginNeeded("Zustimmung in Discord nötig")
-        token = request_token(client_id, secret, grant_type="authorization_code", code=client.authorize())
+        token = {**request_token(client_id, secret, grant_type="authorization_code", code=client.authorize(mute)), "mute": mute}
         save_token(path, client_id, token)
         client.login(token["access_token"])
+        client.may_mute = mute
         return client
     except BaseException:
         client.close()
@@ -411,12 +444,16 @@ class DiscordLink:
 
     RETRY = 10.0  # s, bis wieder nach Discord gesucht wird
     RETRY_ERROR = 60.0
+    REACT = 0.02  # s, so schnell folgt das Mikrofon der Sprechtaste
 
     def __init__(self, store, path: Path | None, announce: Callable[[list[DiscordEvent]], None]) -> None:
         self._store, self._path, self._announce = store, path, announce
         self._changed, self._closed = threading.Event(), False
         self._may_ask = False  # Discord drängt sich nur nach einem Klick in den Vordergrund, nicht beim Start
         self._status: dict = {"state": "off"}
+        self._talking = self._following = False  # Sprechtaste gehalten; das Mikrofon in Discord ist ihr gefolgt
+        self._muted_by_us = False
+        self._mark = path.with_name("discord-stumm") if path else None  # überlebt einen Absturz: Discord bleibt danach stumm
         self._people: dict[str, dict] = {}  # wer seit dem Start im Sprachkanal war: ID -> Person, nur im Speicher
         self.avatars = Avatars(path.parent / "discord-avatars" if path else None)
         self._own: str | None = None  # eigene ID, bekannt sobald angemeldet
@@ -480,9 +517,50 @@ class DiscordLink:
 
     def reconnect(self) -> None:
         """Von Hand neu verbinden; Discord darf dabei um Zustimmung fragen."""
-        if self._status["state"] not in ("connecting", "consent", "ok"):  # sonst fragte Discord zweimal
+        if self._status["state"] not in ("connecting", "consent", "ok") or self.mute_state() == "consent":  # sonst fragte Discord zweimal
             self._may_ask = True
             self._start()
+
+    def talk(self, on: bool) -> None:
+        """Sprechtaste gedrückt oder losgelassen; kehrt sofort zurück."""
+        self._talking = on
+
+    def mute_state(self) -> str:
+        """Kann die App stummschalten? "off", "no_discord", "consent" (Zustimmung fehlt) oder "ok"."""
+        if not self._store.get()["listen"]["mute_discord"]:
+            return "off"
+        if self._status["state"] != "ok":
+            return "no_discord"
+        return "ok" if self._status["may_mute"] else "consent"
+
+    def _follow_button(self, client: Client) -> None:
+        """Mikrofon in Discord zur Sprechtaste passend schalten; wer schon stumm war, bleibt es."""
+        wanted = self._talking and client.may_mute and client.channel is not None and self._store.get()["listen"]["mute_discord"]
+        if wanted == self._following:
+            return
+        self._following = wanted
+        if wanted and not client.silent():
+            self._remember(True)
+            client.mute(True)
+        elif not wanted:
+            self._open_again(client)
+
+    def _open_again(self, client: Client) -> None:
+        if self._muted_by_us:
+            client.mute(False)
+            self._remember(False)
+
+    def _remember(self, muted: bool) -> None:
+        self._muted_by_us = muted
+        if self._mark is None:
+            return
+        try:
+            if muted:
+                self._mark.touch()
+            else:
+                self._mark.unlink(missing_ok=True)
+        except OSError as exc:
+            print(f"Discord: Stummschaltung nicht gemerkt: {exc}")
 
     def close(self) -> None:
         self._store.unsubscribe(self._on_settings)
@@ -496,6 +574,9 @@ class DiscordLink:
             self.avatars.keep(self._pictured(new))
         keys = ("enabled", "client_id", "client_secret")
         before, after = old["discord"], new["discord"]
+        if new["listen"]["mute_discord"] and not old["listen"]["mute_discord"] and self.mute_state() == "consent":
+            self._may_ask = True
+            self._start()
         if any(before[k] != after[k] for k in keys):
             if not (after["client_id"] and after["client_secret"]):
                 if self._path:
@@ -516,6 +597,7 @@ class DiscordLink:
         channel = client.channel if client else None
         self._status = {
             "state": state, "message": message, "channel": channel["name"] if channel else None, "in_channel": channel is not None,
+            "may_mute": client is not None and client.may_mute,
             "members": [{**{k: v for k, v in m.items() if k != "names"}, "avatar": self.avatars.url(uid), "me": uid == client.user_id}
                         for uid, m in client.members.items()] if client else []}
 
@@ -561,17 +643,24 @@ class DiscordLink:
     def _follow(self, cfg: dict) -> None:
         if self._status["state"] not in ("waiting", "denied"):  # beim Suchen nicht hin und her springen
             self._set("connecting")
-        client = connect(cfg["client_id"], cfg["client_secret"], self._path, self._ask, self._changed.is_set)
+        client = connect(cfg["client_id"], cfg["client_secret"], self._path, self._ask, self._changed.is_set, self._store.get()["listen"]["mute_discord"])
+        self._following, self._muted_by_us = False, client.may_mute and self._mark is not None and self._mark.exists()
         try:
+            self._open_again(client)  # nach einem Absturz oder Neustart
             client.watch()
             while not self._changed.is_set():
                 self._set("ok", client=client)
                 self._meet(client)
-                events = [e for e in client.poll(0.25) if e.kind in ("joined", "left")]
+                events, end = [], time.monotonic() + 0.25
+                while not events and not self._changed.is_set() and time.monotonic() < end:
+                    self._follow_button(client)
+                    events = client.poll(self.REACT)
+                events = [e for e in events if e.kind in ("joined", "left")]
                 if events:
                     self._set("ok", client=client)
                     self._announce(events)
         finally:
+            client.release(self._open_again)
             client.close()
         raise Cancelled("Abgebrochen")
 

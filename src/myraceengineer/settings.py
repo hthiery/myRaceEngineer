@@ -207,6 +207,7 @@ DEFAULTS["stints"] = {  # Stintplan für lange Rennen, siehe watchers/stints.py
 DEFAULTS["listen"] = {  # Spracheingabe, siehe listening.py
     "enabled": False,
     "microphone": "",  # Kennung aus voice/microphone.py; leer = Standardmikrofon
+    "mute_discord": False,  # in Discord stumm, solange die Sprechtaste gehalten wird; braucht dort eine weitere Zustimmung
 }
 DEFAULTS["discord"] = {  # Sprachkanal des lokalen Discord-Clients, siehe discord.py
     "enabled": False,
@@ -510,7 +511,7 @@ def _check_asetek(a: dict) -> None:
 
 
 def _check_listen(x: dict) -> None:
-    _bools(x, "listen", ("enabled",))
+    _bools(x, "listen", ("enabled", "mute_discord"))
     if not isinstance(x["microphone"], str) or len(x["microphone"]) > 200 or not (x["microphone"] == "" or x["microphone"].isprintable()):
         raise SettingsError("listen.microphone: ungültiges Mikrofon")
 

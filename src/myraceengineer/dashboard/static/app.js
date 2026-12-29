@@ -1935,6 +1935,8 @@ function fillSettings() {
   fillDisplay();
   document.getElementById("set-talk").hidden = !st.listen;  // ältere Anwendung
   field("listen.enabled").checked = !!st.listen?.enabled;
+  field("listen.mute_discord").checked = !!st.listen?.mute_discord;
+  document.getElementById("talk-mute").hidden = st.listen?.mute_discord === undefined;  // älterer Server
   if (st.listen && field("listen.microphone").options.length) field("listen.microphone").value = st.listen.microphone;
   for (const section of OPTION_SECTIONS) {
     for (const [key, value] of Object.entries(st[section] ?? {})) {
@@ -2753,7 +2755,8 @@ function collectSettings() {
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
         : typeof old === "boolean" ? form.querySelector(`input[name="alerts.race"][value="${key}"]`).checked
           : Number(field(`alerts.${key}`).value)])) } : {}),
-    ...(listen ? { listen: { enabled: field("listen.enabled").checked, microphone: field("listen.microphone").options.length ? field("listen.microphone").value : listen.microphone } } : {}),
+    ...(listen ? { listen: { enabled: field("listen.enabled").checked, microphone: field("listen.microphone").options.length ? field("listen.microphone").value : listen.microphone,
+      ...(listen.mute_discord === undefined ? {} : { mute_discord: field("listen.mute_discord").checked }) } } : {}),
     ...Object.fromEntries(OPTION_SECTIONS.filter((x) => x in settingsUI.data.settings).map((section) => [section,
       Object.fromEntries(Object.keys(settingsUI.data.settings[section]).map((key) => {
         const input = field(`${section}.${key}`);
@@ -3337,6 +3340,7 @@ function renderTalkStatus(s) {
   progress.value = s.progress ?? 0;
   const error = s.download_error || s.error;
   setText("talk-state", error ? `${error}.` : t(`talk.state_${!s.package ? "no_package" : !s.model ? "no_model" : s.state}`));
+  setText("talk-mute-state", ["no_discord", "consent"].includes(s.mute) ? t(`talk.mute_${s.mute}`) : "");
   document.getElementById("talk-try").disabled = ["off", "no_package", "no_model", "starting"].includes(s.state);
   const h = s.heard, meant = h?.intents?.map((i) => t(`talk.i_${i}`)).join(` ${t("talk.or")} `);
   setText("talk-heard", !h ? "" : h.kind === "silent" || !h.text ? talkText(h) : `${talkText(h)} → ${meant || t("talk.unknown")}${h.answer ? `: ${h.answer}` : ""}`);
