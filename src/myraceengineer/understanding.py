@@ -43,6 +43,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "time_left": ((1, ("wie lange noch", "wie lang noch", "restzeit", "restliche zeit", "runden noch", "noch runden", "ende des rennens", "zu ende", "zeit noch",
                            "noch zeit", "minuten noch", "noch minuten", "bis zum ende", "bis zum ziel", "bis ins ziel", "wie lange geht", "wie lang geht", "wie lange dauert", "wie lang dauert", "was kommt noch", "wann ist schluss", "wann ist ende", "rennen vorbei")),
                       (0.3, ("noch", "übrig", "wie lange"))),
+        "start": ((2, ("wann start", "wann starten", "wann beginnt", "wann geht los", "wann geht's los", "wann fängt an", "wann grün", "startzeit", "rennstart", "rennbeginn", "beginn des rennens")),
+                  (4.5, ("bis zum start", "bis start", "zum rennstart", "bis es losgeht", "bis zum beginn"))),  # geht "wie lange noch" vor
         "clock": ((1, ("uhrzeit", "uhr", "wie spät")),),  # nur 1: "Um wie viel Uhr ist Fahrerwechsel?" fragt nach dem Stint
         "ahead": ((2, ("vor mir", "vordermann", "vorne", "vorn", "voraus", "vor uns")), (1.2, ("weit zum nächsten", "abstand zum nächsten")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
         "behind": ((2, ("hinter mir", "hintermann", "hinten", "hinter uns", "verfolger")), (0.6, ("abstand", "lücke")), (0.2, ("wer", "wie weit"))),
@@ -76,6 +78,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
                      (0.6, ("how fast", "how quick")), (0.2, ("lap", "time", "was"))),
         "time_left": ((1, ("how long", "time left", "laps left", "time remaining", "laps remaining", "laps to go", "time to go", "many laps", "much time",
                            "much longer", "race over", "until the end", "to the end", "to the finish")), (0.3, ("left", "remaining", "still"))),
+        "start": ((2, ("when start", "when does start", "when begin", "when do we go", "when go green", "start time", "race start", "start of the race")),
+                  (4.5, ("to the start", "until the start", "till the start", "before the start", "until we start", "time does the race start"))),
         "clock": ((1, ("what time is it", "what is the time", "what's the time", "time of day", "o'clock", "clock")),),
         "ahead": ((2, ("ahead", "in front", "front of me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),
         "behind": ((2, ("behind", "chasing me")), (0.6, ("gap", "distance")), (0.2, ("who", "how far"))),

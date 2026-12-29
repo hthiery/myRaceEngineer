@@ -24,7 +24,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
-from myraceengineer.phrases import TEXT, Phrases, speak_clock
+from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.persontest import PersonTest
@@ -37,6 +37,7 @@ from myraceengineer.voice import list_voices
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
 from myraceengineer.voice.speaker import NullSpeaker
+from myraceengineer.watchers.stints import planned_clock
 
 MESSAGE_S = 3600.0  # so lange steht eine Nachricht aus dem Team ohne Session auf der Startseite
 
@@ -232,16 +233,16 @@ class Runtime:
             self.listener.release()
 
     def _on_spoken(self, text: str) -> dict:
-        """Erkannter Text der Spracheingabe; ohne Session gibt es nur die Uhrzeit, sonst zeigt das Dashboard, was verstanden wurde."""
+        """Erkannter Text der Spracheingabe; ohne Session gibt es nur die Uhrzeit und den geplanten Rennstart, sonst zeigt das Dashboard, was verstanden wurde."""
         controller, trial, settings = self.controller, self.listener.trial, self.store.get()
         if controller is not None and not trial:
             heard, answer = controller.on_spoken(text)
         else:
             voice = settings["voice"]
             heard, answer = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]]), ""
-            if not trial and heard.kind == "sure" and heard.intents == ("clock",):
-                now = time.localtime()
-                answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"])
+            if not trial and heard.kind == "sure" and heard.intents in (("clock",), ("start",)):
+                now, plan = time.localtime(), settings["stints"]
+                answer = speak_clock(now.tm_hour, now.tm_min, voice["lang"]) if heard.intents == ("clock",) else speak_start(planned_clock(plan) if plan["enabled"] else None, voice["lang"])
                 if voice["enabled"]:
                     self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}

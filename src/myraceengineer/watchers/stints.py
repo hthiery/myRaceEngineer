@@ -165,6 +165,12 @@ def same(a: str, b: str) -> bool:
     return bool(a and b) and " ".join(a.split()).casefold() == " ".join(b.split()).casefold()
 
 
+def planned_clock(cfg: dict) -> tuple[int, int] | None:
+    """Eingetragene Uhrzeit des Rennstarts als Stunde und Minute."""
+    hour, _, minute = cfg.get("start_time", "").partition(":")
+    return (int(hour), int(minute)) if minute else None
+
+
 def starts_at(clock: str, now: datetime) -> float | None:
     """Unixzeit zum Rennstart "HH:MM" (Ortszeit), der als Nächstes ansteht oder sich gerade verspätet; None ohne Uhrzeit."""
     if not clock:

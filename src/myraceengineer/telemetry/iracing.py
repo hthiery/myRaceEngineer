@@ -11,7 +11,7 @@ from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.gaps import CarState
-from myraceengineer.watchers.start import grid_remain
+from myraceengineer.watchers.start import grid_remain, until_race
 
 
 class IRacingSource:
@@ -268,6 +268,7 @@ class IRacingSource:
             "laps_total": _session_laps(session.get("SessionLaps")),
             "time_total": _session_seconds(session.get("SessionTime")),
             "race_time_total": next((_session_seconds(x.get("SessionTime")) for x in sessions if "race" in str(x.get("SessionType")).lower()), None),
+            "until_race": until_race([{"type": x.get("SessionType"), "seconds": _session_seconds(x.get("SessionTime"))} for x in sessions], num, _remaining(ir["SessionTimeRemain"], 1e6)),
             "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
             "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),
             "abs": _opt_float(_safe(lambda: ir["dcABS"])),

@@ -6,7 +6,8 @@ import math
 
 from myraceengineer.callouts.base import PRIO_LAP, Announcer
 from myraceengineer.discord import sayable_name
-from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time
+from myraceengineer.briefing import STATE_GET_IN_CAR, STATE_RACING, is_race
+from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time, speak_start
 
 
 class QuestionCallouts(Announcer):
@@ -78,6 +79,26 @@ class QuestionCallouts(Announcer):
             return self.reply("ans_no_end")
         minutes = round(seconds / 60)
         return self._answer(t["ans_minutes_1"] if minutes <= 1 else t["ans_minutes"].format(n=minutes))
+
+    def answer_start(self, raw: dict | None, planned: tuple[int, int] | None) -> str:
+        """raw wie von briefing_info(); planned: Uhrzeit aus dem Stintplan, falls er für dieses Rennen gilt."""
+        t, raw = self._t, raw or {}
+        if not is_race(raw.get("session_type")):
+            until = raw.get("until_race")
+            if until is None:
+                return self._answer(speak_start(planned, self.lang))
+            minutes = round(until / 60)
+            return self._answer(t["ans_start_in_1"] if minutes <= 1 else t["ans_start_in"].format(n=minutes))
+        state, remain = raw.get("state"), raw.get("grid_remain")
+        if state is None or state >= STATE_RACING:
+            return self._answer(t["ans_start_running" if state in (None, STATE_RACING) else "ans_start_over"])
+        if state != STATE_GET_IN_CAR or remain is not None and remain < 1:
+            return self._answer(t["ans_start_now"])
+        if remain is None:
+            return self._answer(t["ans_start_open"])
+        if remain > 90:
+            return self._answer(t["ans_start_in"].format(n=round(remain / 60)))
+        return self._answer(t["start_seconds" if raw.get("standing_start") is not False else "start_seconds_formation"].format(n=round(remain)))
 
     def answer_clock(self, hour: int, minute: int) -> str:
         return self._answer(speak_clock(hour, minute, self.lang))

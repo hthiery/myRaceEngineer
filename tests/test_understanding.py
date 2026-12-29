@@ -16,6 +16,8 @@ SAID = {
         "position": ["Auf welchem Platz bin ich?", "Welche Position hab ich gerade?", "Wo liege ich im Rennen?", "Der Wievielte bin ich?", "Wo bin ich gerade?", "Platz?", "Der wie vielte bin ich"],
         "last_lap": ["Wie war die letzte Runde?", "Was war meine Rundenzeit?", "Sag mir die Zeit der letzten Runde", "Wie war die Runde?", "Wie schnell war die letzte Runde?", "Was bin ich für eine Zeit gefahren?"],
         "time_left": ["Wie lange noch?", "Wie viele Runden noch?", "Wie lange geht das Rennen noch?", "Wie viel Zeit ist noch übrig?", "Wann ist das Rennen zu Ende?", "Wie viele Runden sind es noch?", "Ist das Rennen bald vorbei?", "Wie lang geht das Rennen noch?", "Was kommt noch?"],
+        "start": ["Wann startet das Rennen?", "Wann ist der Start?", "Wann geht es los?", "Wann geht's los?", "Wann geht das Rennen los?", "Wann beginnt das Rennen?", "Wann fängt das Rennen an?", "Wie lange noch bis zum Start?",
+                  "Wie viele Minuten noch bis zum Start?", "Rennstart", "Wann starten wir?", "Wann ist Rennbeginn?", "Um wie viel Uhr startet das Rennen?"],
         "clock": ["Uhrzeit", "Wieviel Uhr ist es?", "Wie viel Uhr ist es gerade?", "Wie spät ist es?", "Sag mir mal die Uhrzeit", "Uhr Zeit"],
         "ahead": ["Wer ist vor mir?", "Wie groß ist der Abstand nach vorne?", "Wie weit ist der Vordermann weg?", "Was macht der vor mir?", "Wie weit zum Nächsten?"],
         "behind": ["Wer ist hinter mir?", "Wie weit ist der hinter mir weg?", "Kommt von hinten jemand?", "Abstand zum Hintermann"],
@@ -35,6 +37,7 @@ SAID = {
         "position": ["What position am I in?", "Where am I?", "What place am I?"],
         "last_lap": ["How was my last lap?", "What was my lap time?", "Tell me the last lap"],
         "time_left": ["How long to go?", "How many laps left?", "How much time is left?"],
+        "start": ["When does the race start?", "When do we start?", "How long until the start?", "What time does the race start?", "When does it begin?"],
         "clock": ["What time is it?", "What's the time?", "Tell me the time of day"],
         "ahead": ["Who is ahead of me?", "What's the gap to the car in front?", "How far is the guy ahead?"],
         "behind": ["Who is behind me?", "What's the gap behind?", "Is someone chasing me?"],
@@ -201,3 +204,40 @@ def test_sentences_of_the_voice_test_are_understood(lang):
     for intent, text in SENTENCES[lang]:
         heard = understand(text, lang)
         assert (heard.kind, heard.intents) == ("sure", (intent,)), text
+
+
+def test_start_answer_follows_the_session():
+    def ask(planned=None, lang="de", **raw):
+        return session(lang)[0].engineer.answer_start({"session_type": "Race", **raw}, planned)
+
+    assert ask(state=1, grid_remain=42.4, standing_start=True) == "Noch 42 Sekunden bis zum Start."
+    assert ask(state=1, grid_remain=42.4, standing_start=False) == "Noch 42 Sekunden bis zur Einführungsrunde."
+    assert ask(state=1, grid_remain=180.0) == "Das Rennen startet in etwa 3 Minuten."
+    assert ask(state=1, grid_remain=None).startswith("Es geht bald los.")
+    assert ask(state=2) == ask(state=3) == ask(state=1, grid_remain=0.4) == "Es geht jeden Moment los."
+    assert ask(state=4) == "Das Rennen läuft schon." and ask(state=5) == ask(state=6) == "Das Rennen ist schon vorbei."
+    practice = {"session_type": "Practice", "state": 4}
+    assert ask(**practice, until_race=740.0, planned=(20, 0)) == "Das Rennen startet in etwa 12 Minuten."
+    assert ask(**practice, until_race=20.0) == "Das Rennen startet in etwa einer Minute."
+    assert ask(**practice, planned=(20, 5)) == "Laut Stintplan ist der Start für 20 Uhr 5 geplant."
+    assert ask(**practice, planned=(1, 0)) == "Laut Stintplan ist der Start für ein Uhr geplant."
+    assert ask(**practice, planned=(20, 5), lang="en").endswith("at 20:05.") and ask(**practice).endswith("weiß ich noch nicht.")
+
+
+def test_time_until_the_race_adds_the_sessions_between():
+    from myraceengineer.watchers.start import until_race
+
+    weekend = [{"type": "Practice", "seconds": 600.0}, {"type": "Lone Qualify", "seconds": 480.0}, {"type": "Race", "seconds": None}]
+    assert until_race(weekend, 0, 100.0) == 580.0 and until_race(weekend, 1, 100.0) == 100.0
+    assert until_race(weekend, 2, 100.0) is None and until_race(weekend[:2], 0, 100.0) is None and until_race(weekend, None, 1.0) is None
+    assert until_race(weekend, 0, None) is None and until_race([weekend[0], {"type": "Warmup", "seconds": None}, weekend[2]], 0, 5.0) is None
+
+
+def test_start_is_answered_from_the_running_session():
+    live, _ = session()
+    assert live.on_spoken("Wann startet das Rennen?")[1].endswith("weiß ich noch nicht.")
+    live.update_stints({"session_type": "Practice", "state": 4, "time": 5.0, "until_race": 300.0}, driving=True)
+    assert live.on_spoken("Wann startet das Rennen?")[1] == "Das Rennen startet in etwa 5 Minuten."
+    live.race = True
+    live.update_stints({"session_type": "Race", "state": 1, "time": 5.0, "grid_remain": 30.0}, driving=False)
+    assert live.on_spoken("Wann geht es los?")[1] == "Noch 30 Sekunden bis zum Start."

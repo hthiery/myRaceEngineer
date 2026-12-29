@@ -733,6 +733,7 @@ class SimulatedSource:
             "laps_total": self._laps if race and self._race_seconds is None else None,
             "time_total": self._race_seconds and self._race_seconds + self._race_before,
             "race_time_total": self._race_seconds and self._race_seconds + self._race_before if race else None,
+            "until_race": None,  # nur eine Session
             "brake_bias": 54.5, "tc": 3.0, "abs": 2.0, "track_temp": 31.4, "air_temp": 19.0,
             "time": t, "weather": self._weather(t),
             "time_remain": max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
