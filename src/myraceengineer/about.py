@@ -43,6 +43,7 @@ PARTS = (
     _package("PyYAML", "MIT", "2017-2021 Ingy döt Net, 2006-2016 Kirill Simonov", "https://pyyaml.org"),
     _package("paho-mqtt", "EPL-2.0 / BSD-3-Clause", "Roger Light, Eclipse Foundation", "https://eclipse.dev/paho/"),
     _package("vosk", "Apache-2.0", "Alpha Cephei Inc.", "https://github.com/alphacep/vosk-api"),
+    Part("GCC-Laufzeit (in vosk)", "GPL-3.0 + GCC Runtime Exception / MIT", "Free Software Foundation, mingw-w64 project", "https://gcc.gnu.org/onlinedocs/libstdc++/manual/license.html"),
     _package("cffi", "MIT-0", "Armin Rigo, Maciej Fijalkowski", "https://github.com/python-cffi/cffi"),
     _package("pycparser", "BSD-3-Clause", "2008-2027 Eli Bendersky", "https://github.com/eliben/pycparser"),
     _package("requests", "Apache-2.0", "2019 Kenneth Reitz", "https://github.com/psf/requests"),

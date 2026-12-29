@@ -62,7 +62,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import about, asetek, friends, iracing_check, stintfile, teams
+from myraceengineer import about, asetek, friends, iracing_check, stintfile, teams, updates
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -418,14 +418,15 @@ def _stints_import(srv: DashboardServer, req: Request) -> object:
 
 @route("GET", "update")
 def _update(srv: DashboardServer, req: Request) -> object:
-    return srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
+    found = srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
+    return {**found, "installed": updates.installed()}  # so sagt die Seite, wie man aktualisiert
 
 
 @route("POST", "update")
 def _update_now(srv: DashboardServer, req: Request) -> object:
     if srv.updates is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
-    return srv.updates.status(now=True)
+    return {**srv.updates.status(now=True), "installed": updates.installed()}
 
 
 @route("GET", "discord")

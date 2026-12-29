@@ -8,3 +8,6 @@ htmlcov/
 data/
 .mypy_cache/
 .ruff_cache/
+/build/
+installer/build/
+installer/dist/

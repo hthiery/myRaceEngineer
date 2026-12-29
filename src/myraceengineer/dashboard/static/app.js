@@ -3196,6 +3196,7 @@ async function checkUpdate(now = false) {
   link.hidden = !outdated;
   if (outdated) link.href = up.url;
   const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");
+  setText("update-how", up ? t(up.installed ? "update.howInstaller" : "update.howGit") : "");
   setText("update-mine", up?.version ?? "–");
   setText("update-mine-date", day(up?.date));
   setText("update-main", up?.main?.version ?? "–");
