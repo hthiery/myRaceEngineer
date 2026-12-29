@@ -4,6 +4,7 @@ Läuft nur, wenn MRE_SPEECH auf einen Ordner zeigt; darin landen Sprachmodell un
 MRE_SPEECH=/pfad python -m pytest -n 0 tests/test_speech_real.py
 """
 
+import json
 import os
 import sys
 import time
@@ -86,7 +87,7 @@ def test_spoken_questions_are_understood(folder, spoken, tmp_path):
         heard = understand(text, "de")
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": ""}
 
-    listener, wrong = Listener(store, folder, on_text, command=lambda model, lang, device: [sys.executable, "-c", WORKER, str(model), lang, device, str(source)]), []
+    listener, wrong = Listener(store, folder, on_text, command=lambda model, lang, device, extra: [sys.executable, "-c", WORKER, str(model), lang, device, json.dumps(extra), str(source)]), []
     try:
         assert until(lambda: listener.state() in ("ready", "error")) and listener.state() == "ready", listener.status()
         for i, (text, intent) in enumerate(SAID.items(), start=1):
