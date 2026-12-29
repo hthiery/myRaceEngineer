@@ -422,7 +422,7 @@ def test_only_one_test_callout_at_a_time(runtime):
     assert said[-1] == "acht"
 
 
-def test_radio_check_varies_and_uses_the_name(runtime):
+def test_radio_check_varies_and_leaves_out_the_name(runtime):
     said = []
 
     class Voice:
@@ -433,7 +433,7 @@ def test_radio_check_varies_and_uses_the_name(runtime):
     voice_test = voice_tester(runtime.store, None, lambda: Voice())
     for _ in range(6):
         voice_test()
-    assert all(text.endswith(",\u00a0Max.") for text in said)
+    assert not any("Max" in text for text in said)
     assert all(a != b for a, b in zip(said, said[1:]))
     runtime.store.update({"voice": {"driver": "", "varied": False}})
     voice_test()
