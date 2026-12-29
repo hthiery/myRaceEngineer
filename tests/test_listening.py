@@ -355,7 +355,7 @@ def test_vocabulary_covers_every_phrase(lang):
 
 def test_every_state_and_topic_has_a_text():
     texts = (Path(listening.__file__).parent / "dashboard/static/i18n.js").read_text(encoding="utf-8")
-    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in INTENTS["de"]]
+    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in (*INTENTS["de"], "friend")]
     assert all(len(re.findall(rf'"talk\.{k}":', texts)) == 2 for k in keys)
 
 
@@ -474,3 +474,12 @@ def test_questions_about_the_race_wait_for_a_session(tmp_path, lang):
         assert rt._on_spoken("sprit" if lang == "de" else "fuel")["answer"] == "" and not said  # Sprachtest: nur verstehen
     finally:
         rt.close()
+
+
+def test_names_of_friends_are_listened_for(make):
+    listener, store, _ = make()
+    assert until(lambda: listener.state() == "ready")
+    store.update({"friends": {"list": [{"nickname": n, "iracing_name": full, "iracing_id": i} for i, (n, full) in enumerate((("Xyzzy", "Max Beispiel"), ("Qwertz", "Abcde Muster")), 1)]}})
+    assert until(lambda: listener._running is not None and {"xyzzy", "max", "qwertz", "abcde"} <= set(listener._running[2]))
+    listener.missing = frozenset(("xyzzy", "qwertz", "abcde"))
+    assert listener.status()["unknown_names"] == ["Qwertz"]  # nach dem anderen fragt man mit dem Vornamen

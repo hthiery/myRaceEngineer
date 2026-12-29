@@ -35,6 +35,20 @@ def short_name(friend: dict, name: str = "") -> str:
     return friend["nickname"] or (words[0] if words else "")
 
 
+def call_names(friends: list[dict]) -> dict[str, tuple[str, ...]]:
+    """Wie man in der Spracheingabe nach Freunden fragt: Name in den Ansagen -> Rufname und Vorname. Den Vornamen nur, wenn er eindeutig ist."""
+    first = [f["iracing_name"].split()[0] for f in friends if f["iracing_name"].split()]
+    taken = [_key(n) for n in first] + [_key(f["nickname"]) for f in friends if f["nickname"]]
+    names: dict[str, tuple[str, ...]] = {}
+    for f in friends:
+        if not (short := short_name(f)):
+            continue
+        own = (f["iracing_name"].split() or [""])[0]
+        extra = (own,) if own and _key(own) != _key(short) and taken.count(_key(own)) == 1 else ()
+        names[short] = tuple(dict.fromkeys((*names.get(short, ()), short, *extra)))
+    return names
+
+
 def nicknames(friends: list[dict], me: str = "", driver: str = "") -> dict[str, str]:
     """Rufnamen zu vollen Namen, für nickname(); me und driver: der eigene Name und die eigene Anrede."""
     names = {_key(f["iracing_name"]): f["nickname"] for f in friends if f["iracing_name"] and f["nickname"]}

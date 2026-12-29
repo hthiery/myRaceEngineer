@@ -97,6 +97,8 @@ class LiveSession:
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
+        self.known_friends: list[dict] = []  # die ganze Liste, für die Frage nach ihrem Platz
+        self._race_places: dict[int, int] = {}  # Auto -> zuletzt bekannter Platz im Rennen; bleibt, wenn jemand aussteigt
         self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
@@ -235,6 +237,10 @@ class LiveSession:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
             self._own_car = next((c for c in cars if c.idx == player_idx), None)
+            if self.gaps.race if self.race is None else self.race:
+                self._race_places.update({c.idx: place for c in cars if (place := c.class_position or c.position)})
+            else:
+                self._race_places.clear()
             lap_time = self._gap_lap_time()
             near = [c for c in cars if c.idx == player_idx] if self.alone else cars  # wer wirklich um dich herum fährt
             events = self.gaps.update(near, player_idx, lap_time)
@@ -506,12 +512,27 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
-            heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang))
+            heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang),
+                                     friends.call_names(self.known_friends))
             if heard.kind == "ask":
                 return heard, engineer.ask_back(heard.intents)
             if heard.kind != "sure":
                 return heard, engineer.reply("hear_ok" if heard.kind == "no" else "hear_unknown")
+            if heard.who:
+                return heard, engineer.answer_friend(heard.who, *self._friend_place(heard.who))
             return heard, self._answer(heard.intents[0], engineer)
+
+    def _friend_place(self, who: str) -> tuple[bool, int | None, bool]:
+        """Ist der Freund in der Session, auf welchem Platz und in deiner Klasse? Im Training zählt die Bestzeit."""
+        mine = [f for f in self.known_friends if friends.short_name(f) == who]
+        driver = next((d for d in self.rivals.drivers() if friends.find(mine, d)), None)  # auch, wer gerade dein Auto fährt
+        if driver is None:
+            return False, None, True
+        same = bool(driver.get("same_class", True))
+        if self.gaps.race if self.race is None else self.race:
+            return True, self._race_places.get(driver["idx"]), same
+        timed = [r["idx"] for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
+        return True, timed.index(driver["idx"]) + 1 if driver["idx"] in timed else None, same
 
     def _answer(self, intent: str, engineer: RaceEngineer) -> str:
         s, gaps = self._last, self.gaps.status()

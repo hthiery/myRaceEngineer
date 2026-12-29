@@ -124,8 +124,9 @@ for (const [group, items] of Object.entries(CALLOUTS)) {
   for (const [kind, text] of Object.entries(items)) button(row, text, () => post("/api/callout", { kind }));
 }
 for (const [action, text] of Object.entries(BUTTONS)) button("dev-buttons", text, () => post("/api/button", { action }));
+const topic = (x) => INTENTS[x] ?? (x === "friend" ? "Platz eines Freundes" : x);  // hängt an der Freundesliste, eigene Wörter gibt es dafür nicht
 function showHeard(said, { heard, text }) {
-  const names = heard.intents.map((x) => INTENTS[x] ?? x).join(" oder ");
+  const names = heard.intents.map(topic).join(" oder ");
   const what = { sure: `Verstanden: ${names}`, ask: `Unsicher: ${names}`, no: "Verneint", unknown: "Nicht verstanden" }[heard.kind];
   for (const id of ["dev-heard", "dev-phrase-result"]) $(id).textContent = `„${said}“ → ${what}${heard.intents.length ? ` (${Math.round(heard.confidence * 100)} %)` : ""} → „${text}“`;
 }
@@ -315,7 +316,7 @@ async function loadSpeech() {
 
 function showLastHeard(heard) {
   lastHeard = heard?.text ?? "";
-  const names = heard?.intents?.map((x) => INTENTS[x] ?? x).join(" oder ");
+  const names = heard?.intents?.map(topic).join(" oder ");
   const [line, take] = $("dev-last-heard").children;
   const text = lastHeard ? `Zuletzt gehört: „${lastHeard}“ → ${names || "nicht verstanden"}` : "";
   if (line.textContent !== text) line.textContent = text;

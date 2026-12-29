@@ -3345,7 +3345,8 @@ function renderTalkStatus(s) {
   progress.hidden = s.progress == null;
   progress.value = s.progress ?? 0;
   const error = s.download_error || s.error;
-  setText("talk-state", error ? `${error}.` : t(`talk.state_${!s.package ? "no_package" : !s.model ? "no_model" : s.state}`));
+  setText("talk-state", error ? `${error}.` : t(`talk.state_${!s.package ? "no_package" : !s.model ? "no_model" : s.state}`)
+    + (s.unknown_names?.length ? ` ${t("talk.unknownNames").replace("{names}", () => s.unknown_names.join(", "))}` : ""));
   setText("talk-mute-state", ["no_discord", "consent"].includes(s.mute) ? t(`talk.mute_${s.mute}`) : "");
   document.getElementById("talk-try").disabled = ["off", "no_package", "no_model", "starting"].includes(s.state);
   const h = s.heard, meant = h?.intents?.map((i) => t(`talk.i_${i}`)).join(` ${t("talk.or")} `);
