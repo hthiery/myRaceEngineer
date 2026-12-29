@@ -69,8 +69,10 @@ def make(tmp_path):
             (tmp_path / "speech" / MODELS["de"].name).mkdir(parents=True, exist_ok=True)
         store, texts = SettingsStore(None), []
         store.update({"listen": {"enabled": enabled}})
+        tones = []
         listener = Listener(store, tmp_path / "speech", lambda text: texts.append(text) or {"kind": "sure", "intents": ["fuel"], "answer": "Antwort"},
-                            command=lambda *a: [sys.executable, "-c", WORKER, said], installed=lambda: installed)
+                            command=lambda *a: [sys.executable, "-c", WORKER, said], installed=lambda: installed, play=lambda kind, volume: tones.append(kind))
+        listener.tones = tones
         made.append(listener)
         return listener, store, texts
 
@@ -196,6 +198,31 @@ def test_crashed_worker_restarts_with_the_next_press(make, monkeypatch, capsys):
     assert until(lambda: listener.state() == "ready")
 
 
+@pytest.mark.parametrize(("said", "kind", "answer", "tones"), [
+    ("wie viel sprit", "sure", "Antwort", ["open"]), ("wie viel sprit", "sure", "", ["open"]),
+    ("", "", "", ["open", "failed"]), ("quatsch", "unknown", "", ["open", "failed"]),
+    ("quatsch", "unknown", "Das habe ich nicht verstanden.", ["open"]),  # der Renningenieur sagt es selbst
+    ("ERROR Mikrofon weg", "", "", ["failed"])])
+def test_tones_replace_the_look_at_the_dashboard(make, said, kind, answer, tones):
+    listener, _, _ = make(said=said)
+    listener._on_text = lambda text: {"kind": kind, "intents": [], "answer": answer}
+    assert until(lambda: listener.state() == "ready") and listener.tones == []
+    listener.press()
+    listener.release()
+    assert until(lambda: listener.status()["heard"] or listener.status()["error"]) and until(lambda: listener.tones == tones)
+
+
+def test_tones_when_nobody_listens_and_switched_off(make):
+    listener, store, _ = make(model=False)
+    listener.press()
+    assert listener.tones == ["failed"]
+    store.update({"listen": {"tones": False}})
+    listener.press()
+    store.update({"listen": {"enabled": False, "tones": True}})
+    listener.press()
+    assert listener.tones == ["failed"]
+
+
 def test_an_error_while_answering_keeps_listening(make, capsys):
     listener, _, _ = make()
     listener._on_text = lambda text: 1 / 0
@@ -272,8 +299,8 @@ def test_download_starts_listening_or_reports_why_not(make, monkeypatch, capsys)
 
 
 def test_settings():
-    assert validate({})["listen"] == {"enabled": False, "microphone": ""}  # ab Werk aus
-    for bad in ({"enabled": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
+    assert validate({})["listen"] == {"enabled": False, "microphone": "", "tones": True}  # ab Werk aus
+    for bad in ({"enabled": 1}, {"tones": 1}, {"microphone": 3}, {"microphone": "a\nb"}, {"x": 1}):
         with pytest.raises(SettingsError):
             validate({"listen": bad})
 

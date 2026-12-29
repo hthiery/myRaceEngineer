@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from myraceengineer.settings import SettingsStore
+from myraceengineer.voice.cue import play_signal
 
 HOLD_S = 14.0  # länger spricht niemand: Die Taste klemmt oder das Loslassen ging verloren
 RETRY_S = 5.0  # frühestens so bald startet ein ausgefallener Hörprozess wieder
@@ -117,9 +118,10 @@ def _command(model: Path, lang: str, device: str) -> list[str]:
 
 class Listener:
     def __init__(self, store: SettingsStore, folder: Path, on_text: Callable[[str], dict],
-                 command: Callable[[Path, str, str], list[str]] = _command, installed: Callable[[], bool] = package_installed) -> None:
+                 command: Callable[[Path, str, str], list[str]] = _command, installed: Callable[[], bool] = package_installed,
+                 play: Callable[[str, int], None] = play_signal) -> None:
         self._store, self._folder, self._on_text = store, Path(folder), on_text
-        self._command, self._installed = command, installed
+        self._command, self._installed, self._play = command, installed, play
         self._lock = threading.RLock()
         self._worker: _Worker | None = None
         self._running: tuple[str, str] | None = None  # Sprache und Mikrofon des laufenden Prozesses
@@ -200,8 +202,16 @@ class Listener:
         if worker is not None:
             worker.close()
 
+    def _signal(self, kind: str) -> None:
+        """Hörbar machen, was sonst nur im Dashboard steht: "open" oder "failed"."""
+        settings = self._store.get()
+        if settings["listen"]["tones"]:
+            self._play(kind, settings["voice"]["volume"])
+
     def _fail(self, reason: str) -> None:
         print(f"\n{reason}")
+        if self._state in ("listening", "thinking"):
+            self._signal("failed")
         self._worker = None
         self._cancel_hold()
         self._state, self._error = "error", reason
@@ -216,7 +226,10 @@ class Listener:
             kind, _, rest = line.partition(" ")
             if kind == "READY":
                 self._state = "ready"
+            elif kind == "OPEN":
+                self._signal("open")
             elif kind == "ERROR":
+                self._signal("failed")
                 self._cancel_hold()
                 self._state, self._error = "ready", rest
                 print(f"\nMikrofon: {rest}")
@@ -233,7 +246,10 @@ class Listener:
                 heard = {"text": result["text"], **self._on_text(result["text"])}
             except Exception as exc:  # eine Frage darf das Zuhören nie beenden
                 print(f"\nSpracheingabe: {exc}")
+                self._signal("failed")
                 return
+        if heard["kind"] in ("silent", "unknown") and not heard["answer"]:  # sonst sagt es der Renningenieur
+            self._signal("failed")
         with self._lock:
             self._count += 1
             self._heard = {**heard, "id": self._count}
@@ -246,6 +262,8 @@ class Listener:
                 self._stop()
                 self.sync()
             if self._worker is None or self._state in ("starting", "listening"):
+                if self.state() not in ("off", "listening"):  # die Frage würde niemand hören
+                    self._signal("failed")
                 return
             if self._send("START"):
                 self._state, self._error = "listening", ""
