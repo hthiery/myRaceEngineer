@@ -1,4 +1,4 @@
-"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Schäden, Stint; dazu Rückfragen, wenn unklar ist, was gemeint war."""
+"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Schäden, Incidents, Wetter, Stint; Wiederholen; dazu Rückfragen, wenn unklar ist, was gemeint war."""
 
 from __future__ import annotations
 
@@ -16,7 +16,31 @@ class QuestionCallouts(Announcer):
 
     def reply(self, key: str) -> str:
         """Fester Satz: nicht verstanden, in Ordnung, geht noch nicht."""
-        return self._answer(self._t[key])
+        before = self.last_text
+        text = self._answer(self._t[key])
+        if key.startswith("hear_"):  # wiederholt wird die Ansage davor
+            self.last_text = before
+        return text
+
+    def repeat_last(self) -> str:
+        last = self.last_text
+        if not last:
+            return self.reply("ans_nothing_said")
+        text = self._answer(self._t["ans_repeat"].format(text=last))
+        self.last_text = last
+        return text
+
+    def answer_incidents(self, count: int | None, status: dict | None) -> str:
+        """count: eigene Punkte; status: Stand gegen die nächste Grenze, im Team mit den Punkten aller Fahrer."""
+        t = self._t
+        if status is not None:
+            count = status["count"]
+        if count is None:
+            return self.reply("ans_no_data")
+        text = t["ans_incidents"].format(n=count, word=self._incident_word(count)) if count else t["sum_clean"]
+        if status is not None and status["left"]:
+            text += " " + t["ans_incidents_dq" if status["kind"] == "dq" else "ans_incidents_limit"].format(left=status["left"])
+        return self._answer(text, "incident")
 
     def ask_back(self, intents: tuple[str, ...]) -> str:
         t = self._t
@@ -68,6 +92,21 @@ class QuestionCallouts(Announcer):
         if not times and any(kind in ("repair", "repair_opt") for kind, _ in damage):
             times = [t["ans_repair_open"]]
         return self._answer(" ".join(parts + times) or t["ans_no_damage"], "damage")
+
+    def answer_weather(self, weather: dict | None) -> str:
+        """weather: WeatherWatcher.status(). Eine Vorhersage liefert iRacing nicht."""
+        t = self._t
+        if weather is None:
+            return self.reply("ans_no_data")
+        parts = [t["weather_raining"] if weather["rain"] else t["ans_no_rain"]]
+        state = t["wetness"][weather["wetness"] or 0]
+        if weather["verdict"] is not None:
+            parts.append(t[f"weather_{weather['verdict']}"].format(state=state))
+        elif state:
+            parts.append(t["ans_track"].format(state=state))
+        if weather["track_temp"] is not None:
+            parts.append(t["ans_track_temp"].format(n=round(weather["track_temp"])))
+        return self._answer(" ".join(parts), "weather")
 
     def answer_stint(self, plan: dict | None) -> str:
         """plan: Anzeige des Stintplans, siehe StintWatcher.view."""

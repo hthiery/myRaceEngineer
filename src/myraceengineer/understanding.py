@@ -18,6 +18,7 @@ SIMILAR = 0.8  # so ähnlich muss ein verhörtes Wort sein
 SIMILAR_LENGTH = 0.82  # bei anderer Länge etwas ähnlicher: "schlafen" ist kein "schaden"
 SIMILAR_JOINED = 0.9  # zwei zusammengezogene Wörter ähneln leichter zufällig etwas
 MIN_FUZZY = 5  # Zeichen; kürzere Wörter müssen genau stimmen
+EXACT = frozenset(("regen", "regnen"))  # zu nah an "reden" und "Rennen", um sie ähnlich gelten zu lassen
 MAX_GAP = 2
 GAP_QUALITY = 0.95
 ANSWER_S = 12.0  # so lange gilt eine Rückfrage
@@ -45,6 +46,12 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
         "stint": ((2, ("stint", "stintplan", "fahrerwechsel", "bin ich dran", "ich dran", "löst mich ab", "ablösung", "nächste fahrer", "nächster fahrer",
                        "wer fährt als nächstes", "wer fährt danach", "mein stimmt", "meinem stimmt", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
+        "repeat": ((2, ("noch einmal", "sag das", "du das sagen", "was hast du gesagt", "hast du gesagt", "wie bitte", "nicht verstanden", "nicht gehört")),
+                   (4.5, ("wiederhole", "wiederholen"))),  # sonst steckt "wieder" darin: "Kannst du wieder ..."
+        "incidents": ((2, ("incident", "incidents", "zwischenfall", "zwischenfälle", "vorfälle", "strafpunkte", "wie viele x", "inzidenz", "inzidenzen")),),  # so hört das deutsche Sprachmodell "Incidents", das Wort selbst kennt es nicht
+        "weather": ((2, ("wetter", "regen", "regnet", "regnen", "strecke nass", "strecke trocken", "strecke feucht", "strecke rutschig", "warm ist die strecke", "heiß ist die strecke",
+                         "streckentemperatur")),
+                    (4.5, ("brauche ich regenreifen", "brauch ich regenreifen", "muss ich regenreifen"))),
         "damage": ((2, ("schaden", "schäden", "kaputt", "beschädigt", "beschädigung", "defekt", "motor", "überhitzt", "zu heiß", "mit dem auto los", "auto los", "geht es dem auto", "geht's dem auto",
                         "auto in ordnung", "auto okay", "auto heil", "auto noch ganz")),
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
@@ -56,7 +63,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
                            "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
                       (1, ("kannst reden", "darfst reden", "kannst sprechen", "darfst sprechen"))),
-        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
+        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "regenreifen", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
     },
     "en": {
         "fuel": ((2, ("fuel", "gas", "petrol", "tank")), (4.5, ("do i need to refuel", "do i have to refuel", "need fuel", "need more fuel")),
@@ -74,6 +81,9 @@ INTENTS: dict[str, dict[str, Hints]] = {
                        "who is driving next")), (0.6, ("box", "pit", "pit stop")), (0.2, ("when",))),
         "damage": ((2, ("damage", "damaged", "broken", "engine", "overheating", "too hot", "wrong with the car", "how is the car", "car okay", "car ok", "car all right")),
                    (4.5, ("long are the repairs", "long are repairs", "repairs take", "repair take", "long to repair", "need repairs", "need to repair", "have to repair"))),
+        "repeat": ((2, ("repeat", "say again", "say that again", "once more", "did you say", "did not get that", "didn't get that")),),
+        "incidents": ((2, ("incident", "incidents", "penalty points", "many x")),),
+        "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "hot is the track")), (4.5, ("need wet tyres", "need wet tires"))),
         "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
@@ -126,6 +136,8 @@ def _alike(heard: str, wanted: str) -> float:
         return 0.0
     if heard.startswith(wanted):  # "Spritstand", "Kurvenausgang"
         return 1.0
+    if wanted in EXACT:
+        return 0.0
     ratio = SequenceMatcher(None, heard, wanted, autojunk=False).ratio()
     return ratio if ratio >= (SIMILAR if len(heard) == len(wanted) else SIMILAR_LENGTH) else 0.0
 

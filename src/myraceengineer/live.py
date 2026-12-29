@@ -80,6 +80,7 @@ class LiveSession:
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
+        self.weather: dict | None = None  # für die Frage danach; setzt der LiveController
         self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
@@ -535,6 +536,12 @@ class LiveSession:
             shown = {kind for kind, _ in damage or ()} | ({"repair", "repair_opt"} if pit.get("in_stall") else set())
             repair, optional = (pit.get(kind) or 0.0 if kind in shown else 0.0 for kind in ("repair", "repair_opt"))
             return engineer.answer_damage(damage, repair, optional)
+        if intent == "repeat":
+            return engineer.repeat_last()
+        if intent == "incidents":
+            return engineer.answer_incidents(s.incidents if s else None, engineer.incident_status())
+        if intent == "weather":
+            return engineer.answer_weather(self.weather)
         if intent == "stint":
             return engineer.answer_stint(self.stints.view)
         return engineer.reply("hear_not_yet")

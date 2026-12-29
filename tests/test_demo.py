@@ -236,6 +236,20 @@ def test_the_driver_can_ask_about_the_damage():
     assert any(t.endswith("Reparatur, 10 Sekunden.") for t in said)  # in der Box zählt sie herunter
 
 
+def test_the_driver_can_ask_about_the_weather():
+    source = SimulatedSource(**SCENARIOS["rain"].source_args(SIM_LAP_TIME, FUEL_PER_LAP), realtime=False, seed=1)
+    store, info = SettingsStore(None), source.session_info()
+    engineer = make_engineer(store.get(), info)
+    live, answers = LiveSession(info=info, engineer=engineer), set()
+    ctl = LiveController(store, live, engineer, info, lambda v: CallbackSpeaker(lambda t, _: None))
+    ctl.start()
+    for i, _ in enumerate(feed(source, live, ctl)):
+        if i % 300 == 299:
+            answers.add(ctl.on_spoken("Regnet es?")[1])
+    ctl.close()
+    assert any(a.startswith("Es regnet nicht. Strecke trocken") for a in answers) and any(a.startswith("Es regnet. ") for a in answers), answers
+
+
 EXPECTED = {
     "pit": (["Box diese Runde. ", "Einfahrt in 500 Metern.", "Boxengasse", "100 Meter.", "50 Meter.", "Noch etwa ", "Gleich fertig.", "Fertig, los!", "Achtung, Auto kommt, ", "Limiter aus!", "Du bist auf P", "Limiter 2,"], {"box"}),
     "fuel": (["Nächste Runde Box.", "Box diese Runde. ", "Jetzt rein in die Box!", "Boxengasse", "Fertig, los!"], {"fuel", "box"}),
