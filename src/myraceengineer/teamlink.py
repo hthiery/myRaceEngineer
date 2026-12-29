@@ -19,12 +19,10 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
-import re
 import ssl
 import sys
 import threading
 import time
-import unicodedata
 import uuid
 from collections import deque
 from collections.abc import Callable
@@ -147,15 +145,6 @@ def _shifted(clock: str, minutes: int) -> str:
     return f"{total // 60:02}:{total % 60:02}"
 
 
-def slug(name: str) -> str:
-    """So steht ein Team im Thema auf dem Broker; wie teamSlug() in app.js."""
-    name = name.lower()
-    for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
-        name = name.replace(a, b)
-    plain = "".join(c for c in unicodedata.normalize("NFD", name) if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9_-]+", "-", plain).strip("-")[:40]
-
-
 def installed() -> bool:
     return importlib.util.find_spec("paho") is not None
 
@@ -201,7 +190,7 @@ class TeamLink:
         """state: off, no_package, setup, connecting, ok, denied, no_rights oder error (mit error = dns, tls, refused, network)."""
         now, cfg = time.monotonic(), self._store.get()
         plan, name = cfg["stints"], cfg["team"]["name"]
-        team = next((x for x in cfg["friends"]["teams"] if slug(x) == name), name)  # so, wie er in der Freundesliste steht
+        team = cfg["teams"]["active"] or name
         with self._lock:
             peers = [{"name": name, "driving": now - self._driving.get(k, -math.inf) < DRIVES_S}
                      for k, (name, seen) in self._peers.items() if now - seen < GONE_S]
@@ -365,6 +354,8 @@ class TeamLink:
             if not sender or sender == self._id and not is_plan:  # der eigene Plan zählt: Er kann von vor einem Teamwechsel sein
                 return
             if is_plan:
+                if self._store.get()["team"]["name"] != cfg["name"]:  # gerade das Team gewechselt: Das ist der Plan des alten
+                    return
                 try:
                     self._take_plan(data)
                 except (ValueError, OSError) as exc:  # auch SettingsError: unbrauchbar oder aus einer neueren Version

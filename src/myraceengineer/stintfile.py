@@ -17,7 +17,7 @@ SHARED = ("name", "for_team", "drivers", "rows", "stint_by", "stint_minutes", "c
 
 
 def differs(a: dict, b: dict) -> bool:
-    return any(a[key] != b[key] for key in SHARED)
+    return any(a[key] != b[key] for key in SHARED if key != "for_team")  # ein umbenanntes Team hat denselben Plan
 
 
 def has_plan(stints: dict) -> bool:

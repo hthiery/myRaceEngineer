@@ -1821,6 +1821,9 @@ function field(name) { return form.elements.namedItem(name); }
 
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
 const integrationTabs = [...document.querySelectorAll("[data-integration-tab]")];
+const teamTabs = [...document.querySelectorAll("[data-team-tab]")];
+const SUB_TABS = { integrations: integrationTabs, team: teamTabs };  // Reiter mit eigenen Unterreitern
+const tabName = (tab) => tab.dataset.settingsTab ?? tab.dataset.integrationTab ?? tab.dataset.teamTab;
 
 function selectTab(tabs, tab) {
   for (const x of tabs) {
@@ -1833,34 +1836,32 @@ const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") =
 
 const MOVED_TABS = { reference: "garage61", corners: "callouts", alerts: "dashboard" };  // alte Adressen
 
-/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Integrationen haben eigene Reiter und werden direkt
- *  genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
+/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
  *  und ungespeicherte Eingaben gingen verloren. */
 function showSettingsTab(name, focus = false) {
   name = MOVED_TABS[name] ?? name;
-  const wanted = integrationTabs.find((x) => x.dataset.integrationTab === name);
-  const integration = wanted || selectedTab(integrationTabs) || integrationTabs[0];
-  selectTab(integrationTabs, integration);
+  const [group] = Object.entries(SUB_TABS).find(([, tabs]) => tabs.some((x) => tabName(x) === name)) ?? [];
+  const wanted = group && SUB_TABS[group].find((x) => tabName(x) === name);
+  for (const tabs of Object.values(SUB_TABS)) selectTab(tabs, (tabs.includes(wanted) && wanted) || selectedTab(tabs) || tabs[0]);
   const usable = settingsTabs.filter((tab) => !tab.hidden);
-  const tab = usable.find((x) => x.dataset.settingsTab === (wanted ? "integrations" : name))
-    || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
+  const tab = usable.find((x) => tabName(x) === (group ?? name)) || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
   selectTab(settingsTabs, tab);
-  if (tab.dataset.settingsTab === "stints" && settingsUI.data?.settings.stints) { fillStintNames(); loadDiscordPeople(); }  // Freunde oder Profil gerade geändert
-  const inside = tab.dataset.settingsTab === "integrations";
-  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${inside ? integration.dataset.integrationTab : tab.dataset.settingsTab}`);
-  if (inside) loadIracing();
+  if (tabName(tab) === "team") showTeam();
+  const inside = SUB_TABS[tabName(tab)];
+  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tabName(inside ? selectedTab(inside) : tab)}`);
+  if (inside === integrationTabs) loadIracing();
   if (focus) (wanted || tab).focus();
 }
-for (const [tabs, nameOf] of [[settingsTabs, (x) => x.dataset.settingsTab], [integrationTabs, (x) => x.dataset.integrationTab]]) {
+for (const tabs of [settingsTabs, integrationTabs, teamTabs]) {
   for (const tab of tabs) {
-    tab.addEventListener("click", () => showSettingsTab(nameOf(tab)));
+    tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
     tab.addEventListener("keydown", (e) => {
       const usable = tabs.filter((x) => !x.hidden);
       const i = usable.indexOf(tab);
       const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
       if (next === undefined) return;
       e.preventDefault();
-      showSettingsTab(nameOf(usable[next % usable.length]), true);
+      showSettingsTab(tabName(usable[next % usable.length]), true);
     });
   }
 }
@@ -1989,17 +1990,18 @@ function fillSettings() {
   document.getElementById("dc-clear").hidden = !dc?.client_id && !dc?.client_secret_set;
   loadDiscord();
   const team = st.team;  // fehlt bei einem älteren Server
-  for (const input of document.querySelectorAll("#set-panel-team :is(input, button.btn)")) input.disabled = !team;
+  for (const input of document.querySelectorAll("#set-panel-connection :is(input, button.btn)")) input.disabled = !team;
   field("team.enabled").checked = !!team?.enabled;
-  for (const key of ["host", "name", "user"]) field(`team.${key}`).value = team?.[key] ?? "";
+  for (const key of ["host", "user"]) field(`team.${key}`).value = team?.[key] ?? "";
   field("team.port").value = team?.port ?? 8883;
   field("team.password").value = "";
   field("team.password").placeholder = team?.password_set ? t("dc.secretSet") : "";
   document.getElementById("tl-clear").hidden = !team?.host && !team?.password_set;
   loadTeamLink();
+  loadTeams(st);
   fillFriends(st.friends);
   fillAsetek(st.asetek);
-  fillStints(st.stints);
+  viewTeam(viewed);
   for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
   field("app.developer").checked = !!st.app.developer;
   field("app.update_check").checked = !!st.app.update_check;
@@ -2036,69 +2038,66 @@ document.getElementById("pf-take").addEventListener("click", () => {
   field("profile.iracing_id").value = user.id;
   showProfile();
 });
-/** Fehlt bei einem älteren Server: dann gibt es den Reiter nicht. */
+/** Plan ins Formular; er gehört immer zum gezeigten Team. */
 function fillStints(st) {
-  document.getElementById("set-tab-stints").hidden = !st;
-  for (const input of document.querySelectorAll("#set-panel-stints :is(input, select, textarea)")) input.disabled = !st;
-  if (!st) return;
   field("stints.enabled").checked = st.enabled;
-  fillStintTeams(st.for_team ?? "");
   fillStintNames([...new Set(st.drivers)]);
   for (const key of ["stint_minutes", "stops", "window_laps", "race_minutes"]) field(`stints.${key}`).value = st[key];
-  field("stints.name").value = st.name ?? "";
-  field("stints.name").disabled = st.name == null;  // älterer Server
+  field("stints.name").value = st.name;
   field("stints.change_minutes").value = st.change_minutes.join(", ");
   field("stints.event_id").value = st.event_id || "";
-  field("stints.start_time").value = st.start_time ?? "";
-  field("stints.start_time").disabled = st.start_time == null;  // älterer Server
+  field("stints.start_time").value = st.start_time;
   field("stints.stint_by").value = st.stint_by;
-  document.getElementById("sp-rows").replaceChildren(...(st.rows ?? []).map(stintRow));
-  setOwnStints(!!st.rows?.length);
-  stintsLoaded = sharedStints();
-  showTeamPlan();
-  previewStints();
+  document.getElementById("sp-rows").replaceChildren(...st.rows.map(stintRow));
+  setOwnStints(!!st.rows.length);
 }
 /** Was am Plan für alle gilt; enabled und window_laps stellt jeder selbst ein. */
-let stintsLoaded = "";
-function sharedStints() {
-  const { enabled, window_laps, ...plan } = collectStints();
+function sharedStints(stints = collectStints()) {
+  const { enabled, window_laps, for_team, ...plan } = stints;
   return JSON.stringify(plan);
 }
-const stintsDirty = () => sharedStints() !== stintsLoaded;
+/** Ungespeicherte Änderungen am Plan dieses Teams? Was nie im Formular stand, ist unverändert. */
+const stintsDirty = (team) => !!team && team.loaded !== null && sharedStints(team === viewed ? collectStints() : team.draft) !== team.loaded;
 
 /** Stintplan im Team: Kommt ein neuer, steht er gleich im Formular; Ungespeichertes bleibt, bis du dich entscheidest. */
 let teamLink = null;
-const planIsNewer = () => teamLink?.plan != null && settingsUI.data?.settings.stints?.changed != null && teamLink.plan.changed !== settingsUI.data.settings.stints.changed;
+/** Mit diesem Team ist die App verbunden: das aktive, wie es gespeichert ist. */
+const linkedTeam = () => teams.find((x) => x.saved && x.saved === settingsUI.data?.settings.teams?.active);
+const planIsNewer = () => teamLink?.plan != null && !!linkedTeam() && teamLink.plan.changed !== linkedTeam().plan.changed;
 async function takeTeamPlan(force = false) {
-  const data = await getJSON("/api/settings").catch(() => null);
-  if (!data || !force && stintsDirty()) return;
-  const old = settingsUI.data.settings.stints, own = { enabled: field("stints.enabled").checked, window_laps: field("stints.window_laps").value };
-  settingsUI.data.settings.stints = data.settings.stints;
-  fillStints(data.settings.stints);
+  const data = await getJSON("/api/settings").catch(() => null), team = linkedTeam();
+  if (!data || !team || data.settings.teams.active !== team.saved || !force && stintsDirty(team)) return;
+  const old = team.plan, own = team === viewed ? collectStints() : team.draft;
+  settingsUI.data.settings.stints = team.plan = data.settings.stints;
+  team.draft = team.loaded = null;
+  if (team !== viewed) return;
+  viewed = null;
+  viewTeam(team);
   if (own.enabled !== old.enabled) field("stints.enabled").checked = own.enabled;
-  if (Number(own.window_laps) !== old.window_laps) field("stints.window_laps").value = own.window_laps;
+  if (own.window_laps !== old.window_laps) field("stints.window_laps").value = own.window_laps;
 }
 function showTeamPlan() {
-  const d = teamLink, plan = d?.plan, on = !!d && d.state !== "off", newer = planIsNewer();
+  const linked = viewed === linkedTeam(), d = teamLink, plan = linked ? d?.plan : null, on = !!d && d.state !== "off", newer = linked && planIsNewer();
   document.getElementById("sp-share-link").hidden = on;
   const when = plan?.changed ? new Date(plan.changed).toLocaleString(getLang(), { dateStyle: "short", timeStyle: "short" }) : "";
-  setText("sp-share-hint", [t(!on ? "sp.shareHint" : d.state === "ok" ? "sp.shareAuto" : "sp.shareLater"),
+  setText("sp-share-hint", [t(!on ? "sp.shareHint" : !linked ? "sp.shareInactive" : d.state === "ok" ? "sp.shareAuto" : "sp.shareLater"),
     on && when ? t(plan.by ? "sp.changedBy" : "sp.changedYou").replace("{who}", () => plan.by).replace("{when}", when) : "",
     on && plan?.kept ? t("sp.kept").replace("{file}", plan.kept) : ""].filter(Boolean).join(" "));
   const box = document.getElementById("sp-newer");
-  box.hidden = !newer || !stintsDirty();
+  box.hidden = !newer || !stintsDirty(viewed);
   if (!box.hidden) setText("sp-newer-text", t("sp.newer").replace("{who}", () => plan.by || t("sp.someone")));
 }
 function syncTeamPlan(d) {
   teamLink = d;
-  if (!settingsUI.data?.settings.stints) return;
-  if (planIsNewer() && !stintsDirty()) takeTeamPlan();
+  if (!viewed) return;
+  if (planIsNewer() && !stintsDirty(linkedTeam())) takeTeamPlan();
   showTeamPlan();
 }
 document.querySelector("#sp-newer button").addEventListener("click", () => takeTeamPlan(true));
 /** Vor dem Speichern: Hat inzwischen jemand anders den Plan geändert? */
 async function mayReplacePlan(payload) {
-  if (!payload.stints || !("drivers" in payload.stints)) return true;
+  const team = linkedTeam();
+  if (!team || team !== activeTeam || !("drivers" in (payload.teams?.plans[team.name] ?? {}))) return true;
   teamLink = await getJSON("/api/team").catch(() => teamLink);
   return !planIsNewer() || askConfirm(t("sp.confirmReplace").replace("{who}", () => teamLink.plan.by || t("sp.someone")), t("sp.replace"));
 }
@@ -2125,18 +2124,10 @@ function stintAvatar(name) {
   showStintAvatar(box);
   return box;
 }
-/** Zur Wahl stehen du selbst, die Teammitglieder aus der Freundesliste und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
-/** Teams zur Wahl; ein geteilter Plan kann eines nennen, das hier nicht angelegt ist. */
-function fillStintTeams(chosen) {
-  const select = field("stints.for_team"), known = teamNames.find((name) => sameTeam(name, chosen)) ?? chosen;
-  select.replaceChildren(el("option", { value: "", text: t("sp.teamAll") }), ...[...new Set([...teamNames, known])].filter(Boolean).map((name) => el("option", { value: name, text: name })));
-  select.value = known;
-  select.closest("label").hidden = select.options.length < 2;
-}
+/** Zur Wahl stehen du selbst, die Mitglieder des Teams und wer schon im Plan steht. Oben die Gewählten in ihrer Reihenfolge. */
 function fillStintNames(chosen = stintNames()) {
   const me = field("profile.name").value.trim().replace(/\s+/g, " "), isMe = (name) => !!me && plainName(name) === plainName(me);
-  const plan = field("stints.for_team").value;
-  const team = collectFriends().filter((f) => f.team && f.iracing_name && (!teamNames.includes(plan) || f.teams?.includes(plan))).map((f) => f.iracing_name.replace(/\s+/g, " "));
+  const team = friendRows().filter((row) => row.teams.has(viewed)).map(friendName).filter(Boolean);
   const others = [...(me && !chosen.some(isMe) ? [me] : []), ...team].filter((name) => !chosen.includes(name));
   const labels = stintLabels([...new Set([...chosen, ...others])]);
   const row = (name, checked) => {
@@ -2159,11 +2150,8 @@ function fillStintNames(chosen = stintNames()) {
   for (const select of document.querySelectorAll("#sp-rows [data-stint=driver]")) fillStintDrivers(select, select.value);
 }
 function collectStints() {
-  return { enabled: field("stints.enabled").checked, ...(settingsUI.data.settings.stints.name != null && { name: field("stints.name").value.trim() }),
-    ...(settingsUI.data.settings.stints.for_team != null && { for_team: field("stints.for_team").value }), event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value, drivers: stintNames(),
-    ...(settingsUI.data.settings.stints.start_time != null && { start_time: stintStart() }),
-    ...(settingsUI.data.settings.stints.rows && { rows: ownStints ? readStintRows() : [] }),  // fehlt bei einem älteren Server
-    change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
+  return { enabled: field("stints.enabled").checked, for_team: viewed.name, name: field("stints.name").value.trim(), event_id: Number(field("stints.event_id").value), stint_by: field("stints.stint_by").value,
+    drivers: stintNames(), start_time: stintStart(), rows: ownStints ? readStintRows() : [], change_minutes: field("stints.change_minutes").value.split(/[\s,;]+/).filter(Boolean).map(Number),
     ...Object.fromEntries(["stint_minutes", "stops", "window_laps", "race_minutes"].map((key) => [key, Number(field(`stints.${key}`).value)])) };
 }
 /** Eigene Tabelle (true) oder vom Server berechnet. Die Zeilen im Dokument sind der Stand, jede Änderung daran macht sie zur eigenen. */
@@ -2173,7 +2161,6 @@ function setOwnStints(own) {
   ownStints = own;
   for (const key of ["stint_by", "change_minutes", "stops"]) field(`stints.${key}`).disabled = own;
   document.getElementById("sp-auto").hidden = !own;
-  document.getElementById("sp-add").hidden = !settingsUI.data.settings.stints.rows;
   document.getElementById("sp-mode").textContent = t(own ? "sp.own" : "sp.calculated");
   showStintBy();
   showStintButtons();
@@ -2235,20 +2222,19 @@ function lockDriven(rows) {
 }
 /** Ist seit der letzten Vorschau ein Stint zu Ende gegangen, wird auch er gesperrt. */
 setInterval(async () => {
-  if (!settingsUI.data?.settings.stints || !panelShown("set-panel-stints")) return;
+  if (!viewed || !panelShown("set-panel-stints")) return;
   try {
     if (((await sendJSON("/api/stints/preview", "POST", collectStints())).driven ?? 0) !== stintsDriven) previewStints();
   } catch { /* unvollständige Eingabe oder App beendet: beim nächsten Mal */ }
 }, 5000);
 /** Die letzte Zeile bleibt: ohne Zeilen gälte wieder der berechnete Plan. */
 function showStintButtons() {
-  const rows = [...document.querySelectorAll("#sp-rows tr")], locked = !settingsUI.data.settings.stints.rows;
+  const rows = [...document.querySelectorAll("#sp-rows tr")];
   rows.forEach((row, i) => {
     const [up, down, remove] = row.querySelectorAll("button");
-    up.disabled = locked || i <= stintsDriven;
-    down.disabled = locked || i < stintsDriven || i === rows.length - 1;
-    remove.disabled = locked || i < stintsDriven || rows.length < 2;
-    if (locked) for (const input of row.querySelectorAll("select, input")) input.disabled = true;
+    up.disabled = i <= stintsDriven;
+    down.disabled = i < stintsDriven || i === rows.length - 1;
+    remove.disabled = i < stintsDriven || rows.length < 2;
   });
   document.getElementById("sp-add").disabled = rows.length >= 40;
 }
@@ -2308,7 +2294,6 @@ function ownStintsNote(rows, total) {
 document.getElementById("set-panel-stints").addEventListener("input", (e) => {
   if (e.target.closest("#sp-rows")) setOwnStints(true);
   if (e.target === field("stints.stint_by")) showStintBy();
-  if (e.target === field("stints.for_team")) fillStintNames();
   if (e.target.closest("#sp-drivers")) {
     const name = e.target.value;
     fillStintNames();
@@ -2331,7 +2316,7 @@ document.getElementById("sp-auto").addEventListener("click", () => {
   previewStints();
   document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
 });
-for (const link of document.querySelectorAll("#set-panel-stints a[href^='#settings/']")) link.addEventListener("click", (e) => {
+for (const link of document.querySelectorAll("#set-panel-team a[href^='#settings/']")) link.addEventListener("click", (e) => {
   e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
   showSettingsTab(link.hash.split("/")[1]);
 });
@@ -2364,7 +2349,9 @@ document.getElementById("sp-file").addEventListener("change", async (e) => {
     if (file.size > MAX_PLAN_BYTES) throw new Error("zu groß");
     const { stints, me } = await sendJSON("/api/stints/import", "POST", { text: await file.text() });
     fillStints(stints);
-    stintsLoaded = "";  // noch nicht gespeichert
+    viewed.loaded = "";  // noch nicht gespeichert
+    showTeamPlan();
+    previewStints();
     showShared(`${t("sp.imported")}${me ? "" : ` ${t("sp.importedNotYou")}`}`);
   } catch {
     showShared(t("sp.importBad").replace("{file}", file.name), true);
@@ -2477,14 +2464,15 @@ function friendRow(friend = {}) {
     el("td", { class: "fr-g61 muted" }),
     el("td", {}, el("div", { class: "fr-discord" }, [el("span", { class: "fr-avatar" }), input("discord", "fr.discord", { maxlength: 60, list: "fr-discord", value: friend.discord || "", disabled: !friendDiscord(),
       title: t("fr.discordHint"), onchange: (e) => { row.dataset.discordId = discordId(e.target.value); showAvatar(row); } })])),
-    el("td", {}, el("div", { class: "fr-member" }, [el("label", {}, el("input", { type: "checkbox", "data-friend": "team", "aria-label": t("fr.team"), checked: !!friend.team, onchange: () => showFriendTeams(row) }))])),
+    el("td", {}, el("span", { class: "fr-member" })),
     el("td", {}, el("label", {}, el("input", { type: "checkbox", "data-friend": "callouts", "aria-label": t("fr.callouts"), checked: friend.callouts !== false,
       disabled: !friendCallouts() }))),
     el("td", {}, el("button", { type: "button", class: "btn btn-delete", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${friend.nickname || friend.iracing_name || ""}`,
       text: "×", onclick: remove })),
   ]);
-  row.friendTeams = new Set(friend.teams ?? []);
+  row.teams = new Set(teams.filter((x) => friend.teams?.some((name) => sameTeam(x.name, name))));
   showFriendTeams(row);
+  row.before = friend;
   row.dataset.g61 = friend.garage61 || "";
   row.dataset.discordId = friend.discord_id || "";
   showAvatar(row);
@@ -2548,82 +2536,120 @@ async function loadG61Drivers() {
   }
 }
 
-/** Teams: anlegen, umbenennen, löschen; gespeichert wird mit „Speichern“. Bei wem was angehakt ist, steht in row.friendTeams. */
-let teamNames = [];
+/** Teams: angelegt, umbenannt und gelöscht wird hier im Speicher, gespeichert mit „Speichern“.
+ *  Je Team: name, saved = gespeicherter Name ("" = übernimmt den Plan aus der Zeit ohne Team, null = neu), plan = gespeicherter Stintplan,
+ *  draft = Formular, während ein anderes Team gezeigt wird, loaded = der Plan, wie er ins Formular kam. Mitglieder stehen in row.teams der Freundesliste. */
+const MAX_TEAMS = 20;
+const EMPTY_PLAN = { enabled: false, name: "", drivers: [], stint_by: "time", stint_minutes: 60, change_minutes: [], rows: [], stops: 0, window_laps: 2, event_id: 0, start_time: "", race_minutes: 0, changed: 0 };
+let teams = [], activeTeam = null, viewed = null;
+const newTeam = (name, saved, plan) => ({ name, saved, plan: plan ?? EMPTY_PLAN, draft: null, loaded: null });
 const sameTeam = (a, b) => a.toLowerCase() === b.toLowerCase();
 const cleanTeam = (name) => name.trim().replace(/\s+/g, " ");
 const friendRows = () => [...document.querySelectorAll(".friend-row")];
+const friendInput = (row, key) => row.querySelector(`[data-friend="${key}"]`);
+const friendName = (row) => friendInput(row, "name").value.trim().replace(/\s+/g, " ");
 function showFriendTeams(row) {
-  const box = row.querySelector(".fr-member"), member = row.querySelector('[data-friend="team"]').checked;
-  box.querySelectorAll(".fr-pick").forEach((x) => x.remove());
-  if (member) box.append(...teamNames.map((name) => el("label", { class: "fr-pick", title: name }, [
-    el("input", { type: "checkbox", checked: row.friendTeams.has(name), onchange: (e) => row.friendTeams[e.target.checked ? "add" : "delete"](name) }), el("span", { text: name })])));
+  const box = row.querySelector(".fr-member"), own = teams.filter((x) => row.teams.has(x));
+  box.replaceChildren(...own.map((x) => el("span", { class: `fr-pick fr-hue-${teams.indexOf(x) % 5}`, title: x.name, text: x.name })));
+  if (!own.length) box.append(el("span", { class: "muted", text: "–" }));
 }
-/** Teamname der Verbindung: Er steht im Thema auf dem Broker, dort gehen nur einfache Zeichen. */
+/** Teamname der Verbindung: Er steht im Thema auf dem Broker, dort gehen nur einfache Zeichen; wie slug() in friends.py. */
 const teamSlug = (name) => name.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-const OTHER_TEAM = "*";
-function showTeamPick() {
-  const pick = document.getElementById("tl-pick"), name = field("team.name"), now = name.value.trim().toLowerCase();
-  const teams = new Map(teamNames.map((team) => [teamSlug(team), team]).filter(([slug]) => slug));
-  pick.replaceChildren(...[...teams].map(([value, text]) => el("option", { value, text })), el("option", { value: OTHER_TEAM, text: t("tl.other") }));
-  pick.value = teams.has(now) ? now : OTHER_TEAM;
-  pick.hidden = !teams.size;
-  name.hidden = pick.value !== OTHER_TEAM;
-  showTopic();
-}
-function showTopic() {
-  const name = field("team.name").value.trim().toLowerCase();
-  setText("tl-topic", name ? t("tl.topic").replace("{topic}", () => `myraceengineer/1/${name}/…`) : "");
-}
-document.getElementById("tl-pick").addEventListener("change", (e) => {
-  const name = field("team.name"), other = e.target.value === OTHER_TEAM;
-  name.hidden = !other;
-  if (other) name.focus();
-  else name.value = e.target.value;
-  showTopic();
-});
-field("team.name").addEventListener("input", showTopic);
 
-/** Nach jeder Änderung an den Teams; from → to: umbenannt, to leer: gelöscht. */
-function teamsChanged(from = "", to = "") {
-  for (const row of friendRows()) {
-    if (from && row.friendTeams.delete(from) && to) row.friendTeams.add(to);
-    showFriendTeams(row);
+function loadTeams(st) {
+  const shown = viewed?.name, known = !!st.teams;  // ein älterer Server kennt noch keine Pläne je Team
+  teams = known ? st.friends.teams.map((name) => newTeam(name, name, name === st.teams.active ? st.stints : st.teams.plans[name])) : [];
+  activeTeam = teams.find((x) => x.name === st.teams?.active) ?? teams[0] ?? null;
+  viewed = teams.find((x) => x.name === shown) ?? activeTeam;
+}
+/** Ein Team zeigen; was beim bisherigen im Formular steht, bleibt gemerkt. */
+function viewTeam(team) {
+  if (viewed && viewed !== team && teams.includes(viewed)) viewed.draft = collectStints();
+  viewed = team;
+  if (team) {
+    fillStints({ ...team.plan, ...team.draft });
+    team.loaded ??= sharedStints();
+    previewStints();
   }
-  const plan = field("stints.for_team");
-  fillStintTeams(from && plan.value === from ? to : plan.value);
-  renderTeamNames();
+  showTeam();
 }
-function renderTeamNames() {
-  document.getElementById("fr-teams-list").replaceChildren(...teamNames.map((name, i) => el("li", {}, [
-    el("input", { type: "text", maxlength: 30, autocomplete: "off", value: name, "aria-label": t("fr.teamName"), onchange: (e) => {
-      const to = cleanTeam(e.target.value);
-      if (!to || teamNames.some((x, k) => k !== i && sameTeam(x, to))) { e.target.value = name; return; }  // leer oder doppelt
-      teamNames[i] = to;
-      teamsChanged(name, to);
-    }, onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } } }),
-    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.teamRemove"), "aria-label": `${t("fr.teamRemove")}: ${name}`, onclick: async () => {
-      if ((friendRows().some((row) => row.friendTeams.has(name)) || field("stints.for_team").value === name)
-        && !await askConfirm(t("fr.teamConfirm").replace("{name}", () => name), t("fr.teamRemove"))) return;
-      teamNames = teamNames.filter((x) => x !== name);
-      teamsChanged(name);
-      document.getElementById("fr-team-new").focus();
-    } })])));
-  document.getElementById("fr-team-add").disabled = teamNames.length >= 12;
-  showTeamPick();
+/** Alles am Reiter „Team“, was von Teams und Freunden abhängt. */
+function showTeam() {
+  const known = !!settingsUI.data?.settings.teams, pick = document.getElementById("tm-pick"), hide = (id, on) => { document.getElementById(id).hidden = on; };
+  hide("tm-old", known);
+  pick.replaceChildren(...teams.map((x, i) => el("option", { value: i, text: x === activeTeam ? `${x.name} (${t("tm.active")})` : x.name })));
+  pick.value = teams.indexOf(viewed);
+  hide("tm-pick-wrap", !viewed);
+  hide("tm-activate", !viewed || viewed === activeTeam);
+  hide("tm-active", !viewed || viewed !== activeTeam);
+  setText("tm-active", activeTeam === linkedTeam() ? t("tm.isActive") : t("tm.afterSave"));
+  hide("tm-first", !known || !!viewed || tabName(selectedTab(teamTabs)) !== "stints");
+  document.getElementById("set-panel-stints").classList.toggle("is-empty", !viewed);
+  document.getElementById("tm-name").value = viewed?.name ?? "";
+  hide("tm-edit", !viewed);
+  hide("tm-none", !!viewed);
+  hide("tm-friends", !viewed);
+  for (const id of ["tm-new", "tm-add"]) document.getElementById(id).disabled = !known || teams.length >= MAX_TEAMS;
+  const labels = stintLabels(friendRows().map(friendName).filter(Boolean));
+  document.getElementById("tm-members").replaceChildren(...(!viewed ? [] : friendRows().filter(friendName).map((row) => {
+    const name = friendName(row), label = labels.get(name);
+    return el("li", {}, el("label", {}, [el("input", { type: "checkbox", checked: row.teams.has(viewed), onchange: (e) => {
+      row.teams[e.target.checked ? "add" : "delete"](viewed);
+      showFriendTeams(row);
+    } }), stintAvatar(name), el("span", { text: label }), label !== name ? el("span", { class: "muted small", text: name }) : ""]));
+  })));
+  setText("tl-topic", activeTeam && teamSlug(activeTeam.name) ? t("tl.topic").replace("{team}", () => activeTeam.name).replace("{topic}", () => `myraceengineer/1/${teamSlug(activeTeam.name)}/…`) : "");
+  if (viewed) { fillStintNames(); showTeamPlan(); loadDiscordPeople(); }
 }
+document.getElementById("tm-pick").addEventListener("change", (e) => { viewTeam(teams[e.target.value]); });
+document.getElementById("tm-activate").addEventListener("click", () => {
+  activeTeam = viewed;
+  showTeam();
+  document.getElementById("tm-pick").focus();  // der Knopf verschwindet gleich
+});
+document.getElementById("tm-name").addEventListener("change", (e) => {
+  const to = cleanTeam(e.target.value);
+  if (to && !teams.some((x) => x !== viewed && sameTeam(x.name, to))) viewed.name = to;  // leer oder doppelt: alter Name
+  friendRows().forEach(showFriendTeams);
+  showTeam();
+});
+document.getElementById("tm-remove").addEventListener("click", async () => {
+  const team = viewed;
+  if (!await askConfirm(t("tm.confirm").replace("{name}", () => team.name), t("tm.remove"))) return;
+  teams = teams.filter((x) => x !== team);
+  if (activeTeam === team) activeTeam = teams[0] ?? null;
+  for (const row of friendRows()) { row.teams.delete(team); showFriendTeams(row); }
+  viewTeam(activeTeam);
+  document.getElementById("tm-new").focus();
+});
 function addTeam() {
-  const input = document.getElementById("fr-team-new"), name = cleanTeam(input.value);
-  if (name && teamNames.length < 12 && !teamNames.some((x) => sameTeam(x, name))) {
-    teamNames.push(name);
-    teamsChanged();
+  const input = document.getElementById("tm-new"), name = cleanTeam(input.value), { teams: saved, stints } = settingsUI.data.settings;
+  if (name && teams.length < MAX_TEAMS && !teams.some((x) => sameTeam(x.name, name))) {
+    const first = !teams.length && !saved.active;
+    const team = newTeam(name, first ? "" : null, first ? stints : null);
+    teams.push(team);
+    activeTeam ??= team;
+    viewTeam(team);
   }
   input.value = "";
   input.focus();
 }
-document.getElementById("fr-team-add").addEventListener("click", addTeam);
-document.getElementById("fr-team-new").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addTeam(); } });  // sonst würde gespeichert
+document.getElementById("tm-add").addEventListener("click", addTeam);
+for (const id of ["tm-new", "tm-name"]) document.getElementById(id).addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();  // sonst würde gespeichert
+  if (id === "tm-new") addTeam(); else e.target.blur();
+});
+/** Fürs Speichern: Unverändertes nicht mitschicken, vielleicht hat das Team inzwischen einen neueren Plan. */
+function collectTeams() {
+  const plans = {};
+  for (const team of teams.filter((x) => x.loaded !== null)) {
+    const { for_team, ...plan } = team === viewed ? collectStints() : team.draft;
+    plans[team.name] = stintsDirty(team) ? plan : { enabled: plan.enabled, window_laps: plan.window_laps };
+  }
+  return { active: activeTeam?.name ?? "", was: Object.fromEntries(teams.map((x) => [x.name, x.saved])), plans };
+}
 
 function renderFriendsEmpty() {
   const any = !!document.getElementById("fr-list").children.length;
@@ -2633,9 +2659,6 @@ function renderFriendsEmpty() {
 
 function fillFriends(friends) {
   document.getElementById("set-tab-friends").hidden = !friends;  // ein älterer Server kennt sie noch nicht
-  teamNames = [...(friends?.teams ?? [])];
-  document.getElementById("fr-teams").hidden = !friends?.teams;  // älterer Server
-  renderTeamNames();
   document.getElementById("fr-list").replaceChildren(...(friends?.list ?? []).map((f) => friendRow(f)));
   renderFriendsEmpty();
   if (friends) { loadG61Drivers(); loadDiscordPeople(); }
@@ -2644,15 +2667,16 @@ function fillFriends(friends) {
 function collectFriends() {
   return [...document.querySelectorAll(".friend-row")].map((row) => {
     const input = (key) => row.querySelector(`[data-friend="${key}"]`);
+    const own = teams.filter((x) => row.teams.has(x)).map((x) => x.name);
     return { nickname: input("nickname").value.trim(), iracing_name: input("name").value.trim(), iracing_id: Number(input("id").value.trim()),
-      garage61: row.dataset.g61, team: input("team").checked,
-      ...(settingsUI.data.settings.friends.teams ? { teams: input("team").checked ? teamNames.filter((name) => row.friendTeams.has(name)) : [] } : {}),
+      garage61: row.dataset.g61, ...(settingsUI.data.settings.teams ? { team: own.length > 0, teams: own }
+        : { team: !!row.before.team, ...(row.before.teams && { teams: row.before.teams }) }),  // älterer Server: lassen, wie es war
       ...(friendDiscord() ? { discord: input("discord").value.trim(), discord_id: row.dataset.discordId } : {}),
       ...(friendCallouts() ? { callouts: input("callouts").checked } : {}) };
   }).filter((f) => f.nickname || f.iracing_name || f.iracing_id !== 0);  // leere Zeilen weglassen
 }
 
-setInterval(() => { if (panelShown("set-panel-friends") || panelShown("set-panel-stints")) loadDiscordPeople(); }, 3000);
+setInterval(() => { if (panelShown("set-panel-friends") || panelShown("set-panel-stints") || panelShown("set-panel-members")) loadDiscordPeople(); }, 3000);
 document.getElementById("fr-add").addEventListener("click", () => {
   const row = friendRow();
   document.getElementById("fr-list").append(row);
@@ -2739,12 +2763,12 @@ function collectSettings() {
   const shown = "lang" in display ? changedDisplay() : {};
   if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
-  if (settingsUI.data.settings.stints) {  // unverändert nicht mitschicken: Vielleicht hat das Team inzwischen einen neueren
-    const { enabled, window_laps } = collectStints();
-    payload.stints = stintsDirty() ? collectStints() : { enabled, window_laps };
-  }
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
-  if (settingsUI.data.settings.friends) payload.friends = { ...(settingsUI.data.settings.friends.teams ? { teams: teamNames } : {}), list: collectFriends() };
+  if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
+  if (settingsUI.data.settings.teams) {
+    payload.friends.teams = teams.map((x) => x.name);
+    payload.teams = collectTeams();
+  }
   const token = field("garage61.token").value.trim();
   if (token) payload.garage61.token = token;  // leeres Feld = gespeicherten Token behalten
   if (settingsUI.data.settings.discord) {
@@ -2755,7 +2779,7 @@ function collectSettings() {
   if (settingsUI.data.settings.team) {
     const password = field("team.password").value;
     payload.team = { enabled: field("team.enabled").checked, port: Number(field("team.port").value),
-      ...Object.fromEntries(["host", "name", "user"].map((key) => [key, field(`team.${key}`).value.trim()])), ...(password ? { password } : {}) };
+      ...Object.fromEntries(["host", "user"].map((key) => [key, field(`team.${key}`).value.trim()])), ...(password ? { password } : {}) };
   }
   return payload;
 }
@@ -2855,7 +2879,7 @@ async function loadTeamLink() {
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
-setInterval(() => { if (panelShown("set-panel-team")) loadTeamLink(); }, 1000);
+setInterval(() => { if (panelShown("set-panel-connection") || panelShown("set-panel-stints")) loadTeamLink(); }, 1000);
 async function loadIracingUser() {
   try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen
   showProfile();
@@ -3070,7 +3094,7 @@ document.getElementById("app-update").addEventListener("click", (e) => {
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
   e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
-  showSettingsTab(link.dataset.integration);
+  showSettingsTab(link.hash.split("/")[1]);
 });
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
@@ -3112,8 +3136,8 @@ document.getElementById("dc-clear").addEventListener("click", async () => {
 
 // Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
 form.addEventListener("invalid", () => {
-  const { integrationPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-integration-panel], [data-settings-panel]").dataset;
-  showSettingsTab(integrationPanel || settingsPanel);
+  const { integrationPanel, teamPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
+  showSettingsTab(integrationPanel || teamPanel || settingsPanel);
 }, true);
 form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
 form.addEventListener("input", (e) => {

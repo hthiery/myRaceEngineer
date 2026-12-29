@@ -6,10 +6,11 @@ import paho.mqtt.client as mqtt
 import pytest
 
 from broker import Broker
-from myraceengineer import teamlink
+from myraceengineer import teamlink, teams
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.demo import DemoRunner
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.friends import slug
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, public_view, validate
@@ -92,10 +93,10 @@ def test_connection_comes_back(broker, monkeypatch):
 
 def test_team_is_shown_as_in_the_friends_list():
     store = SettingsStore(None)
-    store.update({"friends": {"teams": ["LMP2", "Größe Älter! É"]}, "team": {"name": teamlink.slug("Größe Älter! É")}})
+    store.update({"friends": {"teams": ["LMP2", "Größe Älter! É"]}, "teams": {"active": "Größe Älter! É"}})
     tl = TeamLink(store, lambda: None, lambda: "Ana")
-    assert store.get()["team"]["name"] == "groesse-aelter-e" and tl.status()["team"] == "Größe Älter! É" and teamlink.slug("***") == ""
-    store.update({"team": {"name": "anders"}})
+    assert store.get()["team"]["name"] == "groesse-aelter-e" and tl.status()["team"] == "Größe Älter! É" and slug("***") == ""
+    store.update({"teams": {"active": ""}, "team": {"name": "anders"}})  # ohne Team, nur mit einem Namen für den Broker
     assert tl.status()["team"] == "anders"
     tl.close()
 
@@ -458,3 +459,25 @@ def test_without_a_session_messages_are_on_the_start_page(tmp_path, monkeypatch)
         assert rt.snapshot()["team_messages"] == []
     finally:
         rt.close()
+
+
+def test_every_team_shares_its_own_plan(broker):
+    def published(team):
+        return json.loads(broker.retained.get(f"myraceengineer/1/{team}/plan", b"{}")).get("plan", {}).get("stints", {}).get("drivers")
+
+    store = SettingsStore(None)
+    store.update(teams.edit({"friends": {"teams": ["GT3", "LMP2"]}, "team": {"enabled": True, "host": "127.0.0.1", "port": broker.port},
+                             "teams": {"active": "GT3", "plans": {"GT3": {"drivers": ["Ana Beispiel"]}, "LMP2": {"drivers": ["Tim Keller"]}}}}, store.get()))
+    tl = TeamLink(store, lambda: None, lambda: "Ana")
+    try:
+        until(lambda: published("gt3") == ["Ana Beispiel"])
+        store.update(teams.edit({"teams": {"active": "LMP2"}}, store.get()))
+        until(lambda: published("lmp2") == ["Tim Keller"])
+        store.update(teams.edit({"teams": {"active": "GT3"}}, store.get()))
+        until(lambda: tl.status()["state"] == "ok")
+        time.sleep(0.5)  # länger als PLAN_WAIT_S
+        s = store.get()
+        assert published("gt3") == s["stints"]["drivers"] == ["Ana Beispiel"] and s["teams"]["plans"]["LMP2"]["drivers"] == ["Tim Keller"]
+        assert tl.status()["plan"]["kept"] == ""
+    finally:
+        tl.close()

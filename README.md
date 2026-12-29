@@ -30,7 +30,8 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
 - Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
-- Stintplan für Teamrennen, auf Wunsch für ein bestimmtes Team: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten und gegen Änderungen gesperrt; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
+- Mehrere Teams mit eigenen Mitgliedern und eigenem Stintplan; das aktive gilt im Rennen und für die Team-Verbindung
+- Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten und gegen Änderungen gesperrt; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
 - Anzeige in der Live-Ansicht, wenn die Session zum Event oder zur Liga aus dem Stintplan gehört
 - Warteansicht, solange ein Teamkollege fährt: wann du dran bist (vor dem Rennen schon der geplante Ablauf), Position, Abstände und alle gefahrenen Runden des Autos mit Fahrer und Abstand zu dessen schnellster
 - Boxenstopp live: Reparatur, Tankmenge, Reifen und Standzeit, für den Fahrer in der Boxengasse und für die Wartenden im Team
@@ -60,14 +61,14 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
 - Discord (Sprachkanal des lokal laufenden Programms): Kanal, Personen und wer spricht in der Live-Ansicht, Ansage wer kommt und geht
-- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, Teammitglieder markierbar und in mehrere Teams einteilbar; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
+- Freundesliste mit Rufname, iRacing-Name und ID, Vorschläge aus den eigenen Garage61-Teams, mit Anzeige, wer in welchem Team ist; in der Zeitenliste hervorgehoben und dort mit einem Klick ergänzt
 - Freunde ihrem Discord-Namen zuordnen: Beim Kommen und Gehen im Sprachkanal wird der Rufname angesagt, ihr Profilbild erscheint in der Live-Ansicht und in der Freundesliste
 - Live-Ansicht schon vor dem Einsteigen: Sessionart, Restzeit, Wetter, Fahrerliste, Freunde, Bestzeiten und Ansagen
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und Team-Verbindung
+- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
@@ -198,6 +199,7 @@ src/myraceengineer/
     briefing.py             Start-Briefing
     profile.py              Wer du bist: voller Name und iRacing-ID
     stintfile.py            Stintplan zum Weitergeben im Team
+    teams.py                Teams: je Team ein Stintplan, eines ist aktiv
     stintlog.py             Gefahrene Stints über einen Neustart merken
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
