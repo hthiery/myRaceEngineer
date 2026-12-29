@@ -15,6 +15,7 @@ SURE = 0.85  # ab hier wird sofort geantwortet
 MAYBE = 0.5  # ab hier wird nachgefragt
 CLOSE = 0.72  # so nah am Besten kommt auch der Zweite infrage
 SIMILAR = 0.8  # so ähnlich muss ein verhörtes Wort sein
+SIMILAR_LENGTH = 0.82  # bei anderer Länge etwas ähnlicher: "schlafen" ist kein "schaden"
 SIMILAR_JOINED = 0.9  # zwei zusammengezogene Wörter ähneln leichter zufällig etwas
 MIN_FUZZY = 5  # Zeichen; kürzere Wörter müssen genau stimmen
 MAX_GAP = 2
@@ -44,6 +45,10 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "corner": ((2, ("kurve", "kurven", "kehre", "schikane", "bremspunkt")), (0.3, ("nächste", "nächsten", "tipp", "bremsen"))),
         "stint": ((2, ("stint", "stintplan", "fahrerwechsel", "bin ich dran", "ich dran", "löst mich ab", "ablösung", "nächste fahrer", "nächster fahrer",
                        "wer fährt als nächstes", "wer fährt danach", "mein stimmt", "meinem stimmt", "wann steige ich aus", "wann steig ich aus", "wann darf ich raus", "muss ich noch fahren", "fahre ich noch", "übernimmt")), (0.6, ("box", "boxenstopp", "wechsel")), (0.2, ("wann",))),
+        "damage": ((2, ("schaden", "schäden", "kaputt", "beschädigt", "beschädigung", "defekt", "motor", "überhitzt", "zu heiß", "mit dem auto los", "auto los", "geht es dem auto", "geht's dem auto",
+                        "auto in ordnung", "auto okay", "auto heil", "auto noch ganz")),
+                   (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
+                          "muss etwas repariert"))),  # sonst wäre es ein Boxenbefehl
         "quiet_on": ((2, ("funkstille", "in ruhe", "gib ruhe", "sei still", "sei ruhig", "sei leise", "still sein", "ruhig sein", "leise sein", "nichts hören", "halt den mund", "halt die klappe", "klappe", "nicht reden",
                           "nicht mehr reden", "rede nicht", "nicht sprechen", "hör auf zu reden", "nichts mehr sagen", "schweig", "stumm", "keine ansagen")),
                      (0.6, ("ruhe",))),  # allein zu wenig: So hört Vosk auch manch anderes kurze Wort, deshalb wird nachgefragt
@@ -67,6 +72,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "corner": ((2, ("corner", "turn", "chicane", "braking point", "hairpin")), (0.3, ("next", "tip", "brake"))),
         "stint": ((2, ("stint", "stint plan", "driver change", "driver swap", "am i up", "my turn", "takes over", "taking over", "next driver", "who drives next", "when do i get out", "do i get out",
                        "who is driving next")), (0.6, ("box", "pit", "pit stop")), (0.2, ("when",))),
+        "damage": ((2, ("damage", "damaged", "broken", "engine", "overheating", "too hot", "wrong with the car", "how is the car", "car okay", "car ok", "car all right")),
+                   (4.5, ("long are the repairs", "long are repairs", "repairs take", "repair take", "long to repair", "need repairs", "need to repair", "have to repair"))),
         "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
@@ -120,7 +127,7 @@ def _alike(heard: str, wanted: str) -> float:
     if heard.startswith(wanted):  # "Spritstand", "Kurvenausgang"
         return 1.0
     ratio = SequenceMatcher(None, heard, wanted, autojunk=False).ratio()
-    return ratio if ratio >= SIMILAR else 0.0
+    return ratio if ratio >= (SIMILAR if len(heard) == len(wanted) else SIMILAR_LENGTH) else 0.0
 
 
 def _from(phrase: list[str], heard: list[str], start: int) -> float:
