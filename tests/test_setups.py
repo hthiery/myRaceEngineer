@@ -7,7 +7,7 @@ from myraceengineer.analysis import SessionStore
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.live import LiveSession
 from myraceengineer.recorder import SessionRecorder
-from myraceengineer.setups import SetupLog, compare_setups, flatten, garage_tyres, is_setting, overview, setup_id
+from myraceengineer.setups import LoadedSetup, SetupLog, compare_setups, flatten, garage_tyres, is_setting, overview, setup_id
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.feed import feed
@@ -197,3 +197,59 @@ def test_api(two_setups):
         assert exc.value.status == 404
     finally:
         srv.httpd.server_close()
+
+
+def test_loaded_setup_shows_garage_changes_against_the_last_run():
+    loaded = LoadedSetup()
+    assert loaded.view() is None
+    loaded.update(info())
+    loaded.update(None)  # iRacing liefert kurz nichts: der letzte Stand bleibt
+    loaded.update(info(camber="-3.5 Grad"))
+    view = loaded.view()
+    key = "Chassis.LeftFront.Camber"
+    assert (view["base"][key], view["values"][key], view["driven"]) == ("-4.0 Grad", "-3.5 Grad", False)
+    assert view["changed_at"] is not None
+    loaded.update(info(camber="-3.5 Grad"), on_track=True)
+    loaded.update(info(camber="-3.0 Grad"))
+    view = loaded.view()
+    assert (view["base"][key], view["values"][key], view["driven"]) == ("-3.5 Grad", "-3.0 Grad", True)
+
+
+def test_loaded_setup_is_shown_without_driving_but_not_recorded(two_setups):
+    base, sid = two_setups
+    meta = json.loads((base / sid / "session.json").read_text(encoding="utf-8"))
+    session = LiveSession(info=SessionInfo(track=meta["track"], car=meta["car"], track_config=meta.get("track_config")))
+    access = [None]
+    srv = DashboardServer(base, port=0, live_access=lambda: access[0])
+    try:
+        assert srv.handle_api("GET", "/api/setups/current", {}) == {"setup": None}
+        access[0] = (session, None)
+        assert srv.handle_api("GET", "/api/setups/current", {}) == {"setup": None}
+        session.see_setup(info())
+        now = srv.handle_api("GET", "/api/setups/current", {"find": ["1"]})
+        assert now["setup"]["name"] == "x.sto" and now["track"] == meta["track"]
+        assert now["session"] == overview(SessionStore(base))["selected"]
+        assert session.setups.setups == []
+        session.info = SessionInfo(track="Neu", car=meta["car"])
+        assert srv.handle_api("GET", "/api/setups/current", {"find": ["1"]})["session"] is None
+    finally:
+        srv.httpd.server_close()
+
+
+def test_garage_setup_reaches_the_session_while_nobody_drives():
+    class Garage:
+        idle = None
+
+        def briefing_info(self): return {}
+        def setup_info(self): return info()
+
+        def samples(self):
+            self.idle()
+            return iter(())
+
+    class Controller:
+        def on_garage(self, raw, cars): pass
+
+    session = LiveSession()
+    assert list(feed(Garage(), session, Controller())) == []
+    assert session.current_setup()["name"] == "x.sto"

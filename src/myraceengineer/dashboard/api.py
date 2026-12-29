@@ -6,6 +6,7 @@ API:
   GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
   GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
   GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
+  GET  /api/setups/current                        In iRacing geladenes Setup, auch in der Garage, mit dem Stand der letzten Fahrt
   GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
   GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
@@ -69,7 +70,7 @@ from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
-from myraceengineer.setups import compare_setups, overview
+from myraceengineer.setups import compare_setups, newest_session, overview
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
 from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
@@ -256,6 +257,19 @@ def _compare(srv: DashboardServer, req: Request) -> object:
 @route("GET", "setups")
 def _setups(srv: DashboardServer, req: Request) -> object:
     return overview(srv.store, req.query.get("session", [None])[0])
+
+
+@route("GET", "setups/current")
+def _setups_current(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    setup = access[0].current_setup() if access else None
+    if setup is None:
+        return {"setup": None}
+    info = access[0].info
+    combo = {k: getattr(info, k, None) for k in ("car", "track", "track_config", "car_id", "track_id")}
+    # Die Suche nach passenden Aufzeichnungen liest viele Dateien, deshalb nur auf Wunsch
+    session = newest_session(srv.store, combo) if req.query.get("find", [""])[0] else None
+    return {"setup": setup, **combo, "session": session}
 
 
 @route("GET", "setups/compare")

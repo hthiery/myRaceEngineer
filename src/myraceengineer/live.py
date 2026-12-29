@@ -13,7 +13,7 @@ from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
-from myraceengineer.setups import SetupLog
+from myraceengineer.setups import LoadedSetup, SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -110,6 +110,7 @@ class LiveSession:
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
         self.setups = SetupLog()
+        self.loaded_setup = LoadedSetup()  # für die Setup-Seite, auch bevor jemand fährt
         self.rivals = RivalTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
@@ -493,10 +494,20 @@ class LiveSession:
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
         """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
         with self._lock:
+            self.loaded_setup.update(info, on_track=self._last is not None and not self._last.on_pit_road)
             changed = self.setups.on_setup(info)
             changed = self.setups.on_tyres(tyres) or changed
             if changed and self.recorder is not None:
                 self.recorder.save_setups(self.setups.setups, self.setups.tyres)
+
+    def see_setup(self, info: dict | None) -> None:
+        """Geladenes Setup, solange man nicht im Auto sitzt: nur zum Anzeigen, aufgezeichnet wird erst beim Fahren."""
+        with self._lock:
+            self.loaded_setup.update(info)
+
+    def current_setup(self) -> dict | None:
+        with self._lock:
+            return self.loaded_setup.view()
 
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""
