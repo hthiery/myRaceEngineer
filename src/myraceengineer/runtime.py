@@ -20,6 +20,7 @@ from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import call_names, find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.housekeeping import Housekeeping
 from myraceengineer.iracing_check import driving
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
@@ -127,6 +128,7 @@ class Runtime:
         self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
         self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
         self.setups = SetupSync(store, self.voices_dir.with_name("setupsync"), self._driving)
+        self.housekeeping = Housekeeping(store, self.data_dir, announce=self._announce_storage)
         self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
@@ -146,6 +148,13 @@ class Runtime:
                 or not (settings["voice"]["enabled"] and settings["app"]["update_voice"])):
             return
         self._update_said = self.voice_test(TEXT[settings["voice"]["lang"]]["update"]) is not False  # sonst nach der nächsten Prüfung
+
+    def _announce_storage(self, limit_gb: int) -> bool:
+        """Zu viele Aufzeichnungen: einmal nach dem Start ansagen. False, wenn gerade etwas anderes gesprochen wird."""
+        settings = self.store.get()
+        if self.restarted or self.current is not None or not (settings["voice"]["enabled"] and settings["app"]["storage_voice"]):
+            return True
+        return self.voice_test(TEXT[settings["voice"]["lang"]]["storage"].format(n=limit_gb)) is not False
 
     def take_notice(self) -> str | None:
         """Den Hinweis genau einmal herausgeben."""
@@ -308,13 +317,14 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
         self.store.subscribe(self._on_settings)
         self._sync_dev(self.store.get()["app"]["developer"])
         self.updates.status()  # gleich beim Start nachsehen, falls eingeschaltet
+        self.housekeeping.start()
         return self.server
 
     def _on_settings(self, old: dict, new: dict) -> None:
@@ -394,6 +404,7 @@ class Runtime:
         self.piper.close()
         self.update_install.close()
         self.setups.close()
+        self.housekeeping.close()
         self.team.close()
         live, self._live = self._live, None
         if live is not None:

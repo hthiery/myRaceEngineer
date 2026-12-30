@@ -22,6 +22,7 @@ from myraceengineer.dashboard.api import ApiError
 from myraceengineer.demo import DemoRunner
 from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.housekeeping import Housekeeping
 from myraceengineer.listening import Listener
 from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
@@ -74,6 +75,7 @@ class DashboardServer:
         listener: Listener | None = None,
         piper: PiperInstaller | None = None,
         setup_sync: SetupSync | None = None,
+        housekeeping: Housekeeping | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -86,6 +88,7 @@ class DashboardServer:
         self.listener = listener
         self.piper = piper
         self.setup_sync = setup_sync
+        self.housekeeping = housekeeping
         self.setup_files = SetupFiles()
         self.advisor = SetupAdvisor(self.store)
         self.advisor_lock = threading.Lock()

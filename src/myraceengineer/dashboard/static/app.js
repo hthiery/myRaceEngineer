@@ -2132,6 +2132,11 @@ function fillSettings() {
   field("app.update_voice").checked = !!st.app.update_voice;
   field("app.update_voice").closest("label").hidden = !("update_voice" in st.app);
   updateVoiceUsable();
+  document.getElementById("set-tab-data").hidden = !("storage_gb" in st.app);
+  field("app.storage_gb").value = st.app.storage_gb ?? 0;
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).checked = !!st.app[key];
+  storageUsable();
+  loadStorage();
   document.getElementById("set-tab-about").hidden = false;
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
@@ -2882,7 +2887,8 @@ function collectSettings() {
       }))])),
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked,
       ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}),
-      ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}) } } : {}),
+      ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}),
+      ...("storage_gb" in settingsUI.data.settings.app ? { storage_gb: Number(field("app.storage_gb").value), storage_notice: field("app.storage_notice").checked, storage_voice: field("app.storage_voice").checked, storage_cleanup: field("app.storage_cleanup").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,
@@ -3253,6 +3259,38 @@ setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
 function updateVoiceUsable() { field("app.update_voice").disabled = !field("app.update_check").checked; }
 field("app.update_check").addEventListener("change", updateVoiceUsable);
 
+/** Ohne Grenze gibt es nichts zu melden und nichts aufzuräumen. */
+function storageUsable() {
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).disabled = !(Number(field("app.storage_gb").value) > 0);
+}
+field("app.storage_gb").addEventListener("input", storageUsable);
+
+const fmtBytes = (n) => (n < 1e9 ? `${fmtNumber(n / 1e6)} MB` : `${fmtNumber(n / 1e9, 1)} GB`);
+let storage = null;
+/** Datenmenge der Aufzeichnungen; ein älterer Server kennt die Adresse nicht. */
+async function loadStorage(request = getJSON("/api/storage")) {
+  const s = storage = await request.catch(() => null);
+  const old = s?.removable, fill = (key, n, bytes) => sfText(key, { n, size: fmtBytes(bytes), limit: s.limit_gb, days: s.keep_days });
+  for (const id of ["app-storage", "live-storage"]) document.getElementById(id).hidden = !(s?.over && s.notice);
+  document.getElementById("store-tidy").hidden = !old?.count;
+  if (!s) return;
+  setText("store-state", !s.limit_gb ? t("store.off") : !s.over ? fill("store.ok", 0, 0) : old.count ? fill("store.over", old.count, old.bytes) : fill("store.overYoung", 0, 0));
+  setClass("store-state", s.over ? "error-text" : s.limit_gb ? "good-text" : "");
+  setText("live-storage-text", fill("store.live", 0, s.bytes));
+  setText("store-size", fmtBytes(s.bytes));
+  setText("store-sessions", String(s.sessions));
+  setText("store-removed", s.removed ? fill("store.removed", s.removed.count, s.removed.bytes) : "");
+}
+document.getElementById("store-tidy").addEventListener("click", async () => {
+  const { count, bytes, until } = storage.removable;
+  const text = sfText("store.confirm", { n: count, size: fmtBytes(bytes), day: new Date(`${until}T12:00`).toLocaleDateString(getLang(), { dateStyle: "medium" }) });
+  if (!await askConfirm(text, t("store.confirmOk"))) return;
+  try {
+    await loadStorage(Promise.resolve(await sendJSON("/api/storage", "POST", {})));
+  } catch (err) { showError(err); }
+});
+setInterval(() => { if (!document.hidden && !appDown) loadStorage(); }, 30 * 60000);
+
 /** Läuft die neueste Version? Der Server fragt GitHub höchstens alle paar Stunden. */
 let updateTimer;
 async function checkUpdate(now = false) {
@@ -3329,10 +3367,10 @@ async function afterUpdate() {
   else checkUpdate();
 }
 document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
-document.getElementById("app-update").addEventListener("click", (e) => {
+for (const [id, tab] of [["app-update", "updates"], ["app-storage", "data"]]) document.getElementById(id).addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
   e.preventDefault();  // Eingaben bleiben erhalten
-  showSettingsTab("updates");
+  showSettingsTab(tab);
 });
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
@@ -4702,6 +4740,7 @@ onLangChange(() => {
   if (settingsUI.loaded) fillSettings();
   markIntegrations();
   checkUpdate();
+  loadStorage();
   renderMode();
   renderSetups(); renderSetupNow();
   if (setupFiles.data) renderSetupFiles();
@@ -4756,6 +4795,7 @@ applyStatic();
 adoptBrowserSettings();
 markIntegrations();
 checkUpdate();
+loadStorage();
 
 (async () => {
   loadMode();

@@ -11,7 +11,7 @@
 </head>
 <body class="viz-root">
   <header class="topbar">
-    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/updates" data-i18n="update.badge" hidden></a></div>
+    <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/updates" data-i18n="update.badge" hidden></a><a id="app-storage" class="app-update" href="#settings/data" data-i18n="store.badge" hidden></a></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
       <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
@@ -70,7 +70,10 @@
         <span data-i18n="live.unavailable"></span>
         <code>mre live --dashboard</code>
       </div>
-      <a id="live-update" class="live-update" href="#settings/updates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span id="live-update-text"></span> <b data-i18n="update.details"></b></a>
+      <div id="live-notes">
+        <a id="live-update" class="live-update" href="#settings/updates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span id="live-update-text"></span> <b data-i18n="update.details"></b></a>
+        <a id="live-storage" class="live-update" href="#settings/data" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stored"></use></svg><span id="live-storage-text"></span> <b data-i18n="update.details"></b></a>
+      </div>
       <p id="wait-clock"></p>
       <ol id="live-stage" class="stage-bar" hidden></ol>
       <div id="live-waiting" class="start-cards" hidden>
@@ -450,6 +453,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-team" aria-controls="set-panel-team" data-settings-tab="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="tl.title"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-integrations" aria-controls="set-panel-integrations" data-settings-tab="integrations"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-integrations"></use></svg><span data-i18n="set.tabIntegrations"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-data" aria-controls="set-panel-data" data-settings-tab="data"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stored"></use></svg><span data-i18n="set.tabData"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-about" aria-controls="set-panel-about" data-settings-tab="about"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span data-i18n="set.tabAbout"></span></button>
           </div>
@@ -1386,6 +1390,21 @@
           <label class="check"><input type="checkbox" name="app.update_voice"> <span data-i18n="update.voice"></span></label>
           <p class="small muted" data-i18n="update.hint"></p>
           <p class="small muted" id="update-how"></p>
+        </fieldset>
+
+        <fieldset class="card" role="tabpanel" id="set-panel-data" aria-labelledby="set-tab-data" data-settings-panel="data">
+          <legend><h2 data-i18n="set.tabData"></h2></legend>
+          <p id="store-state" role="status"></p>
+          <dl class="update-list">
+            <div><dt data-i18n="store.size"></dt><dd><b id="store-size"></b></dd></div>
+            <div><dt data-i18n="store.sessions"></dt><dd><b id="store-sessions"></b></dd></div>
+          </dl>
+          <div class="update-actions"><button type="button" class="btn" id="store-tidy" data-i18n="store.tidy" hidden></button><span id="store-removed" class="muted" role="status"></span></div>
+          <label class="field"><span data-i18n="store.limit"></span><input type="number" name="app.storage_gb" min="0" max="1000" step="1" required></label>
+          <label class="check"><input type="checkbox" name="app.storage_notice"> <span data-i18n="store.notice"></span></label>
+          <label class="check"><input type="checkbox" name="app.storage_voice"> <span data-i18n="store.voice"></span></label>
+          <label class="check"><input type="checkbox" name="app.storage_cleanup"> <span data-i18n="store.auto"></span></label>
+          <p class="small muted" data-i18n="store.hint"></p>
         </fieldset>
 
         <fieldset class="card" role="tabpanel" id="set-panel-developer" aria-labelledby="set-tab-developer" data-settings-panel="developer">
