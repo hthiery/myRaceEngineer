@@ -552,6 +552,10 @@ class SimulatedSource:
                 rpm=rpm,
                 lat_accel=speed * speed * curvature / 160.0,  # bleibt unter der Schwelle für schnelle Kurven
                 long_accel=accel,
+                yaw_rate=math.copysign(speed * curvature / 160.0, steering),
+                velocity_x=speed,
+                velocity_y=0.0,
+                abs_active=brake > 0.9,
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 fuel_level=round(fuel, 4),
                 incidents=incidents,

@@ -203,6 +203,10 @@ def load_lap(file: Path) -> Lap:
                     incidents=_opt(row.get("incidents"), int),
                     off_track={"True": True, "False": False}.get(row.get("off_track")),
                     incident_report=_opt(row.get("incident_report"), int),
+                    yaw_rate=_opt(row.get("yaw_rate"), float),
+                    velocity_x=_opt(row.get("velocity_x"), float),
+                    velocity_y=_opt(row.get("velocity_y"), float),
+                    abs_active={"True": True, "False": False}.get(row.get("abs_active")),
                     session_time_remain=_opt(row.get("session_time_remain"), float),
                     session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )

@@ -29,6 +29,7 @@ from myraceengineer.update_install import SetupInstaller
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.voice.meter import MicrophoneMeter
+from myraceengineer.setup_advice import SetupAdvisor
 from myraceengineer.setupfiles import SetupFiles
 from myraceengineer.setupsync import SetupSync
 from myraceengineer.voice.piper_install import PiperInstaller
@@ -86,6 +87,8 @@ class DashboardServer:
         self.piper = piper
         self.setup_sync = setup_sync
         self.setup_files = SetupFiles()
+        self.advisor = SetupAdvisor(self.store)
+        self.advisor_lock = threading.Lock()
         self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61

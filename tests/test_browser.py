@@ -193,6 +193,23 @@ def test_setup_files_can_be_filtered_and_sorted(opened, tmp_path):
     assert errors == []
 
 
+def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
+    from test_setup_advice import SETUP, session
+
+    session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5)
+    changed = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"}
+    session(tmp_path / "sessions", "20260102_100000_a", [{"extra": 0.5}] * 4 + [{"extra": 0.5, "spin": 90}], changed)
+    page, errors = opened({"display": {"lang": "de"}}, "#setup/assistant")
+    page.wait_for_selector("#sa-content .card", timeout=10_000)
+    text = page.inner_text("#sa-content")
+    assert all(x in text for x in ("Stabilisator vorne weicher", "jetzt 3", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
+    assert "sa." not in text and page.locator("#sa-setup option").count() == 2
+    page.select_option("#sa-against", "none")
+    page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
+    page.click("#setup-tab-driven")
+    assert page.evaluate("location.hash") == "#setup" and errors == []
+
+
 @pytest.mark.parametrize("view", ["live", "analysis", "setup"])
 def test_views_load(opened, view):
     page, errors = opened({}, f"#{view}")

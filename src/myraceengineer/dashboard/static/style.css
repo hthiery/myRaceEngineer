@@ -239,6 +239,16 @@ select {
 .delta-faster { color: var(--good); }
 .delta-slower { color: var(--bad); }
 
+/* Setup-Assistent: links, was zu tun ist, rechts, woran es zu sehen ist */
+#sa-state { margin: 0; }
+#sa-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+#sa-content > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#sa-content h2 { margin-top: 0; }
+.sa-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding-left: 20px; }
+.sa-list p { margin: 2px 0 0; }
+#sa-content td.sa-understeer { background: color-mix(in srgb, var(--hue-amber) 22%, transparent); }
+#sa-content td.sa-oversteer { background: color-mix(in srgb, var(--hue-violet) 26%, transparent); }
+
 /* Setup-Dateien: die Liste rollt für sich, Filter und Überschriften bleiben stehen */
 #setup-panel-files { display: flex; flex-direction: column; gap: 10px; height: calc(100vh - 172px); min-height: 380px; }
 #setup-panel-files[hidden] { display: none; }

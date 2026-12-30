@@ -115,6 +115,10 @@ class IRacingSource:
                     session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
                     off_track=_off_track(ir["PlayerTrackSurface"]),
                     incident_report=_to_int(ir["PlayerIncidents"]),
+                    yaw_rate=_rounded(ir["YawRate"]),
+                    velocity_x=_rounded(ir["VelocityX"]),
+                    velocity_y=_rounded(ir["VelocityY"]),
+                    abs_active=None if (regulating := ir["BrakeABSactive"]) is None else bool(regulating),
                 )
             elif fresh and self.idle is not None and self.last_loop >= self._idle_due:
                 self._idle_due = self.last_loop + 1.0
@@ -417,6 +421,11 @@ def _positive(value) -> float | None:
 
 def _lap_time(values, idx: int) -> float | None:
     return _positive(values[idx]) if idx < len(values) else None
+
+
+def _rounded(value) -> float | None:
+    """Vier Stellen reichen; die Dateien der Runden bleiben so kleiner."""
+    return None if value is None else round(float(value), 4)
 
 
 def _opt_float(value) -> float | None:
