@@ -57,6 +57,12 @@ def test_app_knows_whether_the_installer_set_it_up(tmp_path, monkeypatch):
     assert updates.installed()
 
 
+def test_setup_restarts_the_app_after_an_update():
+    script = (FOLDER / "myRaceEngineer.iss").read_text(encoding="utf-8-sig")
+    [line] = [x for x in script.splitlines() if x.endswith("Check: Updating")]
+    assert "--port {param:update|" in line and "skipifsilent" not in line
+
+
 def test_setup_and_check_use_the_same_id():
     app_id = re.search(r"AppId=\{(\{[0-9A-F-]+\})", (FOLDER / "myRaceEngineer.iss").read_text(encoding="utf-8-sig"))[1]
     assert app_id in (FOLDER / "check.py").read_text(encoding="utf-8")

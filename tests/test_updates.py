@@ -20,11 +20,17 @@ DATE = "2026-12-27T08:00:00Z"
 COMMIT = {"sha": "abcdef0123456", "commit": {"message": "Neu\n\nmehr", "committer": {"date": DATE}}}
 
 
-def github(ahead=0, behind=0, tags=("0.3.0",), since_tag=170, code=None):
+def release(tag, **kw):
+    return {"tag_name": tag, "draft": False, "prerelease": False, "assets": [], **kw}
+
+
+def github(ahead=0, behind=0, tags=("0.3.0",), since_tag=170, code=None, releases=None):
     """GitHub-Antworten; ahead und behind = main gegenüber der laufenden Version."""
     def ask(path):
         if path.startswith("/tags"):
             return [{"name": n} for n in tags]
+        if path.startswith("/releases"):
+            return [release(n) for n in tags] if releases is None else releases
         if path.startswith("/commits"):
             return [COMMIT]
         if path.startswith("/compare/ec94329...main?"):
@@ -61,6 +67,24 @@ def test_says_what_is_new():
     assert found["url"] == "https://github.com/hthiery/myRaceEngineer/compare/ec94329...main"
     assert check(DEV, github(since_tag=0))["main"]["version"] == "0.3.0"  # main steht genau auf dem Tag
     assert check(DEV, github(tags=()))["main"]["version"] == "abcdef0"
+
+
+def test_only_published_releases_count():
+    drafts = [release("0.5.0", draft=True), release("0.4.0", prerelease=True), release("0.3.0")]
+    found = check("0.3.0", github(tags=("0.3.0", "0.5.0"), releases=drafts))
+    assert (found["state"], found["release"]) == ("current", "0.3.0")
+    assert check("0.3.0", github(tags=("0.3.0", "0.5.0"), releases=[]))["release"] is None
+
+
+def test_setup_file_is_offered_only_with_a_checksum():
+    asset = {"name": "myRaceEngineer-Setup-0.4.0.exe", "size": 25, "digest": "sha256:" + "a" * 64, "browser_download_url": "https://example.com/x.exe"}
+
+    def offered(**kw):
+        assets = [{"name": "notes.txt", "size": 1, "digest": None}, {**asset, **kw}]
+        return check("0.3.0", github(tags=("0.3.0", "0.4.0"), releases=[release("0.4.0", assets=assets)]))["setup"]
+    assert offered() == {"name": asset["name"], "size": 25, "sha256": "a" * 64,
+                         "url": "https://github.com/hthiery/myRaceEngineer/releases/download/0.4.0/myRaceEngineer-Setup-0.4.0.exe"}
+    assert offered(digest=None) is offered(name="../boese.exe") is offered(size=0) is None
 
 
 @pytest.mark.parametrize("ahead", [0, 3])

@@ -25,6 +25,7 @@ from myraceengineer.garage61 import Garage61Service
 from myraceengineer.listening import Listener
 from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
+from myraceengineer.update_install import SetupInstaller
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.voice.meter import MicrophoneMeter
@@ -68,6 +69,7 @@ class DashboardServer:
         discord: DiscordLink | None = None,
         team: TeamLink | None = None,
         updates: Updates | None = None,
+        update_install: SetupInstaller | None = None,
         listener: Listener | None = None,
         piper: PiperInstaller | None = None,
         setup_sync: SetupSync | None = None,
@@ -79,6 +81,7 @@ class DashboardServer:
         self._stopping = threading.Event()
         self.settings = settings
         self.updates = updates
+        self.update_install = update_install
         self.listener = listener
         self.piper = piper
         self.setup_sync = setup_sync

@@ -74,7 +74,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
 - Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
-- Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
+- Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar); mit dem Windows-Installer eingerichtet, lädt, prüft und installiert die App eine neue Version auf Klick und startet neu
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - „Über“ in den Einstellungen: Urheber und Lizenztexte der App und aller fremden Teile
 - Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
@@ -187,6 +187,7 @@ src/myraceengineer/
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
     updates.py              Gibt es auf GitHub eine neuere Version?
+    update_install.py       Neue Version auf Klick laden, prüfen und installieren (Windows-Installer)
     about.py                Urheber und Lizenzen der App und aller fremden Teile
     folders.py              Wo Einstellungen und Daten liegen (Windows, Linux, Entwicklung)
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen

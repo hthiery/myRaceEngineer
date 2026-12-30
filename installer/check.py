@@ -1,4 +1,4 @@
-"""Probiert die fertige Setup-Datei aus: installieren, starten, bei laufender App aktualisieren, entfernen.
+"""Probiert die fertige Setup-Datei aus: installieren, starten, bei laufender App aktualisieren (von Hand und aus der App), entfernen.
 
 python installer/check.py [setup.exe]   Ziel und Benutzerdaten liegen in einem temporären Ordner; Startmenü und Registry
 des Benutzers werden kurz benutzt. Ist myRaceEngineer schon installiert, bricht die Prüfung ab.
@@ -41,20 +41,35 @@ def api(path: str) -> dict:
         return json.load(res)
 
 
-def start(app: Path, home: Path) -> subprocess.Popen[bytes]:
-    """Wie über das Startmenü, aber ohne ein anderes Python im Pfad und mit eigenen Benutzerordnern."""
+def clean_env(home: Path) -> dict[str, str]:
+    """Ohne ein anderes Python im Pfad und mit eigenen Benutzerordnern."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PYTHON")}
     env |= {"PATH": r"C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0", "USERPROFILE": str(home), "LOCALAPPDATA": str(home / "Local"), "PYTHONPATH": str(home / "fremd")}
-    process = subprocess.Popen([str(app / "python" / "pythonw.exe"), "-m", "myraceengineer", "app", "--no-browser", "--port", str(PORT)], cwd=app, env=env)
-    end = time.monotonic() + 40
+    return env
+
+
+def answers(seconds: float) -> bool:
+    end = time.monotonic() + seconds
     while time.monotonic() < end:
         try:
             api("about")
-            return process
+            return True
         except OSError:
             time.sleep(0.3)
+    return False
+
+
+def start(app: Path, home: Path) -> subprocess.Popen[bytes]:
+    """Wie über das Startmenü."""
+    process = subprocess.Popen([str(app / "python" / "pythonw.exe"), "-m", "myraceengineer", "app", "--no-browser", "--port", str(PORT)], cwd=app, env=clean_env(home))
+    if answers(40):
+        return process
     process.kill()
     raise SystemExit("Die App startet nicht")
+
+
+# So startet die App das Setup; das Hilfsprogramm endet sofort, sonst wartete quit.py darauf
+LAUNCH = "import sys; from pathlib import Path; from myraceengineer.update_install import launch; launch(Path(sys.argv[1]), int(sys.argv[2]))"
 
 
 def main() -> int:
@@ -81,8 +96,13 @@ def main() -> int:
         expect(subprocess.run(install).returncode == 0 and first.wait(10) is not None, "bei laufender App aktualisiert, sie wurde beendet")
         expect(not old.exists(), "Reste der alten Version sind weg")
         second = start(app, home)
+        old.write_text("", encoding="utf-8")
+        subprocess.run([str(app / "python" / "python.exe"), "-c", LAUNCH, str(setup), str(PORT)], check=True, cwd=base,
+                       env=clean_env(home) | {"MRE_WATCHDOG": "first"})  # wie in der überwachten App
+        expect(second.wait(120) is not None and answers(120), "Update aus der App: beendet, installiert und wieder gestartet")
+        expect(not old.exists() and api("update")["installed"], "danach läuft die neue Version")
         uninstall = subprocess.run([str(app / "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-        expect(uninstall.returncode == 0 and second.wait(10) is not None, "bei laufender App entfernt")
+        expect(uninstall.returncode == 0 and not answers(1), "bei laufender App entfernt")
         end = time.monotonic() + 15  # das Deinstallationsprogramm löscht sich selbst zuletzt
         while app.exists() and time.monotonic() < end:
             time.sleep(0.3)

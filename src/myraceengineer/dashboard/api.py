@@ -33,6 +33,7 @@ API:
   GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
+  POST /api/update/install                        Neue Version laden, installieren und neu starten (nur mit dem Windows-Installer)
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   GET  /api/setup-files                           Alle Setup-Dateien von iRacing mit Anbieter, Auto, Strecke, Saison und doppelten
   GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
@@ -421,17 +422,39 @@ def _stints_import(srv: DashboardServer, req: Request) -> object:
     return {"stints": stints, "me": in_plan(stints, settings)}
 
 
+def _with_install(srv: DashboardServer, found: dict) -> dict:
+    """Dazu, wie man aktualisiert: installed, und install, wenn es auf Klick geht."""
+    found = {**found, "installed": updates.installed()}
+    setup, installer = found.pop("setup", None), srv.update_install
+    if installer is not None and found["installed"]:
+        if setup:
+            found["install"] = installer.status(setup)
+        elif found["state"] == "current":
+            installer.tidy()
+    return found
+
+
 @route("GET", "update")
 def _update(srv: DashboardServer, req: Request) -> object:
     found = srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
-    return {**found, "installed": updates.installed()}  # so sagt die Seite, wie man aktualisiert
+    return _with_install(srv, found)
 
 
 @route("POST", "update")
 def _update_now(srv: DashboardServer, req: Request) -> object:
     if srv.updates is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
-    return {**srv.updates.status(now=True), "installed": updates.installed()}
+    return _with_install(srv, srv.updates.status(now=True))
+
+
+@route("POST", "update/install")
+def _update_install(srv: DashboardServer, req: Request) -> object:
+    found = srv.updates.status() if srv.updates is not None else {}
+    setup = found.get("setup")
+    if srv.update_install is None or not setup or not updates.installed():
+        raise ApiError(HTTPStatus.CONFLICT, "Hier gibt es nichts, was sich auf Klick installieren lässt")
+    srv.update_install.start(setup)
+    return _with_install(srv, found)
 
 
 @route("GET", "discord")

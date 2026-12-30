@@ -64,6 +64,33 @@ def opened(chrome, tmp_path):
         rt.close()
 
 
+def test_update_on_click(opened, monkeypatch):
+    """Vom Hinweis über die Nachfrage bis zum Laden; während der Fahrt gesperrt."""
+    monkeypatch.setattr("myraceengineer.updates.installed", lambda: True)
+    monkeypatch.setattr("myraceengineer.updates.fetch", lambda path: [])
+    setup = {"name": "x.exe", "size": 25_000_000, "sha256": "", "url": ""}
+    found = {"state": "outdated", "latest": "9.0.0", "release": "9.0.0", "main": {"version": "9.0.0"}, "url": "https://example.com", "setup": setup}
+    monkeypatch.setattr("myraceengineer.updates.check", lambda version, ask: dict(found))
+    install, started = {"step": "", "progress": None, "error": "", "blocked": "driving", "unsaved": 2, "size_mb": 25}, []
+    monkeypatch.setattr("myraceengineer.update_install.SetupInstaller.status", lambda self, setup: dict(install))
+    monkeypatch.setattr("myraceengineer.update_install.SetupInstaller.start", lambda self, s: started.append(s) or install.update(step="download", progress=0.4))
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/updates")
+    button, state = page.locator("#update-install"), page.locator("#update-install-state")
+    button.wait_for()
+    assert button.inner_text() == "9.0.0 installieren (25 MB)" and button.is_disabled() and "fährst" in state.inner_text()
+    install["blocked"] = ""
+    page.wait_for_function("!document.getElementById('update-install').disabled")
+    assert height(page) <= SCREEN["height"]
+    button.click()
+    assert "2 noch nicht gespeicherte Runden" in page.locator("#confirm-text").inner_text() and not started
+    page.click("#confirm-ok")
+    page.wait_for_function("document.getElementById('update-progress').value === 0.4")
+    assert started == [setup] and button.is_disabled()
+    install.update(step="", progress=None, error="checksum")
+    page.wait_for_function("document.getElementById('update-install-state').textContent.includes('nicht ausgeführt')")
+    assert not button.is_disabled() and height(page) <= SCREEN["height"] and not errors
+
+
 def height(page):
     return page.evaluate("document.documentElement.scrollHeight")
 

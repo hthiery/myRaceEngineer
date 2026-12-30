@@ -64,11 +64,40 @@ Name: "{userstartup}\myRaceEngineer"; Filename: "{app}\python\pythonw.exe"; Para
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-m myraceengineer app"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,myRaceEngineer}"; Flags: nowait postinstall skipifsilent
+; Update aus der App heraus (update_install.py): danach läuft sie wieder; die offene Seite verbindet sich von selbst
+Filename: "{app}\python\pythonw.exe"; Parameters: "-m myraceengineer app --no-browser --port {param:update|8765}"; WorkingDir: "{app}"; Flags: nowait; Check: Updating
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 
 [Code]
+var
+  Installed: Boolean;
+
+function Updating(): Boolean;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:update|0}'), 0) > 0;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    Installed := True;
+end;
+
+// Ein gescheitertes Update soll die App nicht beendet zurücklassen; läuft sie noch, endet der zweite Start von selbst
+procedure DeinitializeSetup();
+var
+  Code: Integer;
+begin
+  if Updating() and not Installed then
+    try
+      Exec(ExpandConstant('{app}\python\pythonw.exe'), ExpandConstant('-m myraceengineer app --no-browser --port {param:update|8765}'), ExpandConstant('{app}'), SW_HIDE, ewNoWait, Code);
+    except
+      // {app} steht noch nicht fest: Dann hat das Setup auch nichts beendet
+    end;
+end;
+
 function QuitApp(): Boolean;
 var
   Code: Integer;
