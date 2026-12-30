@@ -20,6 +20,7 @@ from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import call_names, find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.iracing_check import driving
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
@@ -29,6 +30,7 @@ from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.persontest import PersonTest
 from myraceengineer.settings import SettingsStore
+from myraceengineer.setupsync import SetupSync
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
@@ -122,6 +124,7 @@ class Runtime:
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken, on_talk=self.discord.talk)
         self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
         self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
+        self.setups = SetupSync(store, self.voices_dir.with_name("setupsync"), self._driving)
         self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
@@ -166,6 +169,10 @@ class Runtime:
         controller = self.controller
         if controller is not None and not self.store.get()["voice"]["name"]:  # sonst ist eine andere Stimme gewählt
             controller.restart_voice()
+
+    def _driving(self) -> bool:
+        live = self._live
+        return live is not None and driving(live[0])
 
     # --- Zustand ---------------------------------------------------------------------
 
@@ -290,7 +297,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, piper=self.piper, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, piper=self.piper, setup_sync=self.setups, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -374,6 +381,7 @@ class Runtime:
         self.discord.close()
         self.listener.close()
         self.piper.close()
+        self.setups.close()
         self.team.close()
         live, self._live = self._live, None
         if live is not None:

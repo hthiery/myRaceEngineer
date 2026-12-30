@@ -4,6 +4,7 @@ Braucht das Paket playwright und ein installiertes Chrome (siehe .github/workflo
 pip install -e ".[browser]" && python -m pytest -n 0 tests/test_browser.py
 """
 
+import os
 import shutil
 import sys
 import threading
@@ -86,6 +87,31 @@ def test_every_settings_tab_loads_and_fits(opened, lang, team):
                 too_high.append((seen[-1], height(page)))
     assert errors == [] and too_high == []
     assert len(seen) == len(set(seen)) >= 15, seen
+
+
+def test_setup_folder_syncs_from_the_page(opened, tmp_path):
+    own, shared = tmp_path / "setups", tmp_path / "drive"
+    (own / "bmwm4gt3").mkdir(parents=True)
+    shared.mkdir()
+    for i in range(7):
+        (own / f"bmwm4gt3/ein recht langer Name für ein Setup {i}.sto").write_text(str(i))
+        os.utime(own / f"bmwm4gt3/ein recht langer Name für ein Setup {i}.sto", (1e9, 1e9))
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/setups")
+    page.wait_for_function("document.getElementById('ss-status').textContent === 'Ausgeschaltet.'", timeout=10_000)
+    page.check('[name="setups.enabled"]')
+    page.fill('[name="setups.iracing"]', str(own))
+    page.fill('[name="setups.folder"]', str(shared))
+    page.fill("#ss-only", "bmwm4gt3; ferrari*")
+    page.fill("#ss-skip", "*Setup 3")
+    page.click("#ss-now")
+    page.wait_for_function("document.getElementById('ss-status').textContent.includes('6 von 7 Setups')", timeout=10_000)
+    assert len(list(shared.rglob("*.sto"))) == 6 and page.locator("#ss-news li").count() == 5
+    page.fill("#ss-only", "*Setup 1")
+    page.wait_for_function("document.getElementById('ss-preview').textContent.includes('1 von 7')", timeout=5000)
+    assert page.get_attribute('[data-integration="setups"]', "data-level") == "ok" and height(page) <= SCREEN["height"]
+    if shots := os.environ.get("MRE_SHOTS"):
+        page.screenshot(path=f"{shots}/setup-ordner.png")
+    assert errors == []
 
 
 @pytest.mark.parametrize("view", ["live", "analysis", "setup"])
