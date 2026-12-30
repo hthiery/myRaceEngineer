@@ -45,6 +45,12 @@ def test_every_installed_part_has_its_licence_text():
     assert "Barlow Project Authors" in about.text("Barlow") and "Mihail Latyshov" in about.text("pyirsdk")
 
 
+def test_everything_in_the_installer_has_a_licence_text():
+    """Was die App selbst mitbringt, braucht eine Datei: Ohne sie bricht der Bau des Installers ab."""
+    assert [p.name for p in about.PARTS if not (p.package or p.file or p.optional)] == ["Python", "GCC-Laufzeit (in vosk)"]
+    assert "CC BY-NC-SA 4.0" in about.text("lovely-track-data")
+
+
 def test_own_licence_forbids_commercial_use():
     own = about.text(about.NAME)
     assert own.startswith("Required Notice: Copyright 2026 Heiko Thiery") and "PolyForm Noncommercial License 1.0.0" in own
