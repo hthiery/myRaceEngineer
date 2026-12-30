@@ -186,7 +186,7 @@ TEXT = {
         "flag_white": "Weiße Flagge, letzte Runde!",
         "flag_checkered": "Zielflagge!",
         "flag_red": "Rote Flagge, Session unterbrochen!",
-        "flag_debris": "Achtung, Trümmer auf der Strecke.",
+        "flag_debris": "Achtung, Schmutz auf der Strecke.",
         "flag_black": "Schwarze Flagge! Du musst an die Box.",
         "flag_furled": "Verwarnung! Tempo rausnehmen, bis die Flagge weg ist.",
         "flag_repair": "Reparaturflagge! Du musst an die Box.",
