@@ -214,7 +214,10 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
 def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     from test_setup_advice import SETUP, session
 
-    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm", "Chassis.RightFront.RideHeight": "50.0 mm"}
+    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm", "Chassis.RightFront.RideHeight": "50.0 mm",
+            "Chassis.LeftFront.SpringRate": "160 N/mm", "Chassis.RightFront.SpringRate": "160 N/mm"}
+    for key in ("Chassis.Rear.ArbBlades", "Chassis.InCarAdjustments.BrakePressureBias"):  # damit auch die Federn vorgeschlagen werden
+        del both[key]
     session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5, both)
     page, errors = opened({"display": {"lang": "de"}}, "#setup")
     values = dict(both)
@@ -236,6 +239,17 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     assert tab.count() == 2 and page.locator("#setup-now-values .garage-dot").count() == 1
     box = {s: page.locator(f"#setup-now-values .garage:visible .garage-{s}").bounding_box()["x"] for s in ("left", "mid", "right")}
     assert box["left"] < box["mid"] < box["right"]
+    for width in (1000, 1366, 1920, 2560):  # Werte, Reifen und Karosserie überdecken sich nie
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("""() => {
+            const sheet = document.querySelector('#setup-now-values .garage:not([hidden])'), edge = (x) => x.getBoundingClientRect();
+            const values = [...sheet.querySelectorAll('.garage-wheel dd > *')].map(edge), tyres = [...sheet.querySelectorAll('.garage-tyre')].map(edge).filter((r) => r.width);
+            return values.every((v) => v.right <= edge(sheet).right && tyres.every((r) => v.right <= r.left || v.left >= r.right || v.bottom <= r.top || v.top >= r.bottom))
+                && document.documentElement.scrollWidth <= innerWidth;
+        }"""), width
+    page.set_viewport_size(SCREEN)
+    assert page.locator("#setup-now-values .garage-tyre.plan-open").count() >= 2
+    assert page.locator("#setup-now-values .garage:visible .garage-tyre").count() == 4 and page.locator('#setup-now-values [data-wheel="LeftFront"]:visible h4').inner_text().lower() == "vorne links"
     page.locator('#setup-now-values [data-garage="TiresAero"]').click()
     assert page.locator("#setup-now-values .plan-done:visible").count() == 0
     values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen

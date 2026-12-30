@@ -250,6 +250,20 @@ select {
 #sa-content > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 #sa-content > #sa-sheet { grid-column: 1 / -1; display: block; }
 #sa-content h2 { margin-top: 0; }
+@media (min-width: 1700px) {  /* breit genug: das Auto in der Mitte, Vorschläge links, Kurven rechts; bei „Gefahren“ die Liste daneben */
+  #sa-content:has(#sa-sheet) { grid-template: "tips sheet table" auto "findings sheet slides" 1fr / minmax(320px, 1fr) minmax(960px, 3.2fr) minmax(320px, 1fr); }
+  #sa-content:has(#sa-sheet):not(:has(.sa-table)) { grid-template: "tips sheet" auto "findings sheet" 1fr / minmax(340px, 1fr) minmax(900px, 2.4fr); }
+  #sa-content > #sa-sheet { grid-area: sheet; }
+  .sa-tips { grid-area: tips; }
+  .sa-findings { grid-area: findings; }
+  .sa-table { grid-area: table; }
+  .sa-slides { grid-area: slides; }
+  :is(.sa-table, .sa-slides) :is(th, td) { padding-inline: 5px; }
+  #setup-panel-driven:not([hidden]) { flex-flow: row wrap; align-items: flex-start; }
+  #setup-panel-driven > .wip-note { flex: 1 0 100%; }
+  #setup-panel-driven > #setup-now { flex: 3 1 900px; min-width: 0; }
+  #setup-panel-driven > :is(#setup-content, #setup-empty) { flex: 2 1 600px; min-width: 0; }
+}
 .sa-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding-left: 20px; }
 .sa-list p { margin: 2px 0 0; }
 #sa-content td.sa-understeer { background: color-mix(in srgb, var(--hue-amber) 22%, transparent); }
@@ -608,10 +622,43 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .garage-tab:hover { color: var(--text-primary); background: var(--accent-wash); }
 .garage-tab[aria-selected="true"] { border-color: var(--axis); background: var(--soft); color: var(--text-primary); }
 .garage-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hue-amber); }
-.garage { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 28px; padding: 12px; border: 1px solid var(--axis); border-top: 0; border-radius: 0 0 6px 6px; }
+.garage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 500px) minmax(0, 1fr); padding: 16px 12px; border: 1px solid var(--axis); border-top: 0; border-radius: 0 0 6px 6px; }
 .garage[hidden] { display: none; }
-.garage > div { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.garage > :is(.garage-left, .garage-right) { justify-content: space-between; }
+:is(.garage-left, .garage-right) { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; padding-block: 34px 26px; min-width: 0; }
+.garage-wheel { display: flex; align-items: center; justify-content: flex-end; gap: 14px; min-height: 130px; }
+.garage-right .garage-wheel { flex-direction: row-reverse; }
+.garage-wheel section { flex: 0 1 380px; min-width: 0; }
+/* Der Reifen steckt halb im Radhaus: Die Karosserie liegt darüber */
+.garage-tyre { flex: none; width: 46px; height: 118px; margin-right: -16px; border-radius: 9px; background: repeating-linear-gradient(0deg, #1a2126 0 7px, #37424a 7px 9px); box-shadow: inset 0 0 0 2px #0d1215; }
+.garage-right .garage-tyre { margin: 0 0 0 -16px; }
+.garage-tyre[class*="plan-"] { padding: 0; border-radius: 9px; background: repeating-linear-gradient(0deg, #1a2126 0 7px, #37424a 7px 9px); box-shadow: 0 0 0 3px var(--mark); }
+.garage-mid { position: relative; z-index: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; min-height: 480px; padding: 74px 46px 48px; }
+.garage-mid > div { position: relative; display: flex; flex-direction: column; gap: 14px; }
+.garage-car { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.garage-car path { vector-effect: non-scaling-stroke; stroke: var(--axis); stroke-width: 1.5; }
+.car-body { fill: color-mix(in srgb, var(--hue-teal) 9%, var(--surface-1)); }
+.garage-car .car-glass { fill: color-mix(in srgb, var(--hue-blue) 9%, var(--surface-1)); stroke: var(--grid); }
+.car-wing { fill: var(--grid); }
+.garage-car .car-lamp { fill: color-mix(in srgb, var(--hue-amber) 45%, var(--surface-1)); stroke: none; }
+.setup-sheet { container-type: inline-size; }
+@container (max-width: 1180px) {  /* enger, damit die Werte neben den Reifen Platz haben */
+  .garage { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px) minmax(0, 1fr); }
+  .garage-mid { padding-inline: 38px; }
+  .garage-wheel { gap: 8px; }
+  .garage-tyre { width: 36px; }
+  .garage .garage-wheel dl { column-gap: 6px; }
+  .garage-wheel :is(.garage-value, .garage-result) { min-width: 84px; padding-inline: 4px; }
+  .garage .garage-wheel dd > .small { max-width: 124px; white-space: normal; text-align: right; line-height: 1.25; }
+}
+@container (max-width: 860px) {  /* zu schmal für das Auto: alles untereinander */
+  .garage { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  :is(.garage-left, .garage-right) { padding: 0; gap: 16px; }
+  .garage-wheel { min-height: 0; justify-content: stretch; }
+  .garage-wheel section { flex: 1; }
+  .garage .garage-wheel dd > .small { max-width: none; }
+  .garage-wheel:not(:has(section)), :is(.garage-tyre, .garage-car) { display: none; }
+  .garage-mid { order: -1; min-height: 0; padding: 0; }
+}
 .garage h4 { margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--grid); font-size: 13px; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; }
 .garage dl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 10px; margin: 0; }
 .garage dt { color: var(--text-secondary); }
@@ -880,7 +927,7 @@ body:has(#view-live[hidden]) #live-warning { display: none; }
 .live-bottom > * { flex: 1 1 400px; min-width: 0; }
 .live-lists { display: flex; flex-direction: column; gap: var(--gap); }
 .live-lists:not(:has(> section:not([hidden]))) { display: none; }
-main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
+main:has(:is(#view-live, #view-settings, #view-setup):not([hidden])) { max-width: none; }
 .gap-values, .gap-names { display: flex; justify-content: space-between; gap: 20px; }
 .gap-values { font-size: 34px; line-height: 1.1; font-weight: 600; }
 .gap-names { font-size: 18px; }

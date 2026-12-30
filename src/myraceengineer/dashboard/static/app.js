@@ -4220,8 +4220,17 @@ function setupValues(card, values, before = {}, marks = {}) {
     setupTab[card] = names[chosen];
     tabs.forEach((x, n) => { x.setAttribute("aria-selected", n === chosen); x.tabIndex = n === chosen ? 0 : -1; panels[n].hidden = n !== chosen; });
   }
-  return el("div", {}, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), ...panels]);
+  return el("div", { class: "setup-sheet" }, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), ...panels]);
 }
+
+// Karosserie von oben, Nase oben; wird auf die Höhe der Werte gezogen
+const CAR_FROM_ABOVE = `<svg class="garage-car" viewBox="0 0 200 400" preserveAspectRatio="none" aria-hidden="true">
+  <path class="car-wing" d="M22 6 Q100 -6 178 6 L180 15 L20 15 Z"/>
+  <path class="car-body" d="M100 5 C140 5 172 9 181 24 C190 40 193 62 192 88 C192 110 189 120 189 140 L189 250 C189 270 195 284 196 312 C196 342 193 368 184 384 C178 393 140 396 100 396 C60 396 22 393 16 384 C7 368 4 342 4 312 C5 284 11 270 11 250 L11 140 C11 120 8 110 8 88 C7 62 10 40 19 24 C28 9 60 5 100 5 Z"/>
+  <path class="car-glass" d="M36 128 Q100 104 164 128 L170 268 Q100 288 30 268 Z"/>
+  <path class="car-lamp" d="M24 32 Q34 18 54 15 L50 25 Q36 30 30 42 Z M176 32 Q166 18 146 15 L150 25 Q164 30 170 42 Z"/>
+  <path class="car-wing" d="M10 388 L190 388 L190 398 L10 398 Z"/>
+</svg>`;
 
 function garagePage(sections) {
   const box = ([section, rows]) => el("section", {}, [
@@ -4234,13 +4243,22 @@ function garagePage(sections) {
     })),
   ]);
   const all = [...sections];
-  const wheels = (side) => ["Front", "Rear"].map((end) => all.find(([s]) => s === side + end)).filter(Boolean);
-  const [left, right] = [wheels("Left"), wheels("Right")];
-  if (!left.length && !right.length) return all.map(box);
   const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
   const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
   const middle = rest.filter((x) => !front.includes(x) && !rear.includes(x));
-  return [["left", left], ["mid", [...front, ...middle, ...rear]], ["right", right]].map(([side, part]) => el("div", { class: `garage-${side}` }, part.map(box)));
+  const wheel = (name) => {  // auch ohne Werte ein Rad, sonst fehlte es am Auto
+    const found = all.find(([s]) => s === name);
+    const states = (found?.[1] ?? []).map((r) => r.mark?.state).filter(Boolean);
+    const state = states.find((x) => x !== "done") ?? states[0];
+    return el("div", { class: "garage-wheel", "data-wheel": name }, [found && box(found), el("i", { class: `garage-tyre${state ? ` plan-${state}` : ""}`, "aria-hidden": "true" })]);
+  };
+  const car = el("div", { class: "garage-mid" });
+  car.innerHTML = CAR_FROM_ABOVE;
+  car.append(el("div", {}, front.map(box)), el("div", {}, middle.map(box)), el("div", {}, rear.map(box)));
+  return [
+    el("div", { class: "garage-left" }, [wheel("LeftFront"), wheel("LeftRear")]), car,
+    el("div", { class: "garage-right" }, [wheel("RightFront"), wheel("RightRear")]),
+  ];
 }
 
 document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value).then(renderSetupNow));
@@ -4335,12 +4353,12 @@ function renderAdvice() {
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
   saField("content").replaceChildren(...(ok ? [
-    el("div", {}, [saTips(d)]),
-    el("div", {}, [saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
+    el("div", { class: "sa-tips" }, [saTips(d)]),
+    el("div", { class: "sa-findings" }, [saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
     saSheet(d),
-    el("div", {}, [saTable(d)]),
-    el("div", {}, [d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", {}, [saTips(d)]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
+    el("div", { class: "sa-table" }, [saTable(d)]),
+    el("div", { class: "sa-slides" }, [d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", { class: "sa-tips" }, [saTips(d)]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {
