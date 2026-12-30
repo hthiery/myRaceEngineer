@@ -442,6 +442,14 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Einstellungen im Auto</b>: Rundenzeiten je Bremsbalance, ABS und TC (Stand am Rundenende). Das hilft auch bei festem Setup.</li>
         </ul>
         <p>Ältere Sessions enthalten noch kein Setup. Was in einer <code>.sto</code>-Datei eingestellt ist, kann das Programm nicht lesen: Lade das Setup in iRacing und fahre damit.</p>
+        <p>Der Reiter <b>Assistent</b> prüft das Setup an deinen Runden. Nötig sind mindestens 3 saubere Runden (vollständig, ohne Vorfall und Boxengasse), besser 6. Er zeigt:</p>
+        <ul>
+          <li><b>Je Kurve</b>, ob das Auto am Eingang, in der Mitte oder am Ausgang unter- oder übersteuert. Dazu vergleicht er deinen Lenkwinkel mit dem, den das Auto für die gefahrene Linie bräuchte. Zu viel Tempo am Eingang sieht genauso aus wie Untersteuern.</li>
+          <li><b>Auffälligkeiten</b>, die sich über mehrere Runden und ähnliche Kurven wiederholen, und wie sicher das ist. Warst du in Runden mit weniger Lenkwinkel genauso schnell, liegt es eher am Fahren. Ein einzelner Dreher zählt als Fahrfehler.</li>
+          <li><b>Vorschläge</b>: bis zu drei Änderungen mit Grund und Nebenwirkung, nur für Werte, die dein Auto hat. Bei festem Setup bleiben Bremsbalance und TC. Es sind allgemeine Fahrwerksregeln; welche Grenzen gelten, siehst du in der Garage von iRacing.</li>
+          <li><b>Hat es geholfen?</b> Nach der Änderung vergleicht er mit dem vorigen Setup auf derselben Strecke.</li>
+        </ul>
+        <p>Übersteuern, Dreher und ABS erkennt er nur in Runden, die ab dieser Version aufgezeichnet wurden. Aufsetzen erkennt er nicht: Den Bodenabstand liefert iRacing während der Fahrt nicht.</p>
         <p>Der Reiter <b>Dateien</b> listet alle Setups im Ordner von iRacing. Du kannst suchen, nach Anbieter (Coach Dave, GO Setups, HYMO, Grid-and-Go, VRS), Auto, Strecke und Saison filtern und mit einem Klick auf die Überschrift sortieren.
           Erkannt wird das an Ordner- und Dateinamen; steht dort nichts, bleibt das Feld leer. Setups aus einer Garage61-Gruppe nennen die Gruppe.
           <b>Labels</b> wie Quali, Sprint, Endurance, Wet, Safe oder Esport folgen den Kürzeln des Anbieters: <code>E01</code> ist bei Coach Dave Endurance, <code>E R</code> bei GO dagegen Esport für das Rennen.
@@ -462,6 +470,14 @@ pip install -e ".[dev]"</code></pre>
           <li><b>In-car settings</b>: lap times per brake bias, ABS and TC (as of the end of the lap). Useful with fixed setups, too.</li>
         </ul>
         <p>Older sessions contain no setup. The program cannot read the values inside a <code>.sto</code> file: load the setup in iRacing and drive it.</p>
+        <p>The <b>Assistant</b> tab checks the setup against your laps. It needs at least 3 clean laps (complete, no incident, no pit lane), better 6. It shows:</p>
+        <ul>
+          <li><b>By corner</b> whether the car understeers or oversteers on entry, mid-corner or on exit. It compares your steering angle with what the car would need for the line you drove. Too much entry speed looks just like understeer.</li>
+          <li><b>What stands out</b>: whatever repeats over several laps and similar corners, and how certain that is. If laps with less steering were just as fast, it is rather down to driving. A single spin counts as a driving error.</li>
+          <li><b>Suggestions</b>: up to three changes with reason and side effect, only for values your car has. With a fixed setup that leaves brake bias and TC. These are general chassis rules; the iRacing garage shows the permitted range.</li>
+          <li><b>Did it help?</b> After the change it compares with your previous setup on the same track.</li>
+        </ul>
+        <p>Oversteer, spins and ABS are only recognised in laps recorded with this version or later. Bottoming out is not detected: iRacing does not provide the ride height while driving.</p>
         <p>The <b>Files</b> tab lists all setups in the iRacing folder. You can search, filter by provider (Coach Dave, GO Setups, HYMO, Grid-and-Go, VRS), car, track and season, and sort by clicking a heading.
           This is recognised from folder and file names; if they say nothing, the field stays empty. Setups from a Garage61 group name the group.
           <b>Labels</b> such as Quali, Sprint, Endurance, Wet, Safe or Esport follow the codes of the provider: <code>E01</code> means endurance at Coach Dave, while <code>E R</code> at GO means Esport for the race.
@@ -1095,6 +1111,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>on_pit_road</code></td><td><code>True</code> / <code>False</code></td></tr>
           <tr><td><code>fuel_level</code></td><td lang="de">l im Tank</td><td lang="en">litres in the tank</td></tr>
           <tr><td><code>incidents</code></td><td lang="de">Incident-Punkte der Session</td><td lang="en">incident points in the session</td></tr>
+          <tr><td><code>yaw_rate</code>, <code>velocity_x</code>, <code>velocity_y</code></td><td lang="de">Drehrate (rad/s, positiv = links), Geschwindigkeit nach vorn und nach links (m/s); leer in älteren Aufzeichnungen</td><td lang="en">yaw rate (rad/s, positive = left), speed forwards and to the left (m/s); empty in older recordings</td></tr>
+          <tr><td><code>abs_active</code></td><td lang="de">Das ABS regelt gerade</td><td lang="en">ABS is active</td></tr>
           <tr><td><code>session_time_remain</code>, <code>session_laps_remain</code></td><td lang="de">Restzeit (s) / Restrunden; leer = unbegrenzt</td><td lang="en">time (s) / laps remaining; empty = unlimited</td></tr>
         </tbody>
       </table>
@@ -1155,6 +1173,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>POST /api/update/install</code></td><td lang="de">Neue Version laden, installieren und neu starten; nur mit dem Windows-Installer eingerichtet. Den Fortschritt zeigt <code>install</code> in <code>GET /api/update</code></td><td lang="en">Download the new version, install it and restart; only if set up with the Windows installer. <code>install</code> in <code>GET /api/update</code> shows the progress</td></tr>
           <tr><td><code>GET /api/about</code>, <code>GET /api/about/license?part=</code></td><td lang="de">Urheber und Lizenzen der App und ihrer Teile; Lizenztext</td><td lang="en">Authors and licences of the app and its parts; licence text</td></tr>
           <tr><td><code>GET /api/asetek</code></td><td lang="de">Preset der Asetek-Wheelbase: passt es zum Auto, läuft RaceHub, ist die Wheelbase da; <code>POST {"loaded": NAME}</code> bestätigt das geladene Preset</td><td lang="en">Preset of the Asetek wheelbase: does it suit the car, is RaceHub running, is the wheelbase connected; <code>POST {"loaded": NAME}</code> confirms the loaded preset</td></tr>
+          <tr><td><code>GET /api/setup-advice?session=&lt;id&gt;&amp;setup=&lt;id&gt;&amp;against=&lt;id&gt;</code></td><td lang="de">Setup-Assistent: Fahrverhalten je Kurve, Vorschläge und Vergleich; ohne Angaben das zuletzt gefahrene Setup, verglichen mit dem davor (<code>against=none</code>: ohne Vergleich)</td><td lang="en">Setup assistant: handling by corner, suggestions and comparison; without parameters the setup driven last, compared with the one before (<code>against=none</code>: no comparison)</td></tr>
           <tr><td><code>GET /api/setup-files</code></td><td lang="de">Alle Setup-Dateien im Ordner von iRacing mit Anbieter, Auto, Strecke, Saison, Labels (<code>labels</code>), Garage61-Gruppe; <code>same</code> ist bei gleichem Inhalt dieselbe Nummer</td><td lang="en">All setup files in the iRacing folder with provider, car, track, season, labels (<code>labels</code>), Garage61 group; <code>same</code> is the same number for identical content</td></tr>
           <tr><td><code>GET /api/setup-sync</code></td><td lang="de">Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes; <code>POST</code> gleicht jetzt ab, mit <code>{"refill": true}</code> füllt er einen leeren Ordner wieder; <code>POST /api/setup-sync/preview</code> <code>{"only": [], "skip": []}</code> zählt, worauf ein Filter passt</td><td lang="en">Sync of the setup folder: state, last copied; <code>POST</code> syncs now, with <code>{"refill": true}</code> it refills an empty folder; <code>POST /api/setup-sync/preview</code> <code>{"only": [], "skip": []}</code> counts what a filter matches</td></tr>
           <tr><td><code>GET /api/iracing</code></td><td lang="de">Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie</td><td lang="en">Check of the iRacing connection: service, simulator, session, telemetry</td></tr>

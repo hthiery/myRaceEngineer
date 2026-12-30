@@ -8,6 +8,7 @@ API:
   GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
   GET  /api/setups/current                        In iRacing geladenes Setup, auch in der Garage, mit dem Stand der letzten Fahrt
   GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
+  GET  /api/setup-advice[?session=<id>&setup=<id>&against=<id>]   Setup-Assistent: Fahrverhalten je Kurve, Vorschläge und Vergleich
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
   GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
   GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
@@ -286,6 +287,12 @@ def _setups_current(srv: DashboardServer, req: Request) -> object:
 def _setups_compare(srv: DashboardServer, req: Request) -> object:
     found = {s["id"]: s for s in overview(srv.store, _str_param(req.query, "session"))["setups"]}
     return compare_setups(found[_str_param(req.query, "a")], found[_str_param(req.query, "b")])
+
+
+@route("GET", "setup-advice")
+def _setup_advice(srv: DashboardServer, req: Request) -> object:
+    with srv.advisor_lock:  # liest viele Runden; zwei Seiten zugleich sollen das nicht doppelt tun
+        return srv.advisor.report(*(req.query.get(k, [None])[0] for k in ("session", "setup", "against")))
 
 
 # --- Live und Fahrer der Session --------------------------------------------------

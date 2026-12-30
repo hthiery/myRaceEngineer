@@ -164,6 +164,7 @@ class ReplaySource(SimulatedSource):
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
+                yaw_rate=a.yaw_rate, velocity_x=a.velocity_x, velocity_y=a.velocity_y, abs_active=a.abs_active,
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
             )))
             self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed

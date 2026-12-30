@@ -59,6 +59,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
 - Setup-Seite: geladenes Setup live, auch in der Garage, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
+- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor und zeigt danach, ob sie geholfen haben
 - Setup-Dateien: alle `.sto` im Ordner von iRacing nach Anbieter (Coach Dave, GO, HYMO, …), Auto, Strecke, Saison und Art (Quali, Sprint, Endurance, Wet, Safe, …) filtern und sortieren, doppelte finden; geändert wird nichts
 
 **Anwendung**
@@ -95,8 +96,8 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 **Nur mit einem nachgebauten Client geprüft:**
 - [ ] Discord
 
-**Geplant:**
-- [ ] Setup-Vorschläge
+**Nur an wenigen echten Runden geprüft:**
+- [ ] Setup-Assistent, vor allem Übersteuern und der Vergleich nach einer Änderung
 
 ## Installation
 
@@ -198,6 +199,8 @@ src/myraceengineer/
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
+    balance.py              Unter- und Übersteuern, Rutscher und ABS aus den gefahrenen Runden
+    setup_advice.py         Setup-Assistent: Befunde, Vorschläge und Vergleich mit dem vorigen Setup
     setupfiles.py           Setup-Dateien: Anbieter, Auto, Strecke, Saison und doppelte erkennen
     setupsync.py            Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten
     discord.py              Sprachkanal aus dem lokalen Discord-Client

@@ -4171,8 +4171,9 @@ function showSetupTab(name, focus = false) {
     x.tabIndex = x === tab ? 0 : -1;
     document.getElementById(x.getAttribute("aria-controls")).hidden = x !== tab;
   }
-  if (location.hash.startsWith("#setup")) history.replaceState(null, "", tab.dataset.setupTab === "files" ? "#setup/files" : "#setup");
+  if (location.hash.startsWith("#setup")) history.replaceState(null, "", tab.dataset.setupTab === "files" ? "#setup/files" : tab.dataset.setupTab === "assistant" ? "#setup/assistant" : "#setup");
   if (tab.dataset.setupTab === "files") loadSetupFiles();
+  if (tab.dataset.setupTab === "assistant") loadAdvice();
   if (focus) tab.focus();
 }
 for (const [i, tab] of setupTabs.entries()) {
@@ -4183,6 +4184,123 @@ for (const [i, tab] of setupTabs.entries()) {
     e.preventDefault();
     showSetupTab(setupTabs[next % setupTabs.length].dataset.setupTab, true);
   });
+}
+
+// ---------- Setup-Assistent -----------------------------------------------------------
+
+const advice = { data: null, error: "", request: null };
+const saField = (key) => document.getElementById(`sa-${key}`);
+
+/** Ohne Angaben wählt der Server: neueste Session, zuletzt gefahrenes Setup, verglichen mit dem davor. */
+async function loadAdvice(wanted = {}) {
+  const request = advice.request = {};
+  if (!advice.data) saField("state").textContent = t("sa.loading");
+  try {
+    const query = new URLSearchParams(Object.entries(wanted).filter(([, v]) => v != null));
+    const data = await getJSON(`/api/setup-advice${query.size ? `?${query}` : ""}`);
+    if (request !== advice.request) return;  // inzwischen anders gewählt
+    Object.assign(advice, { data, error: "" });
+  } catch (err) {
+    if (request !== advice.request) return;
+    Object.assign(advice, { data: null, error: err.status === 404 ? "old" : String(err.message || err) });  // ältere App läuft noch
+  }
+  renderAdvice();
+}
+saField("combo").addEventListener("change", (e) => loadAdvice({ session: e.target.value }));
+saField("setup").addEventListener("change", (e) => loadAdvice({ session: advice.data.id, setup: e.target.value }));
+saField("against").addEventListener("change", (e) => loadAdvice({ session: advice.data.id, setup: advice.data.setup, against: e.target.value }));
+
+const saCorners = (numbers) => (numbers.length ? t(numbers.length > 1 ? "sa.corners" : "sa.corner").replace("{n}", numbers.join(", ")) : t("sa.track"));
+const saWhere = (f) => sfText("sa.where", { kind: t(`sa.${f.kind}`), phase: t(`sa.at.${f.phase}`), speed: t(`sa.${f.speed}`) });
+
+function renderAdvice() {
+  const d = advice.data;
+  const ok = d?.state === "ok";
+  const pick = (key, options, value) => {
+    saField(key).replaceChildren(...options.map(([v, text]) => el("option", { value: v, text, selected: v === value })));
+    saField(key).closest("label").hidden = !options.length;
+  };
+  const named = (list) => list.map((s) => [s.id, `${setupTitle(s)} · ${sfText("sa.laps", { n: s.laps })}`]);
+  const setups = d?.setups ?? [];
+  const here = (d?.track ?? "") && [d.car, d.track, d.track_config].filter(Boolean).join(" · ");
+  const combos = (setupUI.data?.combos ?? []).map((c) => [c.id, [c.car, c.track, c.track_config].filter(Boolean).join(" · ")]);
+  const at = combos.find(([, text]) => text === here);
+  pick("combo", here && !at ? [[d.id, here], ...combos] : combos, at ? at[0] : d?.id);
+  pick("setup", named(setups), d?.setup);
+  const others = setups.filter((s) => s.id !== d.setup && s.laps >= d.min_laps);
+  pick("against", others.length ? [["none", t("sa.nothing")], ...named(others)] : [], d?.against ?? "none");
+
+  const notes = ok ? [
+    sfText("sa.basis", { n: d.laps }),
+    !d.yaw && t("sa.oldLaps"),
+    d.fixed && t("sa.fixed"),
+  ] : [d ? sfText(`sa.${d.state}`, { n: d.laps, min: d.min_laps }) : advice.error === "old" ? t("sf.old") : advice.error || t("sa.loading")];
+  saField("state").textContent = notes.filter(Boolean).join(" ");
+  saField("state").className = ok ? "muted" : "notice";
+  saField("content").replaceChildren(...(ok ? [
+    el("div", {}, [saTips(d), saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
+    el("div", {}, [saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : []));
+}
+
+function saCard(title, children) {
+  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children]);
+}
+
+function saTips(d) {
+  if (!d.tips.length) return saCard("sa.tips", [el("p", { text: t(d.findings.length ? "sa.noLever" : "sa.fine") })]);
+  return saCard("sa.tips", [
+    el("ol", { class: "sa-list" }, d.tips.map((tip) => el("li", { "data-lever": tip.lever + tip.way }, [
+      el("b", { text: t(`sa.do.${tip.lever}${tip.way}`) }),
+      tip.value && el("span", { class: "muted", text: ` ${sfText("sa.now", { v: tip.value })}` }),
+      el("p", { text: sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
+      el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
+    ].filter(Boolean)))),
+    el("p", { class: "muted", text: t("sa.oneStep") }),
+  ]);
+}
+
+function saFindings(d) {
+  if (!d.findings.length && !d.abs_much) return null;
+  return saCard("sa.findings", [el("ul", { class: "sa-list" }, [
+    ...d.findings.map((f) => el("li", {}, [
+      el("b", { text: saWhere(f) }), ` · ${saCorners(f.corners)}`,
+      el("p", { class: "muted", text: [f.slides > 0 && sfText("sa.slid", { n: f.slides }), t(f.style ? "sa.style" : `sa.sure.${f.sure}`)].filter(Boolean).join(" ") }),
+    ])),
+    d.abs_much && el("li", { text: sfText("sa.abs", { n: fmtNumber(d.abs * 100) }) }),
+  ].filter(Boolean))]);
+}
+
+function saTable(d) {
+  const cell = (p) => el("td", { class: `sa-${p.state}`, title: sfText("sa.ratio", { n: (p.ratio > 0 ? "+" : "") + fmtNumber(p.ratio * 100) }), text: t(`sa.${p.state}`) });
+  return saCard("sa.perCorner", [
+    simpleTable([t("sa.cornerHead"), "km/h", t("sa.entry"), t("sa.mid"), t("sa.exit")], d.corners.map((c) => el("tr", {}, [
+      el("td", { text: c.number }), el("td", { text: c.kmh }), cell(c.phases.entry), cell(c.phases.mid), cell(c.phases.exit)]))),
+    el("p", { class: "muted", text: t("sa.how") }),
+  ]);
+}
+
+function saSlides(d) {
+  return saCard("sa.slides", [
+    simpleTable([t("sa.lapHead"), t("sa.cornerHead"), "km/h", t("sa.what"), t("sa.pedals")], d.slides.map((s) => el("tr", {}, [
+      el("td", { text: s.lap }), el("td", { text: s.corner ?? "—" }), el("td", { text: s.kmh }), el("td", { text: s.spin ? t("sa.spin") : sfText("sa.slide", { n: s.angle }) }),
+      el("td", { text: sfText("sa.pedalsAt", { gas: fmtNumber(s.throttle * 100), brake: fmtNumber(s.brake * 100) }) })]))),
+    el("p", { class: "muted", text: t("sa.slidesHint") }),
+  ]);
+}
+
+function saCompare(d) {
+  const { rows, median_diff: diff, temps } = d.compare;
+  const other = d.setups.find((s) => s.id === d.against);
+  return saCard("sa.compare", [
+    el("p", { class: "muted", text: sfText("sa.comparedTo", { name: setupTitle(other) }) }),
+    rows.length ? el("ul", { class: "sa-list" }, rows.map((r) => el("li", { "data-state": r.state }, [
+      `${saWhere(r)} · ${saCorners(r.corners)}: `, el("b", { class: { better: "delta-faster", worse: "delta-slower" }[r.state] ?? "", text: t(`sa.${r.state}`) })])))
+      : el("p", { text: t("sa.noRows") }),
+    el("p", { text: sfText("sa.typical", { d: fmtDelta(diff) }) }),
+    temps.every((x) => x != null) && Math.abs(temps[0] - temps[1]) >= 5
+      && el("p", { class: "muted", text: sfText("sa.temps", { a: fmtNumber(temps[0]), b: fmtNumber(temps[1]) }) }),
+  ].filter(Boolean));
 }
 
 async function loadSetupFiles() {
@@ -4383,6 +4501,7 @@ onLangChange(() => {
   renderMode();
   renderSetups(); renderSetupNow();
   if (setupFiles.data) renderSetupFiles();
+  if (advice.data || advice.error) renderAdvice();
   live.lapsKey = null;
   renderLive();
 });
