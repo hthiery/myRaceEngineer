@@ -69,6 +69,7 @@ TEXT = {
         "ready": "Funk steht. Viel Erfolg.",
         "radio_check": "Funk steht. Ich kann dich laut und deutlich hören.",  # ganze Sätze: ein einzelnes Wort klingt abgehackt
         "update": "Es gibt eine neue Version.",
+        "storage": "Deine Aufzeichnungen belegen mehr als {n} Gigabyte. Mehr dazu findest du in den Einstellungen unter Daten.",
         "mode_race": "Rennmodus. Ich halte mich kurz.",
         "fuel_laps": "Sprit für {laps} Runden.",
         "incident": "{cause}, jetzt {total} {word}. Runde zählt nicht.",
@@ -432,6 +433,7 @@ TEXT = {
         "ready": "Radio check. Good luck out there.",
         "radio_check": "Radio is working. I hear you loud and clear.",
         "update": "A new version is available.",
+        "storage": "Your recordings take up more than {n} gigabytes. You'll find more in the settings under Data.",
         "mode_race": "Race mode. I'll keep it short.",
         "fuel_laps": "Fuel for {laps} laps.",
         "incident": "{cause}, now {total} {word}. Lap won't count.",

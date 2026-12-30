@@ -19,6 +19,7 @@ from myraceengineer.settings import SettingsStore
 
 GB = 1_000_000_000
 KEEP_DAYS = 30
+VOICE_RETRY_S, VOICE_TRIES = 5.0, 24  # solange beim Start noch etwas anderes gesprochen wird
 GOING = ".loeschen-"  # so heißt ein Ordner, während er gelöscht wird; Reste davon räumt der nächste Start weg
 
 
@@ -43,8 +44,11 @@ def session_day(name: str) -> datetime | None:
 
 
 class Housekeeping:
-    def __init__(self, store: SettingsStore, folder: Path, now: Callable[[], datetime] = datetime.now) -> None:
+    def __init__(self, store: SettingsStore, folder: Path, now: Callable[[], datetime] = datetime.now,
+                 announce: Callable[[int], bool] = lambda gb: True) -> None:
+        """announce(gb) sagt die überschrittene Grenze an; False = gerade spricht jemand, später noch einmal."""
         self._store, self._folder, self._now = store, Path(folder), now
+        self._announce, self._closed = announce, threading.Event()
         self._lock = threading.Lock()  # es räumt immer nur einer auf
         self._thread: threading.Thread | None = None
         self.removed: dict | None = None  # was seit dem Start gelöscht wurde
@@ -59,6 +63,9 @@ class Housekeeping:
         if self._thread is not None:
             self._thread.join(timeout)
 
+    def close(self) -> None:
+        self._closed.set()
+
     def _run(self) -> None:
         try:
             self._sweep()
@@ -68,6 +75,10 @@ class Housekeeping:
             print(f"Aufzeichnungen: {state['bytes'] / GB:.1f} GB, eingestellt sind höchstens {state['limit_gb']} GB")
             if state["auto"]:
                 self.tidy()
+                state = self.status()
+            for _ in range(VOICE_TRIES if state["over"] else 0):
+                if self._announce(state["limit_gb"]) or self._closed.wait(VOICE_RETRY_S):
+                    break
         except OSError as exc:
             print(f"Datenmenge nicht geprüft: {exc}")
 

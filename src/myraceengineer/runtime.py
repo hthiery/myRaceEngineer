@@ -128,7 +128,7 @@ class Runtime:
         self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
         self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
         self.setups = SetupSync(store, self.voices_dir.with_name("setupsync"), self._driving)
-        self.housekeeping = Housekeeping(store, self.data_dir)
+        self.housekeeping = Housekeeping(store, self.data_dir, announce=self._announce_storage)
         self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
@@ -148,6 +148,13 @@ class Runtime:
                 or not (settings["voice"]["enabled"] and settings["app"]["update_voice"])):
             return
         self._update_said = self.voice_test(TEXT[settings["voice"]["lang"]]["update"]) is not False  # sonst nach der nächsten Prüfung
+
+    def _announce_storage(self, limit_gb: int) -> bool:
+        """Zu viele Aufzeichnungen: einmal nach dem Start ansagen. False, wenn gerade etwas anderes gesprochen wird."""
+        settings = self.store.get()
+        if self.restarted or self.current is not None or not (settings["voice"]["enabled"] and settings["app"]["storage_voice"]):
+            return True
+        return self.voice_test(TEXT[settings["voice"]["lang"]]["storage"].format(n=limit_gb)) is not False
 
     def take_notice(self) -> str | None:
         """Den Hinweis genau einmal herausgeben."""
@@ -397,6 +404,7 @@ class Runtime:
         self.piper.close()
         self.update_install.close()
         self.setups.close()
+        self.housekeeping.close()
         self.team.close()
         live, self._live = self._live, None
         if live is not None:

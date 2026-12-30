@@ -146,3 +146,36 @@ def test_api(tmp_path):
         assert state["removed"]["count"] == 2 and names(tmp_path / "sessions") == ["_alltime"]
     finally:
         rt.close()
+
+
+def test_the_announcement_waits_until_nobody_speaks(tmp_path, monkeypatch):
+    monkeypatch.setattr(housekeeping, "VOICE_RETRY_S", 0.01)
+    session(tmp_path, OLD, amount=5000)
+    session(tmp_path, NEW, lap_time=80.0, amount=100)  # die Bestzeit, sonst bliebe die alte Runde als Kopie
+    store, asked = SettingsStore(None), []
+    store.update({"app": {"storage_gb": 2}})
+    h = Housekeeping(store, tmp_path, now=lambda: NOW, announce=lambda gb: asked.append(gb) or len(asked) == 3)
+    run(h)
+    assert asked == [2, 2, 2]
+    store.update({"app": {"storage_cleanup": True}})  # aufgeräumt gibt es nichts mehr zu sagen
+    run(Housekeeping(store, tmp_path, now=lambda: NOW, announce=lambda gb: asked.append("doch") or True))
+    assert "doch" not in asked
+
+
+@pytest.mark.parametrize("change, session_on, restarted, spoken", [
+    ({}, False, None, 1), ({"app": {"storage_voice": False}}, False, None, 0), ({"voice": {"enabled": False}}, False, None, 0),
+    ({}, True, None, 0), ({}, False, "crash", 0)])
+def test_what_is_said_after_the_start(tmp_path, monkeypatch, change, session_on, restarted, spoken):
+    store, said = SettingsStore(None), []
+    store.update({"voice": {"lang": "de"}})
+    store.update(change)
+    rt = Runtime(store, lambda v: NullSpeaker(), Garage61Service(lambda: ""), tmp_path / "s", tmp_path / "v", record=False)
+    rt.voice_test, rt.restarted = said.append, restarted
+    monkeypatch.setattr(Runtime, "current", property(lambda self: object() if session_on else None))
+    try:
+        assert rt._announce_storage(5) is True and len(said) == spoken
+        assert all("mehr als 5 Gigabyte" in s for s in said)
+        rt.voice_test = lambda text: False
+        assert rt._announce_storage(5) is not bool(spoken)  # spricht gerade jemand, kommt es später noch einmal
+    finally:
+        rt.close()

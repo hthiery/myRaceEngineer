@@ -123,6 +123,7 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "update_voice": True,  # und sie einmal je Start ansagen, nie während einer Session
     "storage_gb": 5,  # GB, ab dieser Menge an Aufzeichnungen Bescheid geben, siehe housekeeping.py; 0 = nie
     "storage_notice": True,  # Hinweis auf der Live-Seite und in der Titelleiste
+    "storage_voice": True,  # und einmal nach dem Start ansagen, nie während einer Session
     "storage_cleanup": False,  # dann beim Start die ältesten Sessions löschen
 }
 

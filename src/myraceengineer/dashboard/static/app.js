@@ -2134,7 +2134,7 @@ function fillSettings() {
   updateVoiceUsable();
   document.getElementById("set-tab-data").hidden = !("storage_gb" in st.app);
   field("app.storage_gb").value = st.app.storage_gb ?? 0;
-  for (const key of ["storage_notice", "storage_cleanup"]) field(`app.${key}`).checked = !!st.app[key];
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).checked = !!st.app[key];
   storageUsable();
   loadStorage();
   document.getElementById("set-tab-about").hidden = false;
@@ -2888,7 +2888,7 @@ function collectSettings() {
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked,
       ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}),
       ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}),
-      ...("storage_gb" in settingsUI.data.settings.app ? { storage_gb: Number(field("app.storage_gb").value), storage_notice: field("app.storage_notice").checked, storage_cleanup: field("app.storage_cleanup").checked } : {}) } } : {}),
+      ...("storage_gb" in settingsUI.data.settings.app ? { storage_gb: Number(field("app.storage_gb").value), storage_notice: field("app.storage_notice").checked, storage_voice: field("app.storage_voice").checked, storage_cleanup: field("app.storage_cleanup").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,
@@ -3261,7 +3261,7 @@ field("app.update_check").addEventListener("change", updateVoiceUsable);
 
 /** Ohne Grenze gibt es nichts zu melden und nichts aufzuräumen. */
 function storageUsable() {
-  for (const key of ["storage_notice", "storage_cleanup"]) field(`app.${key}`).disabled = !(Number(field("app.storage_gb").value) > 0);
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).disabled = !(Number(field("app.storage_gb").value) > 0);
 }
 field("app.storage_gb").addEventListener("input", storageUsable);
 
