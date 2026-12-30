@@ -88,6 +88,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "brake_feedback": True,  # nach der Kurve: richtig, zu viel oder zu wenig gebremst (Coaching)
         "gear_feedback": True,  # nach der Kurve: der Gang der Referenz, wenn es ein anderer war (Coaching)
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
+        "corner_name_button": "",  # ebenso: Name der nächsten Kurve
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus

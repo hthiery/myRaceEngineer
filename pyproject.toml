@@ -35,7 +35,7 @@ fallback_version = "0.0.0"
 where = ["src"]
 
 [tool.setuptools.package-data]
-myraceengineer = ["dashboard/static/*", "tray.png", "voice/piper-requirements.txt"]
+myraceengineer = ["dashboard/static/*", "tray.png", "corner_names.json", "voice/piper-requirements.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

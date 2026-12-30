@@ -28,6 +28,7 @@ from myraceengineer.callouts.team import TeamCallouts
 from myraceengineer.callouts.incidents import IncidentCallouts
 from myraceengineer.callouts.briefing import BriefingCallouts
 from myraceengineer.callouts.neighbours import NeighbourCallouts
+from myraceengineer.cornernames import corners
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, speak_amount, speak_lap_time
 from myraceengineer.telemetry.models import TelemetrySample
@@ -52,6 +53,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         min_corner_loss: float = MIN_CORNER_LOSS,
         corner_timing: str = "before",
         corner_tips: int = 2,
+        track_name: str | None = None,
     ) -> None:
         unknown = set(callouts) - ALL_CALLOUTS
         if unknown:
@@ -59,6 +61,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         super().__init__(speaker, lang, callouts, history, track_length_m)
         self.sectors = sector_cuts(sectors)
         self.track = track
+        self.named_corners = corners(track_name)
         self.min_corner_loss = min_corner_loss
         self.corner_timing = corner_timing
         self.corner_tips = corner_tips

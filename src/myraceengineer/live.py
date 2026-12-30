@@ -514,6 +514,11 @@ class LiveSession:
         with self._lock:
             return self.engineer.ask_next_corner() if self.engineer is not None else ""
 
+    def ask_corner_name(self) -> str:
+        """Name der nächsten Kurve auf Knopfdruck."""
+        with self._lock:
+            return self.engineer.ask_corner_name() if self.engineer is not None else ""
+
     def toggle_quiet(self) -> str:
         """Auf Knopfdruck: Funkstille an oder aus."""
         with self._lock:
@@ -722,7 +727,9 @@ class LiveSession:
 
 
 def press(session: LiveSession, action: str) -> str:
-    """Knopf am Lenkrad: "corner", "ahead", "behind" oder "quiet"."""
+    """Knopf am Lenkrad: "corner", "corner_name", "ahead", "behind" oder "quiet"."""
     if action == "quiet":
         return session.toggle_quiet()
+    if action == "corner_name":
+        return session.ask_corner_name()
     return session.ask_next_corner() if action == "corner" else session.ask_neighbour(action)

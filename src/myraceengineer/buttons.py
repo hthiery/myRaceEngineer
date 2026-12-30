@@ -1,4 +1,4 @@
-"""Knöpfe am Lenkrad oder Tasten, um Ansagen abzufragen: nächste Kurve, Vordermann, Hintermann.
+"""Knöpfe am Lenkrad oder Tasten, um Ansagen abzufragen: nächste Kurve (Tipp oder Name), Vordermann, Hintermann.
 
 Gelesen wird über Windows (winmm für Gamecontroller, GetAsyncKeyState für Tasten). Das geht auch,
 während iRacing im Vordergrund ist, und nimmt iRacing nichts weg. Windows liefert auf diesem Weg
@@ -29,6 +29,7 @@ LEARN_S = 10.0
 
 # Ansage oder Befehl -> Einstellung unter "engineer"
 ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button", "quiet": "quiet_button",
+           "corner_name": "corner_name_button",
            "talk": "talk_button"}
 HOLD = {"talk"}  # wirkt, solange der Knopf gehalten wird
 

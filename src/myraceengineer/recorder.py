@@ -100,6 +100,7 @@ class SessionRecorder:
             "car_id": self.info.car_id,
             "track_id": self.info.track_id,
             "track_config": self.info.track_config,
+            "track_name": self.info.track_name,
             "sector_starts": self.info.sector_starts,
             "started": self.started.isoformat(timespec="seconds"),
             "best_lap": min(valid) if valid else None,
