@@ -275,6 +275,7 @@ src/myraceengineer/
     folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
+    voice/cornerspeech.py  Lautschrift für Kurvennamen, die Piper falsch liest
     cornernames.py          Kurvennamen; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen

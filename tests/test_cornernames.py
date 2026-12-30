@@ -8,6 +8,8 @@ from myraceengineer.engineer import RaceEngineer
 from myraceengineer.live import LiveSession, press
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.telemetry.models import TelemetrySample
+from myraceengineer.voice.cornerspeech import SOUNDS_DE
+from myraceengineer.voice.piper_worker import spoken
 from myraceengineer.voice.speaker import CallbackSpeaker, NullSpeaker
 
 
@@ -85,3 +87,12 @@ def test_button_in_the_simulator_from_the_first_lap():
     for s in source.samples():
         session.process(s)
     assert [x for x in said if x in ("Boxenkurve", "Waldbogen", "Haarnadel", "Kurve 4.", "Zielkurve")][:5] == ["Boxenkurve", "Waldbogen", "Haarnadel", "Kurve 4.", "Zielkurve"]
+
+
+def test_spelled_out_names_exist_and_use_only_sounds_the_voice_knows():
+    data = json.loads(cornernames.FILE.read_text(encoding="utf-8"))["tracks"]
+    names = {label for rows in data.values() for _, label in rows}
+    assert set(SOUNDS_DE) <= names  # sonst griffe die Lautschrift nie
+    assert set("".join(SOUNDS_DE.values())) <= set("abdefhijklmnoprstuvxyz ŋœɐɑɔəɛɜɡɪɾʃʊʏʒˈˌː")
+    assert spoken("Mutkurve", "de") == "[[ mˈuːtkʊɐvə ]]" and spoken("Mutkurve", "en") == "Mutkurve"
+    assert spoken("Hatzenbach", "de") == "Hatzenbach"
