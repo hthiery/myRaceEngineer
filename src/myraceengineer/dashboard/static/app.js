@@ -4353,12 +4353,10 @@ function renderAdvice() {
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
   saField("content").replaceChildren(...(ok ? [
-    el("div", { class: "sa-tips" }, [saTips(d)]),
-    el("div", { class: "sa-findings" }, [saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
+    el("div", { class: "sa-side" }, [el("div", {}, [saTips(d)]), el("div", {}, [saFindings(d), d.compare && saCompare(d)].filter(Boolean))]),
     saSheet(d),
-    el("div", { class: "sa-table" }, [saTable(d)]),
-    el("div", { class: "sa-slides" }, [d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", { class: "sa-tips" }, [saTips(d)]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
+    el("div", { class: "sa-side sa-corners" }, [el("div", {}, [saTable(d)]), el("div", {}, [d.slides.length && saSlides(d)].filter(Boolean))]),
+  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", { class: "sa-side" }, [el("div", {}, [saTips(d)])]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {
@@ -4384,7 +4382,7 @@ function saSheet(d) {
   const values = loaded?.values ?? d.values;
   if (!values) return null;  // ältere App läuft noch
   const tips = d.tips ?? [];
-  const card = saCard(loaded ? "sa.sheetNow" : "sa.sheetDriven", [
+  const card = saCard(`${loaded ? "sa.sheetNow" : "sa.sheetDriven"}${tips.length ? "" : "Only"}`, [
     tips.length && el("p", { text: t(!loaded ? "sa.planDriven" : tips.some((x) => tipState(x, values) === "done") ? "sa.planDone" : "sa.planOpen") }),
     setupValues("advice", values, loaded?.base ?? {}, planMarks(values, tips)),
   ]);

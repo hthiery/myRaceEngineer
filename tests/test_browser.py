@@ -205,6 +205,10 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
     assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
+    for width, beside in ((1366, True), (1920, False)):  # schmal zu zweit nebeneinander, breit in der linken Spalte untereinander
+        page.set_viewport_size({"width": width, "height": 900})
+        first, second = (page.locator("#sa-content .sa-side").first.locator(".card").nth(i).bounding_box() for i in (0, 1))
+        assert (second["x"] > first["x"]) == beside
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
