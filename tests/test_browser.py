@@ -213,7 +213,7 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
 def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     from test_setup_advice import SETUP, session
 
-    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm"}
+    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm", "Chassis.RightFront.RideHeight": "50.0 mm"}
     session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5, both)
     page, errors = opened({"display": {"lang": "de"}}, "#setup")
     values = dict(both)
@@ -230,7 +230,17 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
         return page.inner_text(f"#setup-now-values .{css}")
 
     arb = "Chassis.FrontBrakesLights.ArbBlades"
-    assert "3 ✓ wie vorgeschlagen, vorher 4" in change(arb, "3", "plan-done") and "Grün" in page.inner_text("#setup-now-plan")
+    assert "3 ✓ wie vorgeschlagen, vorher 4" in " ".join(change(arb, "3", "plan-done").split()) and "Grün" in page.inner_text("#setup-now-plan")
+    tab = page.locator("#setup-now-values .garage-tab")
+    assert tab.count() == 2 and page.locator("#setup-now-values .garage-dot").count() == 1
+    box = {s: page.locator(f"#setup-now-values .garage:visible .garage-{s}").bounding_box()["x"] for s in ("left", "mid", "right")}
+    assert box["left"] < box["mid"] < box["right"]
+    page.locator('#setup-now-values [data-garage="TiresAero"]').click()
+    assert page.locator("#setup-now-values .plan-done:visible").count() == 0
+    values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen
+    page.wait_for_selector("#setup-now-values .changed:visible", timeout=5000)
+    page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
+    assert page.locator("#setup-now-values .plan-done:visible").count() == 1
     page.click("#setup-tab-assistant")
     page.wait_for_selector("#sa-content .plan-done", timeout=10_000)
     text = page.inner_text("#sa-content")

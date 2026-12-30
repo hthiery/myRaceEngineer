@@ -601,12 +601,27 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 /* Setup-Ansicht */
 .setup-table td, .setup-table th { width: 25%; }
 .setup-table td:first-child, .setup-table th:first-child { width: 50%; white-space: normal; }
-.setup-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 32px; }
-.setup-groups h4 { margin: 8px 0 4px; font-size: 13px; }
-.setup-groups dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; }
-.setup-groups dt { color: var(--text-secondary); }
-.setup-groups dd { margin: 0; text-align: right; }
-.setup-groups dd.changed { background: color-mix(in srgb, var(--hue) 16%, transparent); border-radius: 4px; padding: 0 4px; }
+/* Setup-Blatt wie in der Garage von iRacing: Räder außen, Front, Bedienung und Heck dazwischen */
+.garage-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 8px; border-bottom: 1px solid var(--axis); }
+.garage-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 18px; border: 1px solid transparent; border-bottom: 0; border-radius: 4px 4px 0 0; background: none; color: var(--text-secondary); font: inherit; font-weight: 600; cursor: pointer; }
+.garage-tab:hover { color: var(--text-primary); background: var(--accent-wash); }
+.garage-tab[aria-selected="true"] { border-color: var(--axis); background: var(--soft); color: var(--text-primary); }
+.garage-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--hue-amber); }
+.garage { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 28px; padding: 12px; border: 1px solid var(--axis); border-top: 0; border-radius: 0 0 6px 6px; }
+.garage[hidden] { display: none; }
+.garage > div { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.garage > :is(.garage-left, .garage-right) { justify-content: space-between; }
+.garage h4 { margin: 0 0 6px; padding-bottom: 3px; border-bottom: 1px solid var(--grid); font-size: 13px; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; }
+.garage dl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 10px; margin: 0; }
+.garage dt { color: var(--text-secondary); }
+.garage dd { display: flex; flex-direction: column; align-items: flex-end; margin: 0; }
+.garage dd > .small { white-space: nowrap; }
+:is(.garage-value, .garage-result) { min-width: 104px; padding: 1px 8px; border: 1px solid transparent; border-radius: 3px; text-align: center; font-variant-numeric: tabular-nums; }
+.garage-value { border-color: var(--grid); background: var(--page); }
+.garage-result { color: var(--text-secondary); }
+.garage dd:is(.changed, [class^="plan-"]) { padding: 2px 4px; border-radius: 4px; }
+.garage dd:is(.changed, [class^="plan-"]) > :first-child { font-weight: 700; color: var(--text-primary); }
+.garage dd.changed { background: color-mix(in srgb, var(--hue) 16%, transparent); }
 
 /* Farbakzente: jede Kachel und Karte hat ein Thema (--hue) */
 .tile, .card { --hue: var(--hue-blue); border-radius: 12px; box-shadow: 0 1px 3px rgba(20, 40, 90, 0.07); }
