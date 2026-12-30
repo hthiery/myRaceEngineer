@@ -202,12 +202,43 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     page, errors = opened({"display": {"lang": "de"}}, "#setup/assistant")
     page.wait_for_selector("#sa-content .card", timeout=10_000)
     text = page.inner_text("#sa-content")
-    assert all(x in text for x in ("Stabilisator vorne weicher", "jetzt 3", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
+    assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
     assert page.evaluate("location.hash") == "#setup" and errors == []
+
+
+def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
+    from test_setup_advice import SETUP, session
+
+    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm"}
+    session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5, both)
+    page, errors = opened({"display": {"lang": "de"}}, "#setup")
+    values = dict(both)
+    page.route("**/api/setups/current*", lambda route: route.fulfill(json={
+        "setup": {"name": "a.sto", "fixed": False, "modified": False, "driven": True, "values": values, "base": both, "changed_at": None},
+        "car": "GT3", "track": "Teststrecke", "track_config": None, "session": "20260101_100000_a"}))
+    front, rear = page.locator("#setup-now-values dd:has-text('Vorschlag: 3')"), page.locator("#setup-now-values .plan-open")
+    front.wait_for(timeout=10_000)
+    assert front.get_attribute("class") == "plan-open" and rear.count() >= 2 and "orange" in page.inner_text("#setup-now-plan").lower()
+
+    def change(key, value, css):
+        values[key] = value
+        page.wait_for_selector(f"#setup-now-values .{css}", timeout=5000)
+        return page.inner_text(f"#setup-now-values .{css}")
+
+    arb = "Chassis.FrontBrakesLights.ArbBlades"
+    assert "3 ✓ wie vorgeschlagen, vorher 4" in change(arb, "3", "plan-done") and "Grün" in page.inner_text("#setup-now-plan")
+    page.click("#setup-tab-assistant")
+    page.wait_for_selector("#sa-content .plan-done", timeout=10_000)
+    text = page.inner_text("#sa-content")
+    assert "4 → 3" in text and "In der Garage:" in text and "In iRacing so eingestellt" in text and "sa." not in text
+    page.click("#setup-tab-driven")
+    assert "weiter als vorgeschlagen (3)" in change(arb, "2", "plan-more")
+    assert "andere Richtung" in change(arb, "5", "plan-wrong")
+    assert page.locator("#setup-now-values .plan-done").count() == 0 and errors == []
 
 
 @pytest.mark.parametrize("view", ["live", "analysis", "setup"])

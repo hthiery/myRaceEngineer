@@ -3929,7 +3929,7 @@ modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coachi
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
-const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "" };
+const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "", session: null, plan: null, planText: "" };
 
 // "Chassis.LeftFront.SpringRate" → "Vorne links" / "Federrate"; Unbekanntes bleibt lesbar auf Englisch
 function setupLabel(word) {
@@ -4038,6 +4038,48 @@ function renderSetups() {
   document.getElementById("setup-values").replaceChildren(setupValues(chosen.values));
 }
 
+const PLAN_MS = 20_000;  // so oft nach neuen Vorschlägen zum geladenen Setup fragen
+async function loadPlan() {
+  setupUI.planAt = Date.now();
+  if (!setupUI.session) return;
+  try {
+    const { tips = [], state } = await getJSON(`/api/setup-advice?session=${encodeURIComponent(setupUI.session)}`);
+    setupUI.plan = tips.some((x) => x.parts) ? { tips, state } : null;
+  } catch {
+    setupUI.plan = null;  // ältere App läuft noch
+  }
+}
+
+const setupNumber = (text) => parseFloat(String(text).replace(",", "."));
+
+/** Wie steht das geladene Setup zu diesem Vorschlag? open, done, more (weiter als vorgeschlagen), wrong (andere Richtung), partly (nur eine Seite) */
+function tipState(tip, values) {
+  const moves = (tip.parts ?? []).map(({ key, from, to }) => {
+    const now = setupNumber(values[key]), old = setupNumber(from);
+    if (from == null || isNaN(now) || isNaN(old)) return "open";
+    const way = (now - old) * (tip.way === "+" ? 1 : -1);
+    if (Math.abs(way) < (key.endsWith("RideHeight") ? 1 : 0.001)) return "open";  // Fahrhöhe: bis 1 mm macht der Sprit aus
+    return way < 0 ? "wrong" : to != null && way > Math.abs(to - old) + 0.001 ? "more" : "done";
+  });
+  if (!moves.length || moves.every((m) => m === "open")) return "open";
+  return ["wrong", "more"].find((m) => moves.includes(m)) ?? (moves.includes("open") ? "partly" : "done");
+}
+const tipNote = (tip, part, state) => sfText(`sa.now.${state === "partly" ? "open" : state}${part.to == null && ["open", "partly", "done"].includes(state) ? (state === "done" ? "Way" : tip.way === "+" ? "Up" : "Down") : ""}`,
+  { from: part.from ?? "", to: part.to ?? "" });
+
+/** Vorschläge am geladenen Setup: Schlüssel -> { state, note }. */
+function planMarks(values) {
+  const marks = {};
+  for (const tip of setupUI.plan?.tips ?? []) {
+    const all = tipState(tip, values);
+    for (const part of tip.parts ?? []) {
+      const state = all === "partly" ? tipState({ ...tip, parts: [part] }, values) : all;
+      marks[part.key] = { state, note: tipNote(tip, part, state) };
+    }
+  }
+  return marks;
+}
+
 // Das in iRacing geladene Setup, auch in der Garage; fragt jede Sekunde nach, solange die Seite offen ist
 async function loadSetupNow() {
   if (document.hidden || document.getElementById("view-setup").hidden || setupUI.asking) return;
@@ -4048,12 +4090,17 @@ async function loadSetupNow() {
     if (key && key !== setupUI.nowKey) {  // neues Auto oder neue Strecke: passende Aufzeichnungen dazu zeigen
       now = await getJSON("/api/setups/current?find=1");
       setupUI.base = "";
+      Object.assign(setupUI, { session: now.session, plan: null, planAt: 0 });
       if (now.session && now.session !== setupUI.data?.selected) await loadSetups(now.session);
     }
     setupUI.nowKey = key;
     setupUI.now = now.setup ? now : null;
-    const text = JSON.stringify(now);
-    if (text !== setupUI.nowText) renderSetupNow();
+    if (key && Date.now() - (setupUI.planAt ?? 0) > PLAN_MS) await loadPlan();
+    const text = JSON.stringify([now, setupUI.plan]);
+    if (text !== setupUI.nowText) {
+      renderSetupNow();
+      if (advice.data) renderAdvice();
+    }
     setupUI.nowText = text;
   } catch (err) {  // Server beendet oder noch ohne diese Adresse
     setupUI.now = setupUI.nowKey = null;
@@ -4084,7 +4131,10 @@ function renderSetupNow() {
   const count = Object.keys(setup.values).filter((k) => k in before && before[k] !== setup.values[k]).length;
   setText("setup-now-state", (count ? t("setup.nowCount").replace("{n}", count) : t("setup.nowSame"))
     + (setup.changed_at ? ` ${t("setup.nowChanged").replace("{t}", new Date(setup.changed_at * 1000).toLocaleTimeString(getLang()))}` : ""));
-  document.getElementById("setup-now-values").replaceChildren(setupValues(setup.values, before));
+  const steps = setupUI.plan?.tips ?? [];
+  document.getElementById("setup-now-plan").hidden = !steps.length;
+  setText("setup-now-plan", t(steps.some((x) => tipState(x, setup.values) === "done") ? "sa.planDone" : "sa.planOpen"));
+  document.getElementById("setup-now-values").replaceChildren(setupValues(setup.values, before, planMarks(setup.values)));
 }
 document.getElementById("setup-now-base").addEventListener("change", (e) => { setupUI.base = e.target.value; renderSetupNow(); });
 
@@ -4131,17 +4181,17 @@ function renderSetupTyres(tyres) {
     })));
 }
 
-function setupValues(values, before = {}) {  // before: Werte, von denen Abweichungen markiert werden
+function setupValues(values, before = {}, marks = {}) {  // before: Werte, von denen Abweichungen markiert werden; marks: Vorschläge dazu
   const groups = new Map();
   for (const [key, value] of Object.entries(values)) {
     const { group, name } = setupName(key);
     if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push([name, value, key in before && before[key] !== value ? before[key] : null]);
+    groups.get(group).push([name, value, key in before && before[key] !== value ? before[key] : null, marks[key]]);
   }
   return el("div", { class: "setup-groups" },
     [...groups].map(([group, rows]) => el("section", {}, [
       el("h4", { text: group }),
-      el("dl", {}, rows.flatMap(([name, value, old]) => [el("dt", { text: name }), old == null ? el("dd", { text: value })
+      el("dl", {}, rows.flatMap(([name, value, old, mark]) => [el("dt", { text: name }), mark ? el("dd", { class: `plan-${mark.state}` }, [el("b", { text: value }), el("span", { class: "small", text: ` ${mark.note}` })]) : old == null ? el("dd", { text: value })
         : el("dd", { class: "changed" }, [el("b", { text: value }), el("span", { class: "muted small", text: ` ${t("setup.insteadOf").replace("{v}", old)}` })])])),
     ])));
 }
@@ -4240,11 +4290,25 @@ function renderAdvice() {
   saField("content").replaceChildren(...(ok ? [
     el("div", {}, [saTips(d), saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
     el("div", {}, [saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : []));
+  ] : d?.tips?.length ? [el("div", {}, [saTips(d)])] : []));
 }
 
 function saCard(title, children) {
-  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children]);
+  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children.filter(Boolean)]);
+}
+
+/** Wo der Wert in der Garage steht. */
+function saPlace(parts) {
+  const { group, name } = setupName(parts[0].key);
+  return el("p", { text: sfText("sa.place", { place: [group, name].filter(Boolean).join(" · ") }) + (parts.length > 1 ? ` ${t("sa.bothSides")}` : "") });
+}
+
+/** Steht der Vorschlag schon so in iRacing? Nur für das Auto und die Strecke, die gerade geladen sind. */
+function saLive(d, tip) {
+  const { now } = setupUI;
+  if (!now || now.car !== d.car || now.track !== d.track || (now.track_config || "") !== (d.track_config || "")) return null;
+  const state = tipState(tip, now.setup.values);
+  return state === "open" ? null : el("p", {}, [el("span", { class: `plan-${state}`, text: t(`sa.live.${state}`) })]);
 }
 
 function saTips(d) {
@@ -4252,11 +4316,14 @@ function saTips(d) {
   return saCard("sa.tips", [
     el("ol", { class: "sa-list" }, d.tips.map((tip) => el("li", { "data-lever": tip.lever + tip.way }, [
       el("b", { text: t(`sa.do.${tip.lever}${tip.way}`) }),
-      tip.value && el("span", { class: "muted", text: ` ${sfText("sa.now", { v: tip.value })}` }),
+      tip.value && el("span", { class: "muted", text: ` ${tip.parts?.[0]?.to != null ? `${tip.parts[0].from} → ${tip.parts[0].to}` : sfText("sa.now", { v: tip.value })}` }),
+      tip.parts?.length && saPlace(tip.parts),
+      saLive(d, tip),
       el("p", { text: sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
       el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
     ].filter(Boolean)))),
     el("p", { class: "muted", text: t("sa.oneStep") }),
+    d.state === "few" && el("p", { class: "muted", text: t("sa.before") }),
   ]);
 }
 

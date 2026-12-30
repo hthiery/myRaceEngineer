@@ -59,7 +59,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
 - Setup-Seite: geladenes Setup live, auch in der Garage, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
-- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor und zeigt danach, ob sie geholfen haben
+- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben
 - Setup-Dateien: alle `.sto` im Ordner von iRacing nach Anbieter (Coach Dave, GO, HYMO, …), Auto, Strecke, Saison und Art (Quali, Sprint, Endurance, Wet, Safe, …) filtern und sortieren, doppelte finden; geändert wird nichts
 
 **Anwendung**

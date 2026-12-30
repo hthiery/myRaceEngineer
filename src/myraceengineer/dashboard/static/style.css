@@ -239,6 +239,11 @@ select {
 .delta-faster { color: var(--good); }
 .delta-slower { color: var(--bad); }
 
+/* Vorschläge des Assistenten am geladenen Setup: grün, sobald sie in iRacing umgesetzt sind */
+:is(.plan-open, .plan-partly, .plan-done, .plan-more, .plan-wrong) { --mark: var(--hue-amber); padding: 0 6px; border-radius: 4px; background: color-mix(in srgb, var(--mark) 20%, transparent); }
+.plan-done { --mark: var(--good); }
+.plan-wrong { --mark: var(--bad); }
+
 /* Setup-Assistent: links, was zu tun ist, rechts, woran es zu sehen ist */
 #sa-state { margin: 0; }
 #sa-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
