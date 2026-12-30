@@ -3181,11 +3181,28 @@ function renderSetupSync(s) {
   setText("ss-status", text);
   field("setups.iracing").placeholder = s?.found ?? "";
   document.getElementById("ss-refill").hidden = s?.state !== "empty";
+  for (const button of document.querySelectorAll("[data-pick]")) button.hidden = !s?.pick;  // nur am Rechner der App
   const news = s && s.state !== "off" ? s.news : [], list = document.getElementById("ss-news"), key = JSON.stringify([news, getLang()]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren(...news.map((n) => el("li", { text: `${new Date(n.time * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" })} · ${n.folder ? `${n.folder}/` : ""}${n.name} ${t(n.to === "own" ? "ss.toOwn" : "ss.toShared")}${n.conflict ? ` ${t("ss.conflict")}` : ""}` })));
 }
+/** Das Fenster gehört Windows und nicht dem Browser: Nur so kommt der ganze Pfad an. */
+for (const button of document.querySelectorAll("[data-pick]")) button.addEventListener("click", async () => {
+  const input = field(`setups.${button.dataset.pick}`);
+  button.disabled = true;
+  try {
+    const { folder } = await sendJSON("/api/pick-folder", "POST", { title: t(`ss.pick_${button.dataset.pick}`), folder: input.value.trim() || (button.dataset.pick === "iracing" ? input.placeholder : "") });
+    if (folder) {
+      input.value = folder;
+      input.dispatchEvent(new Event("input", { bubbles: true }));  // wie getippt
+    }
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+  button.disabled = false;
+  button.focus();
+});
 document.getElementById("ss-now").addEventListener("click", async () => {
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
   await sendJSON("/api/setup-sync", "POST", {}).catch((err) => setMessage(String(err.message || err), true));

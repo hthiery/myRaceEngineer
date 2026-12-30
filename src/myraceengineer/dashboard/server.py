@@ -148,8 +148,8 @@ class DashboardServer:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def handle_api(self, method: str, path: str, query: dict, body: object = None) -> object:
-        return api.handle(self, method, path, query, body)
+    def handle_api(self, method: str, path: str, query: dict, body: object = None, local: bool = False) -> object:
+        return api.handle(self, method, path, query, body, local)
 
     def live_state(self) -> dict:
         if self.live_snapshot is None:
@@ -295,8 +295,9 @@ class DashboardServer:
                 self._send_json(status, {"error": error})
 
             def _api(self, method: str, url, body: object = None) -> None:
+                local = self.client_address[0] == self.connection.getsockname()[0]  # auch über die eigene Netzwerkadresse
                 try:
-                    payload = server.handle_api(method, url.path, parse_qs(url.query), body)
+                    payload = server.handle_api(method, url.path, parse_qs(url.query), body, local)
                     self._send_json(HTTPStatus.OK, payload)
                 except ApiError as exc:
                     self._send_json(exc.status, {"error": str(exc)})

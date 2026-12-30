@@ -40,6 +40,8 @@ API:
   GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
   POST /api/setup-sync                            Jetzt abgleichen; {"refill": true} füllt einen leeren Ordner wieder
   POST /api/setup-sync/preview                    Auf welche Setups passt der Filter {"only": [Muster], "skip": [Muster]}? Kopiert nichts
+  POST /api/pick-folder                           Ordner im Fenster von Windows aussuchen: {"title", "folder": Start}; {"folder": null} = abgebrochen.
+                                                  Nur vom Rechner aus, auf dem die App läuft
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
@@ -68,7 +70,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import about, asetek, friends, iracing_check, stintfile, teams, updates
+from myraceengineer import about, asetek, folderpick, friends, iracing_check, stintfile, teams, updates
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -136,6 +138,7 @@ class Request:
     query: dict = field(default_factory=dict)
     body: object = None
     args: tuple[str, ...] = ()  # was in der Adresse an der Stelle von * steht
+    local: bool = False  # kommt vom selben Rechner
 
     def get(self, name: str, default: Any = None) -> Any:
         """Feld aus dem JSON-Objekt; default auch, wenn etwas anderes geschickt wurde."""
@@ -176,7 +179,7 @@ def _find(method: str, parts: list[str]) -> tuple[Handler, tuple[str, ...]] | No
     return None
 
 
-def handle(srv: DashboardServer, method: str, path: str, query: dict, body: object = None) -> object:
+def handle(srv: DashboardServer, method: str, path: str, query: dict, body: object = None, local: bool = False) -> object:
     """Anfrage beantworten; was schiefgeht, wird zum ApiError mit dem passenden Status."""
     parts = [p for p in path.split("/") if p][1:]  # ohne "api"
     found = _find(method, parts)
@@ -186,7 +189,7 @@ def handle(srv: DashboardServer, method: str, path: str, query: dict, body: obje
         raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
     handler, args = found
     try:
-        return handler(srv, Request(query, body, args))
+        return handler(srv, Request(query, body, args, local))
     except DemoUnavailable as exc:
         raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
     except SettingsError as exc:
@@ -492,7 +495,7 @@ def _setup_files(srv: DashboardServer, req: Request) -> object:
 def _setup_sync(srv: DashboardServer, req: Request) -> object:
     if srv.setup_sync is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
-    return srv.setup_sync.status()
+    return {**srv.setup_sync.status(), "pick": req.local and folderpick.available()}
 
 
 @route("POST", "setup-sync")
@@ -510,6 +513,18 @@ def _setup_sync_preview(srv: DashboardServer, req: Request) -> object:
     if srv.setup_sync is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     return srv.setup_sync.preview(setup_patterns(req.get("only", [])), setup_patterns(req.get("skip", [])))
+
+
+@route("POST", "pick-folder")
+def _pick_folder(srv: DashboardServer, req: Request) -> object:
+    """Das Fenster geht auf diesem Rechner auf; vom Handy aus sähe es niemand. Antwortet erst, wenn es zu ist."""
+    if not req.local or not folderpick.available():
+        raise ApiError(HTTPStatus.FORBIDDEN, "Nur auf dem Windows-Rechner, auf dem die App läuft")
+    texts = req.texts("title", "folder")
+    try:
+        return {"folder": folderpick.pick(texts["title"], texts["folder"])}
+    except folderpick.PickerBusy as exc:
+        raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
 
 
 @route("GET", "team")

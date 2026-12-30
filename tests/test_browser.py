@@ -141,6 +141,27 @@ def test_setup_folder_syncs_from_the_page(opened, tmp_path):
     assert errors == []
 
 
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_setup_folder_can_be_picked(opened, tmp_path, monkeypatch, lang):
+    asked, answers = [], [str(tmp_path / "drive"), None]
+    monkeypatch.setattr("myraceengineer.folderpick.available", lambda: True)
+    monkeypatch.setattr("myraceengineer.folderpick._show", lambda title, start: asked.append((title, start)) or answers.pop(0))
+    page, errors = opened({"display": {"lang": lang}, "setups": {"iracing": str(tmp_path)}}, "#settings/setups")
+    second, own = page.locator('[data-pick="folder"]'), page.locator('[data-pick="iracing"]')
+    second.wait_for()
+    second.click()
+    page.wait_for_function("document.querySelector('[name=\"setups.folder\"]').value !== ''")
+    own.click()
+    page.wait_for_function("!document.querySelector('[data-pick=\"iracing\"]').disabled")
+    assert page.input_value('[name="setups.folder"]') == str(tmp_path / "drive")
+    assert page.input_value('[name="setups.iracing"]') == str(tmp_path)  # abgebrochen: bleibt, wie es war
+    assert asked[0] == ("Zweiten Ordner auswählen" if lang == "de" else "Choose the second folder", "") and asked[1][1] == str(tmp_path)
+    assert height(page) <= SCREEN["height"]
+    if shots := os.environ.get("MRE_SHOTS"):
+        page.screenshot(path=f"{shots}/ordnerwahl-{lang}.png")
+    assert errors == []
+
+
 def test_setup_files_can_be_filtered_and_sorted(opened, tmp_path):
     own = tmp_path / "setups"
     names = ["lamborghinievogt3/sebring/26s1/GO 26S1 IMSA LamboGT3 Sebring S R.sto", "lamborghinievogt3/cda/Monza/CDA 26S3 BASE LAMGT3 MDF Q01.sto",

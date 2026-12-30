@@ -71,7 +71,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
-- Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); gelöscht wird dabei nichts
+- Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); die Ordner lassen sich im Fenster von Windows aussuchen, gelöscht wird dabei nichts
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
 - Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
@@ -271,6 +271,7 @@ src/myraceengineer/
     voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung
   Analyse und Daten
     recorder.py             Speichern von Runden
+    folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
