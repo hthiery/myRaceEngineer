@@ -248,6 +248,7 @@ select {
 #sa-state { margin: 0; }
 #sa-content { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
 #sa-content > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+#sa-content > #sa-sheet { grid-column: 1 / -1; display: block; }
 #sa-content h2 { margin-top: 0; }
 .sa-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding-left: 20px; }
 .sa-list p { margin: 2px 0 0; }

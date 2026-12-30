@@ -4068,9 +4068,9 @@ const tipNote = (tip, part, state) => sfText(`sa.now.${state === "partly" ? "ope
   { from: part.from ?? "", to: part.to ?? "" });
 
 /** Vorschläge am geladenen Setup: Schlüssel -> { state, note }. */
-function planMarks(values) {
+function planMarks(values, tips = setupUI.plan?.tips ?? []) {
   const marks = {};
-  for (const tip of setupUI.plan?.tips ?? []) {
+  for (const tip of tips) {
     const all = tipState(tip, values);
     for (const part of tip.parts ?? []) {
       const state = all === "partly" ? tipState({ ...tip, parts: [part] }, values) : all;
@@ -4335,9 +4335,12 @@ function renderAdvice() {
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
   saField("content").replaceChildren(...(ok ? [
-    el("div", {}, [saTips(d), saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
-    el("div", {}, [saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : d?.tips?.length ? [el("div", {}, [saTips(d)])] : []));
+    el("div", {}, [saTips(d)]),
+    el("div", {}, [saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
+    saSheet(d),
+    el("div", {}, [saTable(d)]),
+    el("div", {}, [d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", {}, [saTips(d)]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {
@@ -4350,11 +4353,32 @@ function saPlace(parts) {
   return el("p", { text: sfText("sa.place", { place: [setupLabel(setupPage(parts[0].key)), group, name].filter(Boolean).join(" · ") }) + (parts.length > 1 ? ` ${t("sa.bothSides")}` : "") });
 }
 
+/** Das in iRacing geladene Setup, wenn es zu dieser Auswertung gehört: selbes Auto, selbe Strecke und kein älteres Setup gewählt. */
+function saLoaded(d) {
+  const { now } = setupUI;
+  const same = now && now.car === d.car && now.track === d.track && (now.track_config || "") === (d.track_config || "");
+  return same && d.setup === d.setups[0]?.id ? now.setup : null;
+}
+
+/** Das Setup-Blatt mit den Vorschlägen: live aus iRacing, sonst so, wie es gefahren wurde. */
+function saSheet(d) {
+  const loaded = saLoaded(d);
+  const values = loaded?.values ?? d.values;
+  if (!values) return null;  // ältere App läuft noch
+  const tips = d.tips ?? [];
+  const card = saCard(loaded ? "sa.sheetNow" : "sa.sheetDriven", [
+    tips.length && el("p", { text: t(!loaded ? "sa.planDriven" : tips.some((x) => tipState(x, values) === "done") ? "sa.planDone" : "sa.planOpen") }),
+    setupValues("advice", values, loaded?.base ?? {}, planMarks(values, tips)),
+  ]);
+  card.id = "sa-sheet";
+  return card;
+}
+
 /** Steht der Vorschlag schon so in iRacing? Nur für das Auto und die Strecke, die gerade geladen sind. */
 function saLive(d, tip) {
-  const { now } = setupUI;
-  if (!now || now.car !== d.car || now.track !== d.track || (now.track_config || "") !== (d.track_config || "")) return null;
-  const state = tipState(tip, now.setup.values);
+  const now = saLoaded(d);
+  if (!now) return null;
+  const state = tipState(tip, now.values);
   return state === "open" ? null : el("p", {}, [el("span", { class: `plan-${state}`, text: t(`sa.live.${state}`) })]);
 }
 

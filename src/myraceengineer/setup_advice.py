@@ -213,7 +213,8 @@ class SetupAdvisor:
         earlier = [sid for sid in order[order.index(chosen) + 1:] if len(groups[sid]["clean"]) >= MIN_LAPS]
         other = against if against in groups and against != chosen else earlier[0] if against is None and earlier else None
         group = groups[chosen]
-        base = {**combo, "setups": listed, "setup": chosen, "against": other, "fixed": group["fixed"], "laps": len(group["clean"]), "min_laps": MIN_LAPS}
+        base = {**combo, "setups": listed, "setup": chosen, "against": other, "fixed": group["fixed"], "laps": len(group["clean"]), "min_laps": MIN_LAPS,
+                "values": group["values"]}
         if len(group["clean"]) < MIN_LAPS:
             # Gerade erst umgestellt: Bis genug Runden da sind, gelten die Vorschläge zum Setup davor
             before = self.report(session_id, earlier[0], "none") if setup is None and earlier else {}

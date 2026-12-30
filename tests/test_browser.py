@@ -204,6 +204,7 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     text = page.inner_text("#sa-content")
     assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
+    assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
@@ -243,8 +244,11 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     assert page.locator("#setup-now-values .plan-done:visible").count() == 1
     page.click("#setup-tab-assistant")
     page.wait_for_selector("#sa-content .plan-done", timeout=10_000)
+    assert "Geladenes Setup" in page.inner_text("#sa-sheet") and "wie vorgeschlagen, vorher 4" in page.inner_text("#sa-sheet .plan-done")
     text = page.inner_text("#sa-content")
     assert "4 → 3" in text and "In der Garage:" in text and "In iRacing so eingestellt" in text and "sa." not in text
+    values[arb] = "4"
+    page.wait_for_selector("#sa-sheet .plan-open:has-text('Vorschlag: 3')", timeout=5000)  # auch zurück geht es live
     page.click("#setup-tab-driven")
     assert "weiter als vorgeschlagen (3)" in change(arb, "2", "plan-more")
     assert "andere Richtung" in change(arb, "5", "plan-wrong")

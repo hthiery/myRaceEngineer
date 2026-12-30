@@ -158,6 +158,7 @@ def test_tips_name_the_value_to_change_and_stay_until_the_new_setup_has_laps(adv
     session(tmp_path, "20260102_100000_a", [{}], changed)
     report = advisor.report()
     assert report["state"] == "few" and report["laps"] == 1 and report["tips"] == first and report["findings"]
+    assert report["values"] == changed
     assert "tips" not in advisor.report(setup=report["setup"])  # ausdrücklich gewählt: nur, was es dazu gibt
 
 
