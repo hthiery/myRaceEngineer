@@ -4187,8 +4187,8 @@ const setupTab = {};  // zuletzt gewählter Reiter je Karte
 const setupPage = (key) => key.split(".")[0];
 
 /**
- * Setup-Blatt wie in der Garage von iRacing: dieselben Reiter, darin das Auto von oben mit den Rädern außen
- * und Front, Bedienung und Heck dazwischen.
+ * Setup-Blatt mit den Reitern der iRacing-Garage: in der Mitte das Auto von oben, daneben die Räder, ganz außen
+ * Bedienung und Getriebe sowie Front und Heck.
  * before: Werte, von denen Abweichungen markiert werden; marks: Vorschläge dazu; card: merkt sich den Reiter.
  */
 function setupValues(card, values, before = {}, marks = {}) {
@@ -4200,11 +4200,12 @@ function setupValues(card, values, before = {}, marks = {}) {
     pages.get(page).get(section).push({ key, value, old: key in before && before[key] !== value ? before[key] : null, mark: marks[key] });
   }
   const names = [...pages.keys()];
+  const everything = [...pages.values()].flatMap((x) => [...x.values()].flat());
   const has = (page, what) => [...pages.get(page).values()].flat().some(what);
   // Von selbst der Reiter, auf dem es etwas zu tun oder zu sehen gibt
   const shown = names.includes(setupTab[card]) ? setupTab[card]
     : names.find((p) => has(p, (r) => r.mark)) ?? names.find((p) => has(p, (r) => r.old != null && !SETUP_RESULTS.test(r.key.split(".").pop()))) ?? names[0];
-  const panels = names.map((page) => el("div", { class: "garage", role: "tabpanel", "aria-label": setupLabel(page), hidden: page !== shown }, garagePage(pages.get(page))));
+  const panels = names.map((page) => el("div", { class: "garage", role: "tabpanel", "aria-label": setupLabel(page), hidden: page !== shown }, garagePage(pages.get(page), garageCar(everything))));
   const tabs = names.map((page, i) => el("button", {
     type: "button", class: "garage-tab", role: "tab", "aria-selected": String(page === shown), tabIndex: page === shown ? 0 : -1, "data-garage": page,
     onclick: () => pick(i),
@@ -4220,44 +4221,74 @@ function setupValues(card, values, before = {}, marks = {}) {
     setupTab[card] = names[chosen];
     tabs.forEach((x, n) => { x.setAttribute("aria-selected", n === chosen); x.tabIndex = n === chosen ? 0 : -1; panels[n].hidden = n !== chosen; });
   }
-  return el("div", { class: "setup-sheet" }, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), ...panels]);
+  return el("div", { class: "setup-sheet" }, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), el("div", { class: "garage-stack" }, panels)]);
 }
 
-// Karosserie von oben, Nase oben; wird auf die Höhe der Werte gezogen
-const CAR_FROM_ABOVE = `<svg class="garage-car" viewBox="0 0 200 400" preserveAspectRatio="none" aria-hidden="true">
-  <path class="car-wing" d="M22 6 Q100 -6 178 6 L180 15 L20 15 Z"/>
-  <path class="car-body" d="M100 5 C140 5 172 9 181 24 C190 40 193 62 192 88 C192 110 189 120 189 140 L189 250 C189 270 195 284 196 312 C196 342 193 368 184 384 C178 393 140 396 100 396 C60 396 22 393 16 384 C7 368 4 342 4 312 C5 284 11 270 11 250 L11 140 C11 120 8 110 8 88 C7 62 10 40 19 24 C28 9 60 5 100 5 Z"/>
-  <path class="car-glass" d="M36 128 Q100 104 164 128 L170 268 Q100 288 30 268 Z"/>
-  <path class="car-lamp" d="M24 32 Q34 18 54 15 L50 25 Q36 30 30 42 Z M176 32 Q166 18 146 15 L150 25 Q164 30 170 42 Z"/>
-  <path class="car-wing" d="M10 388 L190 388 L190 398 L10 398 Z"/>
-</svg>`;
+/** Spiegelt einen Teil der Zeichnung auf die rechte Seite. */
+const bothSides = (svg) => `${svg}<g transform="matrix(-1 0 0 1 200 0)">${svg}</g>`;
+const slats = (x1, x2, y, n, step) => Array.from({ length: n }, (_, i) => `M${x1} ${y + i * step}H${x2}`).join("");
 
-function garagePage(sections) {
-  const box = ([section, rows]) => el("section", {}, [
+const CAR_UNDER = `<path class="car-carbon" d="M16 26 Q100 -8 184 26 L190 58 L10 58 Z M15 140 H185 V300 H15 Z M34 392 H166 L160 412 H40 Z"/>`;
+const CAR_BODY = `
+  <path class="car-body" d="M100 9 C134 9 160 15 173 29 C186 43 192 62 192 92 L192 126 C192 146 178 152 175 170 L173 246 C173 268 195 272 195 300 L195 360 C195 380 189 394 180 401 L20 401 C11 394 5 380 5 360 L5 300 C5 272 27 268 27 246 L25 170 C22 152 8 146 8 126 L8 92 C8 62 14 43 27 29 C40 15 66 9 100 9 Z"/>
+  <path class="car-stripe" d="M84 10 L95 9 V402 H84 Z M105 9 L116 10 V402 H105 Z"/>
+  <path class="car-shade" d="M58 22 Q50 80 54 150 L46 160 Q38 80 50 24 Z M142 22 Q150 80 146 150 L154 160 Q162 80 150 24 Z M27 246 L48 262 L54 388 H46 L40 272 Z M173 246 L152 262 L146 388 H154 L160 272 Z"/>
+  <path class="car-carbon" d="M66 13 Q100 8 134 13 L128 25 Q100 20 72 25 Z"/>
+  ${bothSides(`
+    <path class="car-carbon" d="M60 66 L93 60 L93 96 L64 104 Z M29 252 L48 264 L46 292 L34 284 Z M11 164 L26 168 L26 178 L10 176 Z M13 52 L4 60 L4 65 L12 62 Z"/>
+    <path class="car-slat" d="M62 76 L92 70 M63 86 L92 80 M64 96 L92 90"/>
+    <path class="car-lamp" d="M27 40 Q36 26 56 22 L50 33 Q38 38 33 52 Z"/>
+    <path class="car-glass" d="M48 166 L58 194 L58 246 L46 262 Q42 214 48 166 Z"/>`)}
+  <path class="car-glass" d="M50 158 Q100 128 150 158 L139 190 Q100 178 61 190 Z"/>
+  <path class="car-shine" d="M66 156 Q80 147 96 145 L84 181 Q74 182 68 185 Z"/>
+  <path class="car-carbon" d="M86 198 Q100 190 114 198 L110 222 H90 Z M62 262 Q100 252 138 262 L132 372 H68 Z"/>
+  <path class="car-slat" d="${slats(70, 130, 276, 8, 11)}"/>
+  <text x="100" y="243" class="car-name">mRE</text>`;
+const CAR_WING = `
+  <path class="car-strut" d="M80 376 V404 M120 376 V404"/>
+  <path class="car-carbon" d="M12 398 Q100 392 188 398 V416 Q100 411 12 416 Z M7 388 H13 V424 H7 Z M187 388 H193 V424 H187 Z"/>
+  <path class="car-stripe" d="M14 412 Q100 407 186 412 V415 Q100 410 14 415 Z"/>`;
+
+/** GT3 von oben, Nase oben, auf jedem Reiter gleich. Räder und Achsen leuchten, wo es Vorschläge gibt. */
+function garageCar(rows) {
+  const state = (test) => {
+    const states = rows.filter((r) => r.mark && test(r.key.split(".").slice(1, -1).join("."))).map((r) => r.mark.state);
+    const found = states.find((x) => x !== "done") ?? states[0];
+    return found ? ` plan-${found}` : "";
+  };
+  const tyre = (name, x, y, w, h) => `<g class="garage-tyre${state((s) => s === name)}" data-wheel="${name}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>
+    <path d="${slats(x + 4, x + w - 4, y + 9, Math.floor((h - 10) / 8), 8)}"/></g>`;
+  const axle = (end, y) => `<path class="garage-axle${state((s) => s.startsWith(end))}" data-axle="${end}" d="M46 ${y}H154"/>`;
+  const car = el("div", { class: "garage-car" });
+  car.innerHTML = `<svg viewBox="0 0 200 426" aria-hidden="true">${CAR_UNDER}${CAR_BODY}
+    ${tyre("LeftFront", 12, 74, 27, 60)}${tyre("RightFront", 161, 74, 27, 60)}${tyre("LeftRear", 9, 304, 31, 64)}${tyre("RightRear", 160, 304, 31, 64)}
+    ${axle("Front", 116)}${axle("Rear", 384)}${CAR_WING}</svg>`;
+  return car;
+}
+
+function garagePage(sections, car) {
+  const box = ([section, rows]) => el("section", { "data-section": section }, [
     el("h4", { text: section.split(".").map(setupLabel).join(" · ") }),
-    el("dl", {}, rows.flatMap(({ key, value, old, mark }) => {
-      const name = key.split(".").pop();
-      const note = mark ? mark.note : old != null ? t("setup.insteadOf").replace("{v}", old) : "";
-      return [el("dt", { text: setupLabel(name) }), el("dd", { class: mark ? `plan-${mark.state}` : old != null ? "changed" : "" }, [
-        el("span", { class: SETUP_RESULTS.test(name) ? "garage-result" : "garage-value", text: value }), note && el("span", { class: "small", text: note })].filter(Boolean))];
+    el("dl", {}, rows.map(({ key, value, old, mark }) => {
+      const name = key.split(".").pop(), result = SETUP_RESULTS.test(name);
+      const instead = old != null ? t("setup.insteadOf").replace("{v}", old) : "";
+      const before = !mark && !result && old != null;  // bei Folgewerten genügt die Farbe
+      return el("div", { class: `garage-row${mark ? ` plan-${mark.state}` : old != null ? " changed" : ""}` }, [
+        el("dt", { text: setupLabel(name), title: setupLabel(name) }),
+        before && el("dd", { class: "garage-before", text: `${old} →`, title: instead }),
+        el("dd", { class: result ? "garage-result" : "garage-value", text: value, title: instead || false }),
+        mark && el("dd", { class: "garage-note", text: mark.note })].filter(Boolean));
     })),
   ]);
   const all = [...sections];
+  const one = (name) => all.filter(([s]) => s === name).map(box);
   const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
   const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
-  const middle = rest.filter((x) => !front.includes(x) && !rear.includes(x));
-  const wheel = (name) => {  // auch ohne Werte ein Rad, sonst fehlte es am Auto
-    const found = all.find(([s]) => s === name);
-    const states = (found?.[1] ?? []).map((r) => r.mark?.state).filter(Boolean);
-    const state = states.find((x) => x !== "done") ?? states[0];
-    return el("div", { class: "garage-wheel", "data-wheel": name }, [found && box(found), el("i", { class: `garage-tyre${state ? ` plan-${state}` : ""}`, "aria-hidden": "true" })]);
-  };
-  const car = el("div", { class: "garage-mid" });
-  car.innerHTML = CAR_FROM_ABOVE;
-  car.append(el("div", {}, front.map(box)), el("div", {}, middle.map(box)), el("div", {}, rear.map(box)));
+  const column = (area, top, bottom = []) => el("div", { class: `garage-${area}` }, [el("div", {}, top), el("div", {}, bottom)]);
   return [
-    el("div", { class: "garage-left" }, [wheel("LeftFront"), wheel("LeftRear")]), car,
-    el("div", { class: "garage-right" }, [wheel("RightFront"), wheel("RightRear")]),
+    column("controls", rest.filter((x) => !front.includes(x) && !rear.includes(x)).map(box)),
+    column("left", one("LeftFront"), one("LeftRear")), car, column("right", one("RightFront"), one("RightRear")),
+    column("ends", front.map(box), rear.map(box)),
   ];
 }
 
@@ -4353,10 +4384,10 @@ function renderAdvice() {
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
   saField("content").replaceChildren(...(ok ? [
-    el("div", { class: "sa-side" }, [el("div", {}, [saTips(d)]), el("div", {}, [saFindings(d), d.compare && saCompare(d)].filter(Boolean))]),
     saSheet(d),
-    el("div", { class: "sa-side sa-corners" }, [el("div", {}, [saTable(d)]), el("div", {}, [d.slides.length && saSlides(d)].filter(Boolean))]),
-  ] : d?.values || d?.tips?.length ? [d.tips?.length && el("div", { class: "sa-side" }, [el("div", {}, [saTips(d)])]), saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
+    el("div", { class: "sa-tips" }, [saTips(d)]),
+    el("div", { class: "sa-more" }, [saFindings(d), d.compare && saCompare(d), saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : d?.values || d?.tips?.length ? [saSheet(d), d.tips?.length && el("div", { class: "sa-tips" }, [saTips(d)])] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {

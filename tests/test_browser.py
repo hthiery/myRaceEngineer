@@ -205,10 +205,10 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
     assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
-    for width, beside in ((1366, True), (1920, False)):  # schmal zu zweit nebeneinander, breit in der linken Spalte untereinander
+    for width, beside in ((1366, False), (1920, True)):  # breit stehen die Vorschläge links neben dem Auto, sonst darunter
         page.set_viewport_size({"width": width, "height": 900})
-        first, second = (page.locator("#sa-content .sa-side").first.locator(".card").nth(i).bounding_box() for i in (0, 1))
-        assert (second["x"] > first["x"]) == beside
+        sheet, tips = page.locator("#sa-sheet").bounding_box(), page.locator(".sa-tips").bounding_box()
+        assert (tips["x"] < sheet["x"] and tips["y"] == sheet["y"]) if beside else tips["y"] > sheet["y"]
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
@@ -228,45 +228,53 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     page.route("**/api/setups/current*", lambda route: route.fulfill(json={
         "setup": {"name": "a.sto", "fixed": False, "modified": False, "driven": True, "values": values, "base": both, "changed_at": None},
         "car": "GT3", "track": "Teststrecke", "track_config": None, "session": "20260101_100000_a"}))
-    front, rear = page.locator("#setup-now-values dd:has-text('Vorschlag: 3')"), page.locator("#setup-now-values .plan-open")
+    front, rear = page.locator("#setup-now-values .garage-row:has-text('Vorschlag: 3')"), page.locator("#setup-now-values .garage-row.plan-open")
     front.wait_for(timeout=10_000)
-    assert front.get_attribute("class") == "plan-open" and rear.count() >= 2 and "orange" in page.inner_text("#setup-now-plan").lower()
+    assert "plan-open" in front.get_attribute("class") and rear.count() >= 2 and "orange" in page.inner_text("#setup-now-plan").lower()
 
     def change(key, value, css):
         values[key] = value
-        page.wait_for_selector(f"#setup-now-values .{css}", timeout=5000)
-        return page.inner_text(f"#setup-now-values .{css}")
+        page.wait_for_selector(f"#setup-now-values .garage-row.{css}", timeout=5000)
+        return page.inner_text(f"#setup-now-values .garage-row.{css}")
 
     arb = "Chassis.FrontBrakesLights.ArbBlades"
     assert "3 ✓ wie vorgeschlagen, vorher 4" in " ".join(change(arb, "3", "plan-done").split()) and "Grün" in page.inner_text("#setup-now-plan")
     tab = page.locator("#setup-now-values .garage-tab")
     assert tab.count() == 2 and page.locator("#setup-now-values .garage-dot").count() == 1
-    box = {s: page.locator(f"#setup-now-values .garage:visible .garage-{s}").bounding_box()["x"] for s in ("left", "mid", "right")}
-    assert box["left"] < box["mid"] < box["right"]
-    for width in (1000, 1366, 1920, 2560):  # Werte, Reifen und Karosserie überdecken sich nie
-        page.set_viewport_size({"width": width, "height": 900})
-        assert page.evaluate("""() => {
-            const sheet = document.querySelector('#setup-now-values .garage:not([hidden])'), edge = (x) => x.getBoundingClientRect();
-            const values = [...sheet.querySelectorAll('.garage-wheel dd > *')].map(edge), tyres = [...sheet.querySelectorAll('.garage-tyre')].map(edge).filter((r) => r.width);
-            return values.every((v) => v.right <= edge(sheet).right && tyres.every((r) => v.right <= r.left || v.left >= r.right || v.bottom <= r.top || v.top >= r.bottom))
-                && document.documentElement.scrollWidth <= innerWidth;
-        }"""), width
+    place = """() => {
+        const sheet = document.querySelector('#setup-now-values .garage:not([hidden])'), edge = (x) => x.getBoundingClientRect();
+        const car = edge(sheet.querySelector('.garage-car')), values = [...sheet.querySelectorAll('.garage-row')].map(edge);
+        const free = values.every((v) => v.right <= edge(sheet).right && (v.right <= car.left || v.left >= car.right || v.top >= car.bottom));
+        return {free: free && document.documentElement.scrollWidth <= innerWidth, car: [car.x, car.y, car.width, car.height], bottom: edge(sheet).bottom};
+    }"""
+    for width, high in ((1000, 800), (1366, 768), (1920, 1080), (2560, 1440)):
+        page.set_viewport_size({"width": width, "height": high})
+        cars = []
+        for name in ("TiresAero", "Chassis"):
+            page.locator(f'#setup-now-values [data-garage="{name}"]').click()
+            now = page.evaluate(place)
+            assert now["free"] and (width < 1366 or now["bottom"] <= high), (width, name, now)  # nichts überdeckt das Auto, alles ohne Rollen
+            cars.append([*now["car"], now["bottom"]])
+        assert cars[0] == cars[1], width  # das Auto bleibt auf jedem Reiter gleich
     page.set_viewport_size(SCREEN)
-    assert page.locator("#setup-now-values .garage-tyre.plan-open").count() >= 2
-    assert page.locator("#setup-now-values .garage:visible .garage-tyre").count() == 4 and page.locator('#setup-now-values [data-wheel="LeftFront"]:visible h4').inner_text().lower() == "vorne links"
+    shown = page.locator("#setup-now-values .garage:not([hidden])")
+    assert shown.locator(".garage-tyre").count() == 4 and shown.locator(".garage-tyre.plan-open").count() >= 2
+    x = {k: shown.locator(f'[data-section="{k}"]').bounding_box() for k in ("LeftFront", "RightFront", "LeftRear")}
+    assert x["LeftFront"]["x"] < x["RightFront"]["x"] and x["LeftFront"]["y"] < x["LeftRear"]["y"]
+    assert shown.locator('[data-section="LeftFront"] h4').inner_text().lower() == "vorne links"
     page.locator('#setup-now-values [data-garage="TiresAero"]').click()
-    assert page.locator("#setup-now-values .plan-done:visible").count() == 0
+    assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 0
     values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen
     page.wait_for_selector("#setup-now-values .changed:visible", timeout=5000)
     page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
-    assert page.locator("#setup-now-values .plan-done:visible").count() == 1
+    assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 1
     page.click("#setup-tab-assistant")
-    page.wait_for_selector("#sa-content .plan-done", timeout=10_000)
-    assert "Geladenes Setup" in page.inner_text("#sa-sheet") and "wie vorgeschlagen, vorher 4" in page.inner_text("#sa-sheet .plan-done")
+    page.wait_for_selector("#sa-content .garage-row.plan-done", timeout=10_000)
+    assert "Geladenes Setup" in page.inner_text("#sa-sheet") and "wie vorgeschlagen, vorher 4" in page.inner_text("#sa-sheet .garage-row.plan-done")
     text = page.inner_text("#sa-content")
     assert "4 → 3" in text and "In der Garage:" in text and "In iRacing so eingestellt" in text and "sa." not in text
     values[arb] = "4"
-    page.wait_for_selector("#sa-sheet .plan-open:has-text('Vorschlag: 3')", timeout=5000)  # auch zurück geht es live
+    page.wait_for_selector("#sa-sheet .garage-row.plan-open:has-text('Vorschlag: 3')", timeout=5000)  # auch zurück geht es live
     page.click("#setup-tab-driven")
     assert "weiter als vorgeschlagen (3)" in change(arb, "2", "plan-more")
     assert "andere Richtung" in change(arb, "5", "plan-wrong")
