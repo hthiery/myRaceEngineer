@@ -1,7 +1,7 @@
-"""Prüft auf GitHub, ob die laufende Version die neueste ist. Installiert wird nichts.
+"""Prüft auf GitHub, ob die laufende Version die neueste ist. Das Installieren macht update_install.py.
 
 Ein Entwicklungsstand (0.3.1-dev.3+a7e002b) wird mit dem Branch main verglichen, eine feste Version (0.3.0)
-mit dem höchsten Tag. Von der App erfährt GitHub dabei höchstens den Commit. Gefragt wird beim Start der App und
+mit dem neuesten veröffentlichten Release; ein Entwurf zählt nicht. Von der App erfährt GitHub dabei höchstens den Commit. Gefragt wird beim Start der App und
 später, wenn eine Seite des Dashboards den Stand wissen will, aber höchstens alle paar Stunden.
 """
 
@@ -23,9 +23,11 @@ WEB = f"https://github.com/{REPO}"
 MAX_BYTES = 2 * 1024 * 1024
 KEEP_S = 6 * 3600.0  # so lange gilt eine Antwort
 RETRY_S = 600.0  # nach einem Fehler, etwa ohne Internet
-ASK_AGAIN_S = 60.0  # auch auf Knopfdruck nicht öfter: GitHub erlaubt 60 Anfragen pro Stunde, eine Prüfung braucht bis zu 4
+ASK_AGAIN_S = 60.0  # auch auf Knopfdruck nicht öfter: GitHub erlaubt 60 Anfragen pro Stunde, eine Prüfung braucht bis zu 5
 
 _SMALL = "?per_page=1&page=2"  # Seite 2: ohne die geänderten Dateien, die sonst Hunderte Kilobyte ausmachen
+_SETUP = re.compile(r"myRaceEngineer-Setup-[\w.+-]+\.exe")
+_DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
 _RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 
 
@@ -61,13 +63,25 @@ def _main(ask: Callable[[str], object], tag: str | None, head: dict) -> dict:
     return {"version": name, **_commit(head)}
 
 
+def _setup(release: dict) -> dict | None:
+    """Setup-Datei eines Release mit Größe und Prüfsumme; ohne Prüfsumme wird sie nicht angeboten."""
+    for asset in release.get("assets", []):
+        digest = _DIGEST.fullmatch(asset.get("digest") or "")
+        if _SETUP.fullmatch(asset["name"]) and digest and asset["size"] > 0:
+            return {"name": asset["name"], "size": asset["size"], "sha256": digest[1],
+                    "url": f"{WEB}/releases/download/{release['tag_name']}/{asset['name']}"}
+    return None
+
+
 def check(version: str, ask: Callable[[str], object]) -> dict:
     """Läuft das Neueste? Dazu die letzte feste Version (release) und der Stand von main.
 
-    state: "current", "outdated" (mit url, bei main auch commits), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar.
+    state: "current", "outdated" (mit url, bei main auch commits, bei einem Release setup), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar.
     """
     tags = {n: t["name"] for t in ask("/tags?per_page=100") if (n := _number(t["name"]))}
     tag = tags[max(tags)] if tags else None
+    releases = {n: r for r in ask("/releases?per_page=30") if not r["draft"] and not r["prerelease"] and (n := _number(r["tag_name"]))}
+    newest = max(releases, default=None)
     mine, m = _number(version), re.search(r"\+([0-9a-f]{7,40})(\.dirty)?$", version)
     found = None
     if mine is None and m is not None:
@@ -83,11 +97,12 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
         head = ask(f"/compare/{m[1]}...main?per_page=1&page={found['ahead_by']}")["commits"][-1]
     else:
         head = found["merge_base_commit"]
-    info = {"release": tag.removeprefix("v") if tag else None, "main": _main(ask, tag, head), "date": None}
+    info = {"release": releases[newest]["tag_name"].removeprefix("v") if newest else None, "main": _main(ask, tag, head), "date": None}
     if mine is not None:
-        if tag is None or _number(tag) <= mine:
+        if newest is None or newest <= mine:
             return {**info, "state": "current"}
-        return {**info, "state": "outdated", "latest": info["release"], "url": f"{WEB}/releases/tag/{tag}"}
+        return {**info, "state": "outdated", "latest": info["release"], "setup": _setup(releases[newest]),
+                "url": f"{WEB}/releases/tag/{releases[newest]['tag_name']}"}
     if found is None:
         return {**info, "state": "unknown" if m is None else "unpublished"}
     info["date"] = _commit(found["base_commit"])["date"]

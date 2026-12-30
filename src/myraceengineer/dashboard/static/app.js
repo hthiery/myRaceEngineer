@@ -82,6 +82,8 @@ async function getJSON(url, options = {}) {
 // Kurz weg (Neustart nach einem Fehler): alles bleibt stehen, auch Eingaben; nur ein Banner sagt Bescheid.
 let appDown = false, downSince = 0, downTimer = null;
 const DOWN_LONG = 90000;  // ms, danach läuft sie wohl wirklich nicht
+const UPDATE_LONG = 240000;  // ms, so lange darf ein Update dauern
+const update = { from: "", last: null };  // from: Version, die gerade ersetzt wird
 
 function showDown(title, hint) {
   document.getElementById("app-down").hidden = !title;
@@ -99,6 +101,11 @@ function setAppDown(down) {
     downSince = Date.now();
     const known = performance.now() > 10000 || !!live.last?.available;  // sonst war die App nie da
     const off = () => showDown(t("down.title"), t("down.hint"));
+    if (update.from) {  // das Setup ersetzt gerade die App
+      showDown(t("update.step_install"), t("update.stepHint"));
+      downTimer = setTimeout(() => showDown(t("update.lost"), t("update.lostHint")), UPDATE_LONG);
+      return;
+    }
     if (!known) return off();
     showDown(t("down.lostTitle"), t("down.lostHint"));
     downTimer = setTimeout(off, DOWN_LONG);
@@ -108,6 +115,7 @@ function setAppDown(down) {
   // iRacing braucht nach dem Neustart einen Moment; so lange nicht auf „Warte auf Telemetrie“ springen
   if (live.last?.connected && !live.last.demo?.running) live.holdUntil = Date.now() + 20000;
   showDown(t("down.backTitle"), t("down.backHint").replace("{n}", seconds));
+  if (update.from) afterUpdate();
   getJSON("/api/live").then((s) => {
     if (s.restarted && !appDown) setText("down-title", t("down.backError"));
   }).catch(() => {});
@@ -3234,7 +3242,9 @@ async function checkUpdate(now = false) {
   clearTimeout(updateTimer);
   const up = await (now ? sendJSON("/api/update", "POST", {}) : getJSON("/api/update")).catch(() => null);
   clearTimeout(updateTimer);
-  if (up?.busy) updateTimer = setTimeout(checkUpdate, 1000);
+  if (up?.busy || up?.install?.step) updateTimer = setTimeout(checkUpdate, 1000);
+  if (up) update.last = up;
+  renderInstall(up);
   const badge = document.getElementById("app-update"), link = document.getElementById("update-link");
   const outdated = up?.state === "outdated";
   const text = !up || up.busy && !outdated ? t("update.busy")
@@ -3249,7 +3259,7 @@ async function checkUpdate(now = false) {
   link.hidden = !outdated;
   if (outdated) link.href = up.url;
   const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");
-  setText("update-how", up ? t(up.installed ? "update.howInstaller" : "update.howGit") : "");
+  setText("update-how", up ? t(up.install ? "update.howClick" : up.installed ? "update.howInstaller" : "update.howGit") : "");
   setText("update-mine", up?.version ?? "–");
   setText("update-mine-date", day(up?.date));
   setText("update-main", up?.main?.version ?? "–");
@@ -3259,6 +3269,48 @@ async function checkUpdate(now = false) {
   setText("update-checked", up?.checked ? day(up.checked * 1000) : t("update.never"));
 }
 setInterval(() => { if (!document.hidden && !appDown) checkUpdate(); }, 30 * 60000);
+setInterval(() => { if (!appDown && update.last?.install && !update.last.install.step && panelShown("set-panel-updates")) checkUpdate(); }, 3000);  // ob gerade jemand fährt
+
+/** Installieren auf Klick; install fehlt, wenn die App nicht mit dem Windows-Installer eingerichtet ist oder nichts Neues da ist. */
+function renderInstall(up) {
+  const s = up?.install, button = document.getElementById("update-install"), progress = document.getElementById("update-progress");
+  if (!s) {
+    if (up) { button.hidden = progress.hidden = true; setText("update-install-state", ""); }  // ohne Antwort bleibt der letzte Stand stehen
+    return;
+  }
+  if (s.step === "install") update.from ||= up.version;
+  else if (s.error) update.from = "";
+  button.hidden = false;
+  button.textContent = t("update.install").replace("{v}", up.latest).replace("{mb}", s.size_mb);
+  button.disabled = Boolean(s.step || s.blocked);
+  progress.hidden = !s.step;
+  if (s.progress == null) progress.removeAttribute("value");
+  else progress.value = s.progress;
+  setText("update-install-state", s.step ? t(`update.step_${s.step}`) : s.error ? t(`update.err_${s.error}`) : s.blocked ? t(`update.block_${s.blocked}`) : "");
+  setClass("update-install-state", s.error && !s.step ? "error-text" : "muted");
+}
+document.getElementById("update-install").addEventListener("click", async () => {
+  const { latest, version, install } = update.last, n = install.unsaved;
+  const laps = n ? `\n\n${t(n === 1 ? "update.confirmLap" : "update.confirmLaps").replace("{n}", n)}` : "";
+  if (!await askConfirm(t("update.confirm").replace("{v}", latest) + laps, t("update.confirmOk"))) return;
+  update.from = version;
+  try {
+    const up = await sendJSON("/api/update/install", "POST", {});
+    if (!up.install?.step) update.from = "";
+    await checkUpdate();
+  } catch (err) {
+    update.from = "";
+    showError(err);
+  }
+});
+/** Nach dem Neustart: Eine neue Version bringt eine neue Seite mit. */
+async function afterUpdate() {
+  const before = update.from;
+  update.from = "";
+  const up = await getJSON("/api/update").catch(() => null);
+  if (up && up.version !== before) location.reload();
+  else checkUpdate();
+}
 document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
 document.getElementById("app-update").addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;

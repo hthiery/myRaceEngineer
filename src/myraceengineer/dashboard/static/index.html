@@ -1351,8 +1351,11 @@
             <div><dt data-i18n="update.lastRelease"></dt><dd><b id="update-release"></b></dd></div>
             <div><dt data-i18n="update.checked"></dt><dd id="update-checked"></dd></div>
           </dl>
-          <div class="update-actions"><button type="button" class="btn" id="update-now" data-i18n="update.now"></button>
-            <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a></div>
+          <div class="update-actions"><button type="button" class="btn btn-primary" id="update-install" hidden></button>
+            <button type="button" class="btn" id="update-now" data-i18n="update.now"></button>
+            <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a>
+            <progress id="update-progress" max="1" hidden></progress>
+            <span id="update-install-state" role="status"></span></div>
           <label class="check"><input type="checkbox" name="app.update_check"> <span data-i18n="update.auto"></span></label>
           <label class="check"><input type="checkbox" name="app.update_voice"> <span data-i18n="update.voice"></span></label>
           <p class="small muted" data-i18n="update.hint"></p>
