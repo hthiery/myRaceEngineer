@@ -10,7 +10,7 @@ import pytest
 
 from myraceengineer import balance, setup_advice
 from myraceengineer.analysis import SessionStore
-from myraceengineer.setup_advice import SetupAdvisor, heights, lever_values, tips, with_values
+from myraceengineer.setup_advice import SetupAdvisor, changed_steps, heights, ladder, lever_values, persisting, tips, tyre_tips, with_values
 from myraceengineer.telemetry.simulated import SimulatedSource
 
 SETUP = {"Chassis.FrontBrakesLights.ArbBlades": "4", "Chassis.Rear.ArbBlades": "3", "Chassis.Rear.RearWingAngle": "8 Grad",
@@ -88,7 +88,7 @@ def test_fast_corners_need_aero(advisor, tmp_path):
     session(tmp_path, "20260101_100000_a", [{"extra": 0.8, "slow": 53.0}] * 6)
     report = advisor.report()
     assert {f["speed"] for f in report["findings"]} == {"fast"}
-    assert [t["lever"] + t["way"] for t in report["tips"]] == ["front_ride-", "wing-"]
+    assert [t["lever"] + t["way"] for t in report["tips"]] == ["wing-", "rear_ride+", "front_ride-"][:len(report["tips"])] and len(report["tips"]) == 3
 
 
 def test_too_few_laps_and_no_laps(advisor, tmp_path):
@@ -209,9 +209,9 @@ def test_tips_never_pull_one_lever_both_ways():
 
 def test_every_tip_has_a_text_in_both_languages():
     text = (Path(setup_advice.__file__).parent / "dashboard" / "static" / "i18n.js").read_text(encoding="utf-8")
-    steps = {s for table in (setup_advice._SLOW, setup_advice._FAST) for way in table.values() for s in way}
+    steps = {s for table in (setup_advice._SLOW, setup_advice._FAST) for way in table.values() for s in way} | {f"{axle}_camber{way}" for axle in ("front", "rear") for way in "+-"}
     assert {s[:-1] for s in steps} == set(setup_advice.LEVERS)
-    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same")]:
+    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same", "nextStep", "tried", "front", "rear", "tyresIn", "tyresOut", "now.camber+", "now.camber-")]:
         assert len(re.findall(rf'"{re.escape(key)}":', text)) == 2, key
 
 
@@ -228,3 +228,68 @@ def test_recorded_laps_keep_the_channels(tmp_path):
     assert (old.velocity_y, old.yaw_rate, old.abs_active) == (None, None, None)
     channels = balance.read(tmp_path / "20260101_100000_a" / "lap_001.csv")
     assert channels.slip is not None and max(channels.slip) == pytest.approx(90)
+
+
+def test_a_change_without_effect_leads_to_the_next_step(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    softer = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"}
+    session(tmp_path, "20260102_100000_a", [{"extra": 0.8}] * 5, softer)
+    report = advisor.report()
+    mid = next(f for f in report["findings"] if f["phase"] == "mid")
+    assert mid["tried"] == ["front_arb-"]
+    assert "front_arb-" not in {t["lever"] + t["way"] for t in report["tips"] if report["findings"].index(mid) in t["findings"]}
+    assert advisor.report(against="none")["findings"][0].get("tried") is None  # ohne Vergleich ist nichts bekannt
+    assert all("tried" not in f for f in advisor.report(setup=report["against"], against=report["setup"])["findings"])  # rückwärts verglichen
+
+    both = {**softer, "Chassis.Rear.ArbBlades": "4"}
+    session(tmp_path, "20260103_100000_a", [{"extra": 0.8}] * 5, both)
+    mid = next(f for f in advisor.report()["findings"] if f["phase"] == "mid")
+    assert set(mid["tried"]) == {"front_arb-", "rear_arb+"}  # auch der Schritt davor zählt noch
+    session(tmp_path, "20260104_100000_a", [{}], {**both, "Chassis.Rear.RearWingAngle": "7 Grad"})
+    report = advisor.report()
+    assert report["state"] == "few" and any("tried" in f for f in report["findings"])  # die Vorschläge springen nicht zurück
+
+
+def test_what_helped_is_not_called_tried(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 1.4}] * 5)
+    session(tmp_path, "20260102_100000_a", [{"extra": 0.7}] * 5, {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"})
+    report = advisor.report()
+    assert report["findings"] and all("tried" not in f for f in report["findings"])
+
+
+def test_medium_corners_reach_the_aero_after_the_mechanics():
+    finding = {"kind": "understeer", "phase": "mid", "speed": "medium", "corners": [7], "style": False, "strength": 0.46, "sure": "medium", "slides": 0}
+    tried = ["front_arb-", "rear_arb+", "front_spring-"]
+    assert ladder(finding)[:3] == tried and ladder({**finding, "tried": tried}) == ["wing-", "rear_ride+", "front_ride-"]
+    assert ladder({**finding, "speed": "slow", "tried": tried}) == []
+    row = {**{k: finding[k] for k in ("kind", "phase", "speed", "corners")}, "before": 0.46, "after": 0.44, "state": "same"}
+    (kept,) = persisting([row], [finding], [], tried, 4)  # jetzt knapp unter der Meldeschwelle
+    assert kept["tried"] == tried and kept["sure"] == "low"
+    assert persisting([{**row, "after": 0.2}], [finding], [], tried, 4) == persisting([row], [finding], [], ["bias-"], 4) == []
+    assert persisting([{**row, "state": "better"}], [finding], [], tried, 4) == []
+
+
+def test_changed_steps():
+    new = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3", "Chassis.LeftFront.RideHeight": "50.6 mm", "Chassis.LeftRear.RideHeight": "75.0 mm",
+           "Chassis.InCarAdjustments.BrakePressureBias": "56.7%"}
+    assert set(changed_steps(lever_values(SETUP), lever_values(new))) == {"front_arb-", "rear_ride+", "bias-"}
+
+
+@pytest.mark.parametrize("inside, laps, expected", [(13, 6, []), (22, 6, ["front_camber+"]), (22, 2, []), (-4, 6, ["front_camber-"])])
+def test_tyres_suggest_camber_only_when_clear(inside, laps, expected):
+    wheel = lambda d: {"temps": [70.0, 75.0, 70.0 + d], "tread": [98.0, 97.0, 96.0]}  # noqa: E731
+    reading = {"laps": laps, "wheels": {"LF": wheel(inside), "RF": wheel(inside), "LR": wheel(8), "RR": wheel(8)}}
+    values = lever_values({**SETUP, "Chassis.LeftFront.Camber": "-4.0 Grad", "Chassis.LeftRear.Camber": "-3.3 Grad"})
+    assert [t["lever"] + t["way"] for t in tyre_tips([reading], values)] == expected
+    assert tyre_tips([reading], lever_values(SETUP, fixed=True)) == []
+
+
+def test_tyres_of_a_session_reach_the_tips(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{}] * 5, {**SETUP, "Chassis.LeftFront.Camber": "-4.0 Grad", "Chassis.RightFront.Camber": "-4.0 Grad"})
+    file = tmp_path / "20260101_100000_a" / "session.json"
+    meta = json.loads(file.read_text(encoding="utf-8"))
+    wheel = {"temps": [60.0, 70.0, 85.0], "tread": [98.0, 97.0, 96.0], "hot_pressure": None}
+    meta["tyres"] = [{"setup": 0, "laps": 5, "track_temp": 25.0, "wheels": {k: wheel for k in ("LF", "RF", "LR", "RR")}}]
+    file.write_text(json.dumps(meta), encoding="utf-8")
+    (tip,) = advisor.report()["tips"]
+    assert tip["lever"] == "front_camber" and tip["tyres"] == {"axle": "front", "inside": 25} and [p["from"] for p in tip["parts"]] == ["-4.0 Grad"] * 2
