@@ -114,6 +114,58 @@ def test_setup_folder_syncs_from_the_page(opened, tmp_path):
     assert errors == []
 
 
+def test_setup_files_can_be_filtered_and_sorted(opened, tmp_path):
+    own = tmp_path / "setups"
+    names = ["lamborghinievogt3/sebring/26s1/GO 26S1 IMSA LamboGT3 Sebring S R.sto", "lamborghinievogt3/cda/Monza/CDA 26S3 BASE LAMGT3 MDF Q01.sto",
+             "lamborghinievogt3/kopie.sto", "bmwm4gt3/Garage 61 - Team <b>A</b>/fest.sto" if os.name != "nt" else "bmwm4gt3/Garage 61 - Team A/fest.sto",
+             *(f"porsche992rgt3/2025/Season 3/Week 01/All Tracks/HYMO_Baseline_25S3_992R_{i}.sto" for i in range(210))]
+    for i, name in enumerate(names):
+        (own / name).parent.mkdir(parents=True, exist_ok=True)
+        (own / name).write_text("gleich" if i in (1, 2) else f"Setup {i}")
+    page, errors = opened({"display": {"lang": "de"}, "setups": {"iracing": str(own)}}, "#setup/files")
+    rows = page.locator("#sf-table tbody tr")
+    page.wait_for_function("document.querySelectorAll('#sf-table tbody tr').length === 200", timeout=10_000)
+    assert [page.locator(f"#sf-{key} option").count() for key in ("provider", "car", "track", "season")] == [5, 4, 4, 5]
+    assert page.inner_text("#sf-count") == f"214 von 214 Setups in {own} · überzählige Kopien: 1"
+    page.click("#sf-table > .btn")
+    assert rows.count() == 214 and height(page) <= SCREEN["height"]
+    assert page.evaluate("(() => { const t = document.getElementById('sf-table'); return t.scrollWidth <= t.clientWidth; })()")  # alle Spalten sichtbar
+    page.select_option("#sf-provider", "Coach Dave")
+    assert rows.count() == 1 and "Monza" in rows.first.inner_text() and "26S3" in rows.first.inner_text()
+    assert page.locator("#sf-car option").count() == 2  # "Alle" und das eine Auto, für das es dann noch etwas gibt
+    page.click(".sf-same")
+    assert rows.count() == 2
+    page.click("#sf-reset")
+    page.select_option("#sf-provider", "")  # eigene und andere
+    assert rows.count() == 2 and "Garage61: Team" in page.inner_text("#sf-table")
+    page.click("#sf-reset")
+    page.fill("#sf-search", "lambo sebring")
+    assert rows.count() == 1
+    page.click("#sf-reset")
+    label = lambda x: page.click(f'#sf-labels [data-sf-label="{x}"]')  # noqa: E731
+    label("quali")
+    assert rows.count() == 1 and rows.first.locator(".sf-label").all_inner_texts() == ["Quali", "Mittlerer Abtrieb"]
+    tip = page.locator("#sf-tip")
+    rows.first.locator('[data-sf-label="quali"]').hover()
+    assert "Qualifikation" in tip.inner_text() and "Coach Dave im Namen: Q01" in tip.inner_text() and "HYMO" not in tip.inner_text()
+    page.hover('#sf-labels [data-sf-label="alternative"], #sf-labels [data-sf-label="safe"]')
+    assert "Coach Dave" in tip.inner_text() and "GO Setups" in tip.inner_text()
+    page.hover("#sf-count")
+    assert not tip.is_visible()
+    label("race")
+    assert rows.count() == 2  # Quali oder Rennen
+    label("safe")
+    assert rows.count() == 1 and rows.first.locator(".sf-label").all_inner_texts() == ["Rennen", "Safe"]
+    page.click("#sf-reset")
+    page.click('[data-sf-sort="track"]')
+    assert [rows.nth(i).locator("td").nth(4).inner_text() for i in range(3)] == ["Monza", "Sebring", "—"]  # ohne Angabe steht hinten
+    page.check("#sf-double")
+    assert rows.count() == 2
+    page.click("#setup-tab-driven")
+    assert page.evaluate("location.hash") == "#setup" and page.locator("#setup-panel-files:visible").count() == 0
+    assert errors == []
+
+
 @pytest.mark.parametrize("view", ["live", "analysis", "setup"])
 def test_views_load(opened, view):
     page, errors = opened({}, f"#{view}")

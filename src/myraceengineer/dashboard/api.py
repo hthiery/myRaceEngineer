@@ -34,6 +34,7 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  GET  /api/setup-files                           Alle Setup-Dateien von iRacing mit Anbieter, Auto, Strecke, Saison und doppelten
   GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
   POST /api/setup-sync                            Jetzt abgleichen; {"refill": true} füllt einen leeren Ordner wieder
   POST /api/setup-sync/preview                    Auf welche Setups passt der Filter {"only": [Muster], "skip": [Muster]}? Kopiert nichts
@@ -77,6 +78,7 @@ from myraceengineer.profile import in_plan
 from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
 from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, setup_patterns, validate
 from myraceengineer.setups import compare_setups, newest_session, overview
+from myraceengineer.setupsync import iracing_setups
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
 from myraceengineer.voice.piper_install import VOICES, PiperInstaller
@@ -446,6 +448,14 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     srv.discord.reconnect()
     return {"ok": True}
+
+
+@route("GET", "setup-files")
+def _setup_files(srv: DashboardServer, req: Request) -> object:
+    try:
+        return srv.setup_files.overview(srv.setup_sync.own_folder() if srv.setup_sync is not None else iracing_setups())
+    except OSError as exc:
+        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, f"Setup-Ordner nicht lesbar: {exc.strerror or exc}") from exc
 
 
 @route("GET", "setup-sync")
