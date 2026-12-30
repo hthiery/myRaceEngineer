@@ -274,12 +274,15 @@
         <button type="button" class="tab" role="tab" id="setup-tab-assistant" aria-controls="setup-panel-assistant" data-setup-tab="assistant"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="sa.tab"></span></button>
       </div>
       <div id="setup-panel-assistant" class="view" role="tabpanel" aria-labelledby="setup-tab-assistant" hidden>
+        <div class="sa-side">
         <div class="filters">
           <label><span data-i18n="setup.combo"></span><select id="sa-combo"></select></label>
           <label><span data-i18n="sa.setup"></span><select id="sa-setup"></select></label>
           <label><span data-i18n="sa.against"></span><select id="sa-against"></select></label>
         </div>
         <p id="sa-state" class="notice" role="status"></p>
+        <div id="sa-tips"></div>
+        </div>
         <div id="sa-content"></div>
       </div>
       <div id="setup-panel-files" class="card" role="tabpanel" aria-labelledby="setup-tab-files" hidden>
@@ -306,6 +309,7 @@
           <label><span data-i18n="setup.nowBase"></span><select id="setup-now-base"></select></label>
         </div>
         <p id="setup-now-state" role="status"></p>
+        <p id="setup-now-plan" role="status" hidden></p>
         <div id="setup-now-values"></div>
       </div>
       <div id="setup-empty" class="notice" role="status" hidden></div>
@@ -1324,12 +1328,18 @@
               <label class="check"><input type="checkbox" name="setups.enabled"> <span data-i18n="ss.enabled"></span></label>
             </div>
             <div class="form-grid">
-              <label><span data-i18n="ss.folder"></span>
-                <input type="text" name="setups.folder" maxlength="500" autocomplete="off" spellcheck="false" data-i18n-placeholder="ss.example" aria-describedby="ss-help">
-              </label>
-              <label><span data-i18n="ss.iracing"></span>
-                <input type="text" name="setups.iracing" maxlength="500" autocomplete="off" spellcheck="false">
-              </label>
+              <div class="ss-path">
+                <label><span data-i18n="ss.folder"></span>
+                  <input type="text" name="setups.folder" maxlength="500" autocomplete="off" spellcheck="false" data-i18n-placeholder="ss.example" aria-describedby="ss-help">
+                </label>
+                <button type="button" class="btn" data-pick="folder" data-i18n="ss.pick" data-i18n-title="ss.pick_folder" hidden></button>
+              </div>
+              <div class="ss-path">
+                <label><span data-i18n="ss.iracing"></span>
+                  <input type="text" name="setups.iracing" maxlength="500" autocomplete="off" spellcheck="false">
+                </label>
+                <button type="button" class="btn" data-pick="iracing" data-i18n="ss.pick" data-i18n-title="ss.pick_iracing" hidden></button>
+              </div>
             </div>
             <p class="muted small" id="ss-help" data-i18n="ss.help"></p>
             <div class="form-grid">

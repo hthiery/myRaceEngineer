@@ -10,7 +10,7 @@ import pytest
 
 from myraceengineer import balance, setup_advice
 from myraceengineer.analysis import SessionStore
-from myraceengineer.setup_advice import SetupAdvisor, heights, lever_values, tips
+from myraceengineer.setup_advice import SetupAdvisor, heights, lever_values, tips, with_values
 from myraceengineer.telemetry.simulated import SimulatedSource
 
 SETUP = {"Chassis.FrontBrakesLights.ArbBlades": "4", "Chassis.Rear.ArbBlades": "3", "Chassis.Rear.RearWingAngle": "8 Grad",
@@ -148,6 +148,35 @@ def test_comparison_tells_whether_the_change_helped(advisor, tmp_path):
     back = advisor.report(setup=old, against=new)["compare"]
     assert back["rows"] == [] and back["median_diff"] > 0  # umgekehrt: vorher war nichts auffällig
     assert advisor.report(against="none")["compare"] is None  # ausdrücklich ohne Vergleich
+
+
+def test_tips_name_the_value_to_change_and_stay_until_the_new_setup_has_laps(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    first = advisor.report()["tips"]
+    assert first[0]["parts"] == [{"key": "Chassis.FrontBrakesLights.ArbBlades", "from": "4", "to": "3"}]
+    changed = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"}
+    session(tmp_path, "20260102_100000_a", [{}], changed)
+    report = advisor.report()
+    assert report["state"] == "few" and report["laps"] == 1 and report["tips"] == first and report["findings"]
+    assert report["values"] == changed
+    assert "tips" not in advisor.report(setup=report["setup"])  # ausdrücklich gewählt: nur, was es dazu gibt
+
+
+def test_a_session_without_laps_uses_the_earlier_ones(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    session(tmp_path, "20260102_100000_a", [])  # App gerade neu gestartet
+    report = advisor.report("20260102_100000_a")
+    assert report["state"] == "ok" and report["laps"] == 5 and report["tips"]
+    assert advisor.report("gibt es nicht")["state"] == "empty"
+
+
+def test_values_of_a_tip():
+    values = {**SETUP, "Chassis.RightRear.RideHeight": "73.0 mm", "Chassis.Rear.ArbBlades": "0"}
+    tip = lambda lever, way, value: with_values([{"lever": lever, "way": way, "value": value}], values)[0]["parts"]  # noqa: E731
+    assert [p["key"] for p in tip("rear_ride", "-", "73.0 mm")] == ["Chassis.LeftRear.RideHeight", "Chassis.RightRear.RideHeight"]
+    assert all(p["from"] is None and p["to"] is None for p in tip("rear_ride", "-", ""))  # aufgebockt gemessen
+    assert tip("tc", "+", "3 (TC)") == [{"key": "Chassis.InCarAdjustments.TcSetting", "from": "3 (TC)", "to": "4"}]
+    assert tip("rear_arb", "-", "0")[0]["to"] is None and tip("wing", "+", "8 Grad")[0]["to"] is None
 
 
 def test_fuel_does_not_make_a_new_setup(advisor, tmp_path):

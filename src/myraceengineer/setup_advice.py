@@ -36,6 +36,7 @@ LEVERS: dict[str, tuple[str, str]] = {
     "front_spring": (r"LeftFront", r"SpringRate"), "rear_spring": (r"LeftRear", r"SpringRate"),
     "bias": (r"", r"(BrakePressureBias|BrakeBias|FrontBrakeBias)"), "tc": (r"", r"TcSetting"), "preload": (r"", r"DiffPreload"),
 }
+STEP_ONE = ("front_arb", "rear_arb", "tc")  # verstellen sich in ganzen Stufen, deshalb steht der Zielwert fest
 IN_CAR = ("bias", "tc")  # auch bei festem Setup und während der Fahrt verstellbar
 
 _SLOW = {
@@ -72,6 +73,30 @@ def lever_values(values: dict[str, str], fixed: bool = False) -> dict[str, str]:
                 found[lever] = "" if name == "RideHeight" and heights(values) is None else value
                 break
     return found
+
+
+def lever_keys(values: dict[str, str], lever: str) -> list[str]:
+    """Die Werte im Setup-Blatt, die zu diesem Hebel gehören; bei Rädern links und rechts."""
+    section, name = LEVERS[lever]
+    for key in values:
+        *path, last = key.split(".")
+        if "AeroBalanceCalc" not in path and re.fullmatch(name, last) and re.search(section, path[-1] if path else ""):
+            return [k for k in dict.fromkeys((key, key.replace(".Left", ".Right"))) if k in values]
+    return []
+
+
+def with_values(steps: Sequence[dict], values: dict[str, str]) -> list[dict]:
+    """Ergänzt je Vorschlag die Werte: Schlüssel im Setup-Blatt, jetziger Wert (None = unbekannt) und, wo er feststeht, der neue."""
+    out = []
+    for tip in steps:
+        parts = []
+        for key in lever_keys(values, tip["lever"]):
+            old = values[key] if tip["value"] else None
+            number = re.match(r"\d+(?![.,\d])", old or "")
+            to = str(int(number[0]) + (1 if tip["way"] == "+" else -1)) if number and tip["lever"] in STEP_ONE else None
+            parts.append({"key": key, "from": old, "to": to if to is not None and int(to) >= 0 else None})
+        out.append({**tip, "parts": parts})
+    return out
 
 
 def heights(values: dict[str, str]) -> Heights:
@@ -188,9 +213,12 @@ class SetupAdvisor:
         earlier = [sid for sid in order[order.index(chosen) + 1:] if len(groups[sid]["clean"]) >= MIN_LAPS]
         other = against if against in groups and against != chosen else earlier[0] if against is None and earlier else None
         group = groups[chosen]
-        base = {**combo, "setups": listed, "setup": chosen, "against": other, "fixed": group["fixed"], "laps": len(group["clean"]), "min_laps": MIN_LAPS}
+        base = {**combo, "setups": listed, "setup": chosen, "against": other, "fixed": group["fixed"], "laps": len(group["clean"]), "min_laps": MIN_LAPS,
+                "values": group["values"]}
         if len(group["clean"]) < MIN_LAPS:
-            return {**base, "state": "few"}
+            # Gerade erst umgestellt: Bis genug Runden da sind, gelten die Vorschläge zum Setup davor
+            before = self.report(session_id, earlier[0], "none") if setup is None and earlier else {}
+            return {**base, "state": "few", **{k: before[k] for k in ("tips", "findings") if k in before}}
         used = [groups[sid] for sid in (chosen, other) if sid is not None and len(groups[sid]["clean"]) >= MIN_LAPS]
         clean = [self._channels(g["clean"][-MAX_LAPS:]) for g in used]
         model = balance.fit([c for part in clean for c in part])  # für beide dasselbe Maß
@@ -200,7 +228,8 @@ class SetupAdvisor:
         if model is None or not corners:
             return {**base, "state": "unclear"}
         now = self._judge(group, clean[0], corners, model)
-        out = {**base, "state": "ok", **now, "tips": tips(now["findings"], lever_values(group["values"], group["fixed"])), "compare": None}
+        out = {**base, "state": "ok", **now, "compare": None}
+        out["tips"] = with_values(tips(now["findings"], lever_values(group["values"], group["fixed"])), group["values"])
         if len(used) == 2:
             before = self._judge(used[1], clean[1], corners, model)
             times = [median(e[1]["lap_time"] for e in g["clean"][-MAX_LAPS:]) for g in (used[1], group)]
@@ -211,9 +240,10 @@ class SetupAdvisor:
     def _combo(self, session_id: str | None) -> list[dict]:
         """Alle Sessions mit demselben Auto auf derselben Strecke, neueste zuerst."""
         metas = [{**read_session(self._store.base_dir / s["id"]), "id": s["id"]} for s in self._store.list_sessions()]
-        metas = [m for m in metas if m.get("setups") and m.get("laps")]
-        wanted = next((m for m in metas if m["id"] == session_id), None) if session_id else next(iter(metas), None)
-        return [m for m in metas if _same_combo(m, wanted)] if wanted else []
+        driven = [m for m in metas if m.get("setups") and m.get("laps")]
+        # Die laufende Session hat anfangs noch keine Runde, Auto und Strecke stehen aber schon fest
+        wanted = next((m for m in metas if m["id"] == session_id), None) if session_id else next(iter(driven), None)
+        return [m for m in driven if _same_combo(m, wanted)] if wanted else []
 
     def _groups(self, metas: list[dict]) -> dict[str, dict]:
         """Runden je Setup, die neuesten zuletzt; die Setups selbst in der Reihenfolge der letzten Benutzung."""

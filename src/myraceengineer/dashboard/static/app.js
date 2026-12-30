@@ -3181,11 +3181,28 @@ function renderSetupSync(s) {
   setText("ss-status", text);
   field("setups.iracing").placeholder = s?.found ?? "";
   document.getElementById("ss-refill").hidden = s?.state !== "empty";
+  for (const button of document.querySelectorAll("[data-pick]")) button.hidden = !s?.pick;  // nur am Rechner der App
   const news = s && s.state !== "off" ? s.news : [], list = document.getElementById("ss-news"), key = JSON.stringify([news, getLang()]);
   if (list.dataset.key === key) return;
   list.dataset.key = key;
   list.replaceChildren(...news.map((n) => el("li", { text: `${new Date(n.time * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" })} · ${n.folder ? `${n.folder}/` : ""}${n.name} ${t(n.to === "own" ? "ss.toOwn" : "ss.toShared")}${n.conflict ? ` ${t("ss.conflict")}` : ""}` })));
 }
+/** Das Fenster gehört Windows und nicht dem Browser: Nur so kommt der ganze Pfad an. */
+for (const button of document.querySelectorAll("[data-pick]")) button.addEventListener("click", async () => {
+  const input = field(`setups.${button.dataset.pick}`);
+  button.disabled = true;
+  try {
+    const { folder } = await sendJSON("/api/pick-folder", "POST", { title: t(`ss.pick_${button.dataset.pick}`), folder: input.value.trim() || (button.dataset.pick === "iracing" ? input.placeholder : "") });
+    if (folder) {
+      input.value = folder;
+      input.dispatchEvent(new Event("input", { bubbles: true }));  // wie getippt
+    }
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+  button.disabled = false;
+  button.focus();
+});
 document.getElementById("ss-now").addEventListener("click", async () => {
   if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
   await sendJSON("/api/setup-sync", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
@@ -3929,7 +3946,7 @@ modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coachi
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
-const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "" };
+const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "", session: null, plan: null, planText: "" };
 
 // "Chassis.LeftFront.SpringRate" → "Vorne links" / "Federrate"; Unbekanntes bleibt lesbar auf Englisch
 function setupLabel(word) {
@@ -4035,7 +4052,49 @@ function renderSetups() {
       el("td", { text: fmtNumber(c.abs) }), el("td", { text: fmtNumber(c.tc) }), el("td", { text: c.laps }),
       el("td", { class: "time", text: fmtTime(c.best) }), el("td", { text: fmtTime(c.median) }),
     ]))) : el("p", { class: "muted", text: t("setup.noLaps") }));
-  document.getElementById("setup-values").replaceChildren(setupValues(chosen.values));
+  document.getElementById("setup-values").replaceChildren(setupValues("detail", chosen.values));
+}
+
+const PLAN_MS = 20_000;  // so oft nach neuen Vorschlägen zum geladenen Setup fragen
+async function loadPlan() {
+  setupUI.planAt = Date.now();
+  if (!setupUI.session) return;
+  try {
+    const { tips = [], state } = await getJSON(`/api/setup-advice?session=${encodeURIComponent(setupUI.session)}`);
+    setupUI.plan = tips.some((x) => x.parts) ? { tips, state } : null;
+  } catch {
+    setupUI.plan = null;  // ältere App läuft noch
+  }
+}
+
+const setupNumber = (text) => parseFloat(String(text).replace(",", "."));
+
+/** Wie steht das geladene Setup zu diesem Vorschlag? open, done, more (weiter als vorgeschlagen), wrong (andere Richtung), partly (nur eine Seite) */
+function tipState(tip, values) {
+  const moves = (tip.parts ?? []).map(({ key, from, to }) => {
+    const now = setupNumber(values[key]), old = setupNumber(from);
+    if (from == null || isNaN(now) || isNaN(old)) return "open";
+    const way = (now - old) * (tip.way === "+" ? 1 : -1);
+    if (Math.abs(way) < (key.endsWith("RideHeight") ? 1 : 0.001)) return "open";  // Fahrhöhe: bis 1 mm macht der Sprit aus
+    return way < 0 ? "wrong" : to != null && way > Math.abs(to - old) + 0.001 ? "more" : "done";
+  });
+  if (!moves.length || moves.every((m) => m === "open")) return "open";
+  return ["wrong", "more"].find((m) => moves.includes(m)) ?? (moves.includes("open") ? "partly" : "done");
+}
+const tipNote = (tip, part, state) => sfText(`sa.now.${state === "partly" ? "open" : state}${part.to == null && ["open", "partly", "done"].includes(state) ? (state === "done" ? "Way" : tip.way === "+" ? "Up" : "Down") : ""}`,
+  { from: part.from ?? "", to: part.to ?? "" });
+
+/** Vorschläge am geladenen Setup: Schlüssel -> { state, note }. */
+function planMarks(values, tips = setupUI.plan?.tips ?? []) {
+  const marks = {};
+  for (const tip of tips) {
+    const all = tipState(tip, values);
+    for (const part of tip.parts ?? []) {
+      const state = all === "partly" ? tipState({ ...tip, parts: [part] }, values) : all;
+      marks[part.key] = { state, note: tipNote(tip, part, state) };
+    }
+  }
+  return marks;
 }
 
 // Das in iRacing geladene Setup, auch in der Garage; fragt jede Sekunde nach, solange die Seite offen ist
@@ -4048,12 +4107,17 @@ async function loadSetupNow() {
     if (key && key !== setupUI.nowKey) {  // neues Auto oder neue Strecke: passende Aufzeichnungen dazu zeigen
       now = await getJSON("/api/setups/current?find=1");
       setupUI.base = "";
+      Object.assign(setupUI, { session: now.session, plan: null, planAt: 0 });
       if (now.session && now.session !== setupUI.data?.selected) await loadSetups(now.session);
     }
     setupUI.nowKey = key;
     setupUI.now = now.setup ? now : null;
-    const text = JSON.stringify(now);
-    if (text !== setupUI.nowText) renderSetupNow();
+    if (key && Date.now() - (setupUI.planAt ?? 0) > PLAN_MS) await loadPlan();
+    const text = JSON.stringify([now, setupUI.plan]);
+    if (text !== setupUI.nowText) {
+      renderSetupNow();
+      if (advice.data) renderAdvice();
+    }
     setupUI.nowText = text;
   } catch (err) {  // Server beendet oder noch ohne diese Adresse
     setupUI.now = setupUI.nowKey = null;
@@ -4084,7 +4148,10 @@ function renderSetupNow() {
   const count = Object.keys(setup.values).filter((k) => k in before && before[k] !== setup.values[k]).length;
   setText("setup-now-state", (count ? t("setup.nowCount").replace("{n}", count) : t("setup.nowSame"))
     + (setup.changed_at ? ` ${t("setup.nowChanged").replace("{t}", new Date(setup.changed_at * 1000).toLocaleTimeString(getLang()))}` : ""));
-  document.getElementById("setup-now-values").replaceChildren(setupValues(setup.values, before));
+  const steps = setupUI.plan?.tips ?? [];
+  document.getElementById("setup-now-plan").hidden = !steps.length;
+  setText("setup-now-plan", t(steps.some((x) => tipState(x, setup.values) === "done") ? "sa.planDone" : "sa.planOpen"));
+  document.getElementById("setup-now-values").replaceChildren(setupValues("now", setup.values, before, planMarks(setup.values)));
 }
 document.getElementById("setup-now-base").addEventListener("change", (e) => { setupUI.base = e.target.value; renderSetupNow(); });
 
@@ -4131,19 +4198,115 @@ function renderSetupTyres(tyres) {
     })));
 }
 
-function setupValues(values, before = {}) {  // before: Werte, von denen Abweichungen markiert werden
-  const groups = new Map();
+// Ergeben sich aus den übrigen Werten; die Garage zeigt sie ohne Eingabefeld
+const SETUP_RESULTS = /^(CornerWeight|FWtdist|FrontWeight|NoseWeight|CrossWeight|FrontSplitterHeight|FrontDownforce|NetToeIn)$/;
+const setupTab = {};  // zuletzt gewählter Reiter je Karte
+const setupPage = (key) => key.split(".")[0];
+
+/**
+ * Setup-Blatt mit den Reitern der iRacing-Garage: in der Mitte das Auto von oben, daneben die Räder, ganz außen
+ * Bedienung und Getriebe sowie Front und Heck.
+ * before: Werte, von denen Abweichungen markiert werden; marks: Vorschläge dazu; card: merkt sich den Reiter.
+ */
+function setupValues(card, values, before = {}, marks = {}) {
+  const pages = new Map();  // Reiter -> Abschnitt -> Werte
   for (const [key, value] of Object.entries(values)) {
-    const { group, name } = setupName(key);
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push([name, value, key in before && before[key] !== value ? before[key] : null]);
+    const page = setupPage(key), section = key.split(".").slice(1, -1).join(".") || page;
+    if (!pages.has(page)) pages.set(page, new Map());
+    if (!pages.get(page).has(section)) pages.get(page).set(section, []);
+    pages.get(page).get(section).push({ key, value, old: key in before && before[key] !== value ? before[key] : null, mark: marks[key] });
   }
-  return el("div", { class: "setup-groups" },
-    [...groups].map(([group, rows]) => el("section", {}, [
-      el("h4", { text: group }),
-      el("dl", {}, rows.flatMap(([name, value, old]) => [el("dt", { text: name }), old == null ? el("dd", { text: value })
-        : el("dd", { class: "changed" }, [el("b", { text: value }), el("span", { class: "muted small", text: ` ${t("setup.insteadOf").replace("{v}", old)}` })])])),
-    ])));
+  const names = [...pages.keys()];
+  const everything = [...pages.values()].flatMap((x) => [...x.values()].flat());
+  const has = (page, what) => [...pages.get(page).values()].flat().some(what);
+  // Von selbst der Reiter, auf dem es etwas zu tun oder zu sehen gibt
+  const shown = names.includes(setupTab[card]) ? setupTab[card]
+    : names.find((p) => has(p, (r) => r.mark)) ?? names.find((p) => has(p, (r) => r.old != null && !SETUP_RESULTS.test(r.key.split(".").pop()))) ?? names[0];
+  const panels = names.map((page) => el("div", { class: "garage", role: "tabpanel", "aria-label": setupLabel(page), hidden: page !== shown }, garagePage(pages.get(page), garageCar(everything))));
+  const tabs = names.map((page, i) => el("button", {
+    type: "button", class: "garage-tab", role: "tab", "aria-selected": String(page === shown), tabIndex: page === shown ? 0 : -1, "data-garage": page,
+    onclick: () => pick(i),
+    onkeydown: (e) => {
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + names.length, Home: 0, End: names.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      pick(next % names.length);
+      tabs[next % names.length].focus();
+    },
+  }, [setupLabel(page), has(page, (r) => r.mark) && el("span", { class: "garage-dot", title: t("setup.hasTips"), role: "img", "aria-label": t("setup.hasTips") })].filter(Boolean)));
+  function pick(chosen) {
+    setupTab[card] = names[chosen];
+    tabs.forEach((x, n) => { x.setAttribute("aria-selected", n === chosen); x.tabIndex = n === chosen ? 0 : -1; panels[n].hidden = n !== chosen; });
+  }
+  return el("div", { class: "setup-sheet" }, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), el("div", { class: "garage-stack" }, panels)]);
+}
+
+/** Spiegelt einen Teil der Zeichnung auf die rechte Seite. */
+const bothSides = (svg) => `${svg}<g transform="matrix(-1 0 0 1 200 0)">${svg}</g>`;
+const slats = (x1, x2, y, n, step) => Array.from({ length: n }, (_, i) => `M${x1} ${y + i * step}H${x2}`).join("");
+
+const CAR_UNDER = `<path class="car-carbon" d="M16 26 Q100 -8 184 26 L190 58 L10 58 Z M15 140 H185 V300 H15 Z M34 392 H166 L160 412 H40 Z"/>`;
+const CAR_BODY = `
+  <path class="car-body" d="M100 9 C134 9 160 15 173 29 C186 43 192 62 192 92 L192 126 C192 146 178 152 175 170 L173 246 C173 268 195 272 195 300 L195 360 C195 380 189 394 180 401 L20 401 C11 394 5 380 5 360 L5 300 C5 272 27 268 27 246 L25 170 C22 152 8 146 8 126 L8 92 C8 62 14 43 27 29 C40 15 66 9 100 9 Z"/>
+  <path class="car-stripe" d="M84 10 L95 9 V402 H84 Z M105 9 L116 10 V402 H105 Z"/>
+  <path class="car-shade" d="M58 22 Q50 80 54 150 L46 160 Q38 80 50 24 Z M142 22 Q150 80 146 150 L154 160 Q162 80 150 24 Z M27 246 L48 262 L54 388 H46 L40 272 Z M173 246 L152 262 L146 388 H154 L160 272 Z"/>
+  <path class="car-carbon" d="M66 13 Q100 8 134 13 L128 25 Q100 20 72 25 Z"/>
+  ${bothSides(`
+    <path class="car-carbon" d="M60 66 L93 60 L93 96 L64 104 Z M29 252 L48 264 L46 292 L34 284 Z M11 164 L26 168 L26 178 L10 176 Z M13 52 L4 60 L4 65 L12 62 Z"/>
+    <path class="car-slat" d="M62 76 L92 70 M63 86 L92 80 M64 96 L92 90"/>
+    <path class="car-lamp" d="M27 40 Q36 26 56 22 L50 33 Q38 38 33 52 Z"/>
+    <path class="car-glass" d="M48 166 L58 194 L58 246 L46 262 Q42 214 48 166 Z"/>`)}
+  <path class="car-glass" d="M50 158 Q100 128 150 158 L139 190 Q100 178 61 190 Z"/>
+  <path class="car-shine" d="M66 156 Q80 147 96 145 L84 181 Q74 182 68 185 Z"/>
+  <path class="car-carbon" d="M86 198 Q100 190 114 198 L110 222 H90 Z M62 262 Q100 252 138 262 L132 372 H68 Z"/>
+  <path class="car-slat" d="${slats(70, 130, 276, 8, 11)}"/>
+  <text x="100" y="243" class="car-name">mRE</text>`;
+const CAR_WING = `
+  <path class="car-strut" d="M80 376 V404 M120 376 V404"/>
+  <path class="car-carbon" d="M12 398 Q100 392 188 398 V416 Q100 411 12 416 Z M7 388 H13 V424 H7 Z M187 388 H193 V424 H187 Z"/>
+  <path class="car-stripe" d="M14 412 Q100 407 186 412 V415 Q100 410 14 415 Z"/>`;
+
+/** GT3 von oben, Nase oben, auf jedem Reiter gleich. Räder und Achsen leuchten, wo es Vorschläge gibt. */
+function garageCar(rows) {
+  const state = (test) => {
+    const states = rows.filter((r) => r.mark && test(r.key.split(".").slice(1, -1).join("."))).map((r) => r.mark.state);
+    const found = states.find((x) => x !== "done") ?? states[0];
+    return found ? ` plan-${found}` : "";
+  };
+  const tyre = (name, x, y, w, h) => `<g class="garage-tyre${state((s) => s === name)}" data-wheel="${name}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>
+    <path d="${slats(x + 4, x + w - 4, y + 9, Math.floor((h - 10) / 8), 8)}"/></g>`;
+  const axle = (end, y) => `<path class="garage-axle${state((s) => s.startsWith(end))}" data-axle="${end}" d="M46 ${y}H154"/>`;
+  const car = el("div", { class: "garage-car" });
+  car.innerHTML = `<svg viewBox="0 0 200 426" aria-hidden="true">${CAR_UNDER}${CAR_BODY}
+    ${tyre("LeftFront", 12, 74, 27, 60)}${tyre("RightFront", 161, 74, 27, 60)}${tyre("LeftRear", 9, 304, 31, 64)}${tyre("RightRear", 160, 304, 31, 64)}
+    ${axle("Front", 116)}${axle("Rear", 384)}${CAR_WING}</svg>`;
+  return car;
+}
+
+function garagePage(sections, car) {
+  const box = ([section, rows]) => el("section", { "data-section": section }, [
+    el("h4", { text: section.split(".").map(setupLabel).join(" · ") }),
+    el("dl", {}, rows.map(({ key, value, old, mark }) => {
+      const name = key.split(".").pop(), result = SETUP_RESULTS.test(name);
+      const instead = old != null ? t("setup.insteadOf").replace("{v}", old) : "";
+      const before = !mark && !result && old != null;  // bei Folgewerten genügt die Farbe
+      return el("div", { class: `garage-row${mark ? ` plan-${mark.state}` : old != null ? " changed" : ""}` }, [
+        el("dt", { text: setupLabel(name).replace(/brems(?=zylinder)|satz(?=schein)/g, "$&\u00ad"), title: setupLabel(name) }),  // trennbar, wo es eng wird
+        before && el("dd", { class: "garage-before", text: `${old} →`, title: instead }),
+        el("dd", { class: result ? "garage-result" : "garage-value", text: value, title: instead || false }),
+        mark && el("dd", { class: "garage-note", text: mark.note })].filter(Boolean));
+    })),
+  ]);
+  const all = [...sections];
+  const one = (name) => all.filter(([s]) => s === name).map(box);
+  const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
+  const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
+  const column = (area, top, bottom = []) => el("div", { class: `garage-${area}` }, [el("div", {}, top), el("div", {}, bottom)]);
+  return [
+    column("controls", rest.filter((x) => !front.includes(x) && !rear.includes(x)).map(box)),
+    column("left", one("LeftFront"), one("LeftRear")), car, column("right", one("RightFront"), one("RightRear")),
+    column("ends", front.map(box), rear.map(box)),
+  ];
 }
 
 document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value).then(renderSetupNow));
@@ -4237,14 +4400,50 @@ function renderAdvice() {
   ] : [d ? sfText(`sa.${d.state}`, { n: d.laps, min: d.min_laps }) : advice.error === "old" ? t("sf.old") : advice.error || t("sa.loading")];
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
+  saField("tips").replaceChildren(...(ok || d?.tips?.length ? [saTips(d)] : []));
   saField("content").replaceChildren(...(ok ? [
-    el("div", {}, [saTips(d), saFindings(d), d.compare && saCompare(d)].filter(Boolean)),
-    el("div", {}, [saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : []));
+    saSheet(d),
+    el("div", { class: "sa-more" }, [saFindings(d), d.compare && saCompare(d), saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : d?.values || d?.tips?.length ? [saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {
-  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children]);
+  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children.filter(Boolean)]);
+}
+
+/** Wo der Wert in der Garage steht. */
+function saPlace(parts) {
+  const { group, name } = setupName(parts[0].key);
+  return el("p", { text: sfText("sa.place", { place: [setupLabel(setupPage(parts[0].key)), group, name].filter(Boolean).join(" · ") }) + (parts.length > 1 ? ` ${t("sa.bothSides")}` : "") });
+}
+
+/** Das in iRacing geladene Setup, wenn es zu dieser Auswertung gehört: selbes Auto, selbe Strecke und kein älteres Setup gewählt. */
+function saLoaded(d) {
+  const { now } = setupUI;
+  const same = now && now.car === d.car && now.track === d.track && (now.track_config || "") === (d.track_config || "");
+  return same && d.setup === d.setups[0]?.id ? now.setup : null;
+}
+
+/** Das Setup-Blatt mit den Vorschlägen: live aus iRacing, sonst so, wie es gefahren wurde. */
+function saSheet(d) {
+  const loaded = saLoaded(d);
+  const values = loaded?.values ?? d.values;
+  if (!values) return null;  // ältere App läuft noch
+  const tips = d.tips ?? [];
+  const card = saCard(`${loaded ? "sa.sheetNow" : "sa.sheetDriven"}${tips.length ? "" : "Only"}`, [
+    tips.length && el("p", { text: t(!loaded ? "sa.planDriven" : tips.some((x) => tipState(x, values) === "done") ? "sa.planDone" : "sa.planOpen") }),
+    setupValues("advice", values, loaded?.base ?? {}, planMarks(values, tips)),
+  ]);
+  card.id = "sa-sheet";
+  return card;
+}
+
+/** Steht der Vorschlag schon so in iRacing? Nur für das Auto und die Strecke, die gerade geladen sind. */
+function saLive(d, tip) {
+  const now = saLoaded(d);
+  if (!now) return null;
+  const state = tipState(tip, now.values);
+  return state === "open" ? null : el("p", {}, [el("span", { class: `plan-${state}`, text: t(`sa.live.${state}`) })]);
 }
 
 function saTips(d) {
@@ -4252,11 +4451,14 @@ function saTips(d) {
   return saCard("sa.tips", [
     el("ol", { class: "sa-list" }, d.tips.map((tip) => el("li", { "data-lever": tip.lever + tip.way }, [
       el("b", { text: t(`sa.do.${tip.lever}${tip.way}`) }),
-      tip.value && el("span", { class: "muted", text: ` ${sfText("sa.now", { v: tip.value })}` }),
+      tip.value && el("span", { class: "muted", text: ` ${tip.parts?.[0]?.to != null ? `${tip.parts[0].from} → ${tip.parts[0].to}` : sfText("sa.now", { v: tip.value })}` }),
+      tip.parts?.length && saPlace(tip.parts),
+      saLive(d, tip),
       el("p", { text: sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
       el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
     ].filter(Boolean)))),
     el("p", { class: "muted", text: t("sa.oneStep") }),
+    d.state === "few" && el("p", { class: "muted", text: t("sa.before") }),
   ]);
 }
 

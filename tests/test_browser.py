@@ -141,6 +141,27 @@ def test_setup_folder_syncs_from_the_page(opened, tmp_path):
     assert errors == []
 
 
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_setup_folder_can_be_picked(opened, tmp_path, monkeypatch, lang):
+    asked, answers = [], [str(tmp_path / "drive"), None]
+    monkeypatch.setattr("myraceengineer.folderpick.available", lambda: True)
+    monkeypatch.setattr("myraceengineer.folderpick._show", lambda title, start: asked.append((title, start)) or answers.pop(0))
+    page, errors = opened({"display": {"lang": lang}, "setups": {"iracing": str(tmp_path)}}, "#settings/setups")
+    second, own = page.locator('[data-pick="folder"]'), page.locator('[data-pick="iracing"]')
+    second.wait_for()
+    second.click()
+    page.wait_for_function("document.querySelector('[name=\"setups.folder\"]').value !== ''")
+    own.click()
+    page.wait_for_function("!document.querySelector('[data-pick=\"iracing\"]').disabled")
+    assert page.input_value('[name="setups.folder"]') == str(tmp_path / "drive")
+    assert page.input_value('[name="setups.iracing"]') == str(tmp_path)  # abgebrochen: bleibt, wie es war
+    assert asked[0] == ("Zweiten Ordner auswählen" if lang == "de" else "Choose the second folder", "") and asked[1][1] == str(tmp_path)
+    assert height(page) <= SCREEN["height"]
+    if shots := os.environ.get("MRE_SHOTS"):
+        page.screenshot(path=f"{shots}/ordnerwahl-{lang}.png")
+    assert errors == []
+
+
 def test_setup_files_can_be_filtered_and_sorted(opened, tmp_path):
     own = tmp_path / "setups"
     names = ["lamborghinievogt3/sebring/26s1/GO 26S1 IMSA LamboGT3 Sebring S R.sto", "lamborghinievogt3/cda/Monza/CDA 26S3 BASE LAMGT3 MDF Q01.sto",
@@ -201,13 +222,89 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     session(tmp_path / "sessions", "20260102_100000_a", [{"extra": 0.5}] * 4 + [{"extra": 0.5, "spin": 90}], changed)
     page, errors = opened({"display": {"lang": "de"}}, "#setup/assistant")
     page.wait_for_selector("#sa-content .card", timeout=10_000)
-    text = page.inner_text("#sa-content")
-    assert all(x in text for x in ("Stabilisator vorne weicher", "jetzt 3", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
+    text = page.inner_text("#setup-panel-assistant")
+    assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
+    assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
+    for width, beside in ((1000, False), (1366, True), (1920, True)):  # Auswahl und Vorschläge links neben dem Setup, nur schmal darüber und darunter
+        page.set_viewport_size({"width": width, "height": 900})
+        sheet, tips = page.locator("#sa-sheet").bounding_box(), page.locator("#sa-tips").bounding_box()
+        picks = [page.locator(f"#sa-{name}").bounding_box() for name in ("combo", "setup", "against")]
+        if beside:
+            assert tips["x"] + tips["width"] <= sheet["x"] and picks[0]["x"] == picks[1]["x"] == picks[2]["x"] and picks[0]["y"] < picks[1]["y"] < picks[2]["y"]
+            assert sheet["y"] < picks[0]["y"]  # das Setup beginnt ganz oben
+        else:
+            assert picks[2]["y"] < sheet["y"] < tips["y"]
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
     assert page.evaluate("location.hash") == "#setup" and errors == []
+
+
+def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
+    from test_setup_advice import SETUP, session
+
+    both = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm", "Chassis.RightFront.RideHeight": "50.0 mm",
+            "Chassis.LeftFront.SpringRate": "160 N/mm", "Chassis.RightFront.SpringRate": "160 N/mm"}
+    for key in ("Chassis.Rear.ArbBlades", "Chassis.InCarAdjustments.BrakePressureBias"):  # damit auch die Federn vorgeschlagen werden
+        del both[key]
+    session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5, both)
+    page, errors = opened({"display": {"lang": "de"}}, "#setup")
+    values = dict(both)
+    page.route("**/api/setups/current*", lambda route: route.fulfill(json={
+        "setup": {"name": "a.sto", "fixed": False, "modified": False, "driven": True, "values": values, "base": both, "changed_at": None},
+        "car": "GT3", "track": "Teststrecke", "track_config": None, "session": "20260101_100000_a"}))
+    front, rear = page.locator("#setup-now-values .garage-row:has-text('Vorschlag: 3')"), page.locator("#setup-now-values .garage-row.plan-open")
+    front.wait_for(timeout=10_000)
+    assert "plan-open" in front.get_attribute("class") and rear.count() >= 2 and "orange" in page.inner_text("#setup-now-plan").lower()
+
+    def change(key, value, css):
+        values[key] = value
+        page.wait_for_selector(f"#setup-now-values .garage-row.{css}", timeout=5000)
+        return page.inner_text(f"#setup-now-values .garage-row.{css}")
+
+    arb = "Chassis.FrontBrakesLights.ArbBlades"
+    assert "3 ✓ wie vorgeschlagen, vorher 4" in " ".join(change(arb, "3", "plan-done").split()) and "Grün" in page.inner_text("#setup-now-plan")
+    tab = page.locator("#setup-now-values .garage-tab")
+    assert tab.count() == 2 and page.locator("#setup-now-values .garage-dot").count() == 1
+    place = """() => {
+        const sheet = document.querySelector('#setup-now-values .garage:not([hidden])'), edge = (x) => x.getBoundingClientRect();
+        const car = edge(sheet.querySelector('.garage-car')), values = [...sheet.querySelectorAll('.garage-row')].map(edge);
+        const free = values.every((v) => v.right <= edge(sheet).right && (v.right <= car.left || v.left >= car.right || v.top >= car.bottom));
+        return {free: free && document.documentElement.scrollWidth <= innerWidth, car: [car.x, car.y, car.width, car.height], bottom: edge(sheet).bottom};
+    }"""
+    for width, high in ((1000, 800), (1366, 768), (1920, 1080), (2560, 1440)):
+        page.set_viewport_size({"width": width, "height": high})
+        cars = []
+        for name in ("TiresAero", "Chassis"):
+            page.locator(f'#setup-now-values [data-garage="{name}"]').click()
+            now = page.evaluate(place)
+            assert now["free"] and (width < 1366 or now["bottom"] <= high), (width, name, now)  # nichts überdeckt das Auto, alles ohne Rollen
+            cars.append([*now["car"], now["bottom"]])
+        assert cars[0] == cars[1], width  # das Auto bleibt auf jedem Reiter gleich
+    page.set_viewport_size(SCREEN)
+    shown = page.locator("#setup-now-values .garage:not([hidden])")
+    assert shown.locator(".garage-tyre").count() == 4 and shown.locator(".garage-tyre.plan-open").count() >= 2
+    x = {k: shown.locator(f'[data-section="{k}"]').bounding_box() for k in ("LeftFront", "RightFront", "LeftRear")}
+    assert x["LeftFront"]["x"] < x["RightFront"]["x"] and x["LeftFront"]["y"] < x["LeftRear"]["y"]
+    assert shown.locator('[data-section="LeftFront"] h4').inner_text().lower() == "vorne links"
+    page.locator('#setup-now-values [data-garage="TiresAero"]').click()
+    assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 0
+    values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen
+    page.wait_for_selector("#setup-now-values .changed:visible", timeout=5000)
+    page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
+    assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 1
+    page.click("#setup-tab-assistant")
+    page.wait_for_selector("#sa-content .garage-row.plan-done", timeout=10_000)
+    assert "Geladenes Setup" in page.inner_text("#sa-sheet") and "wie vorgeschlagen, vorher 4" in page.inner_text("#sa-sheet .garage-row.plan-done")
+    text = page.inner_text("#setup-panel-assistant")
+    assert "4 → 3" in text and "In der Garage:" in text and "In iRacing so eingestellt" in text and "sa." not in text
+    values[arb] = "4"
+    page.wait_for_selector("#sa-sheet .garage-row.plan-open:has-text('Vorschlag: 3')", timeout=5000)  # auch zurück geht es live
+    page.click("#setup-tab-driven")
+    assert "weiter als vorgeschlagen (3)" in change(arb, "2", "plan-more")
+    assert "andere Richtung" in change(arb, "5", "plan-wrong")
+    assert page.locator("#setup-now-values .plan-done").count() == 0 and errors == []
 
 
 @pytest.mark.parametrize("view", ["live", "analysis", "setup"])
