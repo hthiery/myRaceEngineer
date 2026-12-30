@@ -2116,6 +2116,7 @@ function fillSettings() {
   loadTeams(st);
   fillFriends(st.friends);
   fillAsetek(st.asetek);
+  fillSetupSync(st.setups);
   viewTeam(viewed);
   for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
   field("app.developer").checked = !!st.app.developer;
@@ -2884,6 +2885,7 @@ function collectSettings() {
   if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
+  if (settingsUI.data.settings.setups) payload.setups = { enabled: field("setups.enabled").checked, folder: field("setups.folder").value.trim(), iracing: field("setups.iracing").value.trim(), ...setupFilter() };
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   if (settingsUI.data.settings.teams) {
     payload.friends.teams = teams.map((x) => x.name);
@@ -3138,12 +3140,61 @@ function collectAsetek() {
     cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
       .filter(([car, preset]) => car && preset)) };
 }
+/** Abgleich des Setup-Ordners */
+function fillSetupSync(s) {
+  for (const input of document.querySelectorAll("#set-panel-setups :is(input, button.btn)")) input.disabled = !s;  // ältere App läuft noch
+  field("setups.enabled").checked = !!s?.enabled;
+  field("setups.folder").value = s?.folder ?? "";
+  field("setups.iracing").value = s?.iracing ?? "";
+  for (const key of ["only", "skip"]) document.getElementById(`ss-${key}`).value = (s?.[key] ?? []).join("; ");
+  if (s) previewSetups();
+  loadSetupSync();
+}
+const setupFilter = () => Object.fromEntries(["only", "skip"].map((key) => [key, document.getElementById(`ss-${key}`).value.split(";").map((x) => x.trim()).filter(Boolean)]));
+let previewTimer, previewAsked = 0;
+/** Auf wie viele Setups der Filter passt, auch schon vor dem Speichern. */
+async function previewSetups() {
+  const asked = ++previewAsked, p = await sendJSON("/api/setup-sync/preview", "POST", setupFilter()).catch(() => null);
+  if (asked !== previewAsked) return;  // inzwischen weitergetippt
+  setText("ss-preview", p?.total ? [t("ss.preview").replace("{n}", p.count).replace("{all}", p.total), p.count && p.count < p.total ? `${t("ss.examples")} ${p.examples.join(", ")}` : ""].filter(Boolean).join(" ") : "");
+  setClass("ss-preview", p?.total && !p.count ? "small error-text" : "small");
+}
+for (const id of ["ss-only", "ss-skip"]) document.getElementById(id).addEventListener("input", () => { clearTimeout(previewTimer); previewTimer = setTimeout(previewSetups, 400); });
+async function loadSetupSync() {
+  renderSetupSync(await getJSON("/api/setup-sync").catch(() => null));
+}
+function renderSetupSync(s) {
+  const failed = s?.state === "ok" && s.failed_count ? `${t("ss.failed").replace("{n}", s.failed_count)} ${s.failed.map((f) => `${f.name} (${f.error})`).join(", ")}` : "";
+  const text = !s ? t("dc.restart") : s.progress && s.state !== "off" ? t("ss.busy").replace("{i}", s.progress[0]).replace("{n}", s.progress[1])
+    : [t(`ss.${s.state}`).replace("{n}", s.count).replace("{all}", s.total).replace("{t}", () => (s.last ? new Date(s.last * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" }) : "–")), s.error, failed].filter(Boolean).join(" ");
+  const level = !s || s.state === "off" ? "off" : failed || ["missing", "empty", "nested", "no_iracing", "error"].includes(s.state) ? "bad" : s.state === "unset" ? "wait" : "ok";
+  markIntegration("setups", level, text);
+  document.getElementById("ss-status").className = `notice ${level === "bad" ? "notice-error" : s?.state === "ok" ? "notice-ok" : ""}`;
+  setText("ss-status", text);
+  field("setups.iracing").placeholder = s?.found ?? "";
+  document.getElementById("ss-refill").hidden = s?.state !== "empty";
+  const news = s && s.state !== "off" ? s.news : [], list = document.getElementById("ss-news"), key = JSON.stringify([news, getLang()]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...news.map((n) => el("li", { text: `${new Date(n.time * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" })} · ${n.folder ? `${n.folder}/` : ""}${n.name} ${t(n.to === "own" ? "ss.toOwn" : "ss.toShared")}${n.conflict ? ` ${t("ss.conflict")}` : ""}` })));
+}
+document.getElementById("ss-now").addEventListener("click", async () => {
+  if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
+  await sendJSON("/api/setup-sync", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
+  loadSetupSync();
+});
+document.getElementById("ss-refill").addEventListener("click", async () => {
+  await sendJSON("/api/setup-sync", "POST", { refill: true }).catch((err) => setMessage(String(err.message || err), true));
+  loadSetupSync();
+});
+setInterval(() => { if (panelShown("set-panel-setups")) loadSetupSync(); }, 1500);
+
 const liveShown = () => !document.hidden && document.getElementById("view-live").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIracing(); }, 2000);
 
 /** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
 function markIntegration(name, level, text) {
-  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", team: t("tl.title") }[name];
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", setups: t("ss.title"), team: t("tl.title") }[name];
   link.dataset.level = level;
   link.title = `${title}: ${text}`;
   link.setAttribute("aria-label", link.title);
@@ -3164,11 +3215,13 @@ function markIntegrations() {
   markG61();
   markDiscord();
   loadAsetek();
+  loadSetupSync();
   loadTeamLink();
 }
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadTeamLink(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
+setInterval(() => { if (!document.hidden && !appDown) loadSetupSync(); }, 10000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
 
 /** Ohne die Prüfung gibt es nichts anzusagen. */

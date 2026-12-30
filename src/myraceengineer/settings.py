@@ -30,6 +30,8 @@ MAX_NICKNAME = 30
 MAX_TEAMS = 20
 MAX_TEAM_NAME = 40
 MAX_STINTS = 40
+MAX_PATH = 500  # Zeichen
+MAX_PATTERNS = 50
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team")
 MODES = ("auto", "training", "qualifying", "race", "coaching")
@@ -235,6 +237,14 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
     "presets": dict.fromkeys(asetek.KINDS, ""),  # Fahrzeugart -> Name des Presets in RaceHub
     "cars": {},  # Autoname -> Preset, geht vor
     "loaded": "",  # zuletzt vom Fahrer als geladen bestätigt
+}
+
+DEFAULTS["setups"] = {  # Setup-Ordner mit einem zweiten Ordner gleich halten, siehe setupsync.py
+    "enabled": False,
+    "folder": "",  # etwa ein Ordner aus Google Drive oder von einem NAS; eingebunden wird er außerhalb der App
+    "iracing": "",  # Setup-Ordner von iRacing; leer = der übliche unter "Dokumente"
+    "only": [],  # nur Setups, auf die eines dieser Muster passt, z. B. "bmwm4gt3" oder "*spa*"; leer = alle
+    "skip": [],  # diese nicht, geht vor
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
@@ -532,6 +542,27 @@ def _check_listen(x: dict) -> None:
                 raise SettingsError(f"listen.phrases: höchstens {MAX_PHRASES} Wendungen mit bis zu 60 Zeichen")
 
 
+def setup_patterns(values: object) -> list[str]:
+    """Muster für Setups bereinigen."""
+    if not isinstance(values, list) or len(values) > MAX_PATTERNS or not all(isinstance(v, str) and len(v) <= MAX_PATH and v.isprintable() for v in values):
+        raise SettingsError(f"Setup-Filter: höchstens {MAX_PATTERNS} Muster")
+    return list(dict.fromkeys(p for v in values if (p := v.replace("\\", "/").strip(" /"))))
+
+
+def _check_setups(s: dict) -> None:
+    _bools(s, "setups", ("enabled",))
+    for key in ("folder", "iracing"):
+        if not isinstance(s[key], str):
+            raise SettingsError(f"setups.{key}: Text erwartet")
+        s[key] = s[key].strip(" ").strip('"').strip(" ")  # der Explorer kopiert Pfade mit Anführungszeichen
+        if len(s[key]) > MAX_PATH or not s[key].isprintable():
+            raise SettingsError(f"setups.{key}: ungültiger Pfad")
+        if s[key] and not Path(s[key]).is_absolute():
+            raise SettingsError("Setup-Ordner: bitte den vollständigen Pfad angeben, z. B. G:\\Meine Ablage\\Setups")
+    for key in ("only", "skip"):
+        s[key] = setup_patterns(s[key])
+
+
 def _check_discord(d: dict) -> None:
     _bools(d, "discord", ("enabled", "display"))
     if not isinstance(d["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", d["client_id"]):
@@ -637,6 +668,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "teams": _check_teams,
     "asetek": _check_asetek,
     "listen": _check_listen,
+    "setups": _check_setups,
     "discord": _check_discord,
     "team": _check_team,
     "engineer": _check_engineer,

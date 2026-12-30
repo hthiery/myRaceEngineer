@@ -38,6 +38,7 @@
       <a class="icon-btn" href="#settings/garage61" data-integration="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg></a>
       <a class="icon-btn" href="#settings/discord" data-integration="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg></a>
       <a class="icon-btn" href="#settings/asetek" data-integration="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg></a>
+      <a class="icon-btn" href="#settings/setups" data-integration="setups"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-folder"></use></svg></a>
       <a class="icon-btn" href="#settings/connection" data-integration="team"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg></a>
     </div>
     <div class="tools">
@@ -1199,6 +1200,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-integration-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg><span>Garage61</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-integration-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-integration-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span>Asetek</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-setups" aria-controls="set-panel-setups" data-integration-tab="setups"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-folder"></use></svg><span data-i18n="ss.title"></span></button>
           </div>
           <fieldset class="card" role="tabpanel" id="set-panel-iracing" aria-labelledby="set-tab-iracing" data-integration-panel="iracing">
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
@@ -1284,6 +1286,38 @@
             <datalist id="as-car-names"></datalist>
             <div class="notice" role="status" data-as-status></div>
             <label class="as-loaded" data-as-loaded hidden><span data-i18n="as.loaded"></span> <select data-as-select></select></label>
+          </fieldset>
+          <fieldset class="card" role="tabpanel" id="set-panel-setups" aria-labelledby="set-tab-setups" data-integration-panel="setups">
+            <legend><h2 data-i18n="ss.title"></h2><span class="tip"><button type="button" aria-labelledby="tip-setups"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-setups"><span data-i18n="ss.intro"></span> <span data-i18n="ss.safe"></span></span></span></legend>
+            <div class="field-group">
+              <label class="check"><input type="checkbox" name="setups.enabled"> <span data-i18n="ss.enabled"></span></label>
+            </div>
+            <div class="form-grid">
+              <label><span data-i18n="ss.folder"></span>
+                <input type="text" name="setups.folder" maxlength="500" autocomplete="off" spellcheck="false" data-i18n-placeholder="ss.example" aria-describedby="ss-help">
+              </label>
+              <label><span data-i18n="ss.iracing"></span>
+                <input type="text" name="setups.iracing" maxlength="500" autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <p class="muted small" id="ss-help" data-i18n="ss.help"></p>
+            <div class="form-grid">
+              <label><span data-i18n="ss.only"></span>
+                <input type="text" id="ss-only" autocomplete="off" spellcheck="false" data-i18n-placeholder="ss.onlyExample" aria-describedby="ss-filter ss-preview">
+              </label>
+              <label><span data-i18n="ss.skip"></span>
+                <input type="text" id="ss-skip" autocomplete="off" spellcheck="false" data-i18n-placeholder="ss.skipExample" aria-describedby="ss-filter ss-preview">
+              </label>
+            </div>
+            <p class="muted small" id="ss-filter" data-i18n="ss.filter"></p>
+            <p class="small" id="ss-preview" role="status"></p>
+            <p class="muted small" data-i18n="ss.shares"></p>
+            <div class="field-group">
+              <button type="button" id="ss-now" class="btn" data-i18n="ss.now"></button>
+              <button type="button" id="ss-refill" class="btn btn-quiet" data-i18n="ss.refill" hidden></button>
+            </div>
+            <div id="ss-status" class="notice" role="status"></div>
+            <ul id="ss-news" class="small"></ul>
           </fieldset>
         </fieldset>
 

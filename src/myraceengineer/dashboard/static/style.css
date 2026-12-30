@@ -910,6 +910,9 @@ main:has(:is(#view-live, #view-settings):not([hidden])) { max-width: none; }
 .as-cars { display: grid; justify-items: start; gap: 8px; }
 #as-cars { display: grid; gap: 6px; width: 100%; max-width: 640px; max-height: max(110px, calc(100vh - 620px)); overflow-y: auto; }
 #as-cars:empty { display: none; }
+#set-panel-setups .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+#ss-news { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; overflow-wrap: anywhere; }
+#ss-news:empty { display: none; }
 .as-car { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 28px; gap: 8px; align-items: center; }
 .live-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 28px; min-width: 0; }  /* Discord und Team in einer Zeile */
 .live-links:not(:has(> :not([hidden]))) { display: none; }

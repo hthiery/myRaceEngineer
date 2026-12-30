@@ -34,6 +34,9 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
+  POST /api/setup-sync                            Jetzt abgleichen; {"refill": true} füllt einen leeren Ordner wieder
+  POST /api/setup-sync/preview                    Auf welche Setups passt der Filter {"only": [Muster], "skip": [Muster]}? Kopiert nichts
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
@@ -72,7 +75,7 @@ from myraceengineer.listening import Listener
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
-from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, setup_patterns, validate
 from myraceengineer.setups import compare_setups, newest_session, overview
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
@@ -443,6 +446,30 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     srv.discord.reconnect()
     return {"ok": True}
+
+
+@route("GET", "setup-sync")
+def _setup_sync(srv: DashboardServer, req: Request) -> object:
+    if srv.setup_sync is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    return srv.setup_sync.status()
+
+
+@route("POST", "setup-sync")
+def _setup_sync_now(srv: DashboardServer, req: Request) -> object:
+    refill = req.get("refill", False)
+    if not isinstance(refill, bool):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "refill muss true oder false sein")
+    if srv.setup_sync is not None:
+        srv.setup_sync.sync_now(refill)
+    return _setup_sync(srv, req)
+
+
+@route("POST", "setup-sync/preview")
+def _setup_sync_preview(srv: DashboardServer, req: Request) -> object:
+    if srv.setup_sync is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    return srv.setup_sync.preview(setup_patterns(req.get("only", [])), setup_patterns(req.get("skip", [])))
 
 
 @route("GET", "team")
