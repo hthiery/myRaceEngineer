@@ -14,6 +14,7 @@ import sys
 import wave
 from dataclasses import dataclass
 
+from myraceengineer.voice.cornerspeech import sounds
 from myraceengineer.voice.cue import play_wav
 
 THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
@@ -68,6 +69,8 @@ _SPOKEN_DE = [
 
 
 def spoken(text: str, lang: str) -> str:
+    if corner := sounds(text, lang):
+        return corner
     text = text.replace(",\u00a0", " ")  # Name am Satzende (engineer.address): mit Komma entstünde eine Pause davor
     if lang == "de":
         for pattern, replacement in _SPOKEN_DE:
