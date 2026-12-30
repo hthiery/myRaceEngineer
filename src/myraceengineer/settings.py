@@ -121,6 +121,9 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "developer": False,  # Entwickler-Seite auf eigenem Port, nur auf diesem Rechner (devtools.py)
     "update_check": True,  # auf GitHub nach einer neueren Version sehen (updates.py)
     "update_voice": True,  # und sie einmal je Start ansagen, nie während einer Session
+    "storage_gb": 5,  # GB, ab dieser Menge an Aufzeichnungen Bescheid geben, siehe housekeeping.py; 0 = nie
+    "storage_notice": True,  # Hinweis auf der Live-Seite und in der Titelleiste
+    "storage_cleanup": False,  # dann beim Start die ältesten Sessions löschen
 }
 
 DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
@@ -400,7 +403,8 @@ def _check_callouts(c: dict) -> None:
 
 
 def _check_app(a: dict) -> None:
-    _bools(a, "app", DEFAULTS["app"])
+    _bools(a, "app", _switches("app"))
+    a["storage_gb"] = _int(a["storage_gb"], "app.storage_gb", 0, 1000)
 
 
 def _check_display(d: dict) -> None:

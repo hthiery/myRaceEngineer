@@ -91,6 +91,33 @@ def test_update_on_click(opened, monkeypatch):
     assert not button.is_disabled() and height(page) <= SCREEN["height"] and not errors
 
 
+def test_storage_note_and_tidy(opened, tmp_path, monkeypatch):
+    """Hinweis auf der Live-Seite, abschaltbar; gelöscht wird erst nach der Nachfrage."""
+    from test_housekeeping import session
+
+    OLD, MID = "20260101_100000_spa", "20260110_100000_spa"
+
+    monkeypatch.setattr("myraceengineer.housekeeping.GB", 1000)
+    for name in (OLD, MID):
+        session(tmp_path / "sessions", name)
+    monkeypatch.setattr("myraceengineer.housekeeping.KEEP_DAYS", 0)
+    page, errors = opened({"display": {"lang": "de"}, "app": {"storage_gb": 1}})
+    page.wait_for_selector("#live-storage", timeout=10_000)
+    assert "Warngrenze ist 1 GB" in page.inner_text("#live-storage") and height(page) <= SCREEN["height"]
+    page.click("#live-storage")
+    page.click("#store-tidy")
+    assert "2026" in page.inner_text("#confirm-box") and "rückgängig" in page.inner_text("#confirm-box")
+    page.click("#confirm-cancel")
+    assert (tmp_path / "sessions" / OLD).is_dir()
+    page.uncheck("[name='app.storage_notice']")
+    page.click("#settings-form [type=submit]")
+    page.wait_for_selector("#app-storage", state="hidden", timeout=5000)
+    page.click("#store-tidy")
+    page.click("#confirm-ok")
+    page.wait_for_function("document.getElementById('store-removed').textContent.includes('2')", timeout=5000)
+    assert not (tmp_path / "sessions" / OLD).exists() and height(page) <= SCREEN["height"] and errors == []
+
+
 def height(page):
     return page.evaluate("document.documentElement.scrollHeight")
 

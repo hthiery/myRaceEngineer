@@ -35,6 +35,7 @@ API:
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   POST /api/update/install                        Neue Version laden, installieren und neu starten (nur mit dem Windows-Installer)
+  GET  /api/storage                               Datenmenge der Aufzeichnungen. POST {} löscht die ältesten Sessions bis zur eingestellten Grenze
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
   GET  /api/setup-files                           Alle Setup-Dateien von iRacing mit Anbieter, Auto, Strecke, Saison und doppelten
   GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
@@ -465,6 +466,21 @@ def _update_install(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.CONFLICT, "Hier gibt es nichts, was sich auf Klick installieren lässt")
     srv.update_install.start(setup)
     return _with_install(srv, found)
+
+
+@route("GET", "storage")
+def _storage(srv: DashboardServer, req: Request) -> object:
+    if srv.housekeeping is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    return srv.housekeeping.status()
+
+
+@route("POST", "storage")
+def _storage_tidy(srv: DashboardServer, req: Request) -> object:
+    if srv.housekeeping is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    srv.housekeeping.tidy()
+    return srv.housekeeping.status()
 
 
 @route("GET", "discord")

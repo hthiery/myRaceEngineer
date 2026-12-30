@@ -57,6 +57,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Analyse und Setup**
 - Aufzeichnung jeder Runde (60 Messungen pro Sekunde) als CSV, dazu eine `session.json`
+- Prüfung der Datenmenge beim Start: abschaltbarer Hinweis ab einer einstellbaren Größe, auf Wunsch werden die ältesten Sessions gelöscht (nie die letzten 30 Tage oder die Bestzeiten)
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
 - Setup-Seite: geladenes Setup live, aufgebaut wie in der Garage von iRacing, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
@@ -208,6 +209,7 @@ src/myraceengineer/
     teamlink.py             Renndaten und Stintplan im Team teilen (MQTT)
     avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
+    housekeeping.py         Datenmenge beim Start prüfen, alte Sessions auf Wunsch löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)
   Telemetrie

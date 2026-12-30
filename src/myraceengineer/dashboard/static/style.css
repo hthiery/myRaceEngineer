@@ -417,6 +417,8 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 [data-ir-status]:empty { display: none; }
 /* Neue Version: nur auf der Warteseite und vor dem Einsteigen, beim Fahren reicht das Schild in der Titelleiste */
 .live-update { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--me); background: var(--surface-1); color: var(--text-primary); text-decoration: none; }
+#live-notes { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#live-notes:not(:has(> :not([hidden]))) { display: none; }
 .live-update .icon { align-self: center; }
 .live-update b { color: var(--series-1); }
 .live-update:hover { background: var(--soft); }
@@ -433,16 +435,16 @@ body:has(#view-live:not([hidden]) #live-waiting:not([hidden])) {
   & #wait-clock { grid-row: 2; align-self: center; }
   & #live-links { grid-row: 3; align-self: start; justify-self: center; max-width: 100%; }  /* unter der Uhr */
   & #live-waiting { grid-row: 3; align-self: end; }
-  & #live-update { grid-area: 1 / 1; align-self: end; justify-self: center; }  /* über der Uhr, verschiebt sie nicht */
+  & #live-notes { grid-area: 1 / 1; align-self: end; justify-self: center; }  /* über der Uhr, verschiebt sie nicht */
   /* mit Karte und auf dem Handy: die Uhr steht in der Mitte des freien Platzes, sonst würde die Seite zu lang */
-  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; & #live-links { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
-  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } & #live-links { grid-row: 2; align-self: end; } & #live-update { grid-row: 2; align-self: start; } }
+  & #view-live:has(#live-waiting > :not([hidden])) { grid-template-rows: auto 1fr auto; & #live-links { grid-row: 2; align-self: end; } & #live-notes { grid-row: 2; align-self: start; } }
+  @media (max-width: 700px) { & #view-live { grid-template-rows: auto 1fr auto; } & #live-links { grid-row: 2; align-self: end; } & #live-notes { grid-row: 2; align-self: start; } }
   @media (min-width: 1100px) and (min-height: 560px) {
     &.is-flipped #live-stage { grid-row: 3; align-self: end; }
     &.is-flipped #live-waiting { grid-row: 1; align-self: start; }
     &.is-flipped #live-links { grid-row: 1; align-self: end; }
-    &.is-flipped #live-update { grid-row: 3; align-self: start; }
-    &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-update { grid-row: 2; align-self: end; }
+    &.is-flipped #live-notes { grid-row: 3; align-self: start; }
+    &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-notes { grid-row: 2; align-self: end; }
     &.is-flipped #view-live:has(#live-waiting > :not([hidden])) #live-links { grid-row: 2; align-self: start; }
   }
 }
@@ -472,7 +474,7 @@ body:has(#start-session:not([hidden])) .stage-bar li { padding-block: 6px; font-
 body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
   display: flex; flex-direction: column; gap: 12px;
   & #live-stage, & #live-waiting, & #live-links { align-self: stretch !important; }
-  & #live-update { flex: none; align-self: center !important; }
+  & #live-notes { flex: none; align-self: center !important; }
 }
 @media (min-width: 1100px) and (min-height: 560px) {
   body:has(#view-live:not([hidden]) #start-session:not([hidden])) {
