@@ -239,9 +239,10 @@ class SetupAdvisor:
     def _combo(self, session_id: str | None) -> list[dict]:
         """Alle Sessions mit demselben Auto auf derselben Strecke, neueste zuerst."""
         metas = [{**read_session(self._store.base_dir / s["id"]), "id": s["id"]} for s in self._store.list_sessions()]
-        metas = [m for m in metas if m.get("setups") and m.get("laps")]
-        wanted = next((m for m in metas if m["id"] == session_id), None) if session_id else next(iter(metas), None)
-        return [m for m in metas if _same_combo(m, wanted)] if wanted else []
+        driven = [m for m in metas if m.get("setups") and m.get("laps")]
+        # Die laufende Session hat anfangs noch keine Runde, Auto und Strecke stehen aber schon fest
+        wanted = next((m for m in metas if m["id"] == session_id), None) if session_id else next(iter(driven), None)
+        return [m for m in driven if _same_combo(m, wanted)] if wanted else []
 
     def _groups(self, metas: list[dict]) -> dict[str, dict]:
         """Runden je Setup, die neuesten zuletzt; die Setups selbst in der Reihenfolge der letzten Benutzung."""

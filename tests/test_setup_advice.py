@@ -161,6 +161,14 @@ def test_tips_name_the_value_to_change_and_stay_until_the_new_setup_has_laps(adv
     assert "tips" not in advisor.report(setup=report["setup"])  # ausdrücklich gewählt: nur, was es dazu gibt
 
 
+def test_a_session_without_laps_uses_the_earlier_ones(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    session(tmp_path, "20260102_100000_a", [])  # App gerade neu gestartet
+    report = advisor.report("20260102_100000_a")
+    assert report["state"] == "ok" and report["laps"] == 5 and report["tips"]
+    assert advisor.report("gibt es nicht")["state"] == "empty"
+
+
 def test_values_of_a_tip():
     values = {**SETUP, "Chassis.RightRear.RideHeight": "73.0 mm", "Chassis.Rear.ArbBlades": "0"}
     tip = lambda lever, way, value: with_values([{"lever": lever, "way": way, "value": value}], values)[0]["parts"]  # noqa: E731
