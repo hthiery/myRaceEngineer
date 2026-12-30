@@ -25,10 +25,12 @@ from myraceengineer.analysis import (
     detect_corners,
 )
 from myraceengineer.callouts.base import EVEN_THRESHOLD, PRIO_CORNER, PRIO_LAP, PRIO_SECTOR, Announcer
+from myraceengineer.cornernames import NamedCorner, next_corner
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.phrases import TEXT, speak_amount
 from myraceengineer.telemetry.models import TelemetrySample
 
+NAME_TTL_S = 3.0  # s: später wäre es schon die falsche Kurve
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 MIN_CORNER_LOSS = 0.1  # s
 MIN_APEX_DIFF = 2.0  # km/h
@@ -134,6 +136,7 @@ class CoachingCallouts(Announcer):
         self.brake_feedback = True
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
         self._prev_pct: float | None = None
+        self.named_corners: tuple[NamedCorner, ...] = ()
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
     # --- Ablauf: Messpunkt und Rundenende -----------------------------------------
@@ -338,6 +341,14 @@ class CoachingCallouts(Announcer):
         """Auf Knopfdruck, in jedem Modus: Tipp für die nächste Kurve, auch wenn sie nicht zu den schlimmsten gehört."""
         text = self._next_corner_text()
         self._say(text, PRIO_LAP, "corner", answer=True)
+        return text
+
+    def ask_corner_name(self) -> str:
+        """Auf Knopfdruck, in jedem Modus und ohne Vergleichsrunde: wie die nächste Kurve heißt."""
+        t, corner = self._t, next_corner(self.named_corners, self._prev_pct or 0.0)
+        text = (t["name_unknown_track"] if corner is None else corner.name or
+                (t["name_number"].format(n=corner.number) if corner.number else t["name_none"]))
+        self._say(text, PRIO_LAP, "corner", ttl=NAME_TTL_S, answer=True)
         return text
 
     def _next_corner_text(self) -> str:

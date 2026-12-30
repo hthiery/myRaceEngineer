@@ -852,6 +852,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           angesagten gehört. Von selbst kommen Tipps und das Ergebnis danach nur im Coaching. Den Knopf legst du unter Einstellungen → Eingaben mit „Knopf festlegen“ fest: am Lenkrad oder eine F-,
           Ziffernblock- oder Navigationstaste. iRacing bekommt den Knopf weiterhin mit. Es gehen die ersten 32 Knöpfe pro Gerät. In der
           Live-Ansicht gibt es dafür auch den Knopf „Tipp ansagen“.</p>
+        <p><b>Name der nächsten Kurve auf Knopfdruck:</b> Ein eigener Knopf sagt, wie die Kurve heißt, die als Nächstes anfängt, z. B. „Hatzenbach“. Das geht in jedem Modus, ab der ersten Runde und ohne Vergleichsrunde.
+          Hat die Kurve nur eine Nummer, hörst du „Kurve 3“. iRacing liefert keine Kurvennamen; sie stammen aus der freien Sammlung lovely-track-data von Lovely Sim Racing (CC BY-NC-SA 4.0), die 97 Streckenvarianten abdeckt.
+          Für andere sagt der Ingenieur, dass er keine Kurvennamen hat.</p>
         <p><b>Vordermann und Hintermann auf Knopfdruck:</b> Zwei weitere Knöpfe sagen in jedem Modus sofort an, wer in der Wertung vor
           bzw. hinter dir ist, mit Abstand; auch wenn die Ansage „Abstände“ abgewählt ist. Im Rennen zählt der Abstand auf der Strecke,
           sonst der Abstand der Bestzeiten. Ein Knopf gehört immer nur zu einer Ansage.</p>
@@ -903,6 +906,9 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p><b>Tip on demand:</b> In every mode you can ask for the tip for the next corner once there is a valid lap to compare with, even if the corner is not one of the announced
           ones. Only in coaching do tips, and the result afterwards, come on their own. Assign the button under Settings → Inputs with “Assign button”: on the wheel, or a function, numpad or navigation key.
           iRacing still receives the button. The first 32 buttons per device work. The live view also has a “Say the tip” button.</p>
+        <p><b>Name of the next corner on demand:</b> A button of its own says the name of the corner that starts next, e.g. “Hatzenbach”. It works in every mode, from the first lap and without a lap to compare with.
+          If the corner only has a number, you hear “Turn 3”. iRacing provides no corner names; they come from the free collection lovely-track-data by Lovely Sim Racing (CC BY-NC-SA 4.0), which covers 97 track layouts.
+          For others the engineer says that there are no corner names.</p>
         <p><b>Car ahead and behind on demand:</b> Two more buttons say right away, in every mode, who is ahead of or behind you in the
           standings and by how much, even if the “Gaps” callout is off. In a race this is the gap on track, otherwise the gap between
           best laps. A button always belongs to one callout only.</p>
@@ -1208,6 +1214,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
   setups.py         SetupLog, overview, compare_setups
   setupfiles.py     SetupFiles, describe
+  cornernames.py    Name der nächsten Kurve / name of the next corner
   tracks.py         offizielle Kurvennummern / official turn numbers
   watchers/         Beobachter / watchers: gaps, pit, flags, spotter, fuel, damage, …
   events.py         Ereignisse / events

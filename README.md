@@ -274,6 +274,7 @@ src/myraceengineer/
     folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
+    cornernames.py          Name der nächsten Kurve; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
     garage61.py             Anbindung an Garage61
@@ -286,4 +287,4 @@ src/myraceengineer/
 ## Lizenz
 
 © 2026 Heiko Thiery, [PolyForm Noncommercial License 1.0.0](LICENSE.md): Nutzen, Ändern und Weitergeben ist für nicht kommerzielle Zwecke erlaubt.
-Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über“ (`about.py`).
+Die Kurvennamen in `corner_names.json` sind bearbeitete Daten aus [lovely-track-data](https://github.com/Lovely-Sim-Racing/lovely-track-data) von Lovely Sim Racing und stehen unter CC BY-NC-SA 4.0. Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über“ (`about.py`).

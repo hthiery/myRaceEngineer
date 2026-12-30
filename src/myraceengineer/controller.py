@@ -220,7 +220,7 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "ahead", "behind" oder "quiet"."""
+        """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind" oder "quiet"."""
         return press(self.session, action)
 
     def on_spoken(self, text: str) -> tuple[Heard, str]:

@@ -9,6 +9,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 
+from myraceengineer.cornernames import SIMULATOR
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.damage import WARNINGS
 from myraceengineer.watchers.flags import FLAGS
@@ -506,6 +507,7 @@ class SimulatedSource:
             car="Simulator GT3",
             track_length_m=self.TRACK_LENGTH_M,
             session_type=self._session_type,
+            track_name=SIMULATOR,
         )
 
     def current_session_type(self) -> str:

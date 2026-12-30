@@ -194,7 +194,7 @@ def test_questions_and_buttons_work_without_a_demo(runtime, lang, questions, gon
     assert all(a["example"] and a["heard"]["kind"] == "sure" for a in answers)
     assert not {a["text"] for a in answers} & {phrases.TEXT[lang][key] for key in gone}, answers  # echte Werte
     wait_for(lambda: answers[0]["text"] in runtime.said)
-    assert all(runtime.dev.button(action)["text"] for action in ("corner", "ahead", "behind", "quiet"))
+    assert all(runtime.dev.button(action)["text"] for action in ("corner", "corner_name", "ahead", "behind", "quiet"))
     assert runtime.press_button("ahead") is None and runtime.current is None and not runtime.snapshot()["connected"]  # am Lenkrad und im Dashboard bleibt es still
 
 

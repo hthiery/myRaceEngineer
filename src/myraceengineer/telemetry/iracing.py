@@ -66,6 +66,7 @@ class IRacingSource:
             car_id=_to_int(car_id),
             track_id=_to_int(weekend.get("TrackID")),
             track_config=weekend.get("TrackConfigName") or None,
+            track_name=weekend.get("TrackName") or None,
             sector_starts=_sector_starts(self._ir["SplitTimeInfo"]),
         )
 
