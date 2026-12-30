@@ -30,7 +30,8 @@ from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.phrases import TEXT, speak_amount
 from myraceengineer.telemetry.models import TelemetrySample
 
-NAME_TTL_S = 3.0  # s: später wäre es schon die falsche Kurve
+NAME_LEAD_S = 3.0  # s vor dem Anfang der Kurve kommt ihr Name
+NAME_TTL_S = 2.0  # s: später wäre es schon die falsche Kurve
 # Schwellen: darunter wird nichts angesagt bzw. ein Detail weggelassen
 MIN_CORNER_LOSS = 0.1  # s
 MIN_APEX_DIFF = 2.0  # km/h
@@ -137,6 +138,8 @@ class CoachingCallouts(Announcer):
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
         self._prev_pct: float | None = None
         self.named_corners: tuple[NamedCorner, ...] = ()
+        self.naming = False  # Kurvennamen ansagen
+        self._named: NamedCorner | None = None  # zuletzt angesagt
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
     # --- Ablauf: Messpunkt und Rundenende -----------------------------------------
@@ -343,13 +346,23 @@ class CoachingCallouts(Announcer):
         self._say(text, PRIO_LAP, "corner", answer=True)
         return text
 
-    def ask_corner_name(self) -> str:
-        """Auf Knopfdruck, in jedem Modus und ohne Vergleichsrunde: wie die nächste Kurve heißt."""
-        t, corner = self._t, next_corner(self.named_corners, self._prev_pct or 0.0)
-        text = (t["name_unknown_track"] if corner is None else corner.name or
-                (t["name_number"].format(n=corner.number) if corner.number else t["name_none"]))
-        self._say(text, PRIO_LAP, "corner", ttl=NAME_TTL_S, answer=True)
+    def toggle_corner_names(self) -> str:
+        """Auf Knopfdruck, in jedem Modus und ohne Vergleichsrunde: vor jeder Kurve ihren Namen ansagen, an oder aus."""
+        self.naming, self._named = not self.naming and bool(self.named_corners), None
+        text = self._t["names_on" if self.naming else "names_off" if self.named_corners else "names_unknown"]
+        self._say(text, PRIO_LAP, "info", answer=True)
         return text
+
+    def _name_corner(self, s: TelemetrySample) -> None:
+        """Kurz vor der Kurve ihren Namen; hat jemand Wichtigeres zu sagen, entfällt er."""
+        corner = next_corner(self.named_corners, s.lap_dist_pct)
+        if not self.naming or corner is None or corner == self._named or not self.track_length_m:
+            return
+        if (corner.start_pct - s.lap_dist_pct) % 1.0 * self.track_length_m > s.speed * NAME_LEAD_S:
+            return
+        self._named = corner
+        if text := corner.name or (self._t["name_number"].format(n=corner.number) if corner.number else ""):
+            self._say(text, PRIO_SECTOR, "corner_name", ttl=NAME_TTL_S)
 
     def _next_corner_text(self) -> str:
         t, pct = self._t, self._prev_pct

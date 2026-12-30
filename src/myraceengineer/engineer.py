@@ -177,6 +177,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             prev_pct -= 1.0
         if pct <= prev_pct or pct - prev_pct > 0.05:
             return  # Reset oder Sprung
+        self._name_corner(s)
         if self.mode == "coaching" and reference is not None and not self._pit_lap:
             self._coach_brake(s, reference)
         quiet = self._pit_lap or (delta is not None and delta > LOST_LAP_DELTA)

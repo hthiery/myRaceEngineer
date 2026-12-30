@@ -18,6 +18,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
+- Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
@@ -274,7 +275,7 @@ src/myraceengineer/
     folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
-    cornernames.py          Name der nächsten Kurve; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
+    cornernames.py          Kurvennamen; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
     garage61.py             Anbindung an Garage61

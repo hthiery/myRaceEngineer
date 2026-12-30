@@ -1,4 +1,4 @@
-"""Knöpfe am Lenkrad oder Tasten, um Ansagen abzufragen: nächste Kurve (Tipp oder Name), Vordermann, Hintermann.
+"""Knöpfe am Lenkrad oder Tasten, um Ansagen abzufragen: nächste Kurve, Kurvennamen an/aus, Vordermann, Hintermann.
 
 Gelesen wird über Windows (winmm für Gamecontroller, GetAsyncKeyState für Tasten). Das geht auch,
 während iRacing im Vordergrund ist, und nimmt iRacing nichts weg. Windows liefert auf diesem Weg
