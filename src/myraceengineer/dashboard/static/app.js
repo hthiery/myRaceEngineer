@@ -4274,7 +4274,7 @@ function garagePage(sections, car) {
       const instead = old != null ? t("setup.insteadOf").replace("{v}", old) : "";
       const before = !mark && !result && old != null;  // bei Folgewerten genügt die Farbe
       return el("div", { class: `garage-row${mark ? ` plan-${mark.state}` : old != null ? " changed" : ""}` }, [
-        el("dt", { text: setupLabel(name), title: setupLabel(name) }),
+        el("dt", { text: setupLabel(name).replace(/brems(?=zylinder)|satz(?=schein)/g, "$&\u00ad"), title: setupLabel(name) }),  // trennbar, wo es eng wird
         before && el("dd", { class: "garage-before", text: `${old} →`, title: instead }),
         el("dd", { class: result ? "garage-result" : "garage-value", text: value, title: instead || false }),
         mark && el("dd", { class: "garage-note", text: mark.note })].filter(Boolean));
@@ -4383,11 +4383,11 @@ function renderAdvice() {
   ] : [d ? sfText(`sa.${d.state}`, { n: d.laps, min: d.min_laps }) : advice.error === "old" ? t("sf.old") : advice.error || t("sa.loading")];
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
+  saField("tips").replaceChildren(...(ok || d?.tips?.length ? [saTips(d)] : []));
   saField("content").replaceChildren(...(ok ? [
     saSheet(d),
-    el("div", { class: "sa-tips" }, [saTips(d)]),
     el("div", { class: "sa-more" }, [saFindings(d), d.compare && saCompare(d), saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
-  ] : d?.values || d?.tips?.length ? [saSheet(d), d.tips?.length && el("div", { class: "sa-tips" }, [saTips(d)])] : []).filter((x) => x && (x.id || x.childElementCount)));
+  ] : d?.values || d?.tips?.length ? [saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
 }
 
 function saCard(title, children) {

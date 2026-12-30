@@ -274,12 +274,15 @@
         <button type="button" class="tab" role="tab" id="setup-tab-assistant" aria-controls="setup-panel-assistant" data-setup-tab="assistant"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="sa.tab"></span></button>
       </div>
       <div id="setup-panel-assistant" class="view" role="tabpanel" aria-labelledby="setup-tab-assistant" hidden>
+        <div class="sa-side">
         <div class="filters">
           <label><span data-i18n="setup.combo"></span><select id="sa-combo"></select></label>
           <label><span data-i18n="sa.setup"></span><select id="sa-setup"></select></label>
           <label><span data-i18n="sa.against"></span><select id="sa-against"></select></label>
         </div>
         <p id="sa-state" class="notice" role="status"></p>
+        <div id="sa-tips"></div>
+        </div>
         <div id="sa-content"></div>
       </div>
       <div id="setup-panel-files" class="card" role="tabpanel" aria-labelledby="setup-tab-files" hidden>

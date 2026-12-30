@@ -201,14 +201,19 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     session(tmp_path / "sessions", "20260102_100000_a", [{"extra": 0.5}] * 4 + [{"extra": 0.5, "spin": 90}], changed)
     page, errors = opened({"display": {"lang": "de"}}, "#setup/assistant")
     page.wait_for_selector("#sa-content .card", timeout=10_000)
-    text = page.inner_text("#sa-content")
+    text = page.inner_text("#setup-panel-assistant")
     assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
     assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
-    for width, beside in ((1366, False), (1920, True)):  # breit stehen die Vorschläge links neben dem Auto, sonst darunter
+    for width, beside in ((1000, False), (1366, True), (1920, True)):  # Auswahl und Vorschläge links neben dem Setup, nur schmal darüber und darunter
         page.set_viewport_size({"width": width, "height": 900})
-        sheet, tips = page.locator("#sa-sheet").bounding_box(), page.locator(".sa-tips").bounding_box()
-        assert (tips["x"] < sheet["x"] and tips["y"] == sheet["y"]) if beside else tips["y"] > sheet["y"]
+        sheet, tips = page.locator("#sa-sheet").bounding_box(), page.locator("#sa-tips").bounding_box()
+        picks = [page.locator(f"#sa-{name}").bounding_box() for name in ("combo", "setup", "against")]
+        if beside:
+            assert tips["x"] + tips["width"] <= sheet["x"] and picks[0]["x"] == picks[1]["x"] == picks[2]["x"] and picks[0]["y"] < picks[1]["y"] < picks[2]["y"]
+            assert sheet["y"] < picks[0]["y"]  # das Setup beginnt ganz oben
+        else:
+            assert picks[2]["y"] < sheet["y"] < tips["y"]
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
     page.click("#setup-tab-driven")
@@ -271,7 +276,7 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     page.click("#setup-tab-assistant")
     page.wait_for_selector("#sa-content .garage-row.plan-done", timeout=10_000)
     assert "Geladenes Setup" in page.inner_text("#sa-sheet") and "wie vorgeschlagen, vorher 4" in page.inner_text("#sa-sheet .garage-row.plan-done")
-    text = page.inner_text("#sa-content")
+    text = page.inner_text("#setup-panel-assistant")
     assert "4 → 3" in text and "In der Garage:" in text and "In iRacing so eingestellt" in text and "sa." not in text
     values[arb] = "4"
     page.wait_for_selector("#sa-sheet .garage-row.plan-open:has-text('Vorschlag: 3')", timeout=5000)  # auch zurück geht es live
