@@ -441,7 +441,12 @@ pip install -e ".[dev]"</code></pre>
             Der heiße Druck erscheint, wenn iRacing ihn in der Garage einträgt.</li>
           <li><b>Einstellungen im Auto</b>: Rundenzeiten je Bremsbalance, ABS und TC (Stand am Rundenende). Das hilft auch bei festem Setup.</li>
         </ul>
-        <p>Ältere Sessions enthalten noch kein Setup. <code>.sto</code>-Dateien liest das Programm nicht: Lade das Setup in iRacing und fahre damit.</p>
+        <p>Ältere Sessions enthalten noch kein Setup. Was in einer <code>.sto</code>-Datei eingestellt ist, kann das Programm nicht lesen: Lade das Setup in iRacing und fahre damit.</p>
+        <p>Der Reiter <b>Dateien</b> listet alle Setups im Ordner von iRacing. Du kannst suchen, nach Anbieter (Coach Dave, GO Setups, HYMO, Grid-and-Go, VRS), Auto, Strecke und Saison filtern und mit einem Klick auf die Überschrift sortieren.
+          Erkannt wird das an Ordner- und Dateinamen; steht dort nichts, bleibt das Feld leer. Setups aus einer Garage61-Gruppe nennen die Gruppe.
+          <b>Labels</b> wie Quali, Sprint, Endurance, Wet, Safe oder Esport folgen den Kürzeln des Anbieters: <code>E01</code> ist bei Coach Dave Endurance, <code>E R</code> bei GO dagegen Esport für das Rennen.
+          Bei HYMO sind die Kürzel erschlossen (<code>eR</code> = Esport, <code>sR</code> = Safe, <code>end</code> = Endurance). Ein Klick auf die Labels über der Liste filtert, die Maus darüber erklärt sie und nennt das Kürzel. <b>3× gleich</b> heißt: Drei Dateien haben denselben Inhalt, ein Klick zeigt sie.
+          Verschoben, geändert oder gelöscht wird nichts.</p>
       </div>
       <div lang="en">
         <p>Every live session stores the setup loaded in iRacing, including fixed ones. <b>Currently loaded</b> at the top shows the setup in iRacing right now, already in the garage and on new tracks.
@@ -456,7 +461,12 @@ pip install -e ".[dev]"</code></pre>
             Hot pressure appears once iRacing fills it in in the garage.</li>
           <li><b>In-car settings</b>: lap times per brake bias, ABS and TC (as of the end of the lap). Useful with fixed setups, too.</li>
         </ul>
-        <p>Older sessions contain no setup. The program does not read <code>.sto</code> files: load the setup in iRacing and drive it.</p>
+        <p>Older sessions contain no setup. The program cannot read the values inside a <code>.sto</code> file: load the setup in iRacing and drive it.</p>
+        <p>The <b>Files</b> tab lists all setups in the iRacing folder. You can search, filter by provider (Coach Dave, GO Setups, HYMO, Grid-and-Go, VRS), car, track and season, and sort by clicking a heading.
+          This is recognised from folder and file names; if they say nothing, the field stays empty. Setups from a Garage61 group name the group.
+          <b>Labels</b> such as Quali, Sprint, Endurance, Wet, Safe or Esport follow the codes of the provider: <code>E01</code> means endurance at Coach Dave, while <code>E R</code> at GO means Esport for the race.
+          For HYMO the codes are inferred (<code>eR</code> = Esport, <code>sR</code> = Safe, <code>end</code> = Endurance). Click the labels above the list to filter; hover over a label for an explanation and its code. <b>3× the same</b> means that three files have identical content; a click shows them.
+          Nothing is moved, changed or deleted.</p>
       </div>
     </section>
 
@@ -1144,6 +1154,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>GET /api/update</code></td><td lang="de">Läuft die neueste Version? <code>POST</code> fragt jetzt bei GitHub nach</td><td lang="en">Is the latest version running? <code>POST</code> asks GitHub now</td></tr>
           <tr><td><code>GET /api/about</code>, <code>GET /api/about/license?part=</code></td><td lang="de">Urheber und Lizenzen der App und ihrer Teile; Lizenztext</td><td lang="en">Authors and licences of the app and its parts; licence text</td></tr>
           <tr><td><code>GET /api/asetek</code></td><td lang="de">Preset der Asetek-Wheelbase: passt es zum Auto, läuft RaceHub, ist die Wheelbase da; <code>POST {"loaded": NAME}</code> bestätigt das geladene Preset</td><td lang="en">Preset of the Asetek wheelbase: does it suit the car, is RaceHub running, is the wheelbase connected; <code>POST {"loaded": NAME}</code> confirms the loaded preset</td></tr>
+          <tr><td><code>GET /api/setup-files</code></td><td lang="de">Alle Setup-Dateien im Ordner von iRacing mit Anbieter, Auto, Strecke, Saison, Labels (<code>labels</code>), Garage61-Gruppe; <code>same</code> ist bei gleichem Inhalt dieselbe Nummer</td><td lang="en">All setup files in the iRacing folder with provider, car, track, season, labels (<code>labels</code>), Garage61 group; <code>same</code> is the same number for identical content</td></tr>
           <tr><td><code>GET /api/setup-sync</code></td><td lang="de">Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes; <code>POST</code> gleicht jetzt ab, mit <code>{"refill": true}</code> füllt er einen leeren Ordner wieder; <code>POST /api/setup-sync/preview</code> <code>{"only": [], "skip": []}</code> zählt, worauf ein Filter passt</td><td lang="en">Sync of the setup folder: state, last copied; <code>POST</code> syncs now, with <code>{"refill": true}</code> it refills an empty folder; <code>POST /api/setup-sync/preview</code> <code>{"only": [], "skip": []}</code> counts what a filter matches</td></tr>
           <tr><td><code>GET /api/iracing</code></td><td lang="de">Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie</td><td lang="en">Check of the iRacing connection: service, simulator, session, telemetry</td></tr>
           <tr><td><code>POST /api/demo</code></td><td lang="de">Simulationsdemo starten oder stoppen: <code>{"action": "start"}</code> bzw. <code>"stop"</code>, für echte Strecken mit <code>"track"</code>, für kurze Abläufe mit <code>"scenario"</code>, beide aus <code>GET /api/demo</code> (nur Live, 409 sobald iRacing verbunden ist)</td><td lang="en">Start or stop the simulation demo: <code>{"action": "start"}</code> or <code>"stop"</code>, for real tracks with <code>"track"</code> from <code>GET /api/demo</code> (live only, 409 once iRacing is connected)</td></tr>
@@ -1173,6 +1184,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   recorder.py       SessionRecorder, load_lap
   analysis.py       LapTrace, compare, detect_corners, compare_corners, SessionStore
   setups.py         SetupLog, overview, compare_setups
+  setupfiles.py     SetupFiles, describe
   tracks.py         offizielle Kurvennummern / official turn numbers
   watchers/         Beobachter / watchers: gaps, pit, flags, spotter, fuel, damage, …
   events.py         Ereignisse / events

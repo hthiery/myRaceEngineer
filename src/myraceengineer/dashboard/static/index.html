@@ -268,6 +268,26 @@
 
     <!-- Setup-Ansicht -->
     <section id="view-setup" class="view" hidden>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" id="setup-tab-driven" aria-controls="setup-panel-driven" data-setup-tab="driven"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="sf.tabDriven"></span></button>
+        <button type="button" class="tab" role="tab" id="setup-tab-files" aria-controls="setup-panel-files" data-setup-tab="files"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-folder"></use></svg><span data-i18n="sf.tabFiles"></span></button>
+      </div>
+      <div id="setup-panel-files" class="card" role="tabpanel" aria-labelledby="setup-tab-files" hidden>
+        <div class="filters" id="sf-filters">
+          <label class="sf-search"><span data-i18n="sf.search"></span><input type="search" id="sf-search" autocomplete="off" spellcheck="false"></label>
+          <label><span data-i18n="sf.provider"></span><select id="sf-provider"></select></label>
+          <label><span data-i18n="sf.car"></span><select id="sf-car"></select></label>
+          <label><span data-i18n="sf.track"></span><select id="sf-track"></select></label>
+          <label><span data-i18n="sf.season"></span><select id="sf-season"></select></label>
+          <span class="sf-double"><label class="check"><input type="checkbox" id="sf-double"> <span data-i18n="sf.double"></span></label></span>
+          <button type="button" class="btn btn-small" id="sf-reset" data-i18n="sf.reset"></button>
+        </div>
+        <div id="sf-labels" role="group" data-i18n-title="sf.labels"></div>
+        <p class="muted" id="sf-count" role="status"></p>
+        <div class="table-wrap" id="sf-table"></div>
+        <div id="sf-tip" role="tooltip" hidden></div>
+      </div>
+      <div id="setup-panel-driven" class="view" role="tabpanel" aria-labelledby="setup-tab-driven">
       <p class="wip-note" data-i18n="wip.note"></p>
       <div class="card" id="setup-now" hidden>
         <h2 id="setup-now-title"></h2>
@@ -303,6 +323,7 @@
           <h3 data-i18n="setup.values"></h3>
           <div id="setup-values"></div>
         </div>
+      </div>
       </div>
     </section>
 

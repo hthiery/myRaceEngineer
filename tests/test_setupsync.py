@@ -259,6 +259,7 @@ def test_through_the_running_app(tmp_path):
         assert call(url + "api/setup-sync", {"refill": "ja"})[0] == 400
         assert json.loads(call(url + "api/setup-sync/preview", {"only": ["x"]})[1]) == {"count": 1, "total": 2, "examples": ["a/x"]}
         assert call(url + "api/setup-sync/preview", {"only": "x"})[0] == 400
+        assert {f["name"] for f in json.loads(call(url + "api/setup-files")[1])["files"]} == {"x", "y"}
     finally:
         rt.close()
     assert not rt.setups._thread.is_alive()

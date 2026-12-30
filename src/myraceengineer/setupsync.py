@@ -290,13 +290,17 @@ class SetupSync:
 
     def preview(self, only: list[str], skip: list[str]) -> dict:
         """Welche Setups im Ordner von iRacing diese Muster treffen; kopiert wird nichts."""
-        own = self._own(self.store.get()["setups"])
+        own = self.own_folder()
         try:
             names = [f.name for f in scan(own).values()] if own is not None and own.is_dir() else []
         except OSError:
             names = []
         fit = sorted(n for n in names if chosen(n, only, skip))
         return {"count": len(fit), "total": len(names), "examples": [n.rsplit(".", 1)[0] for n in fit[:EXAMPLES]]}
+
+    def own_folder(self) -> Path | None:
+        """Der Setup-Ordner von iRacing: der eingestellte oder der übliche."""
+        return self._own(self.store.get()["setups"])
 
     def _own(self, cfg: dict) -> Path | None:
         return Path(cfg["iracing"]) if cfg["iracing"] else self.find()

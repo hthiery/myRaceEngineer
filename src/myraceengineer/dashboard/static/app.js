@@ -4096,6 +4096,169 @@ function setupValues(values, before = {}) {  // before: Werte, von denen Abweich
 
 document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value).then(renderSetupNow));
 
+// ---------- Setup-Dateien: alle .sto im Ordner von iRacing -----------------------------
+
+const SF_ROWS = 200;  // so viele Zeilen auf einmal, mehr auf Klick
+const SF_KEYS = ["provider", "car", "track", "season"];
+// Innerhalb einer Zeile genügt ein Label (Quali oder Sprint), zwischen den Zeilen müssen alle passen (Quali und Wet)
+const SF_LABELS = [["quali", "sprint", "race", "endurance"], ["wet", "hybrid"], ["safe", "esport"], ["hdf", "mdf", "ldf"], ["lfm"], ["alternative"]];
+// So schreiben es die Anbieter, siehe LABELS in setupfiles.py
+const SF_CODES = {
+  "Coach Dave": { quali: "Q01, WQ01", sprint: "S01, WS01", endurance: "E01, WE01", wet: "WQ01, WS01, WE01", safe: "SAFE", hdf: "HDF", mdf: "MDF", ldf: "LDF", alternative: "Q02, S02, E02" },
+  "GO Setups": { quali: "Q", race: "R", endurance: "Endu", wet: "WET", hybrid: "Hybrid", safe: "S, Safe", esport: "E, Esport", lfm: "LFM", alternative: "ALT, Alternative, BIS" },
+  "HYMO": { quali: "eQ, sQ", race: "eR, sR", endurance: "end", wet: "Wet", safe: "sQ, sR, Safe", esport: "eQ, eR", hdf: "HDF", mdf: "MDF", ldf: "LDF" },
+  "Grid-and-Go": { quali: "Q", race: "R", safe: "Safe" },
+};
+const setupTabs = [...document.querySelectorAll("[data-setup-tab]")];
+const setupFiles = { data: null, error: "", sort: "changed", down: true, group: null, rows: SF_ROWS, labels: new Set() };
+
+function showSetupTab(name, focus = false) {
+  const tab = setupTabs.find((x) => x.dataset.setupTab === name) ?? selectedTab(setupTabs) ?? setupTabs[0];
+  for (const x of setupTabs) {
+    x.setAttribute("aria-selected", x === tab);
+    x.tabIndex = x === tab ? 0 : -1;
+    document.getElementById(x.getAttribute("aria-controls")).hidden = x !== tab;
+  }
+  if (location.hash.startsWith("#setup")) history.replaceState(null, "", tab.dataset.setupTab === "files" ? "#setup/files" : "#setup");
+  if (tab.dataset.setupTab === "files") loadSetupFiles();
+  if (focus) tab.focus();
+}
+for (const [i, tab] of setupTabs.entries()) {
+  tab.addEventListener("click", () => showSetupTab(tab.dataset.setupTab));
+  tab.addEventListener("keydown", (e) => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + setupTabs.length, Home: 0, End: setupTabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showSetupTab(setupTabs[next % setupTabs.length].dataset.setupTab, true);
+  });
+}
+
+async function loadSetupFiles() {
+  try {
+    setupFiles.data = await getJSON("/api/setup-files");
+    setupFiles.error = "";
+  } catch (err) {
+    setupFiles.data = null;
+    setupFiles.error = err.status === 404 ? t("sf.old") : String(err.message || err);  // ältere App läuft noch
+  }
+  renderSetupFiles();
+}
+
+const sfField = (key) => document.getElementById(`sf-${key}`);
+const sfChoice = (key) => (sfField(key).options.length ? sfField(key).value : "*");  // vor dem ersten Laden ist die Auswahl leer
+const sfText = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name]);
+const sfEmpty = (key) => t(key === "provider" ? "sf.other" : "sf.unknown");
+
+/** Passt die Datei zu allen Filtern? `but` lässt einen aus: So zeigt jede Auswahl, was mit den übrigen Filtern noch möglich ist. */
+function sfFits(f, words, but) {
+  if (setupFiles.group !== null) return f.same === setupFiles.group;
+  if (sfField("double").checked && f.same == null) return false;
+  if (SF_KEYS.some((key) => key !== but && sfChoice(key) !== "*" && sfChoice(key) !== f[key])) return false;
+  if (SF_LABELS.some((row) => row.some((x) => setupFiles.labels.has(x)) && !row.some((x) => setupFiles.labels.has(x) && f.labels.includes(x)))) return false;
+  const text = [f.name, ...f.labels.map((x) => t(`sf.l.${x}`)), f.folder, f.provider, f.car, f.track, f.season].join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+function renderSetupFiles() {
+  const { data, sort, down } = setupFiles, table = document.getElementById("sf-table"), files = data?.files ?? [];
+  document.getElementById("sf-filters").hidden = document.getElementById("sf-labels").hidden = !files.length;
+  if (!files.length) {
+    setText("sf-count", !data ? setupFiles.error : sfText(data.found ? "sf.empty" : "sf.missing", { folder: data.folder }));
+    table.replaceChildren();
+    return;
+  }
+  const words = sfField("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const key of SF_KEYS) {
+    const select = sfField(key), counts = new Map(), before = sfChoice(key);
+    for (const f of files) if (sfFits(f, words, key)) counts.set(f[key], (counts.get(f[key]) ?? 0) + 1);
+    if (before !== "*" && !counts.has(before)) counts.set(before, 0);  // die eigene Wahl bleibt stehen
+    const names = [...counts.keys()].sort((a, b) => !a - !b || (key === "season" ? b.localeCompare(a) : a.localeCompare(b, getLang())));
+    select.replaceChildren(el("option", { value: "*", text: t("sf.all") }),
+      ...names.map((name) => el("option", { value: name, text: `${name || sfEmpty(key)} (${counts.get(name)})` })));
+    select.value = before;
+  }
+  const used = new Set(files.flatMap((f) => f.labels)), focused = document.activeElement?.dataset?.sfLabel;
+  document.getElementById("sf-labels").replaceChildren(...SF_LABELS.map((row) => row.filter((x) => used.has(x))).filter((row) => row.length).map((row) =>
+    el("span", {}, row.map((x) => el("button", { type: "button", class: "sf-label", "data-sf-label": x, "aria-pressed": String(setupFiles.labels.has(x)), "aria-description": t(`sf.x.${x}`), text: t(`sf.l.${x}`), onclick: () => {
+      if (!setupFiles.labels.delete(x)) setupFiles.labels.add(x);
+      Object.assign(setupFiles, { group: null, rows: SF_ROWS });
+      renderSetupFiles();
+      table.scrollTop = 0;
+    } })))));
+  if (focused) document.querySelector(`[data-sf-label="${focused}"]`)?.focus();
+  const copies = new Map();
+  for (const f of files) if (f.same != null) copies.set(f.same, [...(copies.get(f.same) ?? []), f]);
+  const compare = (a, b) => sort === "changed" ? a.changed - b.changed : a[sort].localeCompare(b[sort], getLang(), { numeric: true });
+  const found = files.filter((f) => sfFits(f, words));
+  const together = sfField("double").checked && setupFiles.group === null;  // gleiche stehen untereinander
+  found.sort((a, b) => (together ? a.same - b.same : 0) || (sort !== "changed" && !a[sort] - !b[sort]) || (down ? -1 : 1) * compare(a, b) || a.name.localeCompare(b.name));
+  const extra = files.filter((f) => f.same != null).length - copies.size;
+  setText("sf-count", [sfText("sf.count", { n: found.length, total: files.length, folder: data.folder }), extra ? sfText("sf.copies", { n: extra }) : "", setupFiles.group !== null ? t("sf.sameShown") : ""].filter(Boolean).join(" · "));
+  sfField("reset").disabled = setupFiles.group === null && !words.length && !sfField("double").checked && !setupFiles.labels.size && SF_KEYS.every((key) => sfChoice(key) === "*");
+  if (!found.length) { table.replaceChildren(el("p", { class: "muted", text: t("sf.none") })); return; }
+  const head = ["name", "kind", ...SF_KEYS, "changed"].map((key) => key === "kind" ? el("th", { class: "lapno", text: t("sf.kind") }) : el("th", { class: "lapno", "aria-sort": sort === key ? (down ? "descending" : "ascending") : null }, [
+    el("button", { type: "button", "data-sf-sort": key, text: t(`sf.${key}`), onclick: () => {
+      setupFiles.down = sort === key ? !down : key === "changed" || key === "season";  // Neues zuerst
+      setupFiles.sort = key;
+      renderSetupFiles();
+      document.querySelector(`[data-sf-sort="${key}"]`).focus();
+    } })]));
+  const path = (f) => `${f.folder}/${f.name}`, more = found.length - setupFiles.rows;
+  const rows = found.slice(0, setupFiles.rows).map((f, i, all) => el("tr", { class: together && i && all[i - 1].same !== f.same ? "sf-next" : "" }, [
+    el("td", { class: "lapno sf-name" }, [
+      el("div", {}, [el("span", { text: f.name, title: f.name }), f.same == null ? null : el("button", {
+        type: "button", class: "sf-same", text: sfText("sf.same", { n: copies.get(f.same).length }), title: [t("sf.sameHint"), ...copies.get(f.same).map(path)].join("\n"),
+        onclick: () => { setupFiles.group = f.same; setupFiles.rows = SF_ROWS; renderSetupFiles(); },
+      })]),
+      el("small", { text: f.folder, title: f.folder }),
+    ]),
+    el("td", { class: "lapno sf-kinds" }, f.labels.map((x) => el("span", { class: "sf-label", "data-sf-label": x, "data-provider": f.provider, text: t(`sf.l.${x}`) }))),
+    el("td", { class: "lapno" }, [el("div", { text: f.provider || "—" }), f.group ? el("small", { text: `Garage61: ${f.group}` }) : null]),
+    ...["car", "track", "season"].map((key) => el("td", { class: "lapno", text: f[key] || "—" })),
+    el("td", { class: "lapno", text: new Date(f.changed).toLocaleDateString(getLang()) }),
+  ]));
+  table.replaceChildren(el("table", {}, [el("thead", {}, el("tr", {}, head)), el("tbody", {}, rows)]),
+    more > 0 ? el("button", { type: "button", class: "btn btn-small", text: sfText("sf.more", { n: Math.min(more, SF_ROWS) }), onclick: () => { setupFiles.rows += SF_ROWS; renderSetupFiles(); } }) : "");
+}
+
+/** Was ein Label heißt; in der Liste mit dem Kürzel dieses Anbieters, über der Liste mit allen. */
+function sfExplain(label) {
+  const x = label.dataset.sfLabel, own = label.dataset.provider;
+  const codes = Object.entries(SF_CODES).filter(([name, all]) => all[x] && (own === undefined || own === name));
+  return [t(`sf.x.${x}`), ...codes.map(([provider, all]) => sfText("sf.codes", { provider, codes: all[x] }))];
+}
+const sfTip = document.getElementById("sf-tip");
+function showSfTip(label) {
+  sfTip.hidden = !label;
+  if (!label) return;
+  sfTip.replaceChildren(...sfExplain(label).map((text) => el("div", { text })));
+  const at = label.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = sfTip;
+  sfTip.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
+  sfTip.style.top = `${at.bottom + 6 + h > innerHeight ? at.top - h - 6 : at.bottom + 6}px`;  // unten kein Platz: darüber
+}
+const sfLabelAt = (e) => e.target.closest?.("#setup-panel-files [data-sf-label]") ?? null;
+document.addEventListener("pointerover", (e) => { if (!sfTip.hidden || sfLabelAt(e)) showSfTip(sfLabelAt(e)); });
+document.getElementById("sf-labels").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) showSfTip(sfLabelAt(e)); });
+document.getElementById("sf-labels").addEventListener("focusout", () => showSfTip(null));
+document.getElementById("sf-table").addEventListener("scroll", () => showSfTip(null));
+window.addEventListener("hashchange", () => showSfTip(null));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") showSfTip(null); });
+
+document.getElementById("sf-filters").addEventListener("input", () => {
+  setupFiles.group = null;
+  setupFiles.rows = SF_ROWS;
+  renderSetupFiles();
+  document.getElementById("sf-table").scrollTop = 0;
+});
+sfField("reset").addEventListener("click", () => {
+  Object.assign(setupFiles, { group: null, rows: SF_ROWS, labels: new Set() });
+  sfField("search").value = "";
+  sfField("double").checked = false;
+  for (const key of SF_KEYS) sfField(key).value = "*";
+  renderSetupFiles();
+  sfField("search").focus();
+});
+
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
@@ -4114,6 +4277,7 @@ function route() {
     loadSettings(id);
   } else if (current === "setup") {
     stopLive();
+    showSetupTab(id);
     loadSetups(setupUI.data?.selected).then(() => { renderSetupNow(); loadSetupNow(); });
   } else {
     stopLive();
@@ -4166,6 +4330,7 @@ onLangChange(() => {
   checkUpdate();
   renderMode();
   renderSetups(); renderSetupNow();
+  if (setupFiles.data) renderSetupFiles();
   live.lapsKey = null;
   renderLive();
 });
