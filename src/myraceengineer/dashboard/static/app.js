@@ -4081,7 +4081,7 @@ function tipState(tip, values) {
   if (!moves.length || moves.every((m) => m === "open")) return "open";
   return ["wrong", "more"].find((m) => moves.includes(m)) ?? (moves.includes("open") ? "partly" : "done");
 }
-const tipNote = (tip, part, state) => sfText(`sa.now.${state === "partly" ? "open" : state}${part.to == null && ["open", "partly", "done"].includes(state) ? (state === "done" ? "Way" : tip.way === "+" ? "Up" : "Down") : ""}`,
+const tipNote = (tip, part, state) => tip.lever.endsWith("_camber") && ["open", "partly"].includes(state) ? t(`sa.now.camber${tip.way}`) : sfText(`sa.now.${state === "partly" ? "open" : state}${part.to == null && ["open", "partly", "done"].includes(state) ? (state === "done" ? "Way" : tip.way === "+" ? "Up" : "Down") : ""}`,
   { from: part.from ?? "", to: part.to ?? "" });
 
 /** Vorschläge am geladenen Setup: Schlüssel -> { state, note }. */
@@ -4454,7 +4454,8 @@ function saTips(d) {
       tip.value && el("span", { class: "muted", text: ` ${tip.parts?.[0]?.to != null ? `${tip.parts[0].from} → ${tip.parts[0].to}` : sfText("sa.now", { v: tip.value })}` }),
       tip.parts?.length && saPlace(tip.parts),
       saLive(d, tip),
-      el("p", { text: sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
+      el("p", { text: tip.tyres ? sfText(tip.way === "+" ? "sa.tyresIn" : "sa.tyresOut", { axle: t(`sa.${tip.tyres.axle}`), n: fmtNumber(Math.abs(tip.tyres.inside)) }) : sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
+      tip.findings.some((n) => d.findings[n].tried) && el("p", { text: t("sa.nextStep") }),
       el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
     ].filter(Boolean)))),
     el("p", { class: "muted", text: t("sa.oneStep") }),
@@ -4468,6 +4469,7 @@ function saFindings(d) {
     ...d.findings.map((f) => el("li", {}, [
       el("b", { text: saWhere(f) }), ` · ${saCorners(f.corners)}`,
       el("p", { class: "muted", text: [f.slides > 0 && sfText("sa.slid", { n: f.slides }), t(f.style ? "sa.style" : `sa.sure.${f.sure}`)].filter(Boolean).join(" ") }),
+      f.tried && el("p", { text: sfText("sa.tried", { steps: f.tried.map((s) => t(`sa.do.${s}`)).join(", ") }) }),
     ])),
     d.abs_much && el("li", { text: sfText("sa.abs", { n: fmtNumber(d.abs * 100) }) }),
   ].filter(Boolean))]);

@@ -1,7 +1,7 @@
 """Setup-Assistent: Befunde aus den Runden mit einem Setup, passende Vorschläge und der Vergleich mit dem vorigen Setup.
 
 Die Vorschläge folgen allgemeinen Fahrwerksregeln: in langsamen Kurven über Stabilisatoren und Federn, in schnellen über
-Fahrhöhe und Flügel. Genannt wird nur, was das Setup-Blatt des Autos enthält, und nur die Richtung: Schrittweite und
+Fahrhöhe und Flügel. Hat eine Änderung nichts gebracht, kommt der nächste Hebel an die Reihe (persisting). Genannt wird nur, was das Setup-Blatt des Autos enthält, und nur die Richtung: Schrittweite und
 Grenzen verrät iRacing nicht. Die Texte dazu hat die Seite.
 """
 
@@ -26,6 +26,9 @@ MAX_OTHERS = 12  # dazu unsaubere, nur für Rutscher und Dreher
 MAX_TIPS = 3
 ABS_MUCH = 0.6  # Anteil des kräftigen Bremsens
 NOTICEABLE = 0.1  # Änderung des Verhältnisses im Vergleich
+MAX_EARLIER = 4  # so viele frühere Stände desselben Setups zählen für „schon versucht“
+TYRE_LAPS = 3  # vorher sind die Reifen nicht gleichmäßig warm
+HOT_INSIDE = 18.0  # °C innen über außen, Mittel der Achse; 10 bis 15 sind bei GT3 mit viel Sturz normal
 KEEP = 80  # gelesene Runden im Speicher
 
 # Hebel -> (Abschnitt des Setup-Blatts, Name des Werts); Autos nennen ihn verschieden
@@ -35,6 +38,7 @@ LEVERS: dict[str, tuple[str, str]] = {
     "front_ride": (r"LeftFront", r"RideHeight"), "rear_ride": (r"LeftRear", r"RideHeight"),
     "front_spring": (r"LeftFront", r"SpringRate"), "rear_spring": (r"LeftRear", r"SpringRate"),
     "bias": (r"", r"(BrakePressureBias|BrakeBias|FrontBrakeBias)"), "tc": (r"", r"TcSetting"), "preload": (r"", r"DiffPreload"),
+    "front_camber": (r"LeftFront", r"Camber"), "rear_camber": (r"LeftRear", r"Camber"),
 }
 STEP_ONE = ("front_arb", "rear_arb", "tc")  # verstellen sich in ganzen Stufen, deshalb steht der Zielwert fest
 IN_CAR = ("bias", "tc")  # auch bei festem Setup und während der Fahrt verstellbar
@@ -48,9 +52,10 @@ _SLOW = {
     ("oversteer", "exit"): ("tc+", "rear_arb-", "rear_spring-"),
 }
 _FAST = {
-    ("understeer", "entry"): ("front_ride-", "wing-"),
-    ("understeer", "mid"): ("front_ride-", "wing-"),
-    ("understeer", "exit"): ("front_ride-", "wing-"),
+    # Vorne tiefer zuletzt: Viele Setups stehen dort schon an der erlaubten Grenze
+    ("understeer", "entry"): ("wing-", "rear_ride+", "front_ride-"),
+    ("understeer", "mid"): ("wing-", "rear_ride+", "front_ride-"),
+    ("understeer", "exit"): ("wing-", "rear_ride+", "front_ride-"),
     ("oversteer", "entry"): ("wing+", "rear_ride-", "bias+"),
     ("oversteer", "mid"): ("wing+", "rear_ride-"),
     ("oversteer", "exit"): ("wing+", "tc+", "rear_ride-"),
@@ -70,7 +75,7 @@ def lever_values(values: dict[str, str], fixed: bool = False) -> dict[str, str]:
         for key, value in values.items():
             *path, last = key.split(".")
             if "AeroBalanceCalc" not in path and re.fullmatch(name, last) and re.search(section, path[-1] if path else ""):
-                found[lever] = "" if name == "RideHeight" and heights(values) is None else value
+                found[lever] = "" if name in ("RideHeight", "Camber") and heights(values) is None else value
                 break
     return found
 
@@ -147,6 +152,66 @@ def findings(corners: Sequence[dict], slides: Sequence[Slide], where: dict[int, 
     return sorted(out, key=lambda f: (-_WEIGHT[f["sure"]], -f["strength"]))
 
 
+def ladder(finding: dict) -> list[str]:
+    """Die Schritte zu einem Befund, der naheliegendste zuerst, ohne die schon versuchten. In mittleren Kurven hilft nach der Mechanik auch die Aerodynamik."""
+    key = (finding["kind"], finding["phase"])
+    slow, fast = _SLOW.get(key, ()), _FAST.get(key, ())
+    steps = {"slow": slow, "medium": (*slow, *fast), "fast": fast}[finding["speed"]]
+    return [s for s in dict.fromkeys(steps) if s not in finding.get("tried", ())]
+
+
+def changed_steps(before: dict[str, str], after: dict[str, str]) -> list[str]:
+    """Welche Hebel zwischen zwei Setups verstellt wurden und in welche Richtung."""
+    out = []
+    for lever, new in after.items():
+        old = before.get(lever)
+        if not old or not new:
+            continue
+        diff = _mm(new) - _mm(old)
+        if abs(diff) >= (1.0 if lever.endswith("_ride") else 0.001):  # Fahrhöhe: bis 1 mm macht der Sprit aus
+            out.append(lever + ("+" if diff > 0 else "-"))
+    return out
+
+
+def persisting(rows: Sequence[dict], before: Sequence[dict], now: Sequence[dict], moved: Sequence[str], laps: int) -> list[dict]:
+    """Befunde mit den Schritten, die dagegen schon versucht wurden, ohne dass es besser geworden ist.
+
+    Ein Befund von vorher bleibt auch dann stehen, wenn er jetzt knapp unter der Meldeschwelle liegt.
+    """
+    out = [dict(f) for f in now]
+    for row in rows:
+        key = tuple(row[k] for k in ("kind", "phase", "speed"))
+        old = next(f for f in before if tuple(f[k] for k in ("kind", "phase", "speed")) == key)
+        tried = [s for s in ladder(old) if s in moved]
+        if row["state"] == "better" or not tried or old["style"]:
+            continue
+        known = next((f for f in out if tuple(f[k] for k in ("kind", "phase", "speed")) == key), None)
+        if known is None:
+            limit = balance.UNDER if row["kind"] == "understeer" else -balance.OVER
+            if row["after"] is None or row["after"] < limit:
+                continue
+            known = {**{k: row[k] for k in ("kind", "phase", "speed", "corners")}, "style": False, "strength": round(row["after"], 2),
+                     "sure": "medium" if laps >= SURE_LAPS else "low", "slides": 0}
+            out.append(known)
+        known["tried"] = tried
+    return sorted(out, key=lambda f: (-_WEIGHT[f["sure"]], -f["strength"]))
+
+
+def tyre_tips(readings: Sequence[dict], values: dict[str, str]) -> list[dict]:
+    """Sturz, wenn eine Achse innen viel heißer ist als außen oder außen heißer als innen. Gemessen wird erst in der Box, deshalb nur klare Fälle."""
+    out: list[dict] = []
+    used = [r["wheels"] for r in readings if r.get("laps", 0) >= TYRE_LAPS][-3:]
+    for axle, wheels in (("front", ("LF", "RF")), ("rear", ("LR", "RR"))):
+        lever = f"{axle}_camber"
+        spread = [w[k]["temps"][2] - w[k]["temps"][0] for w in used for k in wheels if k in w]
+        if not spread or lever not in values:
+            continue
+        inside = mean(spread)
+        if inside > HOT_INSIDE or inside < 0:
+            out.append({"lever": lever, "way": "+" if inside > 0 else "-", "value": values[lever], "findings": [], "tyres": {"axle": axle, "inside": round(inside)}})
+    return out
+
+
 def tips(found: Sequence[dict], values: dict[str, str]) -> list[dict]:
     """Höchstens MAX_TIPS Schritte, die wichtigsten Befunde zuerst; nie derselbe Hebel in zwei Richtungen.
 
@@ -157,8 +222,7 @@ def tips(found: Sequence[dict], values: dict[str, str]) -> list[dict]:
         for n, f in enumerate(found):
             if f["style"]:
                 continue
-            steps = (_FAST if f["speed"] == "fast" else _SLOW).get((f["kind"], f["phase"]), ())
-            usable = [s for s in steps if s[:-1] in values]
+            usable = [s for s in ladder(f) if s[:-1] in values]
             if rank >= len(usable):
                 continue
             lever, way = usable[rank][:-1], usable[rank][-1]
@@ -217,7 +281,7 @@ class SetupAdvisor:
                 "values": group["values"]}
         if len(group["clean"]) < MIN_LAPS:
             # Gerade erst umgestellt: Bis genug Runden da sind, gelten die Vorschläge zum Setup davor
-            before = self.report(session_id, earlier[0], "none") if setup is None and earlier else {}
+            before = self.report(session_id, earlier[0]) if setup is None and earlier else {}
             return {**base, "state": "few", **{k: before[k] for k in ("tips", "findings") if k in before}}
         used = [groups[sid] for sid in (chosen, other) if sid is not None and len(groups[sid]["clean"]) >= MIN_LAPS]
         clean = [self._channels(g["clean"][-MAX_LAPS:]) for g in used]
@@ -228,13 +292,18 @@ class SetupAdvisor:
         if model is None or not corners:
             return {**base, "state": "unclear"}
         now = self._judge(group, clean[0], corners, model)
+        levers = lever_values(group["values"], group["fixed"])
         out = {**base, "state": "ok", **now, "compare": None}
-        out["tips"] = with_values(tips(now["findings"], lever_values(group["values"], group["fixed"])), group["values"])
         if len(used) == 2:
             before = self._judge(used[1], clean[1], corners, model)
             times = [median(e[1]["lap_time"] for e in g["clean"][-MAX_LAPS:]) for g in (used[1], group)]
             out["compare"] = {"rows": compare(before, now), "median_diff": round(times[1] - times[0], 3),
                               "temps": [_temp(used[1]["clean"][-MAX_LAPS:]), _temp(group["clean"][-MAX_LAPS:])]}
+            if other in earlier:  # sonst ist das andere Setup das neuere
+                same = [sid for sid in earlier if sid == other or groups[sid]["name"] == group["name"]][:MAX_EARLIER]
+                moved = [s for sid in same for s in changed_steps(lever_values(groups[sid]["values"], group["fixed"]), levers)]
+                out["findings"] = persisting(out["compare"]["rows"], before["findings"], now["findings"], moved, len(clean[0]))
+        out["tips"] = with_values([*tips(out["findings"], levers), *tyre_tips(group["tyres"], levers)], group["values"])
         return out
 
     def _combo(self, session_id: str | None) -> list[dict]:
@@ -268,8 +337,12 @@ class SetupAdvisor:
                 found = meta["setups"][index]
                 g = groups.setdefault(ids[index], {
                     "name": found.get("name"), "fixed": bool(found.get("fixed")), "values": found["values"], "last_used": meta.get("started"),
-                    "clean": [], "others": []})
+                    "clean": [], "others": [], "tyres": []})
                 g["clean" if lap.get("valid") and lap.get("lap_time") else "others"].insert(0, (folder / lap["file"], lap))
+            for reading in reversed(meta.get("tyres") or []):
+                index = reading.get("setup")
+                if index is not None and 0 <= index < len(ids) and ids[index] in groups:
+                    groups[ids[index]]["tyres"].insert(0, reading)
         return groups
 
     def _judge(self, group: dict, clean: list[Channels], corners: list[Corner], model: Fit) -> dict:
