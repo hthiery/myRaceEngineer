@@ -98,6 +98,8 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 
 ## Installation
 
+Windows, ohne Python und Git: Setup-Datei von der [Release-Seite](https://github.com/hthiery/myRaceEngineer/releases) laden und ausführen.
+
 Schritt für Schritt, auch für Claude Code: [INSTALL.md](INSTALL.md). Zum Entwickeln:
 
 Benötigt Python 3.11 oder neuer.
@@ -159,7 +161,16 @@ python -m build          # erzeugt dist/myraceengineer-<version>-py3-none-any.wh
 ```
 
 Auf dem Zielrechner: `pip install myraceengineer-<version>-py3-none-any.whl`.
-Wer dort kein Python haben möchte, baut mit PyInstaller eine `.exe`.
+
+**Windows-Installer** (`installer/`): eine Datei mit eigenem Python, allen Paketen und Lizenztexten; der Zielrechner braucht kein Python.
+GitHub baut ihn bei jedem Tag und legt ihn an einen Release-Entwurf (`.github/workflows/installer.yml`). Von Hand, mit [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+```powershell
+python installer/build.py            # erzeugt installer/dist/myRaceEngineer-Setup-<version>.exe
+python installer/build.py --folder   # nur der Programmordner installer/build/app
+```
+
+Die Paketversionen stehen mit Prüfsummen in `installer/requirements.txt`. Die Setup-Datei ist nicht signiert, Windows warnt daher beim ersten Start.
 
 ## Aufbau
 

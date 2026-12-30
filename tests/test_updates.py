@@ -118,12 +118,13 @@ def test_api(tmp_path):
         assert server.version == DEV
         settled(server.updates)
         assert server.handle_api("GET", "/api/update", {}, None)["state"] == "outdated"
-        assert server.handle_api("POST", "/api/update", {}, {})["version"] == DEV
+        asked = server.handle_api("POST", "/api/update", {}, {})
+        assert asked["version"] == DEV and asked["installed"] is False
     finally:
         server.httpd.server_close()
     server = DashboardServer(tmp_path, port=0)
     try:
-        assert server.handle_api("GET", "/api/update", {}, None) == {"state": "off", "busy": False}
+        assert server.handle_api("GET", "/api/update", {}, None) == {"state": "off", "busy": False, "installed": False}
     finally:
         server.httpd.server_close()
 

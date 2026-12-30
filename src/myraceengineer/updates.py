@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from pathlib import Path
 
 REPO = "hthiery/myRaceEngineer"
 API = f"https://api.github.com/repos/{REPO}"
@@ -25,6 +27,11 @@ ASK_AGAIN_S = 60.0  # auch auf Knopfdruck nicht öfter: GitHub erlaubt 60 Anfrag
 
 _SMALL = "?per_page=1&page=2"  # Seite 2: ohne die geänderten Dateien, die sonst Hunderte Kilobyte ausmachen
 _RELEASE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+
+
+def installed() -> bool:
+    """Mit dem Windows-Installer eingerichtet (installer/)? Dann liegt sein Deinstallationsprogramm neben dem Ordner python."""
+    return (Path(sys.executable).parent.parent / "unins000.exe").is_file()
 
 
 def fetch(path: str) -> object:

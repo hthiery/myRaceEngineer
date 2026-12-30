@@ -6,6 +6,16 @@ Teil 1 ist für Menschen, Teil 2 für Claude Code. Am bequemsten: Claude Code au
 
 ## Teil 1: Für Menschen
 
+**Am einfachsten unter Windows: die Setup-Datei**
+
+Von der [Release-Seite](https://github.com/hthiery/myRaceEngineer/releases) `myRaceEngineer-Setup-<version>.exe` laden und ausführen. Python, Git und Administratorrechte sind nicht nötig. Weiter mit Schritt 4.
+
+- Die Datei ist nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+- **Aktualisieren:** neue Setup-Datei ausführen. **Entfernen:** Windows-Einstellungen → Apps.
+- Einstellungen und Aufzeichnungen liegen in `%LOCALAPPDATA%\myRaceEngineer` und bleiben bei beidem erhalten. Wer vorher mit dem Quellcode gearbeitet hat, kopiert bei beendeter App den Inhalt von dessen Ordner `data` dorthin.
+
+Alles Weitere bis Schritt 3 gilt nur für die Installation aus dem Quellcode.
+
 **Voraussetzungen**
 - Windows-Rechner, auf dem iRacing läuft. Unter Linux gehen Dashboard, Demo und Analyse, aber keine Verbindung zu iRacing.
 - Zugriff auf das GitHub-Repo. Es ist privat: Der Besitzer lädt dich unter *Settings → Collaborators* ein.
