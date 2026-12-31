@@ -93,7 +93,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus
-        "pit_orders": False,  # Reifen per Knopf und Sprechtaste bestellen; das ändert das Boxenmenü in iRacing
+        "pit_orders": False,  # Reifen per Knopf, Reifen und Sprit per Sprechtaste bestellen; das ändert das Boxenmenü in iRacing
         "tyres_button": "",  # ebenso: vier Reifen für den nächsten Stopp bestellen
         "no_tyres_button": "",  # ebenso: Reifen abbestellen
         "talk_button": "",  # Sprechtaste der Spracheingabe, gilt solange sie gehalten wird

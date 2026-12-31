@@ -81,9 +81,10 @@ class LiveSession:
         self.gaps = GapTracker()
         self._slow_filter = SlowFilter()
         self.pit = PitWatcher()
-        self.pit_orders = False  # darf der Fahrer Reifen bestellen? Setzt der LiveController
+        self.pit_orders = False  # darf der Fahrer Reifen und Sprit bestellen? Setzt der LiveController
         self.order_tyres: Callable[[pitorders.Order], bool] | None = None  # Befehl an die Quelle, setzt feed()
-        self._order = pitorders.OrderCheck()
+        self.order_fuel: Callable[[int], bool] | None = None  # ebenso, in Litern
+        self._order, self._fuel_order = pitorders.OrderCheck(), pitorders.FuelCheck()
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
@@ -354,6 +355,8 @@ class LiveSession:
                 self.engineer.on_pit(events)
                 if (result := self._order.update(time.monotonic(), info.get("work"), info.get("compound"))) is not None:
                     self.engineer.on_tyre_order(*result, info)
+                if (done := self._fuel_order.update(time.monotonic(), info, s.fuel_level)) is not None:
+                    self.engineer.on_fuel_order(done, info)
 
     def update_track(self, info: dict | None) -> None:
         """Spotter, Flaggen, Motorwarnungen und Rennverlauf; mehrmals pro Sekunde."""
@@ -548,22 +551,36 @@ class LiveSession:
     def request_tyres(self, order: pitorders.Order) -> str:
         """Auf Knopfdruck: diese Reifen für den nächsten Stopp bestellen; ob es geklappt hat, sagt kurz darauf die Ansage."""
         with self._lock:
-            return self._request_tyres(order, self.engineer) if self.engineer is not None else ""
+            return self._request_service((order,), self.engineer) if self.engineer is not None else ""
 
-    def _request_tyres(self, order: pitorders.Order | str, engineer: RaceEngineer) -> str:
+    def _request_service(self, wanted: pitorders.Orders | str, engineer: RaceEngineer) -> str:
+        """Beim nächsten Stopp Reifen wechseln und tanken; geht ein Teil nicht, wird nichts bestellt."""
         if not self.pit_orders:
             return engineer.reply("order_off")
-        if self.order_tyres is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
+        if self.order_tyres is None or self.order_fuel is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
             return engineer.reply("order_not_driving")
         info = self._pit_info or {}
-        if isinstance(order, str):
-            return engineer.answer_tyres(info) if order == pitorders.ASK else engineer.reply("order_unclear")
-        if order.compound and order.compound not in info.get("compounds", ()):
-            return engineer.reply(f"order_no_{order.compound}")
-        if not self.order_tyres(order):
-            return engineer.reply("order_not_driving")
-        self._order.expect(order, time.monotonic())
-        return engineer.order_sent()
+        if wanted == pitorders.ASK:
+            return engineer.answer_tyres(info)
+        if wanted == pitorders.ASK_FUEL:
+            return engineer.answer_refuel(info)
+        if isinstance(wanted, str):
+            return engineer.reply("refuel_unclear" if wanted == pitorders.UNCLEAR_FUEL else "order_unclear")
+        tyres = next((o for o in wanted if isinstance(o, pitorders.Order)), None)
+        fuel = next((o for o in wanted if isinstance(o, pitorders.Fuel)), None)
+        if tyres is not None and tyres.compound and tyres.compound not in info.get("compounds", ()):
+            return engineer.reply(f"order_no_{tyres.compound}")
+        if fuel is not None and (fuel := pitorders.amount(fuel, info.get("tank"))) is None:
+            return engineer.reply("ans_no_data")
+        if tyres is not None:
+            if not self.order_tyres(tyres):
+                return engineer.reply("order_not_driving")
+            self._order.expect(tyres, time.monotonic())
+        if fuel is not None:
+            if not self.order_fuel(fuel.litres):
+                return engineer.reply("order_not_driving")
+            self._fuel_order.expect(fuel, time.monotonic())
+        return engineer.order_sent(tyres is not None, fuel is not None)
 
     def ask_neighbour(self, which: str) -> str:
         """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
@@ -578,9 +595,9 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
-            order = pitorders.parse(text, engineer.lang)
-            if isinstance(order, pitorders.Order) or order and understand(text, engineer.lang).intents[:1] != ("weather",):  # "Brauche ich Regenreifen?"
-                return Heard("sure", ("pit",), 1.0), self._request_tyres(order, engineer)
+            order = pitorders.parse_all(text, engineer.lang)
+            if isinstance(order, tuple) or order in (pitorders.ASK, pitorders.ASK_FUEL) or order and understand(text, engineer.lang).intents[:1] not in (("weather",), ("fuel",)):  # "Brauche ich Regenreifen?", "Muss ich tanken?"
+                return Heard("sure", ("pit",), 1.0), self._request_service(order, engineer)
             heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang),
                                      friends.call_names(self.known_friends))
             if heard.kind == "ask":

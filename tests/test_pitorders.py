@@ -10,7 +10,7 @@ from myraceengineer import pitorders
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.feed import feed
 from myraceengineer.live import LiveSession, press
-from myraceengineer.pitorders import ALL, ASK, NONE, SIDES, UNCLEAR, Order, OrderCheck, parse
+from myraceengineer.pitorders import ALL, ASK, ASK_FUEL, NONE, SIDES, UNCLEAR, UNCLEAR_FUEL, Fuel, FuelCheck, Order, OrderCheck, amount, parse, parse_all, parse_fuel
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -49,6 +49,61 @@ MENU = {"compounds": ["dry", "wet"], "compound": "dry"}
     ("en", "Do I need new tyres?", UNCLEAR), ("en", "My rear tyres are gone", UNCLEAR), ("en", "Refuel", None)])
 def test_what_is_ordered(lang, text, wanted):
     assert parse(text, lang) == (Order(frozenset(wanted)) if isinstance(wanted, (set, frozenset)) else wanted)
+
+
+FULL, NO_FUEL = Fuel(0, full=True), Fuel(0)
+
+
+@pytest.mark.parametrize(("lang", "text", "wanted"), [
+    *(("de", f"Ich will {n} tanken", Fuel(n)) for n in (20, 30, 40, 50)), ("de", "Ich will voll tanken", FULL), ("de", "ich will dreißig tanken", Fuel(30)),
+    ("de", "vierzig Liter tanken", Fuel(40)), ("de", "Vierzig Liter", Fuel(40)), ("de", "Ich will 40 Liter", Fuel(40)), ("de", "noch 20 Liter nachtanken", Fuel(20)),
+    ("de", "fünfundvierzig Liter tanken", Fuel(45)), ("de", "fünf und vierzig liter tanken", Fuel(45)), ("de", "hundert zehn liter tanken", Fuel(110)), ("de", "einhundert tanken", Fuel(100)),
+    ("de", "Volltanken bitte", FULL), ("de", "voll auf tanken", FULL), ("de", "Tank voll machen", FULL), ("de", "Nicht tanken", NO_FUEL), ("de", "Keinen Sprit tanken", NO_FUEL),
+    ("de", "Box, 40 Liter tanken", Fuel(40)), ("de", "Boxenstopp voll tanken", FULL), ("de", "Wie viel tanken ist bestellt?", ASK_FUEL),
+    ("de", "Tanken", UNCLEAR_FUEL), ("de", "drei dreißig liter tanken", UNCLEAR_FUEL), ("de", "zwanzig dreißig tanken", UNCLEAR_FUEL), ("de", "auf 40 Liter auftanken", UNCLEAR_FUEL),
+    ("de", "300 Liter tanken", UNCLEAR_FUEL), ("de", "0 tanken", UNCLEAR_FUEL), ("de", "Nicht voll tanken", UNCLEAR_FUEL), ("de", "voll 40 tanken", UNCLEAR_FUEL), ("de", "Muss ich tanken?", UNCLEAR_FUEL),
+    ("de", "Reichen 40 Liter?", None), ("de", "Ich habe noch 40 Liter", None), ("de", "Die 40 Liter", None), ("de", "Tank voll", None), ("de", "Reicht der Tank?", None),
+    ("de", "Box", None), ("de", "Welche Reifen sind bestellt?", None), ("de", "", None),
+    ("en", "Add 40 litres", Fuel(40)), ("en", "I want forty five litres", Fuel(45)), ("en", "one hundred litres of fuel", Fuel(100)), ("en", "add a hundred and ten litres", Fuel(110)),
+    ("en", "Refuel 30", Fuel(30)), ("en", "Fill it up", FULL), ("en", "Fill the tank", FULL), ("en", "Full tank please", FULL), ("en", "No fuel", NO_FUEL), ("en", "Don't refuel", NO_FUEL),
+    ("en", "How much fuel is ordered?", ASK_FUEL), ("en", "Refuel", UNCLEAR_FUEL), ("en", "Is the tank full?", UNCLEAR_FUEL), ("en", "I have no fuel", UNCLEAR_FUEL)])
+def test_how_much_fuel(lang, text, wanted):
+    assert parse_fuel(text, lang) == wanted
+
+
+@pytest.mark.parametrize(("lang", "text", "wanted"), [
+    ("de", "Voll tanken und Reifen wechseln", (Order(ALL), FULL)), ("de", "Box, Reifen links und 40 Liter tanken", (Order(LEFT), Fuel(40))),
+    ("de", "keine reifen voll tanken", (Order(NONE), FULL)), ("de", "reifen wechseln nicht tanken", (Order(ALL), NO_FUEL)), ("de", "volltanken auf regenreifen wechseln", (WET, FULL)),
+    ("de", "Box, nur links", (Order(LEFT),)), ("de", "Box Reifen vorne", (Order(FRONT),)), ("de", "Box 40 Liter tanken", (Fuel(40),)),
+    ("de", "Reifen tanken", UNCLEAR), ("de", "Welche Reifen sind bestellt?", ASK), ("de", "Tanken", UNCLEAR_FUEL), ("de", "Box", None), ("de", "Wer ist vor mir?", None),
+    ("en", "Box, fill it up and change tyres", (Order(ALL), FULL))])
+def test_tyres_and_fuel_in_one_sentence(lang, text, wanted):
+    assert parse_all(text, lang) == wanted
+
+
+def test_fuel_never_exceeds_the_tank():
+    assert amount(FULL, 109.5) == amount(Fuel(120), 109.5) == Fuel(110, full=True) and amount(Fuel(40), 110.0) == Fuel(40)
+    assert amount(FULL, None) is None and amount(Fuel(40), None) == Fuel(40) and amount(NO_FUEL, 110.0) == NO_FUEL
+
+
+def test_fuel_in_the_menu_is_checked_once():
+    check = FuelCheck()
+
+    def menu(litres, box=True):
+        return {"work": 0x0F | (0x10 if box else 0), "fuel_add": float(litres)}
+
+    assert check.update(0.0, menu(10), 5.0) is None  # nichts bestellt
+    check.expect(Fuel(40), 10.0)
+    assert check.update(10.2, menu(10), 5.0) is None and check.update(10.4, menu(39.7), 5.0) is True and check.update(10.6, menu(40), 5.0) is None
+    check.expect(Fuel(40), 20.0)
+    assert check.update(20.2, menu(40, box=False), 5.0) is None and check.update(22.1, menu(40, box=False), 5.0) is False
+    check.expect(NO_FUEL, 30.0)
+    assert check.update(30.2, menu(40), 5.0) is None and check.update(30.4, menu(40, box=False), 5.0) is True
+    for shown, wanted in ((110, True), (79, True), (40, False)):  # iRacing darf "voll" auf den freien Platz kürzen
+        check.expect(Fuel(110, full=True), 40.0)
+        assert check.update(43.0, menu(shown), 30.0) is wanted
+    check.expect(Fuel(40), 50.0)
+    assert check.update(53.0, {}, 5.0) is False
 
 
 def test_menu_is_checked_once():
@@ -118,6 +173,40 @@ def test_ordered_by_button_and_voice_and_confirmed_from_the_menu():
     assert answers == ["Reifen angefragt.", "Reifen angefragt.", "Linke Reifen bestellt.", "Reifen angefragt."] and source.pit_info()["work"] == 0
 
 
+def test_fuel_by_voice():
+    answers, said, source = drive([lambda x: x.on_spoken("Ich will 40 tanken")[1], lambda x: x.on_spoken("Box, voll tanken und Reifen wechseln")[1],
+                                   lambda x: x.on_spoken("Wie viel tanken ist bestellt?")[1], lambda x: x.on_spoken("Nicht tanken")[1]])
+    assert said == ["40 Liter bestellt.", "Vier Trockenreifen bestellt.", "Volltanken bestellt.", "Volltanken bestellt.", "Tanken abbestellt."]
+    assert answers == ["Tanken angefragt.", "Reifen angefragt. Tanken angefragt.", "Volltanken bestellt.", "Tanken angefragt."] and not source.pit_info()["work"] & 0x10
+
+
+def test_fuel_that_cannot_be_ordered(monkeypatch):
+    sent = []
+    assert drive([lambda x: x.on_spoken("Tanken")[1]], order_fuel=sent.append)[1][0].startswith("Wie viel tanken?")
+    assert "sind aus" in drive([lambda x: x.on_spoken("Voll tanken")], enabled=False, order_fuel=sent.append)[1][0] and not sent
+    assert drive([lambda x: x.on_spoken("40 Liter tanken")], order_fuel=lambda litres: False)[1] == ["Dafür musst du im Auto sitzen."]
+    monkeypatch.setattr(pitorders, "WAIT_S", 0.0)
+    assert drive([lambda x: x.on_spoken("40 Liter tanken")], order_fuel=lambda litres: True)[1] == ["Das hat nicht geklappt. Tanken abbestellt."]
+    plain = SimulatedSource.pit_info
+    monkeypatch.setattr(SimulatedSource, "pit_info", lambda self: {**plain(self), "tank": None})
+    assert drive([lambda x: x.on_spoken("Voll tanken")], order_fuel=sent.append)[1] and not sent
+
+
+def test_fuel_sentences_in_both_languages():
+    for lang, wanted in (("de", ["40 Liter bestellt.", "Volltanken bestellt.", "Tanken abbestellt."]), ("en", ["40 litres ordered.", "Full tank ordered.", "No fuel ordered."])):
+        eng, said = engineer(lang)
+        for work, add in ((0x10, 40.0), (0x10, 100.0), (0, 40.0)):
+            eng.on_fuel_order(True, {"work": work, "fuel_add": add, "tank": 100.0})
+        assert said == wanted
+
+
+def test_questions_about_fuel_stay_questions():
+    eng, _ = engineer()
+    session = LiveSession(engineer=eng)
+    for text in ("Muss ich tanken?", "Muss ich noch tanken?", "Reicht der Sprit?"):
+        assert session.on_spoken(text)[0].intents == ("fuel",)
+
+
 def test_wet_and_dry_tyres():
     _, said, _ = drive([lambda x: x.on_spoken("Auf Regenreifen wechseln"), lambda x: x.on_spoken("Reifen vorne wechseln"), lambda x: press(x, "tyres"), lambda x: x.on_spoken("Auf Trockenreifen wechseln")])
     assert said == ["Vier Regenreifen bestellt.", "Vordere Reifen bestellt.", "Vier Regenreifen bestellt.", "Vier Trockenreifen bestellt."]
@@ -162,7 +251,7 @@ def test_weather_questions_stay_weather():
 
 def test_commands_for_iracing(monkeypatch):
     class Modes:
-        clear_tires, lf, rf, lr, rr, tc = 7, 3, 4, 5, 6, 12
+        clear_tires, lf, rf, lr, rr, tc, fuel, clear_fuel = 7, 3, 4, 5, 6, 12, 2, 11
 
     monkeypatch.setitem(sys.modules, "irsdk", SimpleNamespace(PitCommandMode=Modes))
     sent = []
@@ -186,6 +275,19 @@ def test_commands_for_iracing(monkeypatch):
     assert [s for s in sent if s[0] == 12] == [(12, 2), (12, 1)] and len(sent) == 12  # trocken: die Mischung, die gerade drauf ist
     source._ir["DriverInfo"] = {"DriverTires": kinds[:2]}
     assert not source.order_tyres(WET)
+    sent.clear()
+    assert source.order_fuel(40) and source.order_fuel(0) and sent == [(2, 40), (11, 0)]  # (2, 0) hieße "wie zuvor"
+    source._ir.is_connected = False
+    assert not source.order_fuel(40)
+
+
+def test_pit_stop_fills_what_was_ordered():
+    source = SimulatedSource(laps=1, seed=1, realtime=False)
+    source.order_fuel(12)
+    assert source.pit_info()["work"] == 0x10 and source.pit_info()["fuel_add"] == 12.0
+    source._pit = "in"
+    source._pit_step(0.0, 0.999, 10.0, 5.0, 0.1)
+    assert source._pit == "stall" and source.pit_info()["fuel_add"] == 12.0 and source._fuel_order is None
 
 
 def test_pit_stop_changes_only_what_was_ordered():
