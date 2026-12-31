@@ -167,6 +167,8 @@ _COLUMNS = {
     "lat_accel": ["lataccel", "latacc", "lateralacceleration", "glat"],
     "long_accel": ["longaccel", "longacc", "longitudinalacceleration", "glong"],
     "position_type": ["positiontype"],
+    "latitude": ["lat", "latitude"],
+    "longitude": ["lon", "long", "longitude"],
 }
 
 
@@ -307,6 +309,9 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
         for i in range(len(rows))
     ]
     lap = Lap(number=lap_number, samples=samples, start_time=0.0, lap_time=lap_time, complete=True)
+    if {"latitude", "longitude"} <= cols.keys():
+        line = [fix for fix in zip(pct, col("latitude"), col("longitude")) if fix[1] or fix[2]]
+        lap.line = [fix for i, fix in enumerate(line) if i == 0 or fix[0] > line[i - 1][0]] or None
     return lap
 
 

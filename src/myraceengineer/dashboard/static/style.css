@@ -113,6 +113,7 @@ h2 { font-size: 15px; font-weight: 600; margin: 0 0 12px; }
   background: none; border: 0; color: var(--text-secondary); font: inherit; font-weight: 600;
   padding: 6px 12px; border-radius: 6px; cursor: pointer;
 }
+@media (max-width: 1450px) { .topbar .tab .icon { display: none; } }  /* sonst reichen vier Reiter bis unter den Funk in der Mitte */
 .wip-badge { margin-left: 6px; padding: 1px 6px; border: 1px dashed var(--hue-amber); border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
 .wip-note { margin: 0; padding: 8px 14px; border: 1px dashed var(--hue-amber); border-left: 4px solid var(--hue-amber); border-radius: 8px; color: var(--text-primary); }
 .tab:hover { color: var(--text-primary); background: var(--accent-wash); }
@@ -957,7 +958,7 @@ body:has(#view-live[hidden]) #live-warning { display: none; }
 .live-bottom > * { flex: 1 1 400px; min-width: 0; }
 .live-lists { display: flex; flex-direction: column; gap: var(--gap); }
 .live-lists:not(:has(> section:not([hidden]))) { display: none; }
-main:has(:is(#view-live, #view-settings, #view-setup):not([hidden])) { max-width: none; }
+main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) { max-width: none; }
 .gap-values, .gap-names { display: flex; justify-content: space-between; gap: 20px; }
 .gap-values { font-size: 34px; line-height: 1.1; font-weight: 600; }
 .gap-names { font-size: 18px; }
@@ -1345,3 +1346,36 @@ main:has(:is(#view-live, #view-settings, #view-setup):not([hidden])) { max-width
 @media (min-width: 1240px) { #set-panel-stints .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-height: 800px) { #set-panel-options .card { padding-block: 9px; } }  /* darüber stehen noch die Unterreiter */
 @media (max-height: 800px) { #sp-drivers { max-height: 14vh; } .stint-table { max-height: 21vh; } }  /* über dem Stintplan steht noch die Zeile mit dem Team */
+
+/* Streckenkarte: füllt den Bildschirm, die Kurventabelle steht daneben */
+#view-map { margin-bottom: -32px; }
+.map-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 620px); gap: 16px; height: calc(100vh - 100px); min-height: 420px; }
+.map-content > .card { display: flex; flex-direction: column; min-height: 0; --hue: var(--hue-teal); }
+.map-tools { display: flex; gap: 6px; }
+.map-plot { flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
+.map-plot:active { cursor: grabbing; }
+.map-plot svg { display: block; width: 100%; height: 100%; user-select: none; }
+.map-plot path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+.map-line { stroke-width: 2.5; }
+.map-brake { stroke-width: 9; opacity: 0.35; }
+.map-plot .is-ref { stroke: var(--series-1); }
+.map-plot .is-own { stroke: var(--series-2); }
+.map-start { stroke: var(--text-primary); stroke-width: 3; }
+.map-scale { stroke: var(--text-secondary); stroke-width: 1.5; }
+.map-number { fill: var(--text-primary); font-weight: 700; text-anchor: middle; dominant-baseline: central; cursor: pointer; }
+.map-scale-text { fill: var(--text-secondary); }
+.legend-swatch.map-wide { height: 9px; background: var(--text-secondary); opacity: 0.45; }
+.map-side { gap: 10px; }
+.map-side h2, .map-side p { margin: 0; }
+.map-side .notice { padding: 8px 12px; }
+.map-corners { flex: 1; min-height: 0; overflow: auto; }
+.map-corners td, .map-corners th { padding: 5px 6px; text-align: left; white-space: nowrap; }
+.map-corners .text-btn { min-height: 0; padding-block: 0; }
+.map-corners tbody tr { cursor: pointer; }
+.map-corners tbody tr:hover, .map-corners .is-now { background: var(--accent-wash); }
+.map-corners .is-slower { color: var(--bad); }
+.map-corners .is-faster { color: var(--good); }
+@media (max-width: 1000px) {
+  .map-content { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .map-plot { height: 60vh; flex: none; }
+}

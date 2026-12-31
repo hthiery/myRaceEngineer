@@ -1,0 +1,293 @@
+"""Streckenkarte: die letzte eigene Runde und die Referenz übereinander, dazu der Vergleich je Kurve.
+
+Woher die Linien kommen: Runden aus Garage61 enthalten die GPS-Position. Live liefert iRacing sie nicht, schreibt sie aber
+in seine Telemetrie-Dateien (Documents/iRacing/telemetry/*.ibt). Dort wird die aufgezeichnete Runde an ihrer Startzeit gefunden
+und am Tempo geprüft. Die Dateien werden nur gelesen. Den Streckenrand kennt niemand davon, gezeichnet werden nur gefahrene Linien.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import struct
+import threading
+from bisect import bisect_left
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from pathlib import Path
+from statistics import median
+from typing import Any, BinaryIO
+
+from myraceengineer import cornernames
+from myraceengineer.analysis import LapTrace, SessionStore, compare_corners, corner_exit, detect_corners
+from myraceengineer.garage61 import Garage61Error
+from myraceengineer.laps import Lap
+from myraceengineer.recorder import lap_entry, read_session
+from myraceengineer.setupsync import documents
+
+Fix = tuple[float, float, float]  # Rundenanteil, Breite und Länge in Grad
+Point = tuple[float, float, float]  # Rundenanteil, Meter nach Osten und nach Norden
+
+METRES_PER_DEGREE = 111195.0
+MAX_POINTS = 2500  # je Linie; auf 5 km alle 2 m
+BRAKING = 5.0  # %, ab hier wird die Linie als gebremst gezeichnet
+TURNING = 4.0  # m/s² Seitenkraft, ab hier zählt es als eingelenkt
+SEARCH = 0.01  # Rundenanteil, in dem die nächste Stelle der anderen Linie gesucht wird
+
+_STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)\.ibt$")
+_TYPES = {0: "c", 1: "?", 2: "i", 3: "I", 4: "f", 5: "d"}
+_BEFORE, _AFTER = timedelta(hours=12), timedelta(hours=24)  # so weit kann eine Datei vor oder nach dem Start der Aufzeichnung beginnen
+_MAX_SPEED_DIFF = 3.0  # km/h im Mittel, sonst ist es eine andere Runde
+
+
+class _Telemetry:
+    """Eine .ibt-Datei von iRacing. Die Anzahl der Messpunkte kommt aus der Dateigröße: Im Kopf steht sie erst nach dem Schließen."""
+
+    def __init__(self, fh: BinaryIO) -> None:
+        self._fh = fh
+        head = fh.read(56)
+        self.rate, count, at, self._size = (struct.unpack_from("<i", head, o)[0] for o in (8, 24, 28, 36))
+        self._start = struct.unpack_from("<i", head, 52)[0]
+        if not (0 < self.rate <= 1000 and 0 < count < 5000 and self._size > 0 and self._start > 0):
+            raise ValueError("Keine Telemetrie von iRacing")
+        fh.seek(at)
+        names = fh.read(144 * count)
+        self._vars: dict[str, tuple[str, int]] = {}
+        for i in range(count):
+            kind, offset = struct.unpack_from("<ii", names, 144 * i)
+            name = names[144 * i + 16:144 * i + 48].split(b"\0", 1)[0].decode("latin-1")
+            self._vars[name] = ("<" + _TYPES[kind], offset)
+        fh.seek(0, 2)
+        self.count = max(0, (fh.tell() - self._start) // self._size)
+
+    def rows(self, first: int, last: int, *names: str) -> list[tuple]:
+        """Diese Werte der Messpunkte first bis last (ohne last)."""
+        self._fh.seek(self._start + first * self._size)
+        data = self._fh.read((last - first) * self._size)
+        wanted = [self._vars[n] for n in names]
+        return [tuple(struct.unpack_from(fmt, data, at + offset)[0] for fmt, offset in wanted)
+                for at in range(0, len(data) - self._size + 1, self._size)]
+
+
+def _lap_in(file: BinaryIO, start: float, lap_time: float, speed_at: Callable[[float], float]) -> list[Fix] | None:
+    data = _Telemetry(file)
+    for first in range(0, data.count - data.rate, data.rate):
+        (t,), = data.rows(first, first + 1, "SessionTime")
+        if not 0 <= start - t < 1.5:
+            continue
+        rows = data.rows(first, min(data.count, first + round((lap_time + 3) * data.rate)), "SessionTime", "LapDistPct", "Lat", "Lon", "Speed")
+        inside, last = [], -1.0
+        for t, pct, lat, lon, speed in rows:
+            if start <= t <= start + lap_time and pct > last:
+                inside.append((pct, lat, lon, speed))
+                last = pct
+        # steht das Rundenende noch nicht in der Datei oder ist es eine andere Runde, passt es nicht
+        if len(inside) < 100 or inside[0][0] > 0.02 or inside[-1][0] < 0.98 or not any(lat or lon for _, lat, lon, _ in inside):
+            continue
+        if median(abs(speed * 3.6 - speed_at(pct)) for pct, _, _, speed in inside[::20]) <= _MAX_SPEED_DIFF:
+            return [(pct, lat, lon) for pct, lat, lon, _ in inside]
+    return None
+
+
+class TelemetryFiles:
+    """Findet zu einer aufgezeichneten Runde die gefahrene Linie in den Telemetrie-Dateien von iRacing."""
+
+    def __init__(self, folder: Path | None = None) -> None:
+        self._folder = folder
+
+    def line(self, lap: Lap, started: str | None) -> list[Fix] | None:
+        """started: Beginn der Aufzeichnung (session.json). None, wenn es keine passende Datei gibt."""
+        if lap.start_time is None or not lap.lap_time or not started:
+            return None
+        begin = datetime.fromisoformat(started)
+        folder = self._folder or documents() / "iRacing" / "telemetry"
+        found = []
+        try:
+            for file in folder.iterdir():
+                stamp = _STAMP.search(file.name)
+                if stamp and -_BEFORE <= (at := datetime.strptime(stamp[1], "%Y-%m-%d %H-%M-%S") - begin) <= _AFTER:
+                    found.append((abs(at), file))
+        except OSError:
+            return None
+        trace = LapTrace.from_lap(lap, allow_incidents=True)
+        for _, file in sorted(found):
+            try:
+                with file.open("rb") as fh:
+                    line = _lap_in(fh, lap.start_time, lap.lap_time, lambda pct: trace.channel_at("speed_kmh", pct))
+            except (OSError, ValueError, KeyError, struct.error):
+                continue  # gesperrt, unfertig oder ohne Position
+            if line:
+                return line
+        return None
+
+
+def project(line: Sequence[Fix], origin: Fix) -> list[Point]:
+    """Auf wenige Kilometer ist die Erde flach genug."""
+    _, lat0, lon0 = origin
+    east = METRES_PER_DEGREE * math.cos(math.radians(lat0))
+    return [(pct, (lon - lon0) * east, (lat - lat0) * METRES_PER_DEGREE) for pct, lat, lon in line]
+
+
+def _at(line: Sequence[Point], pct: float) -> tuple[float, float]:
+    i = min(max(bisect_left(line, (pct,)), 1), len(line) - 1)
+    (p0, x0, y0), (p1, x1, y1) = line[i - 1], line[i]
+    k = min(max((pct - p0) / (p1 - p0), 0.0), 1.0) if p1 > p0 else 0.0
+    return x0 + k * (x1 - x0), y0 + k * (y1 - y0)
+
+
+def left_of(reference: Sequence[Point], line: Sequence[Point], pct: float) -> float | None:
+    """Wie viele Meter line an dieser Stelle der Referenz links von ihr liegt, quer zur Fahrtrichtung."""
+    x, y = _at(reference, pct)
+    (ax, ay), (bx, by) = _at(reference, max(0.0, pct - 0.0005)), _at(reference, min(1.0, pct + 0.0005))
+    length = math.hypot(bx - ax, by - ay)
+    if not length:
+        return None
+    dx, dy = (bx - ax) / length, (by - ay) / length
+    before: tuple[float, float] | None = None  # (längs, links) des vorigen Punkts
+    for _, px, py in line[bisect_left(line, (pct - SEARCH,)):bisect_left(line, (pct + SEARCH,))]:
+        along, left = (px - x) * dx + (py - y) * dy, (py - y) * dx - (px - x) * dy
+        if before is not None and before[0] <= 0 <= along:
+            k = -before[0] / (along - before[0]) if along > before[0] else 0.0
+            return before[1] + k * (left - before[1])
+        before = (along, left)
+    return None
+
+
+def _turn_in(trace: LapTrace, apex: float, start: float) -> float:
+    i = bisect_left(trace.pct, apex)
+    while i > 0 and trace.pct[i - 1] >= start and abs(trace.lat_accel[i - 1]) >= TURNING:
+        i -= 1
+    return trace.pct[min(i, len(trace.pct) - 1)]
+
+
+def _drawn(line: Sequence[Point], trace: LapTrace) -> dict:
+    step = max(1, math.ceil(len(line) / MAX_POINTS))
+    shown = line[::step]
+    return {"pct": [round(p, 5) for p, _, _ in shown], "x": [round(x, 2) for _, x, _ in shown], "y": [round(y, 2) for _, _, y in shown],
+            "brake": [int(trace.channel_at("brake", p) >= BRAKING) for p, _, _ in shown]}
+
+
+@dataclass(frozen=True)
+class Reference:
+    lap: Lap
+    info: dict  # source ("garage61", "alltime", "rival", "own"), driver, number
+    started: str | None = None  # nur eigene Runden: Beginn ihrer Aufzeichnung
+
+
+def _has_file(folder: Path, meta: dict, entry: dict) -> bool:
+    """In älteren Aufzeichnungen kann eine spätere Runde die Datei überschrieben haben."""
+    return lap_entry(meta, entry["file"]) is entry and (folder / entry["file"]).is_file()
+
+
+class TrackMap:
+    def __init__(self, store: SessionStore, files: TelemetryFiles | None = None) -> None:
+        self._store = store
+        self._files = files or TelemetryFiles()
+        self._lock = threading.Lock()
+        self._lines: dict[tuple, list[Fix]] = {}  # gefundene Linien eigener Runden
+        self._reference: tuple[tuple, Reference | None, str | None] | None = None
+
+    def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "") -> dict:
+        """Karte der letzten Runde; live: laufende LiveSession. known: "key" der letzten Antwort, dann kommt nur {"same": True}."""
+        with self._lock:
+            recorder = live.recorder if live is not None else None
+            found = self._last_lap(recorder.path.name if recorder is not None else None)
+            if found is None:
+                return {"state": "empty"}
+            sid, meta, entry = found
+            lap = self._store.load_lap(sid, entry["number"])
+            line = self._line(sid, lap, meta.get("started"))
+            external, info = (live.external, live.external_info) if recorder is not None and recorder.path.name == sid else (None, None)
+            wanted = (sid, *((settings or {}).get(k) for k in ("reference", "lap_id", "drivers", "team")), (info or {}).get("lap_id"))
+            running = Reference(external.lap, {"source": "garage61", **(info or {})}) if external is not None and (info or {}).get("source") != "alltime" else None
+            ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running)
+            if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
+                ref = self._own_best(sid, meta, entry)
+            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(line), ref and ref.lap.lap_time))
+            if known == key:
+                return {"same": True}
+            return {"state": "ok", "key": key, "reference_error": error, **self._compare(sid, meta, entry, lap, line, ref)}
+
+    def _last_lap(self, running: str | None) -> tuple[str, dict, dict] | None:
+        """Letzte ganze Runde ohne Box: der laufenden Aufzeichnung, sonst der neuesten, in der es eine gibt."""
+        base = self._store.base_dir
+        names = sorted((d.name for d in base.iterdir() if (d / "session.json").is_file()), reverse=True) if base.is_dir() else []
+        for sid in sorted(names, key=lambda n: n != running):
+            meta = read_session(base / sid)
+            for entry in reversed(meta.get("laps") or []):
+                if (entry.get("complete") and not entry.get("pit") and entry.get("lap_time") and _has_file(base / sid, meta, entry)):
+                    return sid, meta, entry
+        return None
+
+    def _line(self, sid: str, lap: Lap, started: str | None) -> list[Fix] | None:
+        key = (sid, lap.start_time, lap.lap_time)
+        if key not in self._lines and (line := self._files.line(lap, started)):
+            if len(self._lines) >= 20:
+                self._lines.clear()
+            self._lines[key] = line
+        return self._lines.get(key)
+
+    def _find_reference(self, wanted: tuple, meta: dict, garage61: Any, settings: dict, running: Reference | None) -> tuple[Reference | None, str | None]:
+        """Referenz nach den Einstellungen; gemerkt, damit Garage61 nicht nach jeder Runde gefragt wird."""
+        if self._reference is not None and self._reference[0] == wanted:
+            return self._reference[1:]
+        ref, error = running, None
+        if ref is None and settings.get("reference") == "garage61" and garage61 is not None:
+            try:
+                found = garage61.chosen_reference(meta, settings)
+                ref = Reference(found[1], {"source": "garage61", "driver": found[0].get("driver")}) if found else None
+            except Garage61Error as exc:
+                error = str(exc)
+        if ref is None and settings.get("reference") != "own" and (best := self._store.personal_best(meta)):
+            ref = self._own(best["session"], best["number"], best["started"], best["lap_time"], "alltime")
+        self._reference = (wanted, ref, error)
+        return ref, error
+
+    def _own_best(self, sid: str, meta: dict, shown: dict) -> Reference | None:
+        """Schnellste andere gültige Runde derselben Aufzeichnung."""
+        laps = [l for l in meta["laps"] if l.get("valid") and l is not shown and _has_file(self._store.base_dir / sid, meta, l)]
+        best = min(laps, key=lambda l: l["lap_time"], default=None)
+        return self._own(sid, best["number"], meta.get("started"), best["lap_time"], "own") if best else None
+
+    def _own(self, sid: str, number: int, started: str | None, lap_time: float, source: str) -> Reference:
+        lap = replace(self._store.load_lap(sid, number), lap_time=lap_time, complete=True)
+        return Reference(replace(lap, line=self._line(sid, lap, started)), {"source": source, "session": sid, "number": number}, started)
+
+    def _compare(self, sid: str, meta: dict, entry: dict, lap: Lap, line: list[Fix] | None, ref: Reference | None) -> dict:
+        own = LapTrace.from_lap(lap, allow_incidents=True)
+        result: dict[str, Any] = {
+            "session": sid, "track": meta.get("track"), "car": meta.get("car"), "started": meta.get("started"),
+            "lap": {"number": entry["number"], "lap_time": entry["lap_time"], "valid": bool(entry.get("valid")), "incidents": entry.get("incidents") or 0, "line": None},
+            "reference": None, "corners": []}
+        ref_line = ref.lap.line if ref else None
+        origin = ref_line[0] if ref_line else line[0] if line else None
+        drawn = project(line, origin) if line and origin else None
+        if drawn:
+            result["lap"]["line"] = _drawn(drawn, own)
+        if ref is None:
+            return result
+        trace = LapTrace.from_lap(ref.lap)
+        ref_drawn = project(ref_line, origin) if ref_line and origin else None
+        result["reference"] = {**ref.info, "lap_time": ref.lap.lap_time, "line": _drawn(ref_drawn, trace) if ref_drawn else None}
+        length = meta.get("track_length_m")
+        corners = detect_corners(trace, track=meta.get("track"), track_length_m=length)
+        names = cornernames.corners(meta.get("track_name"))
+        for c in compare_corners(trace, own, corners, length):
+            corner = c.corner
+            enter, leave = _turn_in(trace, corner.span[0] if corner.span else corner.apex_pct, corner.start_pct), corner_exit(trace, corner)
+            named = cornernames.corner_at(names, corner.apex_pct)
+            row = {"number": corner.number, "name": named.name if named else "", "apex": corner.apex_pct, "from": enter, "to": leave,
+                   "time": c.time_loss, "brake_m": c.brake_diff_m, "speed": c.min_speed_diff, "outside": None}
+            if ref_drawn and drawn:
+                row["outside"] = _outside(ref_drawn, drawn, (enter, corner.apex_pct, leave))
+            result["corners"].append(row)
+        return result
+
+
+def _outside(reference: Sequence[Point], line: Sequence[Point], places: tuple[float, float, float]) -> list[float | None]:
+    """Meter weiter außen als die Referenz (negativ = weiter innen) beim Einlenken, am Scheitel und am Ausgang."""
+    enter, apex, leave = places
+    (ax, ay), (bx, by), (cx, cy) = (_at(reference, p) for p in (min(enter, apex - 0.005), apex, max(leave, apex + 0.005)))
+    left_turn = (bx - ax) * (cy - by) - (by - ay) * (cx - bx) > 0
+    return [None if (left := left_of(reference, line, p)) is None else round(-left if left_turn else left, 2) for p in places]

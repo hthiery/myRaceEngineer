@@ -336,7 +336,7 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     assert page.locator("#setup-now-values .plan-done").count() == 0 and errors == []
 
 
-@pytest.mark.parametrize("view", ["live", "analysis", "setup"])
+@pytest.mark.parametrize("view", ["live", "map", "analysis", "setup"])
 def test_views_load(opened, view):
     page, errors = opened({}, f"#{view}")
     page.wait_for_selector(f"#view-{view}:visible", timeout=10_000)
@@ -521,6 +521,35 @@ def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
     page.keyboard.press("Escape")
     assert here() == "#setup"
     assert [e for e in errors if not e.endswith("/api/button/learn")] == []  # abgebrochenes Anlernen meldet 409
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, monkeypatch, lang):
+    from test_trackmap import session_samples, write_ibt
+
+    from myraceengineer import trackmap
+
+    base, sid, _ = recorded_session
+    write_ibt(base / "iRacing" / "telemetry" / "auto_ring 2026-12-21 20-59-00.ibt", session_samples(base, sid))
+    monkeypatch.setattr(trackmap, "documents", lambda: base)
+    (base / "sessions").mkdir()
+    (base / sid).rename(base / "sessions" / sid)
+    page, errors = opened({"display": {"lang": lang}}, "#map")
+    page.wait_for_selector("#map-plot svg", timeout=10_000)
+    assert page.locator("#map-plot .map-line").count() == 2 and page.locator("#map-notes .notice").count() == 0
+    whole = page.get_attribute("#map-plot svg", "viewBox")
+    page.click("#map-corners tbody tr:nth-child(2) button")
+    assert float(page.get_attribute("#map-plot svg", "viewBox").split()[2]) < float(whole.split()[2]) / 2
+    page.click("#map-all")
+    assert page.get_attribute("#map-plot svg", "viewBox") == whole
+    page.mouse.move(400, 400)
+    page.mouse.wheel(0, -500)
+    page.wait_for_function("(w) => document.querySelector('#map-plot svg').getAttribute('viewBox') !== w", arg=whole)
+    assert page.evaluate("document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth")
+    page.evaluate("document.getElementById('app-version').textContent = '0.10.12-dev'; document.getElementById('app-update').hidden = false")
+    tabs, radio = page.locator(".topbar .tabs").bounding_box(), page.locator(".radio").bounding_box()
+    assert tabs["x"] + tabs["width"] <= radio["x"]  # der Funk steht genau in der Mitte
+    assert "map." not in page.inner_text("#view-map") and errors == []
 
 
 def test_corner_names_can_be_heard_on_the_developer_page(opened):
