@@ -114,7 +114,7 @@ ORDINALS = ["ersten", "zweiten", "dritten", "vierten", "fünften", "sechsten"]
 
 def test_wrong_gear_is_told_after_the_corner(lap, corner):
     told = [t for t in drive(lap, wrong_gear(lap, corner))[2] if "Gang" in t]
-    assert told == [f"Nimm Kurve {corner.number} im {ORDINALS[gear_at(lap, corner) - 1]} Gang."]
+    assert told == [f"Kurve {corner.number}: nimm den {ORDINALS[gear_at(lap, corner) - 1]} Gang."]
     assert not any("Gang" in t for t in drive(lap, wrong_gear(lap, corner, by=0))[2])
 
 

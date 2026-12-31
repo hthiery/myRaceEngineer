@@ -86,6 +86,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
         gear_feedback: bool | None = None,
+        corner_names: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
         briefing_parts: dict[str, bool] | None = None,
@@ -128,6 +129,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self.brake_feedback = brake_feedback
         if gear_feedback is not None:
             self.gear_feedback = gear_feedback
+        if corner_names is not None:
+            self.naming = corner_names
         if briefing_parts is not None:
             self.briefing_parts = dict(briefing_parts)
         if contact_comments is not None:

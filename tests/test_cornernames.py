@@ -3,9 +3,12 @@ import json
 import pytest
 
 from myraceengineer import cornernames
+from myraceengineer.analysis import Corner
+from myraceengineer.controller import LiveController
 from myraceengineer.cornernames import corners, next_corner
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.live import LiveSession, press
+from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.cornerspeech import SOUNDS_DE
@@ -93,6 +96,70 @@ def test_spelled_out_names_exist_and_use_only_sounds_the_voice_knows():
     data = json.loads(cornernames.FILE.read_text(encoding="utf-8"))["tracks"]
     names = {label for rows in data.values() for _, label in rows}
     assert set(SOUNDS_DE) <= names  # sonst griffe die Lautschrift nie
-    assert set("".join(SOUNDS_DE.values())) <= set("abdefhijklmnoprstuvxyz ŋœɐɑɔəɛɜɡɪɾʃʊʏʒˈˌː")
+    assert set("".join(SOUNDS_DE.values())) <= set("abdefhijklmnoprstuvxyz ŋçøœɐɑɔəɛɜɡɪɾʃʊʏʒˈˌː")
     assert spoken("Mutkurve", "de") == "[[ mˈuːtkʊɐvə ]]" and spoken("Mutkurve", "en") == "Mutkurve"
     assert spoken("Hatzenbach", "de") == "Hatzenbach"
+
+
+def test_names_are_spelled_out_inside_a_tip_but_not_in_ordinary_text():
+    assert spoken("Raidillon, Teil 2: passt, weiter so.", "de") == "[[ rˌɛdiːjˈɔŋ, ]] Teil 2: passt, weiter so."
+    assert spoken("Sauber, Eau Rouge: 2 Zehntel schneller. The Kink: gleich schnell.", "de") == (
+        "Sauber, [[ oː rˈuːʃ: ]] 2 Zehntel schneller. [[ zə kˈɪŋk: ]] gleich schnell.")
+    for text in ("Im Club ist Platz.", "Der Club, und mehr.", "Noble Runde."):
+        assert spoken(text, "de") == text
+    assert spoken("The Kink: fine.", "en") == "The Kink: fine."
+
+
+def corner(number, apex):
+    return Corner(number=number, apex_pct=apex, start_pct=apex - 0.01, end_pct=apex + 0.01, min_speed_kmh=100)
+
+
+def test_tips_call_a_corner_like_the_names_do():
+    engineer = RaceEngineer(NullSpeaker(), track_name="longbeach")
+    assert engineer.corner_label(corner(8, 0.799)) == "Kurve 9"  # selbst gezählt wäre es die 8
+    assert engineer._about("tip", corner(8, 0.799), tips="später bremsen") == "Kurve 9: später bremsen."
+    assert engineer.corner_label(corner(1, 0.059)) == "Kurve nach Start und Ziel"
+    english = RaceEngineer(NullSpeaker(), lang="en", track_name="longbeach")
+    assert english._about("tip", corner(8, 0.799), tips="brake later") == "Turn 9: brake later."
+    assert RaceEngineer(NullSpeaker(), track_name="spielberg gp").corner_label(corner(2, 0.325)) == "Remus"
+    assert RaceEngineer(NullSpeaker(), track_name="gibt es nicht").corner_label(corner(2, 0.325)) == "Kurve 2"
+
+
+def test_several_corners_in_one_named_section_get_parts():
+    engineer = RaceEngineer(NullSpeaker(), track_name="nurburgring nordschleife")
+    found = [corner(2, 0.021), corner(3, 0.049), corner(4, 0.063), corner(5, 0.074)]
+    engineer._corner_cache = (None, None, found)
+    assert [engineer.corner_label(c) for c in found] == ["Hatzenbach", "Hatzenbach, Teil 2", "Hatzenbach, Teil 3", "Hoheneichen"]
+
+
+def test_no_name_right_after_a_tip_for_the_same_corner():
+    def told(engineer):
+        engineer.toggle_corner_names()
+        engineer._given = {3: corner(3, 0.383)}
+    assert "Seconda Variante" not in [t for _, t in drive(before=told)]
+    assert "Seconda Variante" in [t for _, t in drive(before=lambda e: e.toggle_corner_names())]
+
+
+def test_the_switch_is_remembered():
+    store = SettingsStore(None)
+    source = SimulatedSource(laps=1, seed=1, realtime=False)
+    info = source.session_info()
+
+    def controller():
+        engineer = RaceEngineer(NullSpeaker(), track_name=info.track_name, track_length_m=info.track_length_m)
+        made = LiveController(store, LiveSession(info=info, engineer=engineer), engineer, info, lambda voice: NullSpeaker())
+        made._apply_engineer(store.get())
+        return made
+
+    first = controller()
+    assert not first.engineer.naming and first.on_button("corner_name") == "Kurvennamen an."
+    assert store.get()["engineer"]["corner_names"] is True
+    second = controller()  # nächste Session
+    assert second.engineer.naming and second.on_button("corner_name") == "Kurvennamen aus."
+    assert store.get()["engineer"]["corner_names"] is False
+
+
+def test_unknown_track_keeps_the_choice():
+    engineer = RaceEngineer(NullSpeaker(), track_name="gibt es nicht")
+    engineer.configure(corner_names=True)
+    assert engineer.toggle_corner_names() == "Für diese Strecke habe ich keine Kurvennamen." and engineer.naming
