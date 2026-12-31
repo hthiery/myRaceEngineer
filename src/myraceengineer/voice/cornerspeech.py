@@ -17,6 +17,7 @@ SOUNDS_DE = {
     "Antoniusbuche": "antˈoːniːʊsbˌuːxə",
     "Aremberg": "ˈɑːrəmbˌɛɾk",
     "Caracciola-Karussell": "kˌaratʃˈoːlɑː kˌɑrʊsˈɛl",
+    "Hoheneichen": "hˈoːən ˈaɪçən",
     "Klostertal": "klˈoːstɜtˌɑːl",
     "Mutkurve": "mˈuːtkʊɐvə",
     "Michelin-Kurve": f"mˈɪʃəlˌiːn {_KURVE}",
