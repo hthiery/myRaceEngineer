@@ -244,13 +244,15 @@ def test_setup_files_can_be_filtered_and_sorted(opened, tmp_path):
 def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
     from test_setup_advice import SETUP, session
 
-    session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5)
-    changed = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"}
-    session(tmp_path / "sessions", "20260102_100000_a", [{"extra": 0.5}] * 4 + [{"extra": 0.5, "spin": 90}], changed)
+    session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8, "fuel": 60.0}] * 5, track_temp=31.0)
+    changed = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3", "Chassis.InCarAdjustments.TcSetting": "4 (TC)"}
+    session(tmp_path / "sessions", "20260102_100000_a", [{"extra": 0.5, "fuel": 30.0}] * 4 + [{"extra": 0.5, "spin": 90}], changed, track_temp=22.0)
     page, errors = opened({"display": {"lang": "de"}}, "#setup/assistant")
     page.wait_for_selector("#sa-content .card", timeout=10_000)
     text = page.inner_text("#setup-panel-assistant")
-    assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher"))
+    assert all(x in text for x in ("Stabilisator vorne weicher", "3 → 2", "Untersteuern in der Mitte", "Hat es geholfen?", "besser", "Dreher", "vorher 31 °C, 60 l, jetzt 22 °C, 30 l", "2 Werte auf einmal geändert", "Regeln für Autos mit Flügel"))
+    if shots := os.environ.get("MRE_SHOTS"):
+        page.screenshot(path=f"{shots}/advice.png", full_page=True)
     assert "sa." not in text and page.locator("#sa-setup option").count() == 2
     assert "Gefahrenes Setup" in page.inner_text("#sa-sheet") and page.locator("#sa-sheet .plan-open").count() >= 2  # iRacing läuft nicht
     for width, beside in ((1000, False), (1366, True), (1920, True)):  # Auswahl und Vorschläge links neben dem Setup, nur schmal darüber und darunter

@@ -320,7 +320,7 @@ def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp
     store = SettingsStore(path)
     assert callouts_for("qualifying", store.get()) == ["laps", "gaps", "asetek", "session", "team"]  # galt dort bisher
     store.update({"callouts": {"qualifying": ["laps", "corners"]}})
-    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session", "team"]
+    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session", "team", "setup"]
     assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
 
 
@@ -349,7 +349,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -372,7 +372,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     assert spoken[-1].startswith("Trainingsmodus")
 
     store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
-    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"} and live.external is not None
+    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"} and live.external is not None
     assert spoken[-1].startswith("Coaching")
     engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
     store.update({"mode": {"active": "training"}})

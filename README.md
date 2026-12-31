@@ -62,7 +62,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
 - Setup-Seite: geladenes Setup live, aufgebaut wie in der Garage von iRacing, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
-- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben; wenn nicht, nennt er den nächsten Schritt. Sind die Reifen einseitig heiß, schlägt er einen anderen Sturz vor
+- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben; wenn nicht, nennt er den nächsten Schritt. Verglichen werden nur Runden mit ähnlicher Streckentemperatur und Tankfüllung, nasse Runden getrennt. Aus Reifentemperaturen und ABS leitet er Vorschläge zu Sturz, Reifendruck und ABS ab, und die Reihenfolge der Schritte richtet sich nach dem Auto. Im Training und Coaching sagt der Renningenieur das Ergebnis an
 - Setup-Dateien: alle `.sto` im Ordner von iRacing nach Anbieter (Coach Dave, GO, HYMO, …), Auto, Strecke, Saison und Art (Quali, Sprint, Endurance, Wet, Safe, …) filtern und sortieren, doppelte finden; geändert wird nichts
 
 **Anwendung**
@@ -204,6 +204,7 @@ src/myraceengineer/
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
     balance.py              Unter- und Übersteuern, Rutscher und ABS aus den gefahrenen Runden
     setup_advice.py         Setup-Assistent: Befunde, Vorschläge und Vergleich mit dem vorigen Setup
+    setupnews.py            Setup-Assistent beim Fahren: wann es etwas zu melden gibt
     setupfiles.py           Setup-Dateien: Anbieter, Auto, Strecke, Saison und doppelte erkennen
     setupsync.py            Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten
     discord.py              Sprachkanal aus dem lokalen Discord-Client
@@ -260,6 +261,7 @@ src/myraceengineer/
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
     callouts/stints.py      Ansagen zum Stintplan
+    callouts/setup.py       Ansagen des Setup-Assistenten
     callouts/team.py        Nachrichten aus dem Team
     callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten

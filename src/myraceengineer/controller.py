@@ -14,6 +14,8 @@ from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
 from myraceengineer.live import LiveSession, press
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
+from myraceengineer.setup_advice import SetupAdvisor
+from myraceengineer.setupnews import SetupWatcher
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
@@ -62,6 +64,7 @@ class LiveController:
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
+        self._setup_thread: threading.Thread | None = None
         self._friends_asked = False  # Bestzeiten der Freunde: einmal pro Session
         self._friends_thread: threading.Thread | None = None
         self._friends_lock = threading.Lock()
@@ -97,6 +100,8 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+            self._advisor, self._setup_watch = SetupAdvisor(self.history), SetupWatcher()
+            self.session.on_clean_lap = self._check_setup
         self._friend_times(settings)
         self.store.subscribe(self._on_change)
 
@@ -390,6 +395,24 @@ class LiveController:
 
         self._friends_thread = threading.Thread(target=load, name="friend-times", daemon=True)
         self._friends_thread.start()
+
+    def _check_setup(self) -> None:
+        """Nach einer sauberen Runde fragen, was der Setup-Assistent dazu meint. Er liest viele Runden, deshalb nebenher."""
+        recorder = self.session.recorder
+        if recorder is None or "setup" not in self.engineer.callouts or self._setup_thread is not None and self._setup_thread.is_alive():
+            return
+
+        def check() -> None:
+            try:
+                news = self._setup_watch.update(self._advisor.report(recorder.path.name))
+            except Exception as exc:  # darf die Fahrt nicht stören
+                print(f"\nSetup-Assistent: {type(exc).__name__}: {exc}")
+                return
+            if news is not None:
+                self.engineer.on_setup_news(news)
+
+        self._setup_thread = threading.Thread(target=check, name="setup-advice", daemon=True)
+        self._setup_thread.start()
 
     def _tell_bests(self, settings: dict) -> None:
         """Bestzeiten der Freunde und die eigene einmal pro Session ansagen, nie im Rennen."""
