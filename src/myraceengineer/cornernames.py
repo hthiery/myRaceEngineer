@@ -28,6 +28,11 @@ def _tracks() -> dict[str, list[tuple[float, Label]]]:
     return json.loads(FILE.read_text(encoding="utf-8"))["tracks"]
 
 
+def known_tracks() -> list[str]:
+    """Kürzel aller Strecken mit Kurvennamen."""
+    return list(_tracks())
+
+
 def corners(track_name: str | None) -> tuple[NamedCorner, ...]:
     """Kurven der Strecke in Fahrtrichtung; leer, wenn sie unbekannt ist. track_name: TrackName von iRacing, z. B. "monza full"."""
     key = (track_name or "").strip().lower()
