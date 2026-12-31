@@ -1,4 +1,4 @@
-// Reifenbestellung per Sprache testen, siehe tyretest.py. Bestellt wird nur in einem nachgebauten Boxenmenü.
+// Reifen und Sprit per Sprache bestellen, zum Testen, siehe tyretest.py. Bestellt wird nur in einem nachgebauten Boxenmenü.
 import { INTENTS } from "/dev.js";
 
 const $ = (id) => document.getElementById(id);
@@ -12,8 +12,10 @@ let last = null, examples = "", rows = [], chosen = -1, held = false, timer = 0,
 
 const visible = () => !$("dev-panel-tyres").hidden;
 const say = (text, error = false) => { $("tyres-state").textContent = text; $("tyres-state").className = error ? "error-text" : "muted small"; };
-const named = ({ kind, wheels, compound }) => (kind === "ask" ? "sagt, was bestellt ist" : kind !== "order" ? "bestellt nichts" : !wheels.length ? "keine Reifen"
-  : wheels.length === 4 ? `alle vier${compound ? `, ${KIND[compound]}` : ""}` : PAIRS[wheels.join()] ?? `nur ${wheels.map((w) => WHEELS[w]).join(" + ")}`);
+const fuelName = (litres, full) => (full ? "voll tanken" : litres ? `${litres} Liter tanken` : "nicht tanken");
+const named = (x) => (x.kind === "ask" ? "sagt, was bestellt ist" : x.kind === "ask_fuel" ? "sagt, wie viel getankt wird" : x.kind !== "order" ? "bestellt nichts"
+  : [x.tyres && tyreName(x), x.litres !== null && fuelName(x.litres, x.full)].filter(Boolean).join(" + "));
+const tyreName = ({ wheels, compound }) => (!wheels.length ? "keine Reifen" : wheels.length === 4 ? `alle vier${compound ? `, ${KIND[compound]}` : ""}` : PAIRS[wheels.join()] ?? `nur ${wheels.map((w) => WHEELS[w]).join(" + ")}`);
 const same = (a, b) => named(a) === named(b);
 
 /** Nacheinander, damit Loslassen nie vor dem Drücken ankommt. */
@@ -94,6 +96,9 @@ async function load() {
         $(`tyres-${w}`).className = on ? "is-on" : "";
         $(`tyres-${w}`).lastElementChild.textContent = on ? "✓ wechseln" : "bleibt";
       }
+      const { litres, full } = data.menu;
+      $("tyres-fuel").className = litres ? "is-on" : "";
+      $("tyres-fuel").lastElementChild.textContent = !litres ? "nicht tanken" : full ? "✓ voll" : `✓ ${litres} Liter`;
       $("tyres-compound").textContent = KIND[data.menu.compound];
       $("tyres-wets").checked = data.wets;
       $("tyres-talk").classList.toggle("is-active", data.state === "listening");

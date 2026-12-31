@@ -1,11 +1,13 @@
-"""Reifen für den nächsten Boxenstopp bestellen: was gemeint ist und ob iRacing es übernommen hat.
+"""Reifen und Sprit für den nächsten Boxenstopp bestellen: was gemeint ist und ob iRacing es übernommen hat.
 
 Bestellt wird immer der ganze Satz: "nur links" heißt links wechseln und rechts nicht. Ist nicht eindeutig, welche Reifen gemeint
-sind, oder steckt noch anderes im Satz ("Die Reifen hinten bauen ab"), wird nichts bestellt. Ob es geklappt hat, zeigen erst die Häkchen im Boxenmenü (PitSvFlags); iRacing antwortet nicht.
+sind, oder steckt noch anderes im Satz ("Die Reifen hinten bauen ab"), wird nichts bestellt. Beim Tanken zählt die Menge, die dazukommt.
+Ob es geklappt hat, zeigt erst das Boxenmenü (PitSvFlags, PitSvFuel); iRacing antwortet nicht.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -25,9 +27,20 @@ class Order:
     compound: str = ""  # "wet", "dry" oder leer = Mischung bleibt
 
 
+@dataclass(frozen=True, slots=True)
+class Fuel:
+    litres: int  # die dazukommen sollen; 0 = nicht tanken
+    full: bool = False  # so viel, wie hineinpasst; die Menge folgt aus der Tankgröße, siehe amount()
+
+
+Orders = tuple[Order | Fuel, ...]
+FUEL_BIT = 0x10  # irsdk_FuelFill in PitSvFlags
+MAX_LITRES = 200  # mehr fasst kein Tank: ein Hörfehler
+
 WAIT_S = 2.0  # s: so lange darf das Boxenmenü für die Änderung brauchen
 
 ASK, UNCLEAR = "ask", "unclear"  # gefragt, was bestellt ist; oder nicht zu verstehen
+ASK_FUEL, UNCLEAR_FUEL = "ask_fuel", "unclear_fuel"  # dasselbe beim Tanken
 
 _TYRE = {"de": ("reifen", "reifenwechsel", "vorderreifen", "hinterreifen"), "en": ("tyre", "tyres", "tire", "tires")}
 _COMPOUND = {"de": {"wet": ("regenreifen",), "dry": ("trockenreifen", "slicks")},
@@ -51,6 +64,36 @@ _SMALL = {"de": frozenset("die den der das beide beiden und auf an am seite mir 
                           "mach mache gib einen ein danke".split()),
           "en": frozenset("do the both and on to side me us i we want need at for next pit box stop give get put a set of my".split())}
 
+# "Box, ..." und "Boxenstopp: ..." dürfen davorstehen und ändern nichts
+_CALL = {"de": frozenset(("box", "boxen", "boxenstopp", "stopp", "stop")), "en": frozenset(("box", "pit", "stop"))}
+
+_FILL = {"de": frozenset(("tanken", "tanke", "nachtanken", "auftanken", "volltanken")), "en": frozenset(("refuel", "fuel", "add", "fill"))}
+_FULL = {"de": frozenset(("voll", "volltanken")), "en": frozenset(("full", "up"))}
+_LITRES = {"de": frozenset(("liter", "l")), "en": frozenset(("litre", "litres", "liter", "liters", "l"))}
+_TANK = {"de": frozenset(("sprit", "benzin", "kraftstoff", "tank")), "en": frozenset(("fuel", "gas", "tank"))}
+_FUEL_SMALL = {"de": frozenset("ich wir will wollen möchte noch bitte den das box boxenstopp stopp stop beim zum nächsten machen mach mache danke nur mit".split()),
+               "en": frozenset("i we want need please the it to with of a at next pit box stop only tank".split())}
+_UNITS = {"de": ("ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"),
+          "en": ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")}
+_TEENS = {"de": ("zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"),
+          "en": ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")}
+# "dreissig": words() schreibt ß als ss
+_TENS = {"de": ("zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"),
+         "en": ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")}
+_WANT = {"de": frozenset(("ich", "will", "möchte", "bitte", "noch")), "en": frozenset(("i", "want", "of"))}  # "Ich will vierzig Liter"
+_HUNDRED = {"de": "hundert", "en": "hundred"}
+
+
+def _numbers(lang: str) -> dict[str, int]:
+    """Alle Zahlwörter von 1 bis 100, die aus einem Wort bestehen."""
+    out = {word: n for n, word in enumerate((*_UNITS[lang], *_TEENS[lang]), 1)} | {word: 10 * n for n, word in enumerate(_TENS[lang], 2)} | {_HUNDRED[lang]: 100}
+    if lang == "de":
+        out |= {f"{one}und{ten}": 10 * i + n for i, ten in enumerate(_TENS["de"], 2) for n, one in enumerate(_UNITS["de"], 1)} | {"einhundert": 100}
+    return out
+
+
+_NUMBER = {lang: _numbers(lang) for lang in ("de", "en")}
+
 
 def _joined(said: list[str], lang: str) -> list[str]:
     out: list[str] = []
@@ -64,9 +107,81 @@ def _joined(said: list[str], lang: str) -> list[str]:
     return out
 
 
+def _said(text: str, lang: str) -> list[str]:
+    """Die Wörter ohne den Ruf "Box" am Anfang."""
+    said = content(text, lang)
+    while said and said[0] in _CALL[lang]:
+        del said[0]
+    return said
+
+
+def _amount(said: list[str], lang: str) -> tuple[int | None, list[str]]:
+    """Die genannte Zahl und die übrigen Wörter; None = keine oder keine eindeutige, dann bleiben die Zahlwörter übrig."""
+    at = [i for i, w in enumerate(said) if w.isdecimal() or w in _NUMBER[lang]]
+    if not at:
+        return None, said
+    span = said[at[0]:at[-1] + 1]
+    values = [int(w) if w.isdecimal() else _NUMBER[lang][w] for w in span if w not in _AND[lang]] if all(w in _AND[lang] or i + at[0] in at for i, w in enumerate(span)) else []
+    joined = [w for w in span if w in _AND[lang]]
+    ones, tens = (values[-2:] if lang == "de" else values[:-3:-1]) if len(values) > 1 else (0, 0)
+    if len(values) == 1:
+        value = values[0]
+    elif len(values) == 2 and 0 < ones < 10 and 20 <= tens < 100 and tens % 10 == 0 and (lang == "en") != bool(joined):  # "fünf und vierzig", "forty five"
+        value = ones + tens
+    elif len(values) == 2 and span[0] == _HUNDRED[lang] and values[1] < 100 or len(values) == 2 and values == [1, 100] and not joined:  # "hundert zehn", "one hundred"
+        value = 100 + values[1] % 100
+    else:
+        return None, said
+    return value, said[:at[0]] + said[at[-1] + 1:]
+
+
+def parse_fuel(text: str, lang: str) -> Fuel | str | None:
+    """Gewünschte Menge, ASK_FUEL, UNCLEAR_FUEL oder None, wenn es nicht ums Tanken geht."""
+    said = _said(text, lang)
+    if any(w in _ORDERED[lang] for w in said):
+        return ASK_FUEL if not (_FILL[lang] | _TANK[lang] | _LITRES[lang]).isdisjoint(said) else None
+    if lang == "de":  # so trennt die Erkennung "volltanken" und "auftanken"
+        said = [w for i, w in enumerate(said) if not (w in ("auf", "nach") and said[i + 1:i + 2] == ["tanken"])]
+    litres, rest = _amount(said, lang)
+    words = set(rest)
+    fill, full = not words.isdisjoint(_FILL[lang]), not words.isdisjoint(_FULL[lang])
+    if not fill:
+        if litres is not None and _LITRES[lang] & words and words <= _LITRES[lang] | _TANK[lang] | _WANT[lang]:  # kurz: "Vierzig Liter"
+            return Fuel(litres) if 0 < litres <= MAX_LITRES else UNCLEAR_FUEL
+        if not (full and "tank" in words and (lang == "en" or words & {"machen", "mach", "mache", "bitte"})):  # "Tank voll machen"; "(Ist der) Tank voll" ist keine Bestellung
+            return None
+    negative = not words.isdisjoint(_NOT[lang])
+    if not words <= _FILL[lang] | _FULL[lang] | _LITRES[lang] | _TANK[lang] | _FUEL_SMALL[lang] | set(_NOT[lang]):
+        return UNCLEAR_FUEL
+    if negative:
+        return Fuel(0) if litres is None and not full else UNCLEAR_FUEL
+    if full or "fill" in words and "tank" in words:
+        return Fuel(0, full=True) if litres is None else UNCLEAR_FUEL
+    return Fuel(litres) if litres is not None and 0 < litres <= MAX_LITRES else UNCLEAR_FUEL
+
+
+def parse_all(text: str, lang: str) -> Orders | str | None:
+    """Alles, was bestellt werden soll: Reifen, Sprit oder beides ("Volltanken und Reifen wechseln"); sonst wie parse() und parse_fuel()."""
+    tyres, fuel = parse(text, lang), parse_fuel(text, lang)
+    if isinstance(tyres, Order) and fuel is None:
+        return (tyres,)
+    if isinstance(fuel, Fuel) and tyres is None:
+        return (fuel,)
+    if tyres is None or fuel is None:
+        return tyres if isinstance(tyres, str) else fuel if isinstance(fuel, str) else None
+    said, found = _said(text, lang), set()
+    for at in range(1, len(said)):  # beides in einem Satz: Jeder Teil muss für sich eindeutig sein
+        first, second = said[:at], said[at + 1:] if said[at] in _AND[lang] else said[at:]
+        for one, other in ((first, second), (second, first)):
+            wheels, amount = parse(" ".join(one), lang), parse_fuel(" ".join(other), lang)
+            if isinstance(wheels, Order) and isinstance(amount, Fuel):
+                found.add((wheels, amount))
+    return found.pop() if len(found) == 1 else UNCLEAR
+
+
 def parse(text: str, lang: str) -> Order | str | None:
     """Gewünschte Reifen, ASK, UNCLEAR oder None, wenn es nicht um Reifen geht."""
-    said = _joined(content(text, lang), lang)
+    said = _joined(_said(text, lang), lang)
     sides = [side for side, names in _SIDE[lang].items() if any(w in names for w in said)]
     short = len(said) > 1 and said[0] == _ONLY[lang] and all(any(w in names for names in _SIDE[lang].values()) for w in said[1:])  # "nur links"
     compounds = [kind for kind, names in _COMPOUND[lang].items() if any(w in names for w in said)]
@@ -128,3 +243,39 @@ class OrderCheck:
             return None
         self._wanted = None
         return done, order
+
+
+def amount(order: Fuel, tank: float | None) -> Fuel | None:
+    """Die Menge für iRacing, höchstens eine Tankfüllung; None = für "voll" fehlt die Tankgröße."""
+    if not tank:
+        return None if order.full else order
+    most = math.ceil(tank)
+    return Fuel(most, full=True) if order.full or order.litres >= most else order
+
+
+def ordered_fuel(info: dict) -> float | None:
+    """Liter laut Boxenmenü; 0 = kein Häkchen beim Tanken, None = unbekannt."""
+    work, add = info.get("work"), info.get("fuel_add")
+    return None if work is None else 0.0 if not work & FUEL_BIT else add
+
+
+class FuelCheck:
+    """Wie OrderCheck, nur fürs Tanken."""
+
+    def __init__(self) -> None:
+        self._wanted: Fuel | None = None
+        self._until = 0.0
+
+    def expect(self, order: Fuel, now: float) -> None:
+        self._wanted, self._until = order, now + WAIT_S
+
+    def update(self, now: float, info: dict, level: float) -> bool | None:
+        """Hat es geklappt? Einmal je Bestellung; level: Liter im Tank, denn "voll" kann iRacing auf den freien Platz kürzen."""
+        if self._wanted is None:
+            return None
+        add, wanted = ordered_fuel(info), self._wanted
+        done = add is not None and (add == 0 if not wanted.litres else add > 0 and (abs(add - wanted.litres) <= 1 or wanted.full and wanted.litres - level - 2 <= add))
+        if not done and now < self._until:
+            return None
+        self._wanted = None
+        return done

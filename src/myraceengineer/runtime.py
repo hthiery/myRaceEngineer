@@ -298,7 +298,7 @@ class Runtime:
             return speak_start(planned, lang)
         if intent in SMALL_TALK:
             return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
-        return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse(text, lang) is None else "ans_no_session"]
+        return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse_all(text, lang) is None else "ans_no_session"]
 
     def _ask_corner(self) -> str | None:
         controller = self.controller

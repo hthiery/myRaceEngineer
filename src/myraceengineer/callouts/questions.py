@@ -63,9 +63,25 @@ class QuestionCallouts(Announcer):
     def answer_tyres(self, info: dict) -> str:
         return self._answer(text) if (text := self._tyres(info)) else self.reply("ans_no_data")
 
-    def order_sent(self) -> str:
+    def _refuel(self, info: dict) -> str:
+        """Was laut Boxenmenü getankt wird; leer = unbekannt."""
+        t, add, tank = self._t, pitorders.ordered_fuel(info), info.get("tank")
+        if add is None:
+            return ""
+        if add <= 0:
+            return t["refuel_none"]
+        return t["refuel_full"] if tank and add >= tank - 1 else t["refuel_amount"].format(l=num(add, 0, self.lang))
+
+    def answer_refuel(self, info: dict) -> str:
+        return self._answer(text) if (text := self._refuel(info)) else self.reply("ans_no_data")
+
+    def order_sent(self, tyres: bool = True, fuel: bool = False) -> str:
         """Nur zum Lesen: gesprochen wird erst, was das Boxenmenü zeigt."""
-        return self._t["order_sent"]
+        return " ".join(self._t[key] for key, sent in (("order_sent", tyres), ("refuel_sent", fuel)) if sent)
+
+    def on_fuel_order(self, done: bool, info: dict) -> None:
+        """Wie on_tyre_order, nur fürs Tanken."""
+        self._say(" ".join(filter(None, ["" if done else self._t["order_failed"], self._refuel(info)])), PRIO_PIT, "info", answer=True)
 
     def on_tyre_order(self, done: bool, order: pitorders.Order, info: dict) -> None:
         """Das Boxenmenü zeigt die Bestellung, oder sie kam nicht an; info: Boxendaten von jetzt."""

@@ -368,6 +368,18 @@ class IRacingSource:
                 self._ir.pit_command(getattr(modes, wheel), 0)
         return True
 
+    def order_fuel(self, litres: int) -> bool:
+        """Im Boxenmenü diese Menge zum Tanken einstellen; 0 = Häkchen weg, denn bei iRacing hieße 0 "die Menge von vorher"."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        if litres:
+            self._ir.pit_command(modes.fuel, litres)
+        else:
+            self._ir.pit_command(modes.clear_fuel)
+        return True
+
     def _incident_limits(self) -> dict:
         """Grenzen der Session. Bei Teamrennen zählen die Punkte des ganzen Teams."""
         ir = self._ir

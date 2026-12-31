@@ -42,7 +42,7 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
     tyre_fn = getattr(source, "tyre_info", None)
     pit_fn = getattr(source, "pit_info", None)
     track_fn = getattr(source, "track_info", None)
-    session.order_tyres = getattr(source, "order_tyres", None)
+    session.order_tyres, session.order_fuel = getattr(source, "order_tyres", None), getattr(source, "order_fuel", None)
     if hasattr(source, "rivals"):
         source.rivals = session.rivals
     if hasattr(source, "idle") and briefing_fn is not None:

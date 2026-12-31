@@ -296,6 +296,7 @@ class SimulatedSource:
         self._state: tuple[float, int, float] = self._first  # Zeit, Runde, Position des Spielers
         self._fuel_now, self._speed = fuel, 0.0
         self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._fuel_order: int | None = None  # l, siehe order_fuel(); None = so viel, wie bis zum Ziel fehlt
         self._tyres: frozenset[str] | None = None  # bestellt, siehe order_tyres(); None = beim Tanken alle vier
         self._compound = "dry"  # Mischung für den nächsten Stopp
         self._off_wanted = False  # der Vordermann soll von der Strecke abkommen, sobald er außer Sicht ist
@@ -369,6 +370,8 @@ class SimulatedSource:
         if self._pit == "in" and pct >= PIT_STALL:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
+            if self._fuel_order is not None:
+                add, self._fuel_order = min(self._fuel_order, PIT_TANK - fuel), None
             self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
             self._pit_add, self._pit_pump_at, self._pit_at = add, t + PIT_PUMP_S, t
             self._repair_until, self._repair = t + self._repair, 0.0
@@ -412,7 +415,7 @@ class SimulatedSource:
         return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
                 "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
-                "work": self._pit_work(), "compounds": ["dry", "wet"], "compound": self._compound, "wet_allowed": True, "fuel_add": self._pit_add,
+                "work": self._pit_work(), "compounds": ["dry", "wet"], "compound": self._compound, "wet_allowed": True, "fuel_add": self._pit_add if self._fuel_order is None else float(self._fuel_order),
                 "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 
@@ -420,7 +423,7 @@ class SimulatedSource:
         """irsdk_PitSvFlags: tanken und dabei die Reifen wechseln, einen nach dem anderen."""
         wheels = frozenset(TYRES) if self._tyres is None else self._tyres
         if self._pit_fuel <= 0:
-            return 0 if self._tyres is None else sum(TYRES[k] for k in wheels)
+            return (0x10 if self._fuel_order else 0) | (0 if self._tyres is None else sum(TYRES[k] for k in wheels))
         share = (self._state[0] - self._pit_at) / max(self._pit_until - self._pit_at, 0.1)
         if share >= 0.9:
             self._tyres = None if self._tyres is None else frozenset()  # gewechselt
@@ -429,6 +432,11 @@ class SimulatedSource:
     def order_tyres(self, order: Order) -> bool:
         """Wie IRacingSource.order_tyres."""
         self._tyres, self._compound = order.wheels, order.compound or self._compound
+        return True
+
+    def order_fuel(self, litres: int) -> bool:
+        """Wie IRacingSource.order_fuel."""
+        self._fuel_order = litres
         return True
 
     def track_info(self) -> dict:

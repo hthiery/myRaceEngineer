@@ -1,4 +1,4 @@
-"""Reifenbestellung per Sprache ausprobieren (Entwickler-Seite): sprechen oder tippen und sehen, was bestellt würde.
+"""Reifen und Sprit per Sprache bestellen, zum Ausprobieren (Entwickler-Seite): sprechen oder tippen und sehen, was bestellt würde.
 
 Der Satz geht denselben Weg wie im Rennen, bestellt wird aber nur in einem nachgebauten Boxenmenü, nie in iRacing. Die Seite fragt den Zustand
 laufend ab und hält damit den Probebetrieb der Spracheingabe am Leben. Läuft eine Session, gilt er nur für den Knopf auf der Seite: Die Sprechtaste am
@@ -14,7 +14,7 @@ from collections.abc import Callable
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.listening import HOLD_S, TRIAL_S, Listener
 from myraceengineer.live import LiveSession
-from myraceengineer.pitorders import ASK, NONE, Order, parse
+from myraceengineer.pitorders import ASK, ASK_FUEL, FUEL_BIT, NONE, Fuel, Order, parse_all
 from myraceengineer.settings import SettingsStore
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.speaker import NullSpeaker
@@ -24,21 +24,30 @@ EXAMPLES = {
     "de": ("Reifen wechseln", "Alle Reifen wechseln", "Reifen vorne wechseln", "Reifen hinten wechseln", "Reifen links wechseln", "Reifen rechts wechseln",
            "Reifen vorne links wechseln", "Reifen vorne rechts wechseln", "Reifen hinten links wechseln", "Reifen hinten rechts wechseln",
            "Auf Regenreifen wechseln", "Auf Trockenreifen wechseln", "Nur links", "Keine Reifen", "Welche Reifen sind bestellt?",
-           "Wie sind meine Reifen?", "Die Reifen bauen hinten ab"),
+           "20 Liter tanken", "30 Liter tanken", "40 Liter tanken", "Ich will 50 tanken", "Voll tanken", "Nicht tanken", "Wie viel tanken ist bestellt?",
+           "Box, voll tanken und Reifen wechseln", "Muss ich tanken?", "Wie sind meine Reifen?", "Die Reifen bauen hinten ab"),
     "en": ("Change tyres", "Change all tyres", "Change front tyres", "Change rear tyres", "Change left tyres", "Change right tyres",
            "Change left front tyre", "Change right front tyre", "Change left rear tyre", "Change right rear tyre",
            "Switch to wet tyres", "Switch to dry tyres", "Only left", "No tyres", "What tyres are ordered?",
-           "How are my tyres?", "My rear tyres are gone"),
+           "Add 20 litres", "Add 30 litres", "Add 40 litres", "I want 50 litres", "Fill it up", "No fuel", "How much fuel is ordered?",
+           "Box, fill it up and change tyres", "Do I need to refuel?", "How are my tyres?", "My rear tyres are gone"),
 }
+TANK = 100  # l, so viel fasst das Auto auf dieser Seite
 WAIT_S = HOLD_S + 6.0  # s: so lange kann nach dem Druck auf den Knopf noch ein Text kommen
 
 
 def meaning(text: str, lang: str) -> dict:
-    """Was ein Satz bedeutet: "order" mit Reifen und Sorte, "ask" = Frage nach der Bestellung oder "none" = bestellt nichts."""
-    order = parse(text, lang)
-    if isinstance(order, Order):
-        return {"kind": "order", "wheels": [k for k in TYRES if k in order.wheels], "compound": order.compound}
-    return {"kind": "ask" if order == ASK else "none", "wheels": [], "compound": ""}
+    """Was ein Satz bedeutet: "order" mit Reifen, Sorte und Sprit, "ask" und "ask_fuel" = Frage nach der Bestellung oder "none" = bestellt nichts.
+
+    tyres: geht es um Reifen? litres: None = nicht ums Tanken, 0 = nicht tanken; full: volltanken.
+    """
+    found = parse_all(text, lang)
+    orders = found if isinstance(found, tuple) else ()
+    tyres = next((o for o in orders if isinstance(o, Order)), None)
+    fuel = next((o for o in orders if isinstance(o, Fuel)), None)
+    return {"kind": "order" if orders else found if found in (ASK, ASK_FUEL) else "none",
+            "tyres": tyres is not None, "wheels": [k for k in TYRES if tyres and k in tyres.wheels], "compound": tyres.compound if tyres else "",
+            "litres": None if fuel is None else fuel.litres, "full": fuel is not None and fuel.full}
 
 
 class TyreTest:
@@ -47,6 +56,7 @@ class TyreTest:
         self._store, self._listener, self._driving, self._busy, self._speak = store, listener, driving, busy, speak
         self._lock = threading.RLock()
         self._menu = Order(NONE, "dry")
+        self._litres = 0
         self._wets = True
         self._result: dict | None = None
         self._count = 0
@@ -68,7 +78,7 @@ class TyreTest:
                 self._listener.set_trial(now < self._waiting or not self._driving())
             lang = self._store.get()["voice"]["lang"]
             return {"state": listen["state"], "error": listen["error"], "driving": self._driving(), "wets": self._wets,
-                    "menu": {"wheels": [k for k in TYRES if k in self._menu.wheels], "compound": self._menu.compound},
+                    "menu": {"wheels": [k for k in TYRES if k in self._menu.wheels], "compound": self._menu.compound, "litres": self._litres, "full": self._litres >= TANK},
                     "result": self._result, "examples": [{"text": text, **meaning(text, lang)} for text in EXAMPLES[lang]]}
 
     def press(self) -> None:
@@ -97,34 +107,44 @@ class TyreTest:
     def reset(self, wets: bool) -> None:
         """Boxenmenü leeren; wets: Gibt es für das Auto Regenreifen?"""
         with self._lock:
-            self._menu, self._wets, self._result = Order(NONE, "dry"), wets, None
+            self._menu, self._litres, self._wets, self._result = Order(NONE, "dry"), 0, wets, None
 
     def _info(self) -> dict:
-        return {"work": sum(TYRES[k] for k in self._menu.wheels), "compounds": ["dry", "wet"] if self._wets else ["dry"], "compound": self._menu.compound}
+        return {"work": sum(TYRES[k] for k in self._menu.wheels) | (FUEL_BIT if self._litres else 0), "fuel_add": float(self._litres), "tank": float(TANK),
+                "compounds": ["dry", "wet"] if self._wets else ["dry"], "compound": self._menu.compound}
 
     def _judge(self, text: str, hint: str) -> None:
         settings = self._store.get()
         lang = settings["voice"]["lang"]
         self._count += 1
-        result = {"id": self._count, "text": text, "hint": hint, "topics": [], "answer": "", "kind": "silent", "wheels": [], "compound": "", "done": False}
+        result = {"id": self._count, "text": text, "hint": hint, "topics": [], "answer": "", "kind": "silent", "tyres": False, "wheels": [], "compound": "", "litres": None, "full": False, "done": False}
         if text:
             sent: list[Order] = []
+            fuel: list[int] = []
 
             def order(wanted: Order) -> bool:
                 sent.append(wanted)
                 return True
 
+            def order_fuel(litres: int) -> bool:
+                fuel.append(litres)
+                return True
+
             engineer = RaceEngineer(NullSpeaker(), lang=lang, callouts=frozenset())
             session = LiveSession(engineer=engineer)
             session.pit_orders, session.last_seen, session.phrases = True, time.monotonic(), settings["listen"]["phrases"]
-            session.order_tyres = order
+            session.order_tyres, session.order_fuel = order, order_fuel
             session._pit_info = self._info()
             heard, answer = session.on_spoken(text)
             if sent:
                 self._menu = Order(sent[0].wheels, sent[0].compound or self._menu.compound)
                 engineer.on_tyre_order(True, sent[0], self._info())
                 answer = engineer.last_text or ""
-            result |= {**meaning(text, lang), "topics": [i for i in heard.intents if i in INTENTS[lang]], "answer": answer, "done": bool(sent)}
+            if fuel:
+                self._litres = fuel[0]
+                engineer.on_fuel_order(True, self._info())
+                answer = " ".join(filter(None, [answer if sent else "", engineer.last_text or ""]))
+            result |= {**meaning(text, lang), "topics": [i for i in heard.intents if i in INTENTS[lang]], "answer": answer, "done": bool(sent or fuel)}
             if answer and settings["voice"]["enabled"]:
                 self._speak(answer)
         self._result = result

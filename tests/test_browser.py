@@ -539,7 +539,7 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
     page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
     page.wait_for_selector("#tyres-list .btn")
-    assert page.locator("#tyres-list .btn").count() == 17 and "Reifen wechseln" in page.inner_text("#tyres-task")
+    assert page.locator("#tyres-list .btn").count() == 26 and "Reifen wechseln" in page.inner_text("#tyres-task")
 
     def typed(text, heard):
         page.fill("#tyres-form input", text)
@@ -553,6 +553,8 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     assert page.locator("#tyres-mark.is-good").count() == 1 and page.locator("#tyres-list .btn:has-text('Nur links') .is-good").count() == 1  # verstanden, nur nicht der angezeigte Satz
     assert "Alle Reifen" in page.inner_text("#tyres-task") and "angezeigt war" in page.inner_text("#tyres-what")
     assert page.inner_text("#tyres-score") == "2 von 2 richtig verstanden" and "Linke Reifen bestellt" in page.inner_text("#tyres-answer")
+    typed("Ich will 40 tanken", "40 tanken")
+    assert page.inner_text("#tyres-fuel.is-on").endswith("40 Liter") and "40 Liter bestellt" in page.inner_text("#tyres-answer")
     typed("Reifen", "„Reifen“")
     assert page.locator("#tyres-mark.is-bad").count() == page.locator("#tyres-list .is-bad").count() == 1  # nicht verstanden
     if folder := os.environ.get("MRE_SHOTS"):
