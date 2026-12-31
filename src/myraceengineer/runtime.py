@@ -26,6 +26,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
+from myraceengineer import pitorders
 from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
@@ -279,12 +280,12 @@ class Runtime:
         else:
             voice = settings["voice"]
             heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]], call_names(settings["friends"]["list"]))
-            answer = "" if trial else self._answer_idle(heard, settings)
+            answer = "" if trial else self._answer_idle(heard, settings, text)
             if answer and voice["enabled"]:
                 self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
 
-    def _answer_idle(self, heard: Heard, settings: dict) -> str:
+    def _answer_idle(self, heard: Heard, settings: dict, text: str = "") -> str:
         """Antwort ohne Session: Uhrzeit, geplanter Rennstart und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""
         lang, plan = settings["voice"]["lang"], settings["stints"]
         if heard.kind not in ("sure", "ask"):
@@ -297,7 +298,7 @@ class Runtime:
             return speak_start(planned, lang)
         if intent in SMALL_TALK:
             return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
-        return TEXT[lang]["hear_not_yet" if intent == "pit" else "ans_no_session"]
+        return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse(text, lang) is None else "ans_no_session"]
 
     def _ask_corner(self) -> str | None:
         controller = self.controller

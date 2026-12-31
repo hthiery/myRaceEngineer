@@ -159,17 +159,19 @@ def test_pit_info(make_source):
     values = {"DriverInfo": {"DriverCarFuelMaxLtr": 120.0, "DriverCarMaxFuelPct": 0.5, "DriverPitTrkPct": 0.98},
               "WeekendInfo": {"TrackPitSpeedLimit": "72.42 kph"}, "EngineWarnings": 0x11, "PlayerTrackSurface": 2,
               "PlayerCarInPitStall": True, "PitstopActive": True, "PitRepairLeft": 12.5, "PitOptRepairLeft": 0.0,
-              "PitSvFlags": 0x1F, "PitSvFuel": 42.0}
+              "PitSvFlags": 0x1F, "PitSvFuel": 42.0, "PitSvTireCompound": 1, "WeatherDeclaredWet": False}
+    values["DriverInfo"]["DriverTires"] = [{"TireIndex": 0, "TireCompoundType": "Hard"}, {"TireIndex": 1, "TireCompoundType": "Wet"}]
     type(sdk).__getitem__, original = lambda self, key: values.get(key), type(sdk).__getitem__
     try:
         info = source.pit_info()
         assert info["limit"] == pytest.approx(20.117, abs=0.01) and info["tank"] == 60 and info["repair"] == 12.5
         assert info["stall_pct"] == 0.98 and info["work"] == 0x1F and info["fuel_add"] == 42.0
+        assert info["compounds"] == ["dry", "wet"] and info["compound"] == "wet" and info["wet_allowed"] is False
         assert info["limiter"] and info["approaching"] and info["in_stall"] and info["service"]
         values.clear()  # Auto ohne diese Werte
         assert source.pit_info() == {"limit": None, "limiter": None, "approaching": False, "in_stall": False,
                                      "service": False, "tank": None, "stall_pct": None, "work": None, "fuel_add": None,
-                                     "repair": None, "repair_opt": None}
+                                     "repair": None, "repair_opt": None, "compounds": [], "compound": None, "wet_allowed": None}
     finally:
         type(sdk).__getitem__ = original
 

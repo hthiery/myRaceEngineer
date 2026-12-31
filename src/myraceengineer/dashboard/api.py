@@ -45,7 +45,7 @@ API:
                                                   Nur vom Rechner aus, auf dem die App läuft
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
-  POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"ahead"|"behind"|"quiet"}
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"ahead"|"behind"|"quiet"|"tyres"|"no_tyres"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
   GET  /api/microphone                            Mikrofontest: Pegel 0 bis 100 und ob etwas ankommt

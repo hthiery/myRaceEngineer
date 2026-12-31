@@ -30,6 +30,7 @@ LEARN_S = 10.0
 # Ansage oder Befehl -> Einstellung unter "engineer"
 ACTIONS = {"corner": "ask_button", "ahead": "ahead_button", "behind": "behind_button", "quiet": "quiet_button",
            "corner_name": "corner_name_button",
+           "tyres": "tyres_button", "no_tyres": "no_tyres_button",
            "talk": "talk_button"}
 HOLD = {"talk"}  # wirkt, solange der Knopf gehalten wird
 

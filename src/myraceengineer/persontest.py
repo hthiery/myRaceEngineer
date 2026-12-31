@@ -119,6 +119,10 @@ def problems(runs: list[dict]) -> list[dict]:
 
 
 class PersonTest:
+    @property
+    def running(self) -> bool:
+        return self._run is not None
+
     def __init__(self, store: SettingsStore, listener: Listener, folder: Path) -> None:
         self._store, self._listener, self._folder = store, listener, Path(folder)
         self._lock = threading.RLock()

@@ -533,3 +533,33 @@ def test_corner_names_can_be_heard_on_the_developer_page(opened):
     page.click("#corners-list .btn:has-text('Hohe Acht')")
     page.wait_for_function("() => document.getElementById('corners-stop').disabled")
     assert not errors
+
+
+def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
+    page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
+    page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
+    page.wait_for_selector("#tyres-list .btn")
+    assert page.locator("#tyres-list .btn").count() == 17 and "Reifen wechseln" in page.inner_text("#tyres-task")
+
+    def typed(text, heard):
+        page.fill("#tyres-form input", text)
+        page.keyboard.press("Enter")
+        page.wait_for_function("(x) => document.getElementById('tyres-heard').textContent.includes(x)", arg=heard)
+
+    typed("Reifen wechseln", "Reifen wechseln")
+    assert page.locator("#tyres-menu .is-on").count() == 4 and "Alle Reifen" in page.inner_text("#tyres-task")  # der nächste Satz ist dran
+    typed("nur links", "nur links")
+    assert page.locator("#tyres-menu .is-on").count() == 2 and page.locator("#tyres-list .is-bad").count() == 0
+    assert page.locator("#tyres-mark.is-good").count() == 1 and page.locator("#tyres-list .btn:has-text('Nur links') .is-good").count() == 1  # verstanden, nur nicht der angezeigte Satz
+    assert "Alle Reifen" in page.inner_text("#tyres-task") and "angezeigt war" in page.inner_text("#tyres-what")
+    assert page.inner_text("#tyres-score") == "2 von 2 richtig verstanden" and "Linke Reifen bestellt" in page.inner_text("#tyres-answer")
+    typed("Reifen", "„Reifen“")
+    assert page.locator("#tyres-mark.is-bad").count() == page.locator("#tyres-list .is-bad").count() == 1  # nicht verstanden
+    if folder := os.environ.get("MRE_SHOTS"):
+        page.screenshot(path=f"{folder}/tyres.png")
+    assert height(page) <= SCREEN["height"]
+    page.uncheck("#tyres-wets")
+    page.wait_for_function("() => !document.querySelector('#tyres-menu .is-on')")
+    page.locator("#tyres-talk").dispatch_event("pointerdown")
+    page.wait_for_selector("#tyres-state.error-text")  # ohne Mikrofon sagt die Seite, was fehlt
+    assert [e for e in errors if "/api/tyres" not in e] == []

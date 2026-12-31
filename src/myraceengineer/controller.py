@@ -220,7 +220,7 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind" oder "quiet"."""
+        """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
         text = press(self.session, action)
         if action == "corner_name" and self.engineer.naming != self.store.get()["engineer"]["corner_names"]:
             self.store.update({"engineer": {"corner_names": self.engineer.naming}})  # gilt auch in der nächsten Session
@@ -456,6 +456,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
+        self.session.pit_orders = e["pit_orders"]
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
         self.session.watch_cfg["stints"] = {**settings["stints"], "me": profile.in_plan(settings["stints"], settings)}
         self.session.nicknames = friends.nicknames(settings["friends"]["list"], self.session.watch_cfg["stints"]["me"], v["driver"])
