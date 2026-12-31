@@ -258,6 +258,7 @@ SOUNDS_DE = {
     "The Sweeper": "zə svˈiːpɜ",
     "Yokohama Bridge": "jˌoːkoːhˈɑːmɑː brˈɪtʃ",
     # Oschersleben, Oulton
+    "Hotel": "hoːtˈɛl",
     "Amman Kurve": f"ˈaman {_KURVE}",
     "McDonald's": "mək dˈɔnəlts",
     "Triple": "trˈɪpəl",
