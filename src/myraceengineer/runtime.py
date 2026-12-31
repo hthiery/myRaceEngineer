@@ -399,6 +399,7 @@ class Runtime:
         self.demo.block()
         self.close_dashboard()
         self._sync_dev(False)
+        self.dev.corner_test.close()
         self.discord.close()
         self.listener.close()
         self.piper.close()

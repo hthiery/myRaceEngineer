@@ -42,6 +42,10 @@
     .dev-words .is-missing { text-decoration: line-through; }
     .dev-words .is-own { border-color: var(--accent); }
     .dev-words button { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    #corners-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+    #corners-list .btn { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+    #corners-list small { font-weight: 400; opacity: 0.75; }
+    .dev .btn.is-now { outline: 3px solid var(--hue-blue); outline-offset: -3px; }
     #persons-step { margin: 12px 0 0; }
     /* Vorlesen und eigene Worte unterscheiden sich in Farbe, Rahmen, Beschriftung und Schrift, nie nur in der Farbe */
     #persons-task { --kind: #1f6feb; margin: 12px 0; padding: 14px 18px; border: 3px solid var(--kind); border-radius: 12px; }
@@ -78,6 +82,7 @@
   <main>
     <div class="tabs settings-tabs dev-tabs" role="tablist" aria-label="Bereiche">
       <button type="button" class="tab" role="tab" id="dev-tab-callouts" aria-controls="dev-panel-callouts" data-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg>Ansagen</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-corners" aria-controls="dev-panel-corners" data-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg>Kurvennamen</button>
       <button type="button" class="tab" role="tab" id="dev-tab-speech" aria-controls="dev-panel-speech" data-tab="speech"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg>Spracheingabe</button>
       <button type="button" class="tab" role="tab" id="dev-tab-persons" aria-controls="dev-panel-persons" data-tab="persons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg>Personentest</button>
       <button type="button" class="tab" role="tab" id="dev-tab-alerts" aria-controls="dev-panel-alerts" data-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg>Warnband</button>
@@ -108,6 +113,20 @@
       <form class="row" id="dev-hear"><input type="text" maxlength="200" aria-label="Frage oder Befehl" placeholder="Reicht der Sprit noch?" required> <button class="btn">Fragen</button></form>
       <p class="muted small" id="dev-heard" role="status">Frei formuliert und in der Sprache der Ansagen. Worauf er reagiert, steht unter „Spracheingabe“.</p>
       </div></div>
+    </section>
+    </div>
+    <div class="dev" role="tabpanel" id="dev-panel-corners" aria-labelledby="dev-tab-corners" hidden>
+    <section class="wide">
+      <h2>Kurvennamen anhören</h2>
+      <p class="muted small">Gesprochen mit deiner Stimme, wie vor der Kurve im Rennen. Ein Klick auf einen Namen spricht nur ihn.</p>
+      <div class="row">
+        <select id="corners-track" aria-label="Strecke"></select>
+        <button type="button" class="btn" id="corners-title">Name der Strecke</button>
+        <button type="button" class="btn" id="corners-all">Alle nacheinander</button>
+        <button type="button" class="btn" id="corners-stop" disabled>Stopp</button>
+      </div>
+      <p class="muted small" id="corners-state" role="status"></p>
+      <ol id="corners-list"></ol>
     </section>
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-speech" aria-labelledby="dev-tab-speech" hidden>
@@ -229,5 +248,6 @@
   </main>
   <script type="module" src="/dev.js"></script>
   <script type="module" src="/dev-persons.js"></script>
+  <script type="module" src="/dev-corners.js"></script>
 </body>
 </html>

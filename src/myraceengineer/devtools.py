@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS, HOLD
+from myraceengineer.cornertest import CornerTest
 from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
 from myraceengineer.live import LiveSession, press
 from myraceengineer.phrasebook import forget, learn
@@ -33,7 +34,8 @@ from myraceengineer.webserver import WebServer
 
 HOST = "127.0.0.1"
 STARTED = time.time()
-STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"),
+          "/dev-corners.js": ("dev-corners.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
@@ -84,6 +86,11 @@ class DevTools:
         self._alerts: dict[str, float] = {}  # Testmeldungen: Art -> Ende
         self._example: LiveSession | None = None  # beantwortet Fragen und Knöpfe, solange nichts läuft
         self._example_lock = threading.Lock()
+        self.corner_test = CornerTest(runtime.store, runtime.factory, self._driven_track)
+
+    def _driven_track(self) -> str | None:
+        current = self.runtime.current
+        return current[1].info.track_name if current is not None else None
 
     # --- Einblick --------------------------------------------------------------------
 
@@ -252,6 +259,16 @@ class DevTools:
             raise DevError(f"Unbekannte Aktion: {action}")
         return {"ok": True}
 
+    def corners(self, action: object, body: dict) -> dict:
+        """Kurvennamen sprechen, siehe cornertest.py."""
+        if action == "play":
+            self.corner_test.play(body.get("track"), body.get("corner"))
+        elif action == "stop":
+            self.corner_test.stop()
+        else:
+            raise DevError(f"Unbekannte Aktion: {action}")
+        return {"ok": True}
+
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
             if scenario != FULL_RACE and scenario not in list(SCENARIOS):
@@ -311,6 +328,8 @@ class DevTools:
             return self.phrase(body.get("intent"), body.get("text"), body.get("remove") is True)
         if path == "/api/persons":
             return self.persons(body.get("action"), body)
+        if path == "/api/corners":
+            return self.corners(body.get("action"), body)
         if path == "/api/hear":
             return self.hear(body.get("text"))
         if path == "/api/demo":
@@ -377,6 +396,16 @@ class DevServer:
                     return
                 if path == "/api/persons":
                     self._json(HTTPStatus.OK, tools.runtime.persons.status())
+                    return
+                if path == "/api/corners/status":
+                    self._json(HTTPStatus.OK, tools.corner_test.status())
+                    return
+                if path == "/api/corners":
+                    track = parse_qs(urlparse(self.path).query).get("track")
+                    try:
+                        self._json(HTTPStatus.OK, tools.corner_test.corners(track[0]) if track else tools.corner_test.tracks())
+                    except ValueError as exc:
+                        self._json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                     return
                 if path == "/api/persons/export":
                     try:
