@@ -549,8 +549,12 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     typed("Reifen wechseln", "Reifen wechseln")
     assert page.locator("#tyres-menu .is-on").count() == 4 and "Alle Reifen" in page.inner_text("#tyres-task")  # der nächste Satz ist dran
     typed("nur links", "nur links")
-    assert page.locator("#tyres-menu .is-on").count() == 2 and page.locator("#tyres-list .is-bad").count() == 1
-    assert page.inner_text("#tyres-score") == "1 von 2 richtig verstanden" and "Linke Reifen bestellt" in page.inner_text("#tyres-answer")
+    assert page.locator("#tyres-menu .is-on").count() == 2 and page.locator("#tyres-list .is-bad").count() == 0
+    assert page.locator("#tyres-mark.is-good").count() == 1 and page.locator("#tyres-list .btn:has-text('Nur links') .is-good").count() == 1  # verstanden, nur nicht der angezeigte Satz
+    assert "Alle Reifen" in page.inner_text("#tyres-task") and "angezeigt war" in page.inner_text("#tyres-what")
+    assert page.inner_text("#tyres-score") == "2 von 2 richtig verstanden" and "Linke Reifen bestellt" in page.inner_text("#tyres-answer")
+    typed("Reifen", "„Reifen“")
+    assert page.locator("#tyres-mark.is-bad").count() == page.locator("#tyres-list .is-bad").count() == 1  # nicht verstanden
     if folder := os.environ.get("MRE_SHOTS"):
         page.screenshot(path=f"{folder}/tyres.png")
     assert height(page) <= SCREEN["height"]

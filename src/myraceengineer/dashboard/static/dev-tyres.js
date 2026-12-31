@@ -60,18 +60,26 @@ function showResult(r) {
     $("tyres-what").textContent = $("tyres-answer").textContent = "";
     return;
   }
-  const other = r.kind === "none" && r.topics.length && r.topics[0] !== "pit" ? ` (Thema: ${r.topics.map((x) => INTENTS[x]).join(" oder ")})` : "";
+  const topic = r.kind === "none" && r.topics.length && r.topics[0] !== "pit" ? ` (Thema: ${r.topics.map((x) => INTENTS[x]).join(" oder ")})` : "";
   $("tyres-heard").textContent = r.text ? `Gehört: „${r.text}“` : `Nichts Bekanntes gehört.${HINT[r.hint] ?? ""}`;
-  $("tyres-what").textContent = r.text ? `Verstanden: ${named(r)}${other}${r.kind === "order" && !r.done ? ", geht hier nicht" : ""}` : "";
+  $("tyres-what").textContent = r.text ? `Verstanden: ${named(r)}${topic}${r.kind === "order" && !r.done ? ", geht hier nicht" : ""}` : "";
   $("tyres-answer").textContent = r.answer ? `Antwort: „${r.answer}“` : "";
   if (first || chosen < 0 || r.kind === "silent") return;  // nichts gehört zählt nicht
-  const row = rows[chosen], good = same(row, r);
-  mark.className = row.mark.className = good ? "is-good" : "is-bad";
-  mark.textContent = row.mark.textContent = good ? "✓" : "✗";
-  row.what.textContent = good ? named(row) : `gehört: „${r.text}“`;
+  // Ein verstandener Befehl ist nie falsch: Gehört er zu einem anderen Satz, bekommt der den Haken
+  const other = r.kind !== "none" && !same(rows[chosen], r), plain = (text) => text.toLowerCase().replace(/[^\p{L} ]/gu, "");
+  const fitting = rows.filter((x) => same(x, r)), row = other ? fitting.find((x) => plain(x.text) === plain(r.text)) ?? fitting[0] : rows[chosen];
+  const good = other || same(rows[chosen], r);
+  mark.className = good ? "is-good" : "is-bad";
+  mark.textContent = good ? "✓" : "✗";
+  if (other) $("tyres-what").textContent += ` (angezeigt war: „${rows[chosen].text}“)`;
+  if (row) {
+    row.mark.className = mark.className;
+    row.mark.textContent = mark.textContent;
+    row.what.textContent = good ? named(row) : `gehört: „${r.text}“`;
+  }
   const done = rows.filter(({ mark: m }) => m.textContent).length, right = rows.filter(({ mark: m }) => m.textContent === "✓").length;
   $("tyres-score").textContent = `${right} von ${done} richtig verstanden`;
-  if (good) choose(rows.findIndex(({ mark: m }) => !m.textContent));  // weiter mit dem nächsten offenen
+  if (good && rows[chosen].mark.textContent === "✓") choose(rows.findIndex(({ mark: m }) => !m.textContent));  // weiter mit dem nächsten offenen
 }
 
 async function load() {

@@ -36,6 +36,7 @@ MENU = {"compounds": ["dry", "wet"], "compound": "dry"}
     ("de", "Reifen hinten rechts wechseln", {"rr"}), ("de", "Wechsle die vorderen Reifen", FRONT), ("de", "Reifen an der Vorderachse wechseln", FRONT), ("de", "Reifen Hinterachse wechseln", REAR),
     ("de", "Auf Regenreifen wechseln", WET), ("de", "auf regen reifen wechseln", WET), ("de", "Wechsel auf Trockenreifen", DRY), ("de", "auf trocken reifen wechseln", DRY),
     ("de", "auf trocken reifenwechsel", DRY), ("de", "Hinterreifen wechseln", REAR), ("de", "hinter reifenwechsel", REAR), ("de", "vordere reifenwechsel", FRONT),
+    ("de", "reifen von links wechseln", {"lf"}), ("de", "reifen von wechseln", FRONT), ("de", "Die Reifen von Max", UNCLEAR),
     ("de", "auf reifenwechsel", UNCLEAR), ("de", "Reifen auf der linken Seite wechseln", LEFT), ("en", "Switch to tyres", UNCLEAR),
     ("de", "Auf Slicks wechseln", DRY), ("de", "Neue Regenreifen", WET),
     ("de", "Regenreifen", UNCLEAR), ("de", "Keine Regenreifen", UNCLEAR), ("de", "Regenreifen vorne", UNCLEAR), ("de", "Brauche ich Regenreifen?", UNCLEAR),

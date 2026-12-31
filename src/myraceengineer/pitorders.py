@@ -56,6 +56,8 @@ def _joined(said: list[str], lang: str) -> list[str]:
     for word in said:
         if out and word in _TYRE[lang] and (whole := _FIRST[lang].get(out[-1])):
             out[-1:] = [whole, "wechsel"] if word == "reifenwechsel" else [whole]
+        elif lang == "de" and word == "von" and out and out[-1] in _TYRE[lang]:
+            out.append("vorn")  # so hört die Erkennung "Reifen vorn links"
         else:
             out.append(word)
     return out
