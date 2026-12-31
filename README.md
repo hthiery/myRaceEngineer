@@ -19,6 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
+- Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen (ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
@@ -267,12 +268,13 @@ src/myraceengineer/
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
+    pitorders.py            Reifen bestellen: was gemeint ist und ob das Boxenmenü es übernommen hat
     understanding.py        Frei formulierte Fragen und Befehle verstehen
     listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
     cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
     persontest.py           Personentest der Spracheingabe: Aufgaben, Protokoll, Auswertung
     phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
-    buttons.py              Lenkradknöpfe und Tasten für Abfragen, Funkstille und Sprechtaste
+    buttons.py              Lenkradknöpfe und Tasten für Abfragen, Reifen, Funkstille und Sprechtaste
     voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung
   Analyse und Daten
     recorder.py             Speichern von Runden

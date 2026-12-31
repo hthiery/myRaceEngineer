@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import replace
 
-from myraceengineer import friends
+from myraceengineer import friends, pitorders
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
@@ -17,7 +18,7 @@ from myraceengineer.setups import LoadedSetup, SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import SMALL_TALK, Dialog, Heard
+from myraceengineer.understanding import SMALL_TALK, Dialog, Heard, understand
 from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
@@ -80,6 +81,9 @@ class LiveSession:
         self.gaps = GapTracker()
         self._slow_filter = SlowFilter()
         self.pit = PitWatcher()
+        self.pit_orders = False  # darf der Fahrer Reifen bestellen? Setzt der LiveController
+        self.order_tyres: Callable[[pitorders.Order], bool] | None = None  # Befehl an die Quelle, setzt feed()
+        self._order = pitorders.OrderCheck()
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
@@ -348,6 +352,8 @@ class LiveSession:
             self.stop.update(s.session_time, s.lap, s.on_pit_road, s.fuel_level, info, lane.get("remaining"))
             if self.engineer is not None:
                 self.engineer.on_pit(events)
+                if (result := self._order.update(time.monotonic(), info.get("work"), info.get("compound"))) is not None:
+                    self.engineer.on_tyre_order(*result, info)
 
     def update_track(self, info: dict | None) -> None:
         """Spotter, Flaggen, Motorwarnungen und Rennverlauf; mehrmals pro Sekunde."""
@@ -539,6 +545,26 @@ class LiveSession:
         with self._lock:
             return self.engineer.toggle_quiet() if self.engineer is not None else ""
 
+    def request_tyres(self, order: pitorders.Order) -> str:
+        """Auf Knopfdruck: diese Reifen für den nächsten Stopp bestellen; ob es geklappt hat, sagt kurz darauf die Ansage."""
+        with self._lock:
+            return self._request_tyres(order, self.engineer) if self.engineer is not None else ""
+
+    def _request_tyres(self, order: pitorders.Order | str, engineer: RaceEngineer) -> str:
+        if not self.pit_orders:
+            return engineer.reply("order_off")
+        if self.order_tyres is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
+            return engineer.reply("order_not_driving")
+        info = self._pit_info or {}
+        if isinstance(order, str):
+            return engineer.answer_tyres(info) if order == pitorders.ASK else engineer.reply("order_unclear")
+        if order.compound and order.compound not in info.get("compounds", ()):
+            return engineer.reply(f"order_no_{order.compound}")
+        if not self.order_tyres(order):
+            return engineer.reply("order_not_driving")
+        self._order.expect(order, time.monotonic())
+        return engineer.order_sent()
+
     def ask_neighbour(self, which: str) -> str:
         """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
         with self._lock:
@@ -552,6 +578,9 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
+            order = pitorders.parse(text, engineer.lang)
+            if isinstance(order, pitorders.Order) or order and understand(text, engineer.lang).intents[:1] != ("weather",):  # "Brauche ich Regenreifen?"
+                return Heard("sure", ("pit",), 1.0), self._request_tyres(order, engineer)
             heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang),
                                      friends.call_names(self.known_friends))
             if heard.kind == "ask":
@@ -742,7 +771,9 @@ class LiveSession:
 
 
 def press(session: LiveSession, action: str) -> str:
-    """Knopf am Lenkrad: "corner", "corner_name", "ahead", "behind" oder "quiet"."""
+    """Knopf am Lenkrad: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+    if action in ("tyres", "no_tyres"):
+        return session.request_tyres(pitorders.Order(pitorders.ALL if action == "tyres" else pitorders.NONE))
     if action == "quiet":
         return session.toggle_quiet()
     if action == "corner_name":

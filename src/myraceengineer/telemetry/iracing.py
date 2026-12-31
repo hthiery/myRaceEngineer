@@ -6,6 +6,7 @@ import sys
 import time
 from collections.abc import Iterator
 
+from myraceengineer.pitorders import Order
 from myraceengineer.briefing import grid_neighbours
 from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
@@ -330,6 +331,7 @@ class IRacingSource:
             return None
         driver_info = ir["DriverInfo"] or {}
         warnings = _to_int(_safe(lambda: ir["EngineWarnings"]))
+        kinds, declared = _compounds(driver_info), _safe(lambda: ir["WeatherDeclaredWet"])
         return {
             "limit": _parse_speed((ir["WeekendInfo"] or {}).get("TrackPitSpeedLimit")),
             "limiter": None if warnings is None else bool(warnings & 0x10),
@@ -339,10 +341,32 @@ class IRacingSource:
             "stall_pct": _opt_float(driver_info.get("DriverPitTrkPct")),
             "tank": _tank(driver_info),
             "work": _to_int(_safe(lambda: ir["PitSvFlags"])),  # irsdk_PitSvFlags: was noch zu tun ist
+            "compounds": list(dict.fromkeys(kinds.values())),  # "dry", "wet": was es für das Auto gibt
+            "compound": kinds.get(_to_int(_safe(lambda: ir["PitSvTireCompound"]))),  # für den nächsten Stopp
+            "wet_allowed": None if declared is None else bool(declared),
             "fuel_add": _opt_float(_safe(lambda: ir["PitSvFuel"])),  # l, die getankt werden sollen
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
             "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),
         }
+
+    def order_tyres(self, order: Order) -> bool:
+        """Im Boxenmenü genau diese Reifen anhaken, mit dem eingestellten Luftdruck. Wirkt nur, wenn du im Auto sitzt."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        if order.compound:
+            kinds = _compounds(self._ir["DriverInfo"] or {})
+            now = [_to_int(_safe(lambda name=name: self._ir[name])) for name in ("PitSvTireCompound", "PlayerTireCompound")]
+            index = next((i for i in (*now, *kinds) if kinds.get(i) == order.compound), None)  # bei mehreren trockenen die gewohnte
+            if index is None:
+                return False
+            self._ir.pit_command(modes.tc, index)
+        self._ir.pit_command(modes.clear_tires)
+        for wheel in ("lf", "rf", "lr", "rr"):
+            if wheel in order.wheels:
+                self._ir.pit_command(getattr(modes, wheel), 0)
+        return True
 
     def _incident_limits(self) -> dict:
         """Grenzen der Session. Bei Teamrennen zählen die Punkte des ganzen Teams."""
@@ -358,8 +382,7 @@ class IRacingSource:
     def _weather(self, driver_info: dict) -> dict:
         """Nässe, Regen und Reifen. PlayerTireCompound verweist auf DriverTires ("Hard", "Soft", "Wet" …)."""
         ir = self._ir
-        kinds = {t.get("TireIndex"): "wet" if "wet" in str(t.get("TireCompoundType")).lower() else "dry"
-                 for t in driver_info.get("DriverTires") or [] if t.get("TireCompoundType")}
+        kinds = _compounds(driver_info)
         declared = _safe(lambda: ir["WeatherDeclaredWet"])
         return {
             "wetness": _to_int(_safe(lambda: ir["TrackWetness"])),
@@ -408,6 +431,12 @@ class IRacingSource:
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _compounds(driver_info: dict) -> dict[int | None, str]:
+    """Reifenmischungen des Autos: Nummer -> "wet" oder "dry"."""
+    return {_to_int(t.get("TireIndex")): "wet" if "wet" in str(t.get("TireCompoundType")).lower() else "dry"
+            for t in driver_info.get("DriverTires") or [] if t.get("TireCompoundType")}
 
 
 def _off_track(surface) -> bool | None:

@@ -2074,6 +2074,8 @@ function fillSettings() {
   field("engineer.gear_feedback").checked = !!st.engineer.gear_feedback;
   field("engineer.gear_feedback").disabled = !("gear_feedback" in st.engineer);  // älterer Server
   field("engineer.corner_names").checked = !!st.engineer.corner_names;
+  field("engineer.pit_orders").checked = !!st.engineer.pit_orders;
+  field("engineer.pit_orders").disabled = !("pit_orders" in st.engineer);
   field("engineer.corner_names").disabled = !("corner_names" in st.engineer);
   document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
@@ -2874,6 +2876,7 @@ function collectSettings() {
       } : {}),
       ...("gear_feedback" in settingsUI.data.settings.engineer ? { gear_feedback: field("engineer.gear_feedback").checked } : {}),
       // nur wenn hier geändert: der Knopf am Lenkrad kann es inzwischen umgeschaltet haben
+      ...(field("engineer.pit_orders").checked !== !!settingsUI.data.settings.engineer.pit_orders ? { pit_orders: field("engineer.pit_orders").checked } : {}),
       ...(field("engineer.corner_names").checked !== !!settingsUI.data.settings.engineer.corner_names ? { corner_names: field("engineer.corner_names").checked } : {}),
     },
     ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.entries(settingsUI.data.settings.alerts).map(([key, old]) => [key,
@@ -3512,7 +3515,7 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-panel-buttons [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", corner_name: "corner_name_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", talk: "talk_button" };
+const BUTTON_SETTINGS = { corner: "ask_button", corner_name: "corner_name_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", tyres: "tyres_button", no_tyres: "no_tyres_button", talk: "talk_button" };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {

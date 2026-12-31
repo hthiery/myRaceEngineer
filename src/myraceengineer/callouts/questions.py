@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import math
 
-from myraceengineer.callouts.base import PRIO_LAP, Announcer
+from myraceengineer import pitorders
+from myraceengineer.callouts.base import PRIO_LAP, PRIO_PIT, Announcer
 from myraceengineer.discord import sayable_name
 from myraceengineer.briefing import STATE_GET_IN_CAR, STATE_RACING, is_race
 from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time, speak_small_talk, speak_start
@@ -47,6 +48,31 @@ class QuestionCallouts(Announcer):
         t = self._t
         names = [t[f"it_{intent}"] for intent in intents]
         return self._answer(t["hear_or"].format(a=names[0], b=names[1]) if len(names) > 1 else t["hear_did_you"].format(what=names[0]))
+
+    def _tyres(self, info: dict) -> str:
+        """Was laut Boxenmenü jetzt bestellt ist; leer = unbekannt. Die Mischung nennt er nur, wenn das Auto Regenreifen hat."""
+        t, wheels = self._t, pitorders.ordered(info.get("work"))
+        if wheels is None:
+            return ""
+        if wheels == pitorders.ALL and "wet" in info.get("compounds", ()) and info.get("compound"):
+            return t[f"tyres_all_{info['compound']}"]
+        if name := pitorders.key(wheels):
+            return t[f"tyres_{name}"]
+        return t["tyres_mixed"].format(which=t["dc_and"].join(t[f"wheel_{k}"] for k in pitorders.TYRES if k in wheels))
+
+    def answer_tyres(self, info: dict) -> str:
+        return self._answer(text) if (text := self._tyres(info)) else self.reply("ans_no_data")
+
+    def order_sent(self) -> str:
+        """Nur zum Lesen: gesprochen wird erst, was das Boxenmenü zeigt."""
+        return self._t["order_sent"]
+
+    def on_tyre_order(self, done: bool, order: pitorders.Order, info: dict) -> None:
+        """Das Boxenmenü zeigt die Bestellung, oder sie kam nicht an; info: Boxendaten von jetzt."""
+        parts = [] if done else [self._t["order_failed"]]
+        if not done and order.compound == "wet" and info.get("wet_allowed") is False:
+            parts.append(self._t["order_wet_closed"])
+        self._say(" ".join(filter(None, [*parts, self._tyres(info)])), PRIO_PIT, "info", answer=True)
 
     def answer_fuel(self, fuel: dict | None) -> str:
         t = self._t
