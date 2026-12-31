@@ -25,6 +25,7 @@ SOUNDS_DE = {
     "Valvoline Kurve": f"vˈalvoːlˌiːn {_KURVE}",
     "Yokohama-S": "jˌoːkoːhˈɑːmɑː ˈɛs",
     # Red Bull Ring, Hockenheim
+    "Niki Lauda Kurve": f"nˈɪkiː lˈaʊdɑː {_KURVE}",
     "Mercedes": "mɛɾtsˈeːdəs",
     "Red Bull Mobile": "rˈɛt bˈʊl mˈoːbaɪl",
     # Interlagos

@@ -96,7 +96,7 @@ def test_spelled_out_names_exist_and_use_only_sounds_the_voice_knows():
     data = json.loads(cornernames.FILE.read_text(encoding="utf-8"))["tracks"]
     names = {label for rows in data.values() for _, label in rows}
     assert set(SOUNDS_DE) <= names  # sonst griffe die Lautschrift nie
-    assert set("".join(SOUNDS_DE.values())) <= set("abdefhijklmnoprstuvxyz ŋøœɐɑɔəɛɜɡɪɾʃʊʏʒˈˌː")
+    assert set("".join(SOUNDS_DE.values())) <= set("abdefhijklmnoprstuvxyz ŋçøœɐɑɔəɛɜɡɪɾʃʊʏʒˈˌː")
     assert spoken("Mutkurve", "de") == "[[ mˈuːtkʊɐvə ]]" and spoken("Mutkurve", "en") == "Mutkurve"
     assert spoken("Hatzenbach", "de") == "Hatzenbach"
 
