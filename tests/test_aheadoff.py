@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.voice.piper_worker import spoken
 from myraceengineer.voice.speaker import CallbackSpeaker
 from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.gaps import CarState, Gap
@@ -103,3 +104,9 @@ def test_friend_is_called_by_nickname_and_not_reported_twice(listed, expected):
         session.update_cars(cars, 0)
         pct += (0.5 if off else 1.0) / 5 / LAP
     assert [x for x in said if "Strecke" in x] == [expected]
+
+
+def test_the_voice_does_not_swallow_the_small_words():
+    assert spoken("Fahrzeug vor dir von der Strecke.", "de") == "Fahrzeug, fohr dir, von der Strecke."
+    assert spoken("Maxi vor dir ist von der Strecke.", "de") == "Maxi fohr dir ist von der Strecke."
+    assert spoken("Car ahead of you is off the track.", "en") == "Car ahead of you is off the track."
