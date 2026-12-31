@@ -85,7 +85,7 @@ def test_what_is_read_aloud_is_understood(lang):
 def test_run_is_logged_and_nothing_is_carried_out(make, tmp_path):
     rt = make("wie viel sprit", "blumenkohl", "", "auf welchem platz bin ich", "funkstille")
     rt.store.update({"listen": {"phrases": {"de": {"position": ["blumenkohl"]}, "en": {}}}})  # eigene Wörter zählen nicht mit
-    until(lambda: rt.listener.state() == "ready")
+    until(lambda: "blumenkohl" in (rt.listener._running or ((), (), ()))[2] and rt.listener.state() == "ready")  # startet dafür im Hintergrund neu
     rt.demo.start()
     until(lambda: rt.controller is not None)
     test = rt.persons
