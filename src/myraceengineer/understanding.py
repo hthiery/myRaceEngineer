@@ -34,7 +34,8 @@ Names = Mapping[str, Iterable[str]]  # Freund -> so wird er genannt, siehe frien
 INTENTS: dict[str, dict[str, Hints]] = {
     "de": {
         "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
-                 (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken")),
+                 (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken",
+                       "wie viel muss ich tanken", "wie viel muss ich noch tanken", "muss ich bis zum ziel", "muss ich bis ins ziel", "muss ich bis zum ende", "wie viel tanken bis")),
                  (0.3, ("reicht", "reichen", "liter", "wie weit", "verbrauch", "leer", "komme ich", "komm ich"))),
         "position": ((2, ("platz", "position", "platzierung", "rang", "der wievielte", "die wievielte", "wievielter bin", "vielte bin")),
                      (1, ("wo bin ich", "wo liege ich", "wo stehe ich", "wo lieg ich", "wo steh ich", "wie liege ich", "wie stehe ich"))),
@@ -122,7 +123,7 @@ COMMON = {
            "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
-           "fünfzehn zwanzig fünfundzwanzig dreißig fünfunddreißig vierzig fünfundvierzig fünfzig fünfundfünfzig sechzig fünfundsechzig siebzig fünfundsiebzig achtzig fünfundachtzig neunzig fünfundneunzig hundert voll tanke will wollen möchte "
+           "fünfzehn zwanzig fünfundzwanzig dreißig fünfunddreißig vierzig fünfundvierzig fünfzig fünfundfünfzig sechzig fünfundsechzig siebzig fünfundsiebzig achtzig fünfundachtzig neunzig fünfundneunzig hundert voll tanke genug schluss will wollen möchte "
            "vorderachse hinterachse vorderreifen hinterreifen hinter trocken trockene links linke linken rechts rechte rechten vordere vorderen hintere hinteren ohne wechseln wechsle bestellen bestellt frische alle "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
            "unfall unfälle gegangen gewesen bei beim meinen sehr hoffentlich "

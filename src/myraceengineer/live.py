@@ -85,6 +85,9 @@ class LiveSession:
         self.order_tyres: Callable[[pitorders.Order], bool] | None = None  # Befehl an die Quelle, setzt feed()
         self.order_fuel: Callable[[int], bool] | None = None  # ebenso, in Litern
         self._order, self._fuel_order = pitorders.OrderCheck(), pitorders.FuelCheck()
+        self._to_finish: pitorders.Fuel | None = None  # bis zum Ziel bestellt: bei der Einfahrt wird nachgerechnet
+        self._reach = ""  # reicht die Bestellung bis zum Ziel? Siehe pitorders.to_finish(); leer = nicht gefragt
+        self._in_lane = False
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
@@ -356,7 +359,10 @@ class LiveSession:
                 if (result := self._order.update(time.monotonic(), info.get("work"), info.get("compound"))) is not None:
                     self.engineer.on_tyre_order(*result, info)
                 if (done := self._fuel_order.update(time.monotonic(), info, s.fuel_level)) is not None:
-                    self.engineer.on_fuel_order(done, info)
+                    self.engineer.on_fuel_order(done, info, self._reach)
+                if s.on_pit_road and not self._in_lane:
+                    self._recheck_fuel(s, info)
+            self._in_lane = s.on_pit_road
 
     def update_track(self, info: dict | None) -> None:
         """Spotter, Flaggen, Motorwarnungen und Rennverlauf; mehrmals pro Sekunde."""
@@ -570,7 +576,13 @@ class LiveSession:
         fuel = next((o for o in wanted if isinstance(o, pitorders.Fuel)), None)
         if tyres is not None and tyres.compound and tyres.compound not in info.get("compounds", ()):
             return engineer.reply(f"order_no_{tyres.compound}")
-        if fuel is not None and (fuel := pitorders.amount(fuel, info.get("tank"))) is None:
+        reach = ""
+        if fuel is not None and fuel.finish:
+            s = self._last
+            if (found := pitorders.to_finish(self.fuel.status(s), info.get("tank"), 1.0 - s.lap_dist_pct if s else 0.0)) is None:
+                return engineer.reply("refuel_no_usage" if self.fuel.per_lap is None or self.fuel.lap_time is None else "refuel_no_end")
+            fuel, reach = found
+        elif fuel is not None and (fuel := pitorders.amount(fuel, info.get("tank"))) is None:
             return engineer.reply("ans_no_data")
         if tyres is not None:
             if not self.order_tyres(tyres):
@@ -580,7 +592,24 @@ class LiveSession:
             if not self.order_fuel(fuel.litres):
                 return engineer.reply("order_not_driving")
             self._fuel_order.expect(fuel, time.monotonic())
+            self._to_finish, self._reach = fuel if fuel.finish else None, reach
         return engineer.order_sent(tyres is not None, fuel is not None)
+
+    def _recheck_fuel(self, s: TelemetrySample, info: dict) -> None:
+        """In der Boxeneinfahrt: Hat sich der Bedarf bis zum Ziel seit der Bestellung geändert? Eine Änderung von Hand bleibt stehen."""
+        before, self._to_finish = self._to_finish, None
+        add = pitorders.ordered_fuel(info)
+        if before is None or not self.pit_orders or self.order_fuel is None or add is None or abs(add - before.litres) > 1:
+            return
+        if (found := pitorders.to_finish(self.fuel.status(s), info.get("tank"), 0.0)) is None:
+            return
+        fuel, reach = found
+        reach = "short" if reach == "later" else reach  # jetzt ist der Stopp
+        if fuel == before and reach == "ok" or not self.order_fuel(fuel.litres):
+            return
+        if abs(fuel.litres - before.litres) > 1 or reach != "ok":  # ein Liter ist keine Ansage wert
+            self._fuel_order.expect(fuel, time.monotonic())
+            self._reach = reach
 
     def ask_neighbour(self, which: str) -> str:
         """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
