@@ -4348,19 +4348,21 @@ function garagePage(sections, car) {
   const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
   const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
   const column = (area, top, bottom = []) => el("div", { class: `garage-${area}` }, [el("div", {}, top), el("div", {}, bottom)]);
-  const controls = rest.filter((x) => !front.includes(x) && !rear.includes(x)).map(box);
+  // Auf dem Reifen-Reiter ist rechts außen frei: dorthin der Aero-Rechner, damit beide Seiten etwas haben
+  const aero = front.length || rear.length ? [] : rest.filter(([s]) => s.startsWith("Aero"));
+  const controls = rest.filter((x) => ![...front, ...rear, ...aero].includes(x)).map(box);
   if (rest.length === all.length) {  // ohne Räder (Dämpfer): direkt ans Auto, erste Hälfte (Druckstufe) links, zweite (Zugstufe) rechts
     const half = (side) => ([section, rows]) => {
       const middle = Math.ceil(rows.length / 2);
       return box([section, side ? rows.slice(middle) : rows.slice(0, middle)]);
     };
     const both = (side) => [front, rear].map((x) => x.filter(([, rows]) => !side || rows.length > 1).map(half(side)));
-    return [column("controls", controls), column("left", ...both(0)), car, column("right", ...both(1)), column("ends", [])];
+    return [column("controls", controls), column("left", ...both(0)), car, column("right", ...both(1)), column("ends", aero.map(box))];
   }
   return [
     column("controls", controls),
     column("left", one("LeftFront"), one("LeftRear")), car, column("right", one("RightFront"), one("RightRear")),
-    column("ends", front.map(box), rear.map(box)),
+    column("ends", [...front, ...aero].map(box), rear.map(box)),
   ];
 }
 

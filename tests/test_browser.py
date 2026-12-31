@@ -281,6 +281,7 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     page, errors = opened({"display": {"lang": "de"}}, "#setup")
     damper = ("LowSpeedCompressionDamping", "HighSpeedCompressionDamping", "LowSpeedReboundDamping", "HighSpeedReboundDamping")
     both |= {f"Dampers.{end}Dampers.{name}": "5 Klicks" for end in ("Front", "Rear") for name in damper}
+    both["TiresAero.TireType.TireType"] = "Trocken"
     values = dict(both)
     page.route("**/api/setups/current*", lambda route: route.fulfill(json={
         "setup": {"name": "a.sto", "fixed": False, "modified": False, "driven": True, "values": values, "base": both, "changed_at": None},
@@ -332,6 +333,8 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     assert shown.locator('[data-section="LeftFront"] h4').inner_text().lower() == "vorne links"
     page.locator('#setup-now-values [data-garage="TiresAero"]').click()
     assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 0
+    sides = [shown.locator(f".garage-{side}").inner_text().lower() for side in ("controls", "ends")]
+    assert "reifentyp" in sides[0] and "aero-rechner" in sides[1] and "aero" not in sides[0]
     values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen
     page.wait_for_selector("#setup-now-values .changed:visible", timeout=5000)
     page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
