@@ -225,5 +225,24 @@ def test_road_is_estimated_in_the_background_and_kept(drawn, tmp_path, monkeypat
     assert asked == ["spielberg gp"] * 2
 
 
+def test_road_of_a_new_track_follows_the_laps(drawn, monkeypatch):
+    edge = [(i / 100, *position(i / 100)) for i in range(100)]
+    found = [None, Surface(edge, edge, 12.0, 5), Surface(edge, edge, 12.0, 4), Surface(edge, edge, 12.0, 30)]
+    monkeypatch.setattr(TelemetryFiles, "surface", lambda self, name, length: found.pop(0))
+    file = drawn.base / drawn.sid / "session.json"
+
+    def drive(laps):
+        file.write_text(json.dumps({**drawn.meta, "track_name": "neu", "laps": drawn.meta["laps"][:laps]}), encoding="utf-8")
+        drawn.map.report(drawn.garage61, drawn.settings)
+        drawn.map.wait_surface()
+        report = drawn.map.report(drawn.garage61, drawn.settings)
+        assert not report["surface_loading"]
+        return report["surface"] and report["surface"]["laps"]
+    assert drive(2) is None  # noch zu wenige Runden
+    assert len(found) == 3 and drive(3) == 5  # mit der nächsten Runde geht es
+    assert drive(4) == 5  # schlechter wird sie nicht
+    assert drive(3) == 30 and drive(4) == 30 and not found  # jetzt sind es genug
+
+
 def test_nothing_recorded(tmp_path):
     assert TrackMap(SessionStore(tmp_path / "leer"), TelemetryFiles(tmp_path)).report() == {"state": "empty"}

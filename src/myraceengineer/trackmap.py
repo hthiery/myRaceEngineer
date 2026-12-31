@@ -34,7 +34,8 @@ Fix = tuple[float, float, float]  # Rundenanteil, Breite und Länge in Grad
 Point = tuple[float, float, float]  # Rundenanteil, Meter nach Osten und nach Norden
 
 METRES_PER_DEGREE = 111195.0
-MAX_POINTS = 2500  # je Linie; auf 5 km alle 2 m
+MAX_POINTS = 2500  # je Linie, auf langen Strecken mehr
+POINT_M = 3.0  # so dicht liegen die Punkte auch dann
 BRAKING = 5.0  # %, ab hier wird die Linie als gebremst gezeichnet
 TURNING = 4.0  # m/s² Seitenkraft, ab hier zählt es als eingelenkt
 SEARCH = 0.01  # Rundenanteil, in dem die nächste Stelle der anderen Linie gesucht wird
@@ -43,6 +44,8 @@ _STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)\.ibt$")
 _TYPES = {0: "c", 1: "?", 2: "i", 3: "I", 4: "f", 5: "d"}
 _ON_TRACK = 3  # irsdk_TrkLoc
 SURFACE_FILES, SURFACE_LAPS = 15, 80  # so viele Fahrten höchstens und so viele Runden reichen für die Fahrbahn
+FEW_LAPS = 20  # bis dahin wird sie mit jeder neuen Runde besser und deshalb neu geschätzt
+MORE_FILES = 50  # so viele Fahrten höchstens, solange es noch so wenige Runden sind, etwa auf der Nordschleife
 _BEFORE, _AFTER = timedelta(hours=12), timedelta(hours=24)  # so weit kann eine Datei vor oder nach dem Start der Aufzeichnung beginnen
 _MAX_SPEED_DIFF = 3.0  # km/h im Mittel, sonst ist es eine andere Runde
 
@@ -159,7 +162,9 @@ class TelemetryFiles:
         except OSError:
             return None
         laps: list[list[Fix]] = []
-        for _, file in files[:SURFACE_FILES]:
+        for n, (_, file) in enumerate(files[:MORE_FILES]):
+            if n >= SURFACE_FILES and len(laps) >= FEW_LAPS:
+                break
             try:
                 with file.open("rb") as fh:
                     laps += _Telemetry(fh).whole_laps()
@@ -209,8 +214,8 @@ def _turn_in(trace: LapTrace, apex: float, start: float) -> float:
     return trace.pct[min(i, len(trace.pct) - 1)]
 
 
-def _drawn(line: Sequence[Point], trace: LapTrace) -> dict:
-    step = max(1, math.ceil(len(line) / MAX_POINTS))
+def _drawn(line: Sequence[Point], trace: LapTrace, length_m: float | None) -> dict:
+    step = max(1, math.ceil(len(line) / max(MAX_POINTS, (length_m or 0) / POINT_M)))
     shown = line[::step]
     return {"pct": [round(p, 5) for p, _, _ in shown], "x": [round(x, 2) for _, x, _ in shown], "y": [round(y, 2) for _, _, y in shown],
             "brake": [int(trace.channel_at("brake", p) >= BRAKING) for p, _, _ in shown]}
@@ -250,6 +255,7 @@ class TrackMap:
         self._reference: tuple[tuple, Reference | None, str | None] | None = None
         self._cache_dir = cache_dir
         self._surfaces: dict[str, Surface | None] = {}  # je Strecke; None = zu wenige Runden
+        self._estimated_at: dict[str, tuple] = {}  # letzte Runde, als sie geschätzt wurde
         self._estimating: threading.Thread | None = None
 
     def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "") -> dict:
@@ -268,30 +274,39 @@ class TrackMap:
             ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running)
             if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
                 ref = self._own_best(sid, meta, entry)
-            surface, waiting = self._surface(meta)
+            surface, waiting = self._surface(meta, (sid, entry["number"], bool(line)))
             key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(line), ref and ref.lap.lap_time, surface is not None, waiting))
             if known == key:
                 return {"same": True}
             return {"state": "ok", "key": key, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, line, ref, surface)}
 
-    def _surface(self, meta: dict) -> tuple[Surface | None, bool]:
-        """Fahrbahn, soweit schon bekannt, und ob sie gerade noch geschätzt wird."""
+    def _surface(self, meta: dict, last_lap: tuple) -> tuple[Surface | None, bool]:
+        """Fahrbahn, soweit schon bekannt, und ob sie gerade noch geschätzt wird.
+
+        Auf einer neuen Strecke gibt es anfangs zu wenige Runden: Dann wird sie nach jeder weiteren neu geschätzt.
+        """
         name, length = meta.get("track_name"), meta.get("track_length_m")
         if not name or not length:
             return None, False
         if name in self._surfaces:
-            return self._surfaces[name], False
+            now = self._surfaces[name]
+            if self._estimated_at.get(name) == last_lap or (now is not None and now.laps >= FEW_LAPS):
+                return now, False
         saved = self._cache_dir / f"fahrbahn-{re.sub(r'[^a-z0-9]+', '_', name.lower())}.json" if self._cache_dir else None
-        old = _load_surface(saved) if saved else None
+        old = self._surfaces.get(name) or (_load_surface(saved) if saved else None)
         if old is not None and old.laps >= SURFACE_LAPS:
             self._surfaces[name] = old
             return old, False
         if self._estimating is None or not self._estimating.is_alive():
+            self._estimated_at[name] = last_lap
+
             def work() -> None:
                 found = None
                 try:
                     found = self._files.surface(name, length)
-                    if found is not None and saved is not None:
+                    if found is not None and old is not None and found.laps < old.laps:
+                        found = old  # alte Fahrten sind inzwischen gelöscht
+                    if found is not None and found is not old and saved is not None:
                         saved.parent.mkdir(parents=True, exist_ok=True)
                         write_json(saved, {"version": SURFACE_VERSION, **asdict(found)})
                 except Exception as exc:  # die Karte geht auch ohne
@@ -360,7 +375,7 @@ class TrackMap:
         origin = ref_line[0] if ref_line else line[0] if line else None
         drawn = project(line, origin) if line and origin else None
         if drawn:
-            result["lap"]["line"] = _drawn(drawn, own)
+            result["lap"]["line"] = _drawn(drawn, own, meta.get("track_length_m"))
         if surface is not None and origin:
             sides = {side: project(edge, origin) for side, edge in (("left", surface.left), ("right", surface.right))}
             result["surface"] = {"width": round(surface.width, 1), "laps": surface.laps, "pct": [round(p, 5) for p, _, _ in sides["left"]],
@@ -369,7 +384,7 @@ class TrackMap:
             return result
         trace = LapTrace.from_lap(ref.lap)
         ref_drawn = project(ref_line, origin) if ref_line and origin else None
-        result["reference"] = {**ref.info, "lap_time": ref.lap.lap_time, "line": _drawn(ref_drawn, trace) if ref_drawn else None}
+        result["reference"] = {**ref.info, "lap_time": ref.lap.lap_time, "line": _drawn(ref_drawn, trace, meta.get("track_length_m")) if ref_drawn else None}
         length = meta.get("track_length_m")
         corners = detect_corners(trace, track=meta.get("track"), track_length_m=length)
         names = cornernames.corners(meta.get("track_name"))
