@@ -528,6 +528,8 @@ def test_corner_names_can_be_heard_on_the_developer_page(opened):
     page.select_option("#corners-track", "nurburgring nordschleife")
     page.wait_for_selector("#corners-list .btn:has-text('Hatzenbach')")
     assert page.locator("#corners-list .btn").count() == 30 and height(page) <= SCREEN["height"]
+    page.evaluate("document.getElementById('corners-title').classList.add('is-now')")
+    assert page.evaluate("getComputedStyle(document.getElementById('corners-title')).outlineStyle") == "solid"  # was gerade spricht, ist zu sehen
     page.click("#corners-list .btn:has-text('Hohe Acht')")
     page.wait_for_function("() => document.getElementById('corners-stop').disabled")
     assert not errors
