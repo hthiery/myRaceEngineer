@@ -15,7 +15,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Renningenieur (Sprachansagen, Deutsch/Englisch)**
 - Rundenzeiten und Sektor-Deltas
-- Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
+- Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; nur bei wiederholtem Zeitverlust und in kleinen Schritten; danach das Ergebnis gegen die übliche Zeit
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen

@@ -65,6 +65,29 @@ def test_signal_comes_once_before_every_brake_point(lap):
     assert said and all("ichtig" in t or "passt" in t or "Gut" in t for t in said)
 
 
+def test_signal_moves_with_the_step_of_a_tip(lap):
+    """Nach „erst mal 5 Meter später bremsen“ kommt es am Ziel des Tipps, nicht erst am Punkt der Referenz."""
+    eng, at, _ = drive(lap)
+    ref, corner = eng._brake_trace, eng._brake_checks[1][0]
+    point = eng._brake_points[1][0]
+    cue = eng.brake_cue
+    for timing, told, moved in (("before", True, True), ("before", False, False), ("after", False, True)):
+        eng.configure(corner_timing=timing)
+        eng._targets = {99: (corner.apex_pct, 40 / LENGTH)}  # gezählt wird je nach Runde verschieden, der Scheitel zählt
+        eng._given, eng._judged, eng._brake_done = {99: corner} if told else {}, set(), None
+        signals = []
+        eng.on_sample(replace(lap.samples[-1], lap_dist_pct=0.9999), None, eng._brake_ref)
+        for s in lap.samples:
+            if s.lap_dist_pct > point:
+                break
+            before = cue.count
+            eng.on_sample(s, None, eng._brake_ref)
+            if cue.count > before:
+                signals.append(s.lap_dist_pct)
+        target = point - 40 / LENGTH * moved
+        assert 0.15 <= ref.time_at(target) - ref.time_at(signals[-1]) <= 0.35, (timing, told)
+
+
 def test_no_signal_when_not_wanted(lap):
     assert drive(lap, mode="training")[1:] == ([], [])
     assert drive(lap, mode="race")[1:] == ([], [])
