@@ -540,7 +540,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
               Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet. Später bremsen, schneller und früher aufs Gas kommen in kleinen Schritten („erst mal 5 Meter später bremsen“), früher bremsen und langsamer gleich ganz. Keine Tipps aus
               verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
-              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 5 m Unterschied oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
+              Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 0,15 s Unterschied, mindestens 5 m, oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
               <td>„Kurve 3: erst mal 5 Meter später bremsen, 3 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als sonst, Bremspunkt gut.“</td></tr>
             <tr><td><code>fuel</code></td><td>Reichweite in Runden und – bei Zeit- oder Rundenrennen – wie viele Liter
               bis ins Ziel fehlen (mit 0,3 Runden Reserve). Angesagt wird, sobald der Verbrauch feststeht, wenn sich „reicht“ und „reicht nicht“ ändert, nach dem Tanken und sonst alle 5 Runden. Reicht es nicht bis ins Ziel, kommt unter 2,5 Runden nach jeder Runde eine Warnung. Gemessen werden Runden ohne Box
@@ -670,7 +670,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
               brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5. Braking later, more speed and earlier throttle come in small steps (“for now, brake 5 metres later”), braking earlier and less speed in one go. No tips from
               botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
-              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 5 m off, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
+              Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 0.15 s off, at least 5 m, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
               <td>“Turn 3: for now, brake 5 metres later, 3 km/h more at the apex.” … “Turn 3: 2 tenths better than usual, good brake point.”</td></tr>
             <tr><td><code>fuel</code></td><td>Range in laps and – in timed or lap races – how many litres are
               missing to the finish (with 0.3 laps reserve). It is announced once the consumption is known, when “enough” changes to “not enough” or back, after refuelling, and otherwise every 5 laps. If it does not last to the finish, you get a warning after every lap below 2.5 laps. Measured on laps without pit stop
@@ -855,14 +855,14 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           </tbody>
         </table>
         <p><b>Signal am Bremspunkt:</b> Im Coaching sagt die Stimme vor jeder Bremszone „Jetzt“, sobald es eine Referenz gibt. Maßgeblich ist der
-          Bremspunkt der Referenz; bist du schneller unterwegs, kommt das Signal etwas früher. Nach einem Tipp wie „erst mal 5 Meter später bremsen“ kommt es in dieser Kurve am Ziel des Tipps. Statt der Stimme gehen auch drei Töne (tief, tief,
-          hoch), der hohe ist der Bremspunkt. Mit <b>Signal früher um</b> stellst du deine Reaktionszeit ein (Standard 0,3 s). In Runden mit
+          Bremspunkt der Referenz, gerechnet mit deinem Tempo. Nach einem Tipp wie „erst mal 5 Meter später bremsen“ kommt es in dieser Kurve am Ziel des Tipps. Statt der Stimme gehen auch drei Töne (tief, tief,
+          hoch), der hohe ist der Bremspunkt. Mit <b>Signal früher um</b> stellst du deine Reaktionszeit ein (Standard 0,3 s); bei den Tönen zählen 0,2 s weniger, weil die beiden tiefen den hohen ankündigen. In Runden mit
           Boxengasse, bei deutlich weniger Tempo oder wenn du schon bremst, bleibt es still.</p>
         <p><b>Urteil am Ende der Kurve</b> (wenn das Auto wieder fast geradeaus fährt): „Richtig gebremst“, „Zu viel gebremst, 7 km/h zu langsam“ oder „Zu wenig gebremst, 6 km/h zu schnell“.
           Verglichen wird das Tempo am Scheitel mit der Referenz; warst du in der Kurve schneller als sie, war die Bremsung richtig. Passt der
           Bremsdruck nicht zum Tempo, hörst du nur die Abweichung am Scheitel. Das Urteil entfällt, wenn die nächste Bremszone gleich kommt.</p>
         <p><b>Ergebnis nach einem Tipp:</b> „Kurve 5: 2 Zehntel besser als sonst“. Verglichen wird mit deiner üblichen Zeit in dieser Kurve aus den letzten 5 Runden, ohne Fehler; solange es weniger als 3 sind, mit der Runde davor.
-          Hast du das Ziel des Tipps erreicht, bremst aber noch früher als die Referenz, heißt es „Bremspunkt schon besser“.</p>
+          Hast du das Ziel des Tipps erreicht, bremst aber noch früher als die Referenz, heißt es „Bremspunkt schon besser“. „Zu früh gebremst“ misst dann ab dem Ziel des Tipps, dort kam auch das Signal.</p>
         <p><b>Falscher Gang:</b> Warst du am Scheitel in einem anderen Gang als die Referenz und in der Kurve langsamer als sie, hörst du danach zum
           Beispiel „Kurve 5: nimm den dritten Gang“. Still bleibt es, wenn die Referenz keine Gänge enthält (mitgeschriebene Runden anderer Fahrer) oder aus einem
           anderen Auto stammt. Beide Urteile schaltest du unter Einstellungen → Ansagen einzeln ab.</p>
@@ -922,14 +922,14 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           </tbody>
         </table>
         <p><b>Brake point signal:</b> in coaching the voice says “Now” before every braking zone as soon as there is a reference. The reference's
-          brake point counts; if you arrive faster, the signal comes slightly earlier. After a tip such as “for now, brake 5 metres later” it comes at the target of the tip in that corner. Three tones (low, low, high) are available instead, the high
-          one marks the brake point. <b>Signal earlier by</b> sets your reaction time (default 0.3 s). It stays silent on laps through the pit
+          brake point counts, timed for your own speed. After a tip such as “for now, brake 5 metres later” it comes at the target of the tip in that corner. Three tones (low, low, high) are available instead, the high
+          one marks the brake point. <b>Signal earlier by</b> sets your reaction time (default 0.3 s); for the tones it is 0.2 s less, because the two low ones announce the high one. It stays silent on laps through the pit
           lane, at much lower speed or when you are already braking.</p>
         <p><b>Verdict at the end of the corner</b> (once the car is almost straight again): “Braking was right”, “Too much brake, 7 km/h too slow” or “Not enough brake, 6 km/h too fast”. It
           compares your apex speed with the reference; if you were quicker through the corner, the braking was right. If brake pressure does not
           explain the speed, you only hear the difference at the apex. The verdict is skipped when the next braking zone is close.</p>
         <p><b>Result after a tip:</b> “Turn 5: 2 tenths better than usual”. It compares with your usual time in that corner over the last 5 laps, without mistakes; as long as there are fewer than 3, with the previous lap.
-          If you reached the target of the tip but still brake earlier than the reference, you hear “brake point getting better”.</p>
+          If you reached the target of the tip but still brake earlier than the reference, you hear “brake point getting better”. “Braked too early” is then measured from the target of the tip, where the signal came too.</p>
         <p><b>Wrong gear:</b> if you were in a different gear than the reference at the apex and slower through the corner, you then hear for
           example “Turn 5: use third gear”. It stays silent when the reference contains no gears (recorded laps of other drivers) or comes from a
           different car. Both verdicts can be switched off separately under Settings → Callouts.</p>

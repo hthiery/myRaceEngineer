@@ -41,6 +41,7 @@ MIN_CORNER_LOSS = 0.1  # s
 MIN_APEX_DIFF = 2.0  # km/h
 MIN_BRAKE_DIFF = 5.0  # m
 MIN_THROTTLE_DIFF = 10.0  # m
+BRAKE_TOLERANCE_S = 0.15  # so genau trifft niemand jedes Mal: erst darüber heißt es zu früh oder zu spät
 MAX_BRAKE_DIFF = 60.0  # m, darüber ist der Bremspunkt falsch erkannt (z. B. kurz angetippt)
 MAX_TIP_PARTS = 2  # mehr kann man sich vor einer Kurve nicht merken
 MISTAKE_LOSS = 1.0  # s in einer Kurve gegenüber der eigenen Bestzeit: Fehler, keine Fahrtechnik
@@ -61,6 +62,7 @@ VERDICT_MAX_DIFF = 35.0
 GEAR_WINDOW_S = (-0.3, 0.7)  # um den Scheitel: Hier zählt der Gang, zurückgeschaltet ist dann schon
 GEAR_SHARE = 0.75  # so eindeutig muss er dort anliegen, sonst wird gerade geschaltet
 CUE_REARM_S = 5.0  # s vor dem Bremspunkt wird das Bremssignal vorbereitet
+CUE_ANTICIPATED_S = 0.2  # so viel weniger Reaktionszeit braucht der hohe Ton: Man hört ihn durch die beiden davor kommen
 CUE_BRAKING = 0.1  # wer schon bremst, braucht kein Signal mehr
 CUE_MIN_SPEED = 0.75  # deutlich langsamer als die Referenz: ihr Bremspunkt passt nicht
 ASK_LEAD_S = 1.0  # Abfrage: ist der Bremspunkt näher, geht es schon um die Kurve danach
@@ -593,11 +595,16 @@ class CoachingCallouts(Announcer):
         if abs(diff) > MAX_BRAKE_DIFF:
             return None  # falsch erkannt, wie bei den Tipps
         fast = driven is not None and driven[1] <= ref.time_at(driven[0]) - ref.time_at(c.start_pct)
-        if abs(diff) < MIN_BRAKE_DIFF or fast:  # schneller als die Referenz: dann war er richtig
+        near = max(MIN_BRAKE_DIFF, BRAKE_TOLERANCE_S * ref.channel_at("speed_kmh", want) / 3.6)
+        if abs(diff) < near or fast:  # schneller als die Referenz: dann war er richtig
             return self._t["brake_good"]
         apex, ahead = self._targets.get(c.number, (-1.0, 0.0))
-        if diff < 0 and apex == c.apex_pct and diff >= -ahead * self.track_length_m - MIN_BRAKE_DIFF / 2:
-            return self._t["brake_closer"]  # das Ziel des Tipps ist erreicht, bis zur Referenz fehlt noch etwas
+        if diff < 0 and apex == c.apex_pct and ahead:  # das Signal kam am Ziel des Tipps, also zählt der Abstand dazu
+            diff += ahead * self.track_length_m
+            if diff >= -MIN_BRAKE_DIFF / 2:
+                return self._t["brake_closer"]  # Ziel erreicht, bis zur Referenz fehlt noch etwas
+            if diff > -near:
+                return None  # nah am Signal, aber noch kein Fortschritt: weder Lob noch Tadel
         return self._t["brake_late" if diff > 0 else "brake_early"].format(m=_round5(diff))
 
     @staticmethod
@@ -631,7 +638,8 @@ class CoachingCallouts(Announcer):
         waits = [(t - now) % ref_trace.lap_time for _, t, _ in points]
         k = min(range(len(waits)), key=waits.__getitem__)
         if self.brake_cue is not None and not self.behind():
-            self._cue_brake(s, self.brake_cue, points[k], waits[k])
+            pace = ref_trace.channel_at("speed_kmh", s.lap_dist_pct) / max(s.speed_kmh, 1.0)
+            self._cue_brake(s, self.brake_cue, points[k], waits[k], pace)
         if self.brake_feedback or self.gear_feedback:
             self._judge_driving(ref_trace, s.lap_dist_pct, now, waits[k])
 
@@ -654,7 +662,9 @@ class CoachingCallouts(Announcer):
         at = max(apex + VERDICT_AFTER_APEX_S, min(trace.time_at(corner_exit(trace, c)), latest))
         return trace.pct_at(min(at, trace.time_at(min(c.end_pct, 0.995))))
 
-    def _cue_brake(self, s: TelemetrySample, cue: Cue, target: tuple[float, float, float], wait: float) -> None:
+    def _cue_brake(self, s: TelemetrySample, cue: Cue, target: tuple[float, float, float], wait: float,
+                   pace: float) -> None:
+        """wait = Zeit der Referenz bis zum Punkt, pace = ihr Tempo hier im Verhältnis zu deinem."""
         point, _, ref_speed = target
         if wait > CUE_REARM_S:
             if point == self._brake_done:
@@ -662,10 +672,9 @@ class CoachingCallouts(Announcer):
             return
         if point == self._brake_done or s.speed_kmh <= 0:
             return
-        meters = ((point - s.lap_dist_pct) % 1.0) * (self.track_length_m or 0)
-        if meters:  # schneller als die Referenz: der Punkt ist früher erreicht
-            wait = min(wait, meters / (s.speed_kmh / 3.6))
-        if wait > cue.lead + self.brake_lead:
+        # Mit deinem Tempo gerechnet: schneller als die Referenz bist du früher da, langsamer später
+        early = max(0.0, self.brake_lead - CUE_ANTICIPATED_S) if cue.lead else self.brake_lead
+        if wait * pace > cue.lead + early:
             return
         self._brake_done = point
         if not self.quiet and s.brake < CUE_BRAKING and s.speed_kmh >= CUE_MIN_SPEED * ref_speed:

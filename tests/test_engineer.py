@@ -593,8 +593,10 @@ def _braking(lap, at):
     return Lap(5, [replace(s, brake=float(at <= s.lap_dist_pct < 0.49)) for s in lap.samples], lap.start_time, lap.lap_time, True)
 
 
-@pytest.mark.parametrize("early, text", [(30, "30 Meter zu früh gebremst"), (26, "25 Meter zu früh gebremst"), (21, "Bremspunkt schon besser"), (3, "Bremspunkt gut")])
+@pytest.mark.parametrize("early, text", [(30, ", 10 Meter zu früh gebremst"), (26, ""),
+                                         (21, ", Bremspunkt schon besser"), (3, ", Bremspunkt gut")])
 def test_verdict_accepts_the_step_of_the_tip(base_lap, early, text):
+    """Gemessen wird am Ziel des Tipps, dort kam auch das Signal; knapp davor (26 m) gibt es weder Lob noch Tadel."""
     from myraceengineer.laps import ReferenceLap
 
     eng, said = _engineer({"corners"}, track_length_m=4000.0)
@@ -604,7 +606,7 @@ def test_verdict_accepts_the_step_of_the_tip(base_lap, early, text):
     eng._given, eng._targets = {3: CORNER}, {3: (CORNER.apex_pct, 20 / 4000)}  # zuletzt 30 m zu früh, erst mal 10 später
     eng.on_sample(_sample(0.999), 0.1)
     _drive(eng, _braking(base_lap, 0.44 - early / 4000), to=0.62, lose=0.3)
-    assert said == [f"Kurve 3: 3 Zehntel langsamer als vorher, {text}."]
+    assert said == [f"Kurve 3: 3 Zehntel langsamer als vorher{text}."]
 
 
 def test_mistake_is_judged_by_own_best_not_by_faster_driver(base_lap):
