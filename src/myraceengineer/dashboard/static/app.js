@@ -4251,7 +4251,7 @@ const setupPage = (key) => key.split(".")[0];
 
 /**
  * Setup-Blatt mit den Reitern der iRacing-Garage: in der Mitte das Auto von oben, daneben die Räder, ganz außen
- * Bedienung und Getriebe sowie Front und Heck.
+ * Bedienung und Getriebe sowie Front und Heck. Beide Seiten sind gespiegelt: Werte zum Auto hin, Namen außen.
  * before: Werte, von denen Abweichungen markiert werden; marks: Vorschläge dazu; card: merkt sich den Reiter.
  */
 function setupValues(card, values, before = {}, marks = {}) {
@@ -4338,7 +4338,7 @@ function garagePage(sections, car) {
       const before = !mark && !result && old != null;  // bei Folgewerten genügt die Farbe
       return el("div", { class: `garage-row${mark ? ` plan-${mark.state}` : old != null ? " changed" : ""}` }, [
         el("dt", { text: setupLabel(name).replace(/brems(?=zylinder)|satz(?=schein)/g, "$&\u00ad"), title: setupLabel(name) }),  // trennbar, wo es eng wird
-        before && el("dd", { class: "garage-before", text: `${old} →`, title: instead }),
+        before && el("dd", { class: "garage-before", text: old, title: instead }),
         el("dd", { class: result ? "garage-result" : "garage-value", text: value, title: instead || false }),
         mark && el("dd", { class: "garage-note", text: mark.note })].filter(Boolean));
     })),
@@ -4348,8 +4348,17 @@ function garagePage(sections, car) {
   const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
   const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
   const column = (area, top, bottom = []) => el("div", { class: `garage-${area}` }, [el("div", {}, top), el("div", {}, bottom)]);
+  const controls = rest.filter((x) => !front.includes(x) && !rear.includes(x)).map(box);
+  if (rest.length === all.length) {  // ohne Räder (Dämpfer): direkt ans Auto, erste Hälfte (Druckstufe) links, zweite (Zugstufe) rechts
+    const half = (side) => ([section, rows]) => {
+      const middle = Math.ceil(rows.length / 2);
+      return box([section, side ? rows.slice(middle) : rows.slice(0, middle)]);
+    };
+    const both = (side) => [front, rear].map((x) => x.filter(([, rows]) => !side || rows.length > 1).map(half(side)));
+    return [column("controls", controls), column("left", ...both(0)), car, column("right", ...both(1)), column("ends", [])];
+  }
   return [
-    column("controls", rest.filter((x) => !front.includes(x) && !rear.includes(x)).map(box)),
+    column("controls", controls),
     column("left", one("LeftFront"), one("LeftRear")), car, column("right", one("RightFront"), one("RightRear")),
     column("ends", front.map(box), rear.map(box)),
   ];
