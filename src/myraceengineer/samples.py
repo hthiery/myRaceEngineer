@@ -23,6 +23,7 @@ from myraceengineer.events import (
     RejoinCar,
     RejoinClear,
     SessionTimeLeft,
+    SetupNews,
     Remaining,
     StartEvent,
     StintEvent,
@@ -154,6 +155,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
     **{f"start_{k}": (lambda e, k=k, n=n, st=st: e.on_start([StartEvent(k, n, st)])) for k, n, st in (
         ("seconds", 60, True), ("ready", 0, True), ("formation", 0, False), ("pace_car", 0, False), ("soon", 0, False))},
+    **{f"su_{n}": (lambda e, h=h, tip=tip: e.on_setup_news(SetupNews(h, tip))) for n, h, tip in (
+        ("tip", None, "front_arb-"), ("better", "better", None), ("same", "same", "rear_arb+"), ("worse", "worse", "wing-"), ("mixed", "mixed", None), ("unclear", "unclear", None))},
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "grid_ahead": {"name": "Max Keller"}, "grid_behind": {"name": "Ana Sommer"},
                                               "fuel_level": 30.0, "fuel_laps": 12, "quali_fuel": True, "laps_total": 14, "to_add": 7,
                                               "weather": {"event": "ok_dry", "wetness": 1, "rain": 0.0},
@@ -176,6 +179,7 @@ KINDS = {
     "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
     "stints": ("st_plan", "st_soon", "st_box", "st_late", "st_heads_up", "st_ready"),
     "team": ("tm_box", "tm_push"),
+    "setup": ("su_tip", "su_better", "su_same", "su_worse", "su_mixed", "su_unclear"),
     "session": ("se_left_training", "se_left_qualifying", "se_training", "se_qualifying", "se_race"),
     "friends": ("fr_lap", "fr_lap_best", "fr_best", "fr_here", "fr_pit_in", "fr_pit_out", "fr_off", "fr_gone", "fr_back", "fr_up", "fr_down"),
 }

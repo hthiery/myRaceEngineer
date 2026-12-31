@@ -10,7 +10,26 @@ import pytest
 
 from myraceengineer import balance, setup_advice
 from myraceengineer.analysis import SessionStore
-from myraceengineer.setup_advice import SetupAdvisor, changed_steps, heights, ladder, lever_values, persisting, tips, tyre_tips, with_values
+from myraceengineer.engineer import ALL_CALLOUTS, RaceEngineer
+from myraceengineer.events import SetupNews
+from myraceengineer.phrases import TEXT
+from myraceengineer.setup_advice import (
+    SetupAdvisor,
+    abs_tips,
+    car_rules,
+    changed_keys,
+    changed_steps,
+    heights,
+    ladder,
+    lever_values,
+    persisting,
+    tips,
+    tyre_tips,
+    with_values,
+)
+from myraceengineer.setupnews import SetupWatcher, helped
+from myraceengineer.setups import SetupLog
+from myraceengineer.voice.speaker import CallbackSpeaker
 from myraceengineer.telemetry.simulated import SimulatedSource
 
 SETUP = {"Chassis.FrontBrakesLights.ArbBlades": "4", "Chassis.Rear.ArbBlades": "3", "Chassis.Rear.RearWingAngle": "8 Grad",
@@ -20,10 +39,11 @@ SETUP = {"Chassis.FrontBrakesLights.ArbBlades": "4", "Chassis.Rear.ArbBlades": "
 STEER, CURVES = 45.0, 4  # Lenkwinkel je Krümmung; vier gleiche Kurven, abwechselnd links und rechts
 
 
-def write_lap(file, extra=0.0, spin=0, slow=22.0, yaw=True, contact=False, faster=0.0):
+def write_lap(file, extra=0.0, spin=0, slow=22.0, yaw=True, contact=False, faster=0.0, fuel=None, abs_until=0.2):
     """extra: zusätzlicher Lenkwinkel am Limit im Verhältnis zum nötigen; spin: Winkel eines Drehers in Kurve 2."""
     names = ["session_time", "lap", "lap_dist_pct", "speed", "throttle", "brake", "clutch", "steering", "gear", "rpm", "lat_accel", "long_accel",
              "on_pit_road", "incident_report", "yaw_rate", "velocity_x", "velocity_y", "abs_active"]
+    names = names if fuel is None else ["fuel_level", *names]
     count = 2400
     with file.open("w", newline="", encoding="utf-8") as fh:
         out = csv.writer(fh)
@@ -39,8 +59,8 @@ def write_lap(file, extra=0.0, spin=0, slow=22.0, yaw=True, contact=False, faste
             need = STEER * curve
             steer = need + (need + side * 0.1) * extra * (abs(lat) > 9)
             slip = spin if spin and 0.30 < pct < 0.36 else 0
-            row = [i / 60, 1, pct, speed, 0.9 if slip or at > 0.6 else 0.2, 0.8 if 0.1 < at < 0.25 else 0.0, 1, steer, 3, 6000, lat, 0, False,
-                   8 if contact and slip else 0, curve * speed, speed * math.cos(math.radians(slip)), speed * math.sin(math.radians(slip)), at < 0.2]
+            row = [*([] if fuel is None else [fuel - pct]), i / 60, 1, pct, speed, 0.9 if slip or at > 0.6 else 0.2, 0.8 if 0.1 < at < 0.25 else 0.0, 1, steer, 3, 6000, lat, 0, False,
+                   8 if contact and slip else 0, curve * speed, speed * math.cos(math.radians(slip)), speed * math.sin(math.radians(slip)), at < abs_until]
             out.writerow(row if yaw else row[:-4])
 
 
@@ -209,9 +229,9 @@ def test_tips_never_pull_one_lever_both_ways():
 
 def test_every_tip_has_a_text_in_both_languages():
     text = (Path(setup_advice.__file__).parent / "dashboard" / "static" / "i18n.js").read_text(encoding="utf-8")
-    steps = {s for table in (setup_advice._SLOW, setup_advice._FAST) for way in table.values() for s in way} | {f"{axle}_camber{way}" for axle in ("front", "rear") for way in "+-"}
-    assert {s[:-1] for s in steps} == set(setup_advice.LEVERS)
-    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same", "nextStep", "tried", "front", "rear", "tyresIn", "tyresOut", "now.camber+", "now.camber-")]:
+    steps = {"abs-"} | {f"{axle}_pressure{way}" for axle in ("front", "rear") for way in "+-"} | {s for table in (setup_advice._SLOW, setup_advice._FAST, setup_advice._FRONT) for way in table.values() for s in way} | {f"{axle}_camber{way}" for axle in ("front", "rear") for way in "+-"}
+    assert {s[:-1] for s in steps} == set(setup_advice.LEVERS) and all(f"su_do_{s}" in TEXT[lang] for s in steps for lang in ("de", "en"))
+    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same", "nextStep", "tried", "front", "rear", "tyresIn", "tyresOut", "tyresMiddle", "tyresEdges", "absWhy", "unfair", "alike", "many", "wet", "wetOnly", "rules.gt", "rules.road", "rules.front", "rules.aero", "now.camber+", "now.camber-")]:
         assert len(re.findall(rf'"{re.escape(key)}":', text)) == 2, key
 
 
@@ -293,3 +313,143 @@ def test_tyres_of_a_session_reach_the_tips(advisor, tmp_path):
     file.write_text(json.dumps(meta), encoding="utf-8")
     (tip,) = advisor.report()["tips"]
     assert tip["lever"] == "front_camber" and tip["tyres"] == {"axle": "front", "inside": 25} and [p["from"] for p in tip["parts"]] == ["-4.0 Grad"] * 2
+
+
+SOFTER = {**SETUP, "Chassis.FrontBrakesLights.ArbBlades": "3"}
+
+
+def test_only_laps_under_similar_conditions_are_compared(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8, "fuel": 60.0}] * 3 + [{"extra": 0.8, "fuel": 20.0, "time": 38.0}] * 3, track_temp=25.0)
+    session(tmp_path, "20260102_100000_a", [{"extra": 0.8, "fuel": 55.0}] * 4, SOFTER, track_temp=27.0)
+    found = advisor.report()["compare"]
+    assert found["fair"] and found["laps"] == [3, 4] and found["fuel"] == [60.0, 55.0] and abs(found["median_diff"]) < 0.1  # die leichten Runden zählen nicht
+    assert found["changed"] == ["Chassis.FrontBrakesLights.ArbBlades"]
+
+
+@pytest.mark.parametrize("fuel, temp", [(20.0, 25.0), (60.0, 35.0)])
+def test_an_unfair_comparison_does_not_count_as_tried(advisor, tmp_path, fuel, temp):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8, "fuel": 60.0}] * 5, track_temp=25.0)
+    session(tmp_path, "20260102_100000_a", [{"extra": 0.8, "fuel": fuel}] * 5, SOFTER, track_temp=temp)
+    report = advisor.report()
+    assert report["compare"]["fair"] is False and report["findings"] and all("tried" not in f for f in report["findings"])
+    assert helped(report["compare"]) == "unclear"
+
+
+def test_wet_laps_are_judged_apart(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    session(tmp_path, "20260102_100000_a", [{}] * 4, wet=True)
+    report = advisor.report()
+    assert report["wet"] and report["laps"] == 4 and report["findings"] == [] and report["compare"] is None
+    assert [(s["laps"], s["wet"]) for s in report["setups"]] == [(4, True), (5, False)]
+    dry = report["setups"][1]["id"]
+    assert advisor.report(setup=dry)["findings"] and advisor.report(setup=dry, against=report["setup"])["compare"] is None
+
+
+def test_laps_remember_whether_the_track_was_wet():
+    log = SetupLog()
+    for wetness, wet in ((1, False), (2, False), (3, True), (7, True), (0, None), (None, None)):
+        log.on_car_state({"wetness": wetness})
+        assert log.on_lap()["wet"] is wet
+
+
+def test_several_changes_are_listed_once_per_axle():
+    new = {**SOFTER, "Chassis.LeftRear.SpringRate": "170 N/mm", "Chassis.RightRear.SpringRate": "170 N/mm", "Chassis.LeftRear.RideHeight": "76.0 mm"}
+    old = {**SETUP, "Chassis.RightRear.SpringRate": "160 N/mm"}
+    assert set(changed_keys(old, new)) == {"Chassis.FrontBrakesLights.ArbBlades", "Chassis.LeftRear.SpringRate"}  # die Höhe folgt aus der Feder
+    assert changed_keys(SETUP, {**SETUP, "Chassis.LeftRear.RideHeight": "76.0 mm"}) == ["Chassis.LeftRear.RideHeight"]
+    assert changed_keys(SETUP, {**SETUP, "Chassis.LeftRear.RideHeight": "73.4 mm"}) == []
+
+
+@pytest.mark.parametrize("car, wing, rules", [("Lamborghini Temerario GT3", True, "gt"), ("Mazda MX-5 Cup", False, "road"), ("Audi RS 3 LMS TCR", True, "front"), ("Honda Civic Type R", False, "front"),
+                                              ("Dallara P217", True, "aero"), ("Porsche 963 GTP", True, "aero"), ("Formula Vee", False, "road"), ("Ray FF1600", False, "road"), ("Porsche 911 Cup (992.2)", True, "gt")])
+def test_rules_depend_on_the_car(car, wing, rules):
+    assert car_rules(car, SETUP if wing else {}) == rules
+
+
+def test_order_of_the_steps_by_car():
+    finding = {"kind": "understeer", "phase": "exit", "speed": "medium"}
+    assert ladder(finding, "gt")[0] == "rear_arb+" and ladder(finding, "aero")[0] == "wing-" and ladder(finding, "front")[0] == "preload+"
+    fast = {**finding, "phase": "mid", "speed": "fast"}
+    assert ladder(fast, "road") == ladder({**fast, "speed": "slow"}, "road") and not any(s.startswith("wing") for s in ladder(fast, "front"))
+
+
+def test_much_abs_suggests_less_of_it():
+    values = {"abs": "4 (ABS)"}
+    (tip,) = abs_tips(0.72, values, [])
+    assert (tip["lever"], tip["way"], tip["abs"]) == ("abs", "-", 0.72)
+    assert with_values([tip], {"Chassis.InCarAdjustments.AbsSetting": "4 (ABS)"})[0]["parts"][0]["to"] == "3"
+    assert abs_tips(0.5, values, []) == abs_tips(None, values, []) == abs_tips(0.9, {"abs": "1 (ABS)"}, []) == abs_tips(0.9, {}, []) == abs_tips(0.9, values, ["abs-"]) == []
+
+
+def test_abs_of_recorded_laps_reaches_the_tips(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{"abs_until": 0.24}] * 5, {**SETUP, "Chassis.InCarAdjustments.AbsSetting": "4 (ABS)"}, fixed=True)
+    report = advisor.report()
+    assert report["abs_much"] and [t["lever"] + t["way"] for t in report["tips"]] == ["abs-"]
+
+
+@pytest.mark.parametrize("middle, expected", [(3, []), (8, ["rear_pressure-"]), (-8, ["rear_pressure+"])])
+def test_tyres_suggest_pressure_only_when_clear(middle, expected):
+    wheel = lambda d: {"temps": [70.0, 75.0 + d, 80.0], "tread": [98.0, 97.0, 96.0]}  # noqa: E731
+    reading = {"laps": 5, "wheels": {"LF": wheel(0), "RF": wheel(0), "LR": wheel(middle), "RR": wheel(middle)}}
+    for name in ("StartingPressure", "ColdPressure"):
+        values = lever_values({f"Tires.{w}.{name}": "170 kPa" for w in ("LeftFront", "LeftRear", "RightFront", "RightRear")})
+        assert [t["lever"] + t["way"] for t in tyre_tips([reading], values)] == expected
+
+
+def report_of(setup="a", laps=3, states=("better",), fair=True, tip="front_arb-"):
+    return {"state": "ok", "setup": setup, "laps": laps, "tips": [{"lever": tip[:-1], "way": tip[-1]}] if tip else [], "compare": {"rows": [{"state": s} for s in states], "fair": fair}}
+
+
+def test_news_come_once_and_again_only_if_they_changed():
+    watch = SetupWatcher()
+    said = [watch.update(report_of(laps=n)) for n in range(1, 8)]
+    assert said == [None, None, SetupNews("better", "front_arb-"), None, None, None, None]
+    said = [watch.update(report_of("b", n, ("same",) if n < 6 else ("worse",))) for n in range(1, 7)]
+    assert [s for s in said if s] == [SetupNews("same", "front_arb-"), SetupNews("worse", "front_arb-")]
+    old = [watch.update(report_of("c", 20 + n)) for n in range(3)]
+    assert old[2] == SetupNews(None, "front_arb-")  # die Änderung liegt schon länger zurück
+    assert not any(watch.update(report_of("d", n, (), tip="")) for n in range(1, 7)) and watch.update({"state": "empty", "setups": []}) is None
+
+
+@pytest.mark.parametrize("states, verdict", [((), None), (("better", "same"), "better"), (("worse", "better", "worse"), "worse"), (("same", "same"), "same"), (("better", "worse"), "mixed")])
+def test_verdict_on_the_change(states, verdict):
+    assert helped(report_of(states=states)["compare"]) == verdict and helped(None) is None
+
+
+def test_setup_news_are_spoken_only_if_wanted():
+    said = []
+    engineer = RaceEngineer(CallbackSpeaker(lambda text, _: said.append(text)), lang="de", callouts=ALL_CALLOUTS)
+    engineer.on_setup_news(SetupNews("same", "rear_arb+"))
+    engineer.on_setup_news(SetupNews("unclear", "rear_arb+"))
+    engineer.configure(callouts=["laps"])
+    engineer.on_setup_news(SetupNews("better", None))
+    assert said == ["Die Änderung am Setup hat nichts gebracht. Nächster Versuch: Stabilisator hinten härter.", TEXT["de"]["su_unclear"]]
+
+
+def test_the_engineer_reports_while_driving(tmp_path, capsys):
+    from types import SimpleNamespace
+
+    from myraceengineer.controller import LiveController
+    from myraceengineer.live import LiveSession
+    from myraceengineer.settings import SettingsStore
+
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 5)
+    session(tmp_path, "20260102_100000_a", [{"extra": 0.8}] * 3, SOFTER)
+    said = []
+    engineer = RaceEngineer(CallbackSpeaker(lambda text, _: said.append(text)), lang="de", callouts=ALL_CALLOUTS)
+    live = LiveSession(recorder=SimpleNamespace(path=tmp_path / "20260102_100000_a"), engineer=engineer)
+    info = SimpleNamespace(session_type="Practice", car="GT3", track="Teststrecke", track_config=None, car_id=None, track_id=None, track_name=None, sector_starts=None, track_length_m=4000.0)
+    controller = LiveController(SettingsStore(tmp_path / "settings.json"), live, engineer, info, lambda *_: CallbackSpeaker(lambda text, _: said.append(text)), history=SessionStore(tmp_path))
+    controller.start()
+    engineer.configure(speaker=CallbackSpeaker(lambda text, _: said.append(text)))
+    try:
+        for _ in range(3):
+            live.on_clean_lap()
+            controller._setup_thread.join(20)
+        assert [t for t in said if "Setup" in t] == ["Die Änderung am Setup hat nichts gebracht. Nächster Versuch: Stabilisator hinten härter."]
+        controller._advisor = None  # ein Fehler darf die Fahrt nicht stören
+        live.on_clean_lap()
+        controller._setup_thread.join(20)
+        assert "Setup-Assistent: AttributeError" in capsys.readouterr().out
+    finally:
+        controller.close()

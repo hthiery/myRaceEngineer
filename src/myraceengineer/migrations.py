@@ -174,9 +174,17 @@ def _team_plans(raw: dict) -> None:
     raw["teams"] = {"active": active, "plans": {}}  # muss nach "friends" stehen
 
 
+def _setup(raw: dict) -> None:
+    """Der Setup-Assistent meldet sich beim Fahren; im Qualifying und im Rennen nicht."""
+    for mode in ("training", "coaching"):
+        kinds = raw.get("callouts", {}).get(mode)
+        if isinstance(kinds, list) and "setup" not in kinds:
+            kinds.append("setup")
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team, _team_plans)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team, _team_plans, _setup)
 VERSION = len(STEPS)
 
 

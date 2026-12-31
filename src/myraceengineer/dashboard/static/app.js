@@ -2101,6 +2101,7 @@ function fillSettings() {
   for (const input of document.querySelectorAll("input[value=start], [data-callout=start]")) input.disabled = !settingsUI.data.callout_kinds?.includes("start");
   const knowsEnd = !!settingsUI.data.callout_kinds?.includes("session");  // ein älterer Server würde die Auswahl ablehnen
   for (const input of document.querySelectorAll("input[value=session], [data-callout=session]")) input.disabled = !knowsEnd;
+  if (!settingsUI.data.callout_kinds?.includes("setup")) for (const input of document.querySelectorAll("input[value=setup], [data-callout=setup]")) input.disabled = true;  // ebenso
   if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server
   const perMode = st.asetek && !("announce" in st.asetek);  // bei einem älteren Server gilt noch ein Schalter für alle Modi
   for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;
@@ -4428,20 +4429,22 @@ function renderAdvice() {
     saField(key).replaceChildren(...options.map(([v, text]) => el("option", { value: v, text, selected: v === value })));
     saField(key).closest("label").hidden = !options.length;
   };
-  const named = (list) => list.map((s) => [s.id, `${setupTitle(s)} · ${sfText("sa.laps", { n: s.laps })}`]);
+  const named = (list) => list.map((s) => [s.id, `${setupTitle(s)}${s.wet ? ` · ${t("sa.wet")}` : ""} · ${sfText("sa.laps", { n: s.laps })}`]);
   const setups = d?.setups ?? [];
   const here = (d?.track ?? "") && [d.car, d.track, d.track_config].filter(Boolean).join(" · ");
   const combos = (setupUI.data?.combos ?? []).map((c) => [c.id, [c.car, c.track, c.track_config].filter(Boolean).join(" · ")]);
   const at = combos.find(([, text]) => text === here);
   pick("combo", here && !at ? [[d.id, here], ...combos] : combos, at ? at[0] : d?.id);
   pick("setup", named(setups), d?.setup);
-  const others = setups.filter((s) => s.id !== d.setup && s.laps >= d.min_laps);
+  const others = setups.filter((s) => s.id !== d.setup && s.laps >= d.min_laps && !!s.wet === !!d.wet);  // nass gegen trocken sagt nichts
   pick("against", others.length ? [["none", t("sa.nothing")], ...named(others)] : [], d?.against ?? "none");
 
   const notes = ok ? [
     sfText("sa.basis", { n: d.laps }),
     !d.yaw && t("sa.oldLaps"),
+    d.wet && t("sa.wetOnly"),
     d.fixed && t("sa.fixed"),
+    d.rules && t(`sa.rules.${d.rules}`),
   ] : [d ? sfText(`sa.${d.state}`, { n: d.laps, min: d.min_laps }) : advice.error === "old" ? t("sf.old") : advice.error || t("sa.loading")];
   saField("state").textContent = notes.filter(Boolean).join(" ");
   saField("state").className = ok ? "muted" : "notice";
@@ -4491,6 +4494,12 @@ function saLive(d, tip) {
   return state === "open" ? null : el("p", {}, [el("span", { class: `plan-${state}`, text: t(`sa.live.${state}`) })]);
 }
 
+/** Warum die Reifen einen anderen Sturz oder Druck nahelegen. */
+function saTyres({ tyres, way }) {
+  const key = tyres.middle != null ? (way === "-" ? "sa.tyresMiddle" : "sa.tyresEdges") : way === "+" ? "sa.tyresIn" : "sa.tyresOut";
+  return sfText(key, { axle: t(`sa.${tyres.axle}`), n: fmtNumber(Math.abs(tyres.middle ?? tyres.inside)) });
+}
+
 function saTips(d) {
   if (!d.tips.length) return saCard("sa.tips", [el("p", { text: t(d.findings.length ? "sa.noLever" : "sa.fine") })]);
   return saCard("sa.tips", [
@@ -4499,7 +4508,7 @@ function saTips(d) {
       tip.value && el("span", { class: "muted", text: ` ${tip.parts?.[0]?.to != null ? `${tip.parts[0].from} → ${tip.parts[0].to}` : sfText("sa.now", { v: tip.value })}` }),
       tip.parts?.length && saPlace(tip.parts),
       saLive(d, tip),
-      el("p", { text: tip.tyres ? sfText(tip.way === "+" ? "sa.tyresIn" : "sa.tyresOut", { axle: t(`sa.${tip.tyres.axle}`), n: fmtNumber(Math.abs(tip.tyres.inside)) }) : sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
+      el("p", { text: tip.abs != null ? sfText("sa.absWhy", { n: fmtNumber(tip.abs * 100) }) : tip.tyres ? saTyres(tip) : sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
       tip.findings.some((n) => d.findings[n].tried) && el("p", { text: t("sa.nextStep") }),
       el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
     ].filter(Boolean)))),
@@ -4538,8 +4547,11 @@ function saSlides(d) {
   ]);
 }
 
+const saChange = (key) => { const { group, name } = setupName(key); return group ? `${name} (${group})` : name; };
+
 function saCompare(d) {
-  const { rows, median_diff: diff, temps } = d.compare;
+  const { rows, median_diff: diff, temps, fuel, fair, laps, changed = [] } = d.compare;  // ein älterer Server schickt nur die ersten drei
+  const side = (i) => [temps[i] != null && `${fmtNumber(temps[i])} °C`, fuel?.[i] != null && `${fmtNumber(fuel[i])} l`].filter(Boolean).join(", ") || "–";
   const other = d.setups.find((s) => s.id === d.against);
   return saCard("sa.compare", [
     el("p", { class: "muted", text: sfText("sa.comparedTo", { name: setupTitle(other) }) }),
@@ -4547,7 +4559,10 @@ function saCompare(d) {
       `${saWhere(r)} · ${saCorners(r.corners)}: `, el("b", { class: { better: "delta-faster", worse: "delta-slower" }[r.state] ?? "", text: t(`sa.${r.state}`) })])))
       : el("p", { text: t("sa.noRows") }),
     el("p", { text: sfText("sa.typical", { d: fmtDelta(diff) }) }),
-    temps.every((x) => x != null) && Math.abs(temps[0] - temps[1]) >= 5
+    fair === false && el("p", { class: "notice", text: sfText("sa.unfair", { a: side(0), b: side(1) }) }),
+    fair && el("p", { class: "muted", text: sfText("sa.alike", { a: laps[0], b: laps[1] }) }),
+    changed.length > 1 && el("p", { class: "notice", text: sfText("sa.many", { n: changed.length, list: changed.slice(0, 4).map(saChange).join("; ") + (changed.length > 4 ? " …" : "") }) }),
+    fair === undefined && temps.every((x) => x != null) && Math.abs(temps[0] - temps[1]) >= 5
       && el("p", { class: "muted", text: sfText("sa.temps", { a: fmtNumber(temps[0]), b: fmtNumber(temps[1]) }) }),
   ].filter(Boolean));
 }

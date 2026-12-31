@@ -71,6 +71,7 @@ class LiveSession:
         self.external_info: dict | None = None
         self.last_lap: Lap | None = None
         self.alltime: dict | None = None  # Allzeit-Bestzeit mit diesem Auto auf dieser Strecke
+        self.on_clean_lap: Callable[[], None] | None = None  # eine saubere Runde ist gespeichert; für den Setup-Assistenten
         self.find_alltime = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
         self.delta: float | None = None
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
@@ -236,6 +237,8 @@ class LiveSession:
         """Die Runde liegt auf der Festplatte; läuft im Thread der Aufzeichnung, meist ohne Sperre."""
         if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
             self.update_alltime(new=True)
+        if lap.valid and self.on_clean_lap is not None:
+            self.on_clean_lap()
 
     def update_alltime(self, new: bool = False) -> None:
         """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""

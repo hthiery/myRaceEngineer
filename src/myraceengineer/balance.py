@@ -43,6 +43,7 @@ class Channels:
     slip: list[float] | None  # Grad zwischen Nase und Fahrtrichtung
     abs: list[bool] | None
     contact: list[bool]
+    fuel: float | None = None  # l zu Beginn der Runde
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,11 +97,13 @@ def read(file: Path) -> Channels:
     yaw, vx, vy = optional("yaw_rate"), optional("velocity_x"), optional("velocity_y")
     curve = [y / max(v, 5.0) for y, v in zip(yaw, speed)] if yaw else [a / max(v, 5.0) ** 2 for a, v in zip(lat, speed)]
     slip = [math.degrees(math.atan2(y, x)) if v > 1 else 0.0 for x, y, v in zip(vx, vy, speed)] if vx and vy else None
+    fuel = optional("fuel_level")
     reports = optional("incident_report") or [0.0] * len(data)
     pit = flag("on_pit_road") or [False] * len(data)
     speed = [0.0 if p else v for p, v in zip(pit, speed)]  # Boxengasse zählt wie Stillstand
     return Channels(column("lap_dist_pct"), speed, column("steering"), curve, lat, column("throttle"), column("brake"),
-                    slip if yaw else None, flag("abs_active"), [hit(int(r)) for r in reports])
+                    slip if yaw else None, flag("abs_active"), [hit(int(r)) for r in reports],
+                    fuel[0] if fuel else None)
 
 
 def fit(laps: Sequence[Channels]) -> Fit | None:

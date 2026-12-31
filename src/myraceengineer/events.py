@@ -174,6 +174,15 @@ class FriendLap:
     laps: int  # ganze Runden Abstand
 
 
+SetupHelped = Literal["better", "worse", "same", "mixed", "unclear"]
+
+
+@dataclass(frozen=True, slots=True)
+class SetupNews:
+    helped: SetupHelped | None  # hat die letzte Änderung geholfen? None = keine Änderung zu beurteilen
+    tip: str | None  # nächster Schritt, wie in setup_advice: "front_arb-"
+
+
 @dataclass(frozen=True, slots=True)
 class DiscordEvent:
     kind: DiscordKind
