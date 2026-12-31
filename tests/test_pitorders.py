@@ -11,7 +11,7 @@ from myraceengineer import pitorders
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.feed import feed
 from myraceengineer.live import LiveSession, press
-from myraceengineer.pitorders import ALL, ASK, ASK_FUEL, NONE, SIDES, UNCLEAR, UNCLEAR_FUEL, Fuel, FuelCheck, Order, OrderCheck, amount, parse, parse_all, parse_fuel, to_finish
+from myraceengineer.pitorders import ALL, ASK, ASK_ALL, ASK_FUEL, NONE, SIDES, UNCLEAR_ALL, UNCLEAR, UNCLEAR_FUEL, Extra, ExtraCheck, Fuel, FuelCheck, Order, OrderCheck, amount, ordered_extra, parse, parse_all, parse_fuel, to_finish
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -53,6 +53,7 @@ def test_what_is_ordered(lang, text, wanted):
 
 
 FULL, NO_FUEL, FINISH = Fuel(0, full=True), Fuel(0), Fuel(0, finish=True)
+SCREEN, NO_SCREEN, REPAIR, NO_REPAIR = Extra("tearoff"), Extra("tearoff", on=False), Extra("fast_repair"), Extra("fast_repair", on=False)
 
 
 @pytest.mark.parametrize(("lang", "text", "wanted"), [
@@ -80,7 +81,16 @@ def test_how_much_fuel(lang, text, wanted):
     ("de", "Voll tanken und Reifen wechseln", (Order(ALL), FULL)), ("de", "Box, Reifen links und 40 Liter tanken", (Order(LEFT), Fuel(40))),
     ("de", "keine reifen voll tanken", (Order(NONE), FULL)), ("de", "reifen wechseln nicht tanken", (Order(ALL), NO_FUEL)), ("de", "volltanken auf regenreifen wechseln", (WET, FULL)),
     ("de", "Box, nur links", (Order(LEFT),)), ("de", "Box Reifen vorne", (Order(FRONT),)), ("de", "Box 40 Liter tanken", (Fuel(40),)),
-    ("de", "Reifen tanken", UNCLEAR), ("de", "Welche Reifen sind bestellt?", ASK), ("de", "Tanken", UNCLEAR_FUEL), ("de", "Box", None), ("de", "Wer ist vor mir?", None),
+    ("de", "Scheibe putzen", (SCREEN,)), ("de", "Mach die Scheibe sauber", (SCREEN,)), ("de", "Neue Scheibe bitte", (SCREEN,)), ("de", "Keine Scheibe", (NO_SCREEN,)), ("de", "Scheibe nicht putzen", (NO_SCREEN,)),
+    ("de", "Schnellreparatur", (REPAIR,)), ("de", "Schnelle Reparatur", (REPAIR,)), ("de", "Schaden reparieren", (REPAIR,)), ("de", "Keine Reparatur", (NO_REPAIR,)), ("de", "Box, nicht reparieren", (NO_REPAIR,)),
+    ("de", "Box, voll tanken, Reifen wechseln und Scheibe putzen", (Order(ALL), FULL, SCREEN)), ("de", "Schnellreparatur Scheibe putzen 40 Liter tanken und Reifen links", (Order(LEFT), Fuel(40), SCREEN, REPAIR)),
+    ("de", "voll tanken keine reifen keine scheibe keine reparatur", (Order(NONE), FULL, NO_SCREEN, NO_REPAIR)), ("de", "Reifen und Scheibe wechseln", (Order(ALL), SCREEN)),
+    ("de", "bis zum Ziel tanken und Scheibe putzen", (FINISH, SCREEN)), ("de", "fünf und vierzig liter tanken und scheibe", (Fuel(45), SCREEN)),
+    ("de", "scheibe nicht reifen wechseln", UNCLEAR_ALL), ("de", "tanken und reparieren", UNCLEAR_ALL), ("de", "Die Scheibe ist kaputt", UNCLEAR_ALL), ("de", "Scheibe putzen Scheibe nicht putzen", (NO_SCREEN,)),
+    ("de", "Was ist bestellt?", ASK_ALL), ("de", "Ist die Reparatur bestellt?", ASK_ALL), ("de", "Welche Reifen und wie viel tanken ist bestellt?", ASK_ALL), ("de", "bestellt", None),
+    ("en", "Clean the windscreen", (SCREEN,)), ("en", "No windscreen", (NO_SCREEN,)), ("en", "Fast repair", (REPAIR,)), ("en", "Repair the car", (REPAIR,)), ("en", "No repairs", (NO_REPAIR,)),
+    ("en", "Box, fill it up, change tyres and clean the windscreen", (Order(ALL), FULL, SCREEN)), ("en", "What is ordered?", ASK_ALL),
+    ("de", "Reifen tanken", UNCLEAR_ALL), ("de", "Welche Reifen sind bestellt?", ASK), ("de", "Tanken", UNCLEAR_FUEL), ("de", "Box", None), ("de", "Wer ist vor mir?", None),
     ("en", "Box, fill it up and change tyres", (Order(ALL), FULL))])
 def test_tyres_and_fuel_in_one_sentence(lang, text, wanted):
     assert parse_all(text, lang) == wanted
@@ -278,6 +288,44 @@ def test_questions_about_fuel_stay_questions():
         assert session.on_spoken(text)[0].intents == ("fuel",)
 
 
+def test_windscreen_and_fast_repair():
+    answers, said, source = drive([lambda x: x.on_spoken("Box, voll tanken, Reifen wechseln, Scheibe putzen und Schnellreparatur")[1], lambda x: x.on_spoken("Was ist bestellt?")[1],
+                                   lambda x: x.on_spoken("Keine Reparatur")[1], lambda x: x.on_spoken("Was ist bestellt?")[1]])
+    everything = ["Vier Trockenreifen bestellt.", "Volltanken bestellt.", "Neue Scheibe bestellt.", "Schnellreparatur bestellt."]
+    assert said == [*everything, " ".join(everything), "Schnellreparatur abbestellt.", " ".join(everything[:3])]
+    assert answers[0] == "Reifen angefragt. Tanken angefragt. Angefragt." and answers[2] == "Angefragt." and source.pit_info()["work"] == 0x3F
+
+
+def test_fast_repair_only_if_there_is_one(monkeypatch):
+    plain, sent = SimulatedSource.pit_info, []
+    monkeypatch.setattr(SimulatedSource, "pit_info", lambda self: {**plain(self), "fast_repairs": 0, "work": plain(self)["work"] | 0x40})  # iRacing setzt das Häkchen trotzdem
+    _, said, _ = drive([lambda x: x.on_spoken("Reifen links und Schnellreparatur"), lambda x: x.on_spoken("Was ist bestellt?"), lambda x: x.on_spoken("Keine Reparatur")], order_tyres=lambda order: sent.append(order))
+    assert said[0].startswith("Eine Schnellreparatur hast du nicht mehr") and "reparatur" not in said[1] and said[2] == "Schnellreparatur abbestellt." and not sent
+
+
+def test_extras_are_checked_once():
+    check = ExtraCheck()
+    check.expect(SCREEN, 10.0)
+    check.expect(NO_REPAIR, 10.0)
+    assert check.update(10.2, {"work": 0x40}) == [] and check.update(10.4, {"work": 0x60}) == [(True, "tearoff")]
+    assert check.update(12.1, {"work": 0x60}) == [(False, "fast_repair")] and check.update(12.3, {"work": 0}) == []
+    assert ordered_extra({}, "tearoff") is None and ordered_extra({"work": 0x40, "fast_repairs": None}, "fast_repair") and not ordered_extra({"work": 0x40, "fast_repairs": 0}, "fast_repair")
+    for lang in ("de", "en"):
+        eng, said = engineer(lang)
+        for kind, bit in (("tearoff", 0x20), ("fast_repair", 0x40)):
+            eng.on_extra_order(True, kind, {"work": bit})
+            eng.on_extra_order(True, kind, {"work": 0})
+            eng.on_extra_order(False, kind, {"work": 0})
+        assert len(set(said)) == 6
+
+
+def test_unclear_extras_ask_and_questions_stay_questions():
+    _, said, _ = drive([lambda x: x.on_spoken("Die Scheibe ist kaputt")], order_extra=lambda kind, on: pytest.fail("bestellt"))
+    assert said[0].startswith("Was soll die Crew machen?")
+    session = LiveSession(engineer=engineer()[0])
+    assert session.on_spoken("Wie lange dauert die Reparatur?")[0].intents == session.on_spoken("Muss ich reparieren?")[0].intents == ("damage",)
+
+
 def test_wet_and_dry_tyres():
     _, said, _ = drive([lambda x: x.on_spoken("Auf Regenreifen wechseln"), lambda x: x.on_spoken("Reifen vorne wechseln"), lambda x: press(x, "tyres"), lambda x: x.on_spoken("Auf Trockenreifen wechseln")])
     assert said == ["Vier Regenreifen bestellt.", "Vordere Reifen bestellt.", "Vier Regenreifen bestellt.", "Vier Trockenreifen bestellt."]
@@ -322,7 +370,7 @@ def test_weather_questions_stay_weather():
 
 def test_commands_for_iracing(monkeypatch):
     class Modes:
-        clear_tires, lf, rf, lr, rr, tc, fuel, clear_fuel = 7, 3, 4, 5, 6, 12, 2, 11
+        clear_tires, lf, rf, lr, rr, tc, fuel, clear_fuel, ws, clear_ws, fr, clear_fr = 7, 3, 4, 5, 6, 12, 2, 11, 1, 9, 8, 10
 
     monkeypatch.setitem(sys.modules, "irsdk", SimpleNamespace(PitCommandMode=Modes))
     sent = []
@@ -348,8 +396,10 @@ def test_commands_for_iracing(monkeypatch):
     assert not source.order_tyres(WET)
     sent.clear()
     assert source.order_fuel(40) and source.order_fuel(0) and sent == [(2, 40), (11, 0)]  # (2, 0) hieße "wie zuvor"
+    sent.clear()
+    assert all(source.order_extra(o.kind, o.on) for o in (SCREEN, NO_SCREEN, REPAIR, NO_REPAIR)) and [mode for mode, _ in sent] == [1, 9, 8, 10]
     source._ir.is_connected = False
-    assert not source.order_fuel(40)
+    assert not source.order_fuel(40) and not source.order_extra("tearoff", True)
 
 
 def test_pit_stop_fills_what_was_ordered():
@@ -359,6 +409,16 @@ def test_pit_stop_fills_what_was_ordered():
     source._pit = "in"
     source._pit_step(0.0, 0.999, 10.0, 5.0, 0.1)
     assert source._pit == "stall" and source.pit_info()["fuel_add"] == 12.0 and source._fuel_order is None
+
+
+def test_fast_repair_in_the_simulator_saves_the_repair():
+    source = SimulatedSource(laps=1, seed=1, realtime=False, repair=40.0)
+    source.order_extra("fast_repair", True)
+    source.order_extra("tearoff", True)
+    assert source.pit_info()["work"] == 0x60 and source.pit_info()["fast_repairs"] == 1
+    source._pit = "in"
+    source._pit_step(0.0, 0.999, 10.0, 5.0, 0.1)
+    assert source.pit_info()["repair"] == 0.0 and source.pit_info()["fast_repairs"] == 0
 
 
 def test_pit_stop_changes_only_what_was_ordered():

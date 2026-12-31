@@ -345,6 +345,7 @@ class IRacingSource:
             "compound": kinds.get(_to_int(_safe(lambda: ir["PitSvTireCompound"]))),  # für den nächsten Stopp
             "wet_allowed": None if declared is None else bool(declared),
             "fuel_add": _opt_float(_safe(lambda: ir["PitSvFuel"])),  # l, die getankt werden sollen
+            "fast_repairs": _to_int(_safe(lambda: ir["FastRepairAvailable"])),  # so viele Schnellreparaturen bleiben dir
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
             "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),
         }
@@ -378,6 +379,15 @@ class IRacingSource:
             self._ir.pit_command(modes.fuel, litres)
         else:
             self._ir.pit_command(modes.clear_fuel)
+        return True
+
+    def order_extra(self, kind: str, on: bool) -> bool:
+        """Im Boxenmenü die Scheibe ("tearoff") oder die Schnellreparatur ("fast_repair") an- oder abwählen."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        self._ir.pit_command({("tearoff", True): modes.ws, ("tearoff", False): modes.clear_ws, ("fast_repair", True): modes.fr, ("fast_repair", False): modes.clear_fr}[kind, on])
         return True
 
     def _incident_limits(self) -> dict:

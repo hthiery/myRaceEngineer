@@ -47,8 +47,8 @@
     #corners-list small { font-weight: 400; opacity: 0.75; }
     .dev .btn.is-now { outline: 3px solid var(--hue-blue); outline-offset: -3px; }
     @media (min-width: 1100px) { #dev-panel-tyres { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
-    #tyres-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 5px 6px; margin: 0; padding: 0; list-style: none; }
-    #tyres-list .btn { position: relative; width: 100%; min-height: 0; padding: 3px 30px 3px 9px; font-size: 13px; line-height: 1.25; text-align: left; }
+    #tyres-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 6px; margin: 0; padding: 0; list-style: none; }
+    #tyres-list .btn { position: relative; width: 100%; min-height: 0; padding: 1px 30px 1px 9px; font-size: 13px; line-height: 1.25; text-align: left; }
     #tyres-list .btn[aria-pressed=true] { outline: 3px solid var(--hue-blue); outline-offset: -3px; }
     #tyres-list small { display: block; font-weight: 400; opacity: 0.75; }
     #tyres-list b { position: absolute; right: 8px; top: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%; color: #fff; line-height: 22px; text-align: center; }
@@ -60,14 +60,15 @@
     .tyres-result { display: flex; gap: 14px; align-items: center; min-height: 78px; margin: 8px 0; }
     .tyres-result p { margin: 2px 0; }
     #tyres-mark { flex: none; width: 56px; height: 56px; border-radius: 50%; color: #fff; font-size: 34px; font-weight: 700; line-height: 56px; text-align: center; }
-    #tyres-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); gap: 6px; margin: 0 0 8px; }
+    #tyres-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); gap: 6px; margin: 0 0 6px; }
     #tyres-state { flex: 1 1 150px; margin: 0; }
     .tyres-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 6px; }
     .tyres-head h3 { margin: 0; }
     .tyres-head .btn { min-height: 0; padding: 3px 12px; }
-    #tyres-menu > .check { margin: 0; align-self: center; }
-    #tyres-menu > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; border: 2px solid var(--grid); border-radius: 8px; font-size: 14px; }
-    #tyres-menu > .is-on { border-color: #1a7f37; font-weight: 700; }
+    .tyres-head .check { margin: 0; }
+    #tyres-more { display: grid; grid-template-columns: 5fr 4fr 4fr; gap: 6px; }
+    :is(#tyres-menu, #tyres-more) > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; border: 2px solid var(--grid); border-radius: 8px; font-size: 14px; }
+    :is(#tyres-menu, #tyres-more) > .is-on { border-color: #1a7f37; font-weight: 700; }
     #persons-step { margin: 12px 0 0; }
     /* Vorlesen und eigene Worte unterscheiden sich in Farbe, Rahmen, Beschriftung und Schrift, nie nur in der Farbe */
     #persons-task { --kind: #1f6feb; margin: 12px 0; padding: 14px 18px; border: 3px solid var(--kind); border-radius: 12px; }
@@ -106,7 +107,7 @@
       <button type="button" class="tab" role="tab" id="dev-tab-callouts" aria-controls="dev-panel-callouts" data-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg>Ansagen</button>
       <button type="button" class="tab" role="tab" id="dev-tab-corners" aria-controls="dev-panel-corners" data-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg>Kurvennamen</button>
       <button type="button" class="tab" role="tab" id="dev-tab-speech" aria-controls="dev-panel-speech" data-tab="speech"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg>Spracheingabe</button>
-      <button type="button" class="tab" role="tab" id="dev-tab-tyres" aria-controls="dev-panel-tyres" data-tab="tyres"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tyres"></use></svg>Reifen und Tanken</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-tyres" aria-controls="dev-panel-tyres" data-tab="tyres"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tyres"></use></svg>Boxenstopp</button>
       <button type="button" class="tab" role="tab" id="dev-tab-persons" aria-controls="dev-panel-persons" data-tab="persons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg>Personentest</button>
       <button type="button" class="tab" role="tab" id="dev-tab-alerts" aria-controls="dev-panel-alerts" data-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg>Warnband</button>
       <button type="button" class="tab" role="tab" id="dev-tab-demo" aria-controls="dev-panel-demo" data-tab="demo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg>Demo &amp; Fehler</button>
@@ -173,15 +174,15 @@
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-tyres" aria-labelledby="dev-tab-tyres" hidden>
     <section>
-      <h2>Reifen und Sprit per Sprache bestellen</h2>
+      <h2>Boxenstopp per Sprache bestellen</h2>
       <p class="muted small">Wie im Rennen, bestellt wird aber nur in diesem Boxenmenü, nie in iRacing.</p>
       <p id="tyres-task"></p>
       <div class="row"><button type="button" class="btn" id="tyres-talk">Halten und sprechen (Leertaste)</button><p class="muted small" id="tyres-state" role="status"></p></div>
       <div class="tyres-result"><span id="tyres-mark" aria-hidden="true"></span><div role="status"><p id="tyres-heard"></p><p id="tyres-what"></p><p id="tyres-answer"></p></div></div>
       <form class="row" id="tyres-form"><input type="text" maxlength="200" required aria-label="Satz eintippen" placeholder="Oder Satz eintippen"><button class="btn">Prüfen</button></form>
-      <div class="tyres-head"><h3>Boxenmenü (nachgebaut): <span id="tyres-compound"></span></h3><button type="button" class="btn" id="tyres-reset">Menü leeren</button></div>
-      <div id="tyres-menu"><div id="tyres-lf">vorne links<span></span></div><div id="tyres-rf">vorne rechts<span></span></div><div id="tyres-lr">hinten links<span></span></div><div id="tyres-rr">hinten rechts<span></span></div><div id="tyres-fuel">Tanken<span></span></div>
-        <label class="check"><input type="checkbox" id="tyres-wets"> <span>Auto hat Regenreifen</span></label></div>
+      <div class="tyres-head"><h3>Boxenmenü: <span id="tyres-compound"></span></h3><label class="check"><input type="checkbox" id="tyres-wets"> <span>Regenreifen</span></label><button type="button" class="btn" id="tyres-reset">Menü leeren</button></div>
+      <div id="tyres-menu"><div id="tyres-lf">vorne links<span></span></div><div id="tyres-rf">vorne rechts<span></span></div><div id="tyres-lr">hinten links<span></span></div><div id="tyres-rr">hinten rechts<span></span></div></div>
+      <div id="tyres-more"><div id="tyres-fuel">Tanken<span></span></div><div id="tyres-tearoff">Scheibe<span></span></div><div id="tyres-fast_repair">Reparatur<span></span></div></div>
     </section>
     <section>
       <h2>Beispielsätze</h2>

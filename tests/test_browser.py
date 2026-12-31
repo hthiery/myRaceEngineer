@@ -539,7 +539,7 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
     page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
     page.wait_for_selector("#tyres-list .btn")
-    assert page.locator("#tyres-list .btn").count() == 27 and "Reifen wechseln" in page.inner_text("#tyres-task")
+    assert page.locator("#tyres-list .btn").count() == 32 and "Reifen wechseln" in page.inner_text("#tyres-task")
 
     def typed(text, heard):
         page.fill("#tyres-form input", text)
@@ -555,13 +555,15 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     assert page.inner_text("#tyres-score") == "2 von 2 richtig verstanden" and "Linke Reifen bestellt" in page.inner_text("#tyres-answer")
     typed("Ich will 40 tanken", "40 tanken")
     assert page.inner_text("#tyres-fuel.is-on").endswith("40 Liter") and "40 Liter bestellt" in page.inner_text("#tyres-answer")
+    typed("Scheibe putzen", "Scheibe putzen")
+    assert page.inner_text("#tyres-tearoff.is-on").endswith("✓") and page.locator("#tyres-fast_repair.is-on").count() == 0
     typed("Reifen", "„Reifen“")
     assert page.locator("#tyres-mark.is-bad").count() == page.locator("#tyres-list .is-bad").count() == 1  # nicht verstanden
     if folder := os.environ.get("MRE_SHOTS"):
         page.screenshot(path=f"{folder}/tyres.png")
     assert height(page) <= SCREEN["height"]
     page.uncheck("#tyres-wets")
-    page.wait_for_function("() => !document.querySelector('#tyres-menu .is-on')")
+    page.wait_for_function("() => !document.querySelector('#tyres-menu .is-on, #tyres-more .is-on')")
     page.locator("#tyres-talk").dispatch_event("pointerdown")
     page.wait_for_selector("#tyres-state.error-text")  # ohne Mikrofon sagt die Seite, was fehlt
     assert [e for e in errors if "/api/tyres" not in e] == []

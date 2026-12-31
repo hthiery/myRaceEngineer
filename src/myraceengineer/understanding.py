@@ -75,7 +75,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
                            "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
                       (1, ("kannst reden", "darfst reden", "kannst sprechen", "darfst sprechen"))),
-        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reifenwechsel", "regenreifen", "trockenreifen", "slicks", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
+        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reifenwechsel", "regenreifen", "trockenreifen", "slicks", "reparieren", "reparatur", "schnellreparatur", "scheibe", "frontscheibe", "windschutzscheibe")),),
     },
     "en": {
         "fuel": ((2, ("fuel", "gas", "petrol", "tank")), (4.5, ("do i need to refuel", "do i have to refuel", "need fuel", "need more fuel")),
@@ -123,7 +123,7 @@ COMMON = {
            "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
-           "fünfzehn zwanzig fünfundzwanzig dreißig fünfunddreißig vierzig fünfundvierzig fünfzig fünfundfünfzig sechzig fünfundsechzig siebzig fünfundsiebzig achtzig fünfundachtzig neunzig fünfundneunzig hundert voll tanke genug schluss will wollen möchte "
+           "fünfzehn zwanzig fünfundzwanzig dreißig fünfunddreißig vierzig fünfundvierzig fünfzig fünfundfünfzig sechzig fünfundsechzig siebzig fünfundsiebzig achtzig fünfundachtzig neunzig fünfundneunzig hundert voll tanke putzen putze reinigen reinige sauber wischen repariere schnelle genug schluss will wollen möchte "
            "vorderachse hinterachse vorderreifen hinterreifen hinter trocken trockene links linke linken rechts rechte rechten vordere vorderen hintere hinteren ohne wechseln wechsle bestellen bestellt frische alle "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
            "unfall unfälle gegangen gewesen bei beim meinen sehr hoffentlich "
@@ -132,6 +132,7 @@ COMMON = {
            "still until to for with of in on at and or but give tell say please thanks not no any some already soon big far away fast good here there new next last race lap laps car cars "
            "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop "
            "fifteen twenty thirty forty fifty sixty seventy eighty ninety hundred full add fill up "
+           "clean quick "
            "wet dry slick switch left lefts right rights front fronts rear rears without order ordered fresh all four only "
            "coffee tea drink today tomorrow yesterday evening nice lovely window door open"),
 }
