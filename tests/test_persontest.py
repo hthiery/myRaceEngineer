@@ -187,20 +187,26 @@ def test_recording_is_a_plain_wav(tmp_path):
 
 
 def test_worker_keeps_the_recording_only_when_asked(tmp_path):
+    blocks = []
+
     class Mic:
         def __init__(self):
             self.closed = threading.Event()
 
         def read(self):
-            return b"" if self.closed.wait(0.001) else array("h", [8000, -8000] * 160).tobytes()
+            if self.closed.wait(0.001):
+                return b""
+            blocks.append(1)
+            return array("h", [8000, -8000] * 160).tobytes()
 
         def close(self):
             self.closed.set()
 
     def commands():
         for stop in ("STOP", f"STOP {tmp_path / 'mein ton.wav'}"):
+            blocks.clear()
             yield "START\n"
-            time.sleep(0.05)
+            until(lambda: len(blocks) > 20)  # 0,4 s Ton; kürzer gilt als angetippt, und ein langsamer Rechner braucht dafür länger
             yield stop + "\n"
 
     out = []
