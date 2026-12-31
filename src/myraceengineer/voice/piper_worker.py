@@ -65,6 +65,8 @@ _SPOKEN_DE = [
     (r"\bBremsbalance\b", "Brems-Balangs"),
     (r"\bABS\b", "A-B-S"),
     (r"(?i)\bIngo(?=s?\b)", "Inggo"),  # sonst ohne hörbares g
+    (r"\bFahrzeug vor dir\b", "Fahrzeug, vor dir,"),  # sonst geht das „vor“ hinter dem „g“ unter
+    (r"\bvor dir\b", "fohr dir"),  # sonst kurz und unbetont: „vorr“
 ]
 
 

@@ -55,6 +55,12 @@ class NeighbourCallouts(Announcer):
         self._say(" ".join(parts), PRIO_GAP, "gap", ttl=15)
         return True
 
+    def on_ahead_off(self, nickname: str) -> None:
+        """Im Rennen: Der Vordermann ist außer Sicht von der Strecke und verliert Zeit. nickname: leer = kein Freund."""
+        if "gaps" in self.callouts:
+            name = sayable_name(nickname)
+            self._say(self._t["ahead_off" + ("" if name else "_nn")].format(name=name), PRIO_GAP, "gap", ttl=8)
+
     def on_traffic(self, events: list) -> None:
         """Autos außerhalb des Positionskampfs, siehe gaps.Traffic; von hinten ist es dringender."""
         if "traffic" not in self.callouts:

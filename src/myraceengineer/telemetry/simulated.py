@@ -26,6 +26,8 @@ _PROFILE: list[tuple[float, float]] = [
 
 
 FUEL_PER_LAP = 2.6  # l, ungefährer Verbrauch auf der erfundenen Strecke
+OFF_S, OFF_LOSS_S = 5.0, 4.8  # so lange ist der Vordermann neben der Strecke, so viel verliert er dabei
+OFF_AHEAD_S, OFF_BEHIND_S = 7.5, 2.0  # erst wenn der Vordermann so weit weg und hinter dir so viel Platz ist
 CATCH_S, CATCH_GAP_S = 9.0, 0.6  # so lange dauert das Einholen des Vordermanns, so nah bist du danach
 BUMP_DELAY_S = 2.0  # so lange nach dem Auslösen kommt der Kontakt
 SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Strecke
@@ -84,6 +86,7 @@ class Scenario:
     pit_stops: bool = False
     traffic: bool = False
     spacing: float = 0.012  # Abstand der Gegner in Runden; größer = weniger Platzwechsel
+    alone: bool = False  # du startest mitten zwischen zwei Gegnern statt dicht an einem
     limiter_late: float = 0.0  # s nach der Boxenausfahrt, erst dann geht der Limiter aus
     session_type: str = "Race"
     stint_change: float = 0.0  # Runden nach dem Beginn ist ein Fahrerwechsel geplant, siehe demo.py
@@ -98,7 +101,7 @@ class Scenario:
         return {"laps": self.laps, "race_seconds": (self.race_laps - self.start_pct - 0.4) * lap_time,
                 "fuel": self.fuel_laps * per_lap, "start_pct": self.start_pct, "events": self.events,
                 "repair": self.repair, "limiter_late": self.limiter_late, "exits": self.exits, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
-                "finish": self.finish, "spacing": self.spacing, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
+                "finish": self.finish, "spacing": self.spacing, "alone": self.alone, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
                 "opponents": 9, "session_type": self.session_type}
 
 
@@ -129,6 +132,8 @@ SCENARIOS = {
                        events=((6.0, "beside", "left"), (13.0, "beside", "clear"), (20.0, "beside", "right"),
                                (24.0, "beside", "both"), (28.0, "beside", "left"), (32.0, "beside", "clear"),
                                (42.0, "car", "catch"), (60.0, "car", "pit_ahead"), (72.0, "car", "pit_behind"))),
+    # dein Vordermann ist außer Sicht und kommt von der Strecke ab
+    "ahead_off": Scenario(laps=2, race_laps=10, fuel_laps=11.5, start_pct=0.7, spacing=0.2, alone=True, events=((40.0, "car", "off_ahead"),)),
     "flags": Scenario(laps=1, race_laps=10, fuel_laps=11.5, start_pct=0.05, spacing=0.045,
                       events=((6.0, "flag", "yellow"), (22.0, "flag", "blue"), (36.0, "flag", "debris"), (50.0, "flag", "black"))),
     "damage": Scenario(laps=2, race_laps=10, fuel_laps=11.5, start_pct=0.3, spacing=0.045, repair=20.0,
@@ -211,6 +216,7 @@ class SimulatedSource:
         finish: bool = True,
         race_before: float = 0.0,
         spacing: float = 0.012,
+        alone: bool = False,
         exits: tuple[str, ...] = (),
         limiter_late: float = 0.0,
     ) -> None:
@@ -275,7 +281,7 @@ class SimulatedSource:
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
-            ((opponents // 2 - i) * spacing + (0.0003 if i % 2 else 0.0) + (0.0 if grid else 0.006),  # sonst steht einer neben dir
+            ((opponents // 2 - i) * spacing + (0.0003 if i % 2 else 0.0) + (0.0 if grid else spacing / 2 if alone else 0.006),  # sonst steht einer neben dir
              orng.uniform(86.5, 90.5), orng.uniform(0, 6.28), 0,
              OPPONENTS[i % len(OPPONENTS)])
             for i in range(opponents)
@@ -288,6 +294,8 @@ class SimulatedSource:
         self._state: tuple[float, int, float] = self._first  # Zeit, Runde, Position des Spielers
         self._fuel_now, self._speed = fuel, 0.0
         self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._off_wanted = False  # der Vordermann soll von der Strecke abkommen, sobald er außer Sicht ist
+        self._offs: dict[int, float] = {}  # Gegner -> Beginn seines Ausritts
         self._caught: dict[int, tuple[float, float]] = {}  # Gegner -> Beginn und Zeit, die er auf dich verliert
         self._bump: list | None = None  # [Zeitpunkt, Richtung (+1 = von hinten), Punkte schon gezählt]
         self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
@@ -310,7 +318,7 @@ class SimulatedSource:
     def inject(self, event: str, value: object) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
         "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt; "rejoin": beim nächsten Boxenstopp
-        kommt eins, wenn du hinausfährst, und ist hinter dir platziert; "catch": du holst den Vordermann ein; "pit_ahead", "pit_behind": Vorder- oder Hintermann fährt an die Box) oder
+        kommt eins, wenn du hinausfährst, und ist hinter dir platziert; "catch": du holst den Vordermann ein; "off_ahead": er kommt von der Strecke ab, sobald er außer Sicht ist; "pit_ahead", "pit_behind": Vorder- oder Hintermann fährt an die Box) oder
         "pit" (am Ende der Runde an die Box), "beside" ("left", "right", "both", "clear": wer neben dir fährt), "flag" (Name aus flags.FLAGS, für einige Sekunden),
         "damage" (Name aus damage.WARNINGS oder "none"), "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -326,6 +334,8 @@ class SimulatedSource:
             self._rejoin_car = True
         elif event == "car" and value == "catch":
             self._catch()
+        elif event == "car" and value == "off_ahead":
+            self._off_wanted = True
         elif event == "car" and value in ("pit_ahead", "pit_behind"):
             self._send_in(-1 if value == "pit_ahead" else 1)
         elif event == "contact" and value in ("behind", "ahead"):
@@ -647,9 +657,11 @@ class SimulatedSource:
             class_pos = [c for c in order if c[2] == class_id].index(car) + 1 if race else 0
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
-                                 on_pit_road=idx in pits,
+                                 on_pit_road=idx in pits, off_track=self._is_off(idx),
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
                                  **(self._rival_laps(idx, int(p)) if idx else self._car_laps())))
+        if self._off_wanted:
+            self._send_off(cars)
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
 
     def rename_nearby(self, names: list[str]) -> None:
@@ -674,16 +686,33 @@ class SimulatedSource:
 
     def _catch(self) -> None:
         """Dein Vordermann verliert in den nächsten Sekunden so viel Zeit, dass du dicht hinter ihm bist."""
+        rival = self._rival_ahead()
+        if rival is not None and rival.idx not in self._caught:
+            gap = (rival.progress - self._state[1] - self._state[2]) * self._opponents[rival.idx - 1][1] * self._opponent_scale
+            self._caught[rival.idx] = self._driven_time(self._state[0]), max(0.0, gap - CATCH_GAP_S)
+
+    def _rival_ahead(self) -> CarState | None:
         cars, _ = self.cars()
         me = next(c for c in cars if c.idx == 0)
-        rival = next((c for c in cars if c.class_id == me.class_id and 0 < c.class_position == me.class_position - 1), None)
-        if rival is not None and rival.idx <= len(self._opponents) and rival.idx not in self._caught:
-            gap = (rival.progress - me.progress) * self._opponents[rival.idx - 1][1] * self._opponent_scale
-            self._caught[rival.idx] = self._driven_time(self._state[0]), max(0.0, gap - CATCH_GAP_S)
+        return next((c for c in cars if c.class_id == me.class_id and 0 < c.class_position == me.class_position - 1 and c.idx <= len(self._opponents)), None)
+
+    def _send_off(self, cars: list[CarState]) -> None:
+        """Den Vordermann von der Strecke schicken; wechselt er mitten im Ausritt, wäre davon nichts zu hören."""
+        me = cars[0]
+        same = {c.class_position: c for c in cars if c.class_id == me.class_id}
+        ahead, behind = same.get(me.class_position - 1), same.get(me.class_position + 1)
+        lap_time = SIM_LAP_TIME * self._opponent_scale
+        if (ahead is not None and ahead.idx not in self._offs and OFF_AHEAD_S <= (ahead.progress - me.progress) * lap_time < lap_time / 2
+                and (behind is None or (me.progress - behind.progress) * lap_time >= OFF_BEHIND_S)):
+            self._off_wanted, self._offs[ahead.idx] = False, self._driven_time(self._state[0])
+
+    def _is_off(self, i: int) -> bool:
+        return i in self._offs and 0 <= self._driven_time(self._state[0]) - self._offs[i] < OFF_S
 
     def _after_catch(self, i: int, t: float) -> float:
         begin, loss = self._caught.get(i, (0.0, 0.0))
-        return t - loss * min(1.0, max(0.0, t - begin) / CATCH_S)
+        off = OFF_LOSS_S * min(1.0, max(0.0, t - self._offs.get(i, t)) / OFF_S)
+        return t - loss * min(1.0, max(0.0, t - begin) / CATCH_S) - off
 
     def _send_in(self, places: int) -> None:
         """Den Gegner so viele Plätze hinter dir (negativ: vor dir) an die Box schicken, falls es ihn gibt; jeden nur einmal."""
