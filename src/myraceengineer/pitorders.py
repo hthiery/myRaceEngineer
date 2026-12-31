@@ -31,6 +31,7 @@ class Order:
 class Fuel:
     litres: int  # die dazukommen sollen; 0 = nicht tanken
     full: bool = False  # so viel, wie hineinpasst; die Menge folgt aus der Tankgröße, siehe amount()
+    finish: bool = False  # so viel, wie bis zum Ziel fehlt; die Menge folgt aus dem Verbrauch, siehe to_finish()
 
 
 Orders = tuple[Order | Fuel, ...]
@@ -80,6 +81,9 @@ _TEENS = {"de": ("zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "
 # "dreissig": words() schreibt ß als ss
 _TENS = {"de": ("zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"),
          "en": ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")}
+_GOAL = {"de": frozenset(("ziel", "ende", "schluss", "rennende")), "en": frozenset(("finish", "end"))}
+# "bist (im) Ziel": so kommt "bis zum Ziel" manchmal an
+_GOAL_SMALL = {"de": frozenset("bis bist im ins in zum für fürs so viel genug rennen rennens des".split()), "en": frozenset(("until", "till", "for", "race"))}
 _WANT = {"de": frozenset(("ich", "will", "möchte", "bitte", "noch")), "en": frozenset(("i", "want", "of"))}  # "Ich will vierzig Liter"
 _HUNDRED = {"de": "hundert", "en": "hundred"}
 
@@ -140,8 +144,8 @@ def parse_fuel(text: str, lang: str) -> Fuel | str | None:
     said = _said(text, lang)
     if any(w in _ORDERED[lang] for w in said):
         return ASK_FUEL if not (_FILL[lang] | _TANK[lang] | _LITRES[lang]).isdisjoint(said) else None
-    if lang == "de":  # so trennt die Erkennung "volltanken" und "auftanken"
-        said = [w for i, w in enumerate(said) if not (w in ("auf", "nach") and said[i + 1:i + 2] == ["tanken"])]
+    if lang == "de":  # so trennt die Erkennung "volltanken" und "auftanken", und so hört sie "ich will"
+        said = [w for i, w in enumerate(said) if not (w in ("auf", "nach") and said[i + 1:i + 2] == ["tanken"] or w in ("wie", "viel") and said[:i] == ["ich"])]
     litres, rest = _amount(said, lang)
     words = set(rest)
     fill, full = not words.isdisjoint(_FILL[lang]), not words.isdisjoint(_FULL[lang])
@@ -150,9 +154,13 @@ def parse_fuel(text: str, lang: str) -> Fuel | str | None:
             return Fuel(litres) if 0 < litres <= MAX_LITRES else UNCLEAR_FUEL
         if not (full and "tank" in words and (lang == "en" or words & {"machen", "mach", "mache", "bitte"})):  # "Tank voll machen"; "(Ist der) Tank voll" ist keine Bestellung
             return None
-    negative = not words.isdisjoint(_NOT[lang])
+    negative, finish = not words.isdisjoint(_NOT[lang]), not words.isdisjoint(_GOAL[lang])
+    if finish:
+        words -= _GOAL[lang] | _GOAL_SMALL[lang]
     if not words <= _FILL[lang] | _FULL[lang] | _LITRES[lang] | _TANK[lang] | _FUEL_SMALL[lang] | set(_NOT[lang]):
         return UNCLEAR_FUEL
+    if finish:
+        return Fuel(0, finish=True) if litres is None and not full and not negative else UNCLEAR_FUEL
     if negative:
         return Fuel(0) if litres is None and not full else UNCLEAR_FUEL
     if full or "fill" in words and "tank" in words:
@@ -253,6 +261,21 @@ def amount(order: Fuel, tank: float | None) -> Fuel | None:
     return Fuel(most, full=True) if order.full or order.litres >= most else order
 
 
+def to_finish(fuel: dict | None, tank: float | None, rest: float) -> tuple[Fuel, str] | None:
+    """Die Menge, die bis zum Ziel fehlt, mit Reserve; None = Verbrauch oder Renndauer unbekannt.
+
+    fuel: FuelTracker.status(); rest: Rundenanteil bis zum Stopp. Dazu "ok" = reicht, "later" = passt erst bei einem späteren Stopp
+    in den Tank, "short" = mehr als eine Füllung. Wann du stoppst, ändert die Menge nicht: Verbrauch und Bedarf sinken gleich.
+    """
+    if fuel is None or fuel["to_add"] is None:
+        return None
+    add = fuel["to_add"]
+    if not tank:
+        return Fuel(math.ceil(add), finish=True), "ok"
+    level = max(0.0, fuel["level"] - rest * fuel["per_lap"])
+    return Fuel(min(math.ceil(add), math.ceil(tank)), finish=True), "short" if add > tank else "later" if add > tank - level else "ok"
+
+
 def ordered_fuel(info: dict) -> float | None:
     """Liter laut Boxenmenü; 0 = kein Häkchen beim Tanken, None = unbekannt."""
     work, add = info.get("work"), info.get("fuel_add")
@@ -270,11 +293,11 @@ class FuelCheck:
         self._wanted, self._until = order, now + WAIT_S
 
     def update(self, now: float, info: dict, level: float) -> bool | None:
-        """Hat es geklappt? Einmal je Bestellung; level: Liter im Tank, denn "voll" kann iRacing auf den freien Platz kürzen."""
+        """Hat es geklappt? Einmal je Bestellung; level: Liter im Tank, denn iRacing darf auf den freien Platz kürzen."""
         if self._wanted is None:
             return None
-        add, wanted = ordered_fuel(info), self._wanted
-        done = add is not None and (add == 0 if not wanted.litres else add > 0 and (abs(add - wanted.litres) <= 1 or wanted.full and wanted.litres - level - 2 <= add))
+        add, wanted, tank = ordered_fuel(info), self._wanted, info.get("tank")
+        done = add is not None and (add == 0 if not wanted.litres else add > 0 and (abs(add - wanted.litres) <= 1 or tank is not None and tank - level - 2 <= add < wanted.litres))
         if not done and now < self._until:
             return None
         self._wanted = None

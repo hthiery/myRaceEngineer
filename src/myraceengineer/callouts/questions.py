@@ -79,9 +79,9 @@ class QuestionCallouts(Announcer):
         """Nur zum Lesen: gesprochen wird erst, was das Boxenmenü zeigt."""
         return " ".join(self._t[key] for key, sent in (("order_sent", tyres), ("refuel_sent", fuel)) if sent)
 
-    def on_fuel_order(self, done: bool, info: dict) -> None:
-        """Wie on_tyre_order, nur fürs Tanken."""
-        self._say(" ".join(filter(None, ["" if done else self._t["order_failed"], self._refuel(info)])), PRIO_PIT, "info", answer=True)
+    def on_fuel_order(self, done: bool, info: dict, reach: str = "") -> None:
+        """Wie on_tyre_order, nur fürs Tanken. reach: Reicht es bis zum Ziel? "ok", "later" oder "short", siehe pitorders.to_finish()."""
+        self._say(" ".join(filter(None, ["" if done else self._t["order_failed"], self._refuel(info), self._t[f"refuel_{reach}"] if done and reach else ""])), PRIO_PIT, "info", answer=True)
 
     def on_tyre_order(self, done: bool, order: pitorders.Order, info: dict) -> None:
         """Das Boxenmenü zeigt die Bestellung, oder sie kam nicht an; info: Boxendaten von jetzt."""

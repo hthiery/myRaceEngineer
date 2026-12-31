@@ -539,7 +539,7 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
     page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
     page.wait_for_selector("#tyres-list .btn")
-    assert page.locator("#tyres-list .btn").count() == 26 and "Reifen wechseln" in page.inner_text("#tyres-task")
+    assert page.locator("#tyres-list .btn").count() == 27 and "Reifen wechseln" in page.inner_text("#tyres-task")
 
     def typed(text, heard):
         page.fill("#tyres-form input", text)

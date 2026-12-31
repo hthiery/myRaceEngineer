@@ -14,7 +14,7 @@ from myraceengineer.watchers.gaps import CarState
 SAID = {
     "de": {
         "fuel": ["Wie viel Sprit hab ich noch?", "Reicht der Tank noch?", "Komm ich mit dem Benzin hin?", "Wie viele Runden noch mit dem Sprit?", "Muss ich nochmal tanken oder reicht der Sprit?",
-                 "Wie ist der Spritstand", "Sag mal, wie lange hält der Sprit denn noch?", "Wie weit komme ich mit dem Tank", "Ist genug Kraftstoff drin?", "Muss ich noch tanken?"],
+                 "Wie ist der Spritstand", "Sag mal, wie lange hält der Sprit denn noch?", "Wie weit komme ich mit dem Tank", "Ist genug Kraftstoff drin?", "Wie viel muss ich noch tanken?", "Muss ich bis zum Ziel noch tanken?", "Wie viel tanken bis ins Ziel?", "Muss ich noch tanken?"],
         "position": ["Auf welchem Platz bin ich?", "Welche Position hab ich gerade?", "Wo liege ich im Rennen?", "Der Wievielte bin ich?", "Wo bin ich gerade?", "Platz?", "Der wie vielte bin ich"],
         "last_lap": ["Wie war die letzte Runde?", "Was war meine Rundenzeit?", "Sag mir die Zeit der letzten Runde", "Wie war die Runde?", "Wie schnell war die letzte Runde?", "Was bin ich für eine Zeit gefahren?"],
         "time_left": ["Wie lange noch?", "Wie viele Runden noch?", "Wie lange geht das Rennen noch?", "Wie viel Zeit ist noch übrig?", "Wann ist das Rennen zu Ende?", "Wie viele Runden sind es noch?", "Ist das Rennen bald vorbei?", "Wie lang geht das Rennen noch?", "Was kommt noch?"],

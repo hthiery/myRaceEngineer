@@ -1,5 +1,6 @@
 """Reifen für den nächsten Boxenstopp bestellen."""
 
+import dataclasses
 import sys
 import time
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from myraceengineer import pitorders
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.feed import feed
 from myraceengineer.live import LiveSession, press
-from myraceengineer.pitorders import ALL, ASK, ASK_FUEL, NONE, SIDES, UNCLEAR, UNCLEAR_FUEL, Fuel, FuelCheck, Order, OrderCheck, amount, parse, parse_all, parse_fuel
+from myraceengineer.pitorders import ALL, ASK, ASK_FUEL, NONE, SIDES, UNCLEAR, UNCLEAR_FUEL, Fuel, FuelCheck, Order, OrderCheck, amount, parse, parse_all, parse_fuel, to_finish
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.simulated import SimulatedSource
 from myraceengineer.voice.speaker import CallbackSpeaker
@@ -51,7 +52,7 @@ def test_what_is_ordered(lang, text, wanted):
     assert parse(text, lang) == (Order(frozenset(wanted)) if isinstance(wanted, (set, frozenset)) else wanted)
 
 
-FULL, NO_FUEL = Fuel(0, full=True), Fuel(0)
+FULL, NO_FUEL, FINISH = Fuel(0, full=True), Fuel(0), Fuel(0, finish=True)
 
 
 @pytest.mark.parametrize(("lang", "text", "wanted"), [
@@ -60,6 +61,10 @@ FULL, NO_FUEL = Fuel(0, full=True), Fuel(0)
     ("de", "fünfundvierzig Liter tanken", Fuel(45)), ("de", "fünf und vierzig liter tanken", Fuel(45)), ("de", "hundert zehn liter tanken", Fuel(110)), ("de", "einhundert tanken", Fuel(100)),
     ("de", "Volltanken bitte", FULL), ("de", "voll auf tanken", FULL), ("de", "Tank voll machen", FULL), ("de", "Nicht tanken", NO_FUEL), ("de", "Keinen Sprit tanken", NO_FUEL),
     ("de", "Box, 40 Liter tanken", Fuel(40)), ("de", "Boxenstopp voll tanken", FULL), ("de", "Wie viel tanken ist bestellt?", ASK_FUEL),
+    ("de", "Tanke bis zum Ziel", FINISH), ("de", "Ich will bis ins Ziel tanken", FINISH), ("de", "genug tanken bis zum Schluss", FINISH), ("de", "tanken bis zum Ende des Rennens", FINISH),
+    ("de", "tanke bist ziel", FINISH), ("de", "tanken bist im ende", FINISH), ("de", "ich wie vierzig tanken", Fuel(40)), ("de", "wie vierzig tanken", UNCLEAR_FUEL),
+    ("de", "40 Liter bis zum Ziel tanken", UNCLEAR_FUEL), ("de", "nicht bis zum Ziel tanken", UNCLEAR_FUEL), ("de", "Reicht der Sprit bis zum Ziel?", None), ("de", "bis zum Ziel", None),
+    ("en", "Fuel to the end", FINISH), ("en", "Add fuel until the end of the race", FINISH), ("en", "Will the fuel last to the end?", UNCLEAR_FUEL),
     ("de", "Tanken", UNCLEAR_FUEL), ("de", "drei dreißig liter tanken", UNCLEAR_FUEL), ("de", "zwanzig dreißig tanken", UNCLEAR_FUEL), ("de", "auf 40 Liter auftanken", UNCLEAR_FUEL),
     ("de", "300 Liter tanken", UNCLEAR_FUEL), ("de", "0 tanken", UNCLEAR_FUEL), ("de", "Nicht voll tanken", UNCLEAR_FUEL), ("de", "voll 40 tanken", UNCLEAR_FUEL), ("de", "Muss ich tanken?", UNCLEAR_FUEL),
     ("de", "Reichen 40 Liter?", None), ("de", "Ich habe noch 40 Liter", None), ("de", "Die 40 Liter", None), ("de", "Tank voll", None), ("de", "Reicht der Tank?", None),
@@ -99,9 +104,9 @@ def test_fuel_in_the_menu_is_checked_once():
     assert check.update(20.2, menu(40, box=False), 5.0) is None and check.update(22.1, menu(40, box=False), 5.0) is False
     check.expect(NO_FUEL, 30.0)
     assert check.update(30.2, menu(40), 5.0) is None and check.update(30.4, menu(40, box=False), 5.0) is True
-    for shown, wanted in ((110, True), (79, True), (40, False)):  # iRacing darf "voll" auf den freien Platz kürzen
+    for shown, wanted in ((110, True), (79, True), (77, False), (40, False)):  # iRacing darf "voll" auf den freien Platz kürzen
         check.expect(Fuel(110, full=True), 40.0)
-        assert check.update(43.0, menu(shown), 30.0) is wanted
+        assert check.update(43.0, {**menu(shown), "tank": 109.5}, 30.0) is wanted
     check.expect(Fuel(40), 50.0)
     assert check.update(53.0, {}, 5.0) is False
 
@@ -180,6 +185,66 @@ def test_fuel_by_voice():
     assert answers == ["Tanken angefragt.", "Reifen angefragt. Tanken angefragt.", "Volltanken bestellt.", "Tanken angefragt."] and not source.pit_info()["work"] & 0x10
 
 
+def need(add, level=10.0):
+    return SimpleNamespace(status=lambda s: {"level": level, "per_lap": 3.0, "to_add": add, "laps_left": 3.0, "laps_to_go": 20.0}, per_lap=3.0, lap_time=90.0, on_lap=lambda lap: None)
+
+
+def test_how_much_is_missing_to_the_finish():
+    def ask(add, tank=60.0, rest=0.5, level=10.0):
+        return to_finish({"level": level, "per_lap": 3.0, "to_add": add}, tank, rest)
+
+    assert ask(41.2) == (Fuel(42, finish=True), "ok") and ask(0.0) == (Fuel(0, finish=True), "ok") and ask(41.2, tank=None) == (Fuel(42, finish=True), "ok")
+    assert ask(51.4) == (Fuel(52, finish=True), "ok") and ask(51.6) == (Fuel(52, finish=True), "later")  # am Rundenende sind 51,5 l frei
+    assert ask(60.5) == ask(80.0) == (Fuel(60, finish=True), "short")
+    assert ask(None) is None and to_finish(None, 60.0, 0.5) is None
+
+
+def fuel_to_finish(add):
+    """Bestellt im Simulator bis zum Ziel und liefert Session, Ansagen und Quelle."""
+    kept = []
+
+    def order(session):
+        kept.append(session)
+        session.fuel = need(add)
+        return session.on_spoken("Tanke bis zum Ziel")[1]
+
+    _, said, source = drive([order])
+    return kept[0], said, source
+
+
+def test_fuel_to_the_finish():
+    assert fuel_to_finish(20.4)[1] == ["21 Liter bestellt. Das reicht bis ins Ziel."]
+    assert fuel_to_finish(0.0)[1] == ["Tanken abbestellt. Das reicht bis ins Ziel."]
+    assert fuel_to_finish(500.0)[1] == ["Volltanken bestellt. Bis ins Ziel brauchst du noch einen Stopp."]
+    assert drive([lambda x: x.on_spoken("Tanke bis zum Ziel")])[1] == ["Deinen Verbrauch kenne ich noch nicht. Fahr erst eine ganze Runde."]
+    assert fuel_to_finish(None)[1] == ["Ich weiß nicht, wie lange es noch geht."]
+
+
+@pytest.mark.parametrize(("add", "by_hand", "sent", "spoken"), [
+    (24.6, None, [25], ["25 Liter bestellt. Das reicht bis ins Ziel."]), (20.6, None, [], []), (21.3, None, [22], []),  # ein Liter mehr: ohne Ansage
+    (24.6, 30, [], []), (24.6, 0, [], [])])
+def test_amount_is_checked_again_at_the_pit_entry(add, by_hand, sent, spoken):
+    session, said, source = fuel_to_finish(20.4)
+    said.clear()
+    if by_hand is not None:
+        source.order_fuel(by_hand)  # im Boxenmenü selbst geändert
+    ordered, session.fuel, last = [], need(add), session._last
+    session.order_fuel = lambda litres: ordered.append(litres) or source.order_fuel(litres)
+    info = {"tank": 100.0, "work": 0x10}
+    for road in (False, True, True, False, True):  # nur bei der ersten Einfahrt
+        session._last = dataclasses.replace(last, on_pit_road=road)
+        session.update_pit({**info, "work": source.pit_info()["work"], "fuel_add": source.pit_info()["fuel_add"]})
+    assert ordered == sent and [text for text in said if "bestellt" in text] == spoken
+
+
+def test_a_new_order_replaces_the_one_to_the_finish():
+    session, _, source = fuel_to_finish(20.4)
+    assert session._to_finish == Fuel(21, finish=True)
+    session.last_seen = time.monotonic()
+    session.on_spoken("30 Liter tanken")
+    assert session._to_finish is None and session._reach == "" and source._fuel_order == 30
+
+
 def test_fuel_that_cannot_be_ordered(monkeypatch):
     sent = []
     assert drive([lambda x: x.on_spoken("Tanken")[1]], order_fuel=sent.append)[1][0].startswith("Wie viel tanken?")
@@ -193,6 +258,12 @@ def test_fuel_that_cannot_be_ordered(monkeypatch):
 
 
 def test_fuel_sentences_in_both_languages():
+    for reach in ("ok", "later", "short"):
+        for lang in ("de", "en"):
+            eng, said = engineer(lang)
+            eng.on_fuel_order(True, {"work": 0x10, "fuel_add": 40.0, "tank": 100.0}, reach)
+            eng.on_fuel_order(False, {"work": 0x10, "fuel_add": 40.0, "tank": 100.0}, reach)
+            assert said[0].startswith("40 ") and said[0].count(".") == 2 and eng._t[f"refuel_{reach}"] not in said[1]
     for lang, wanted in (("de", ["40 Liter bestellt.", "Volltanken bestellt.", "Tanken abbestellt."]), ("en", ["40 litres ordered.", "Full tank ordered.", "No fuel ordered."])):
         eng, said = engineer(lang)
         for work, add in ((0x10, 40.0), (0x10, 100.0), (0, 40.0)):
@@ -203,7 +274,7 @@ def test_fuel_sentences_in_both_languages():
 def test_questions_about_fuel_stay_questions():
     eng, _ = engineer()
     session = LiveSession(engineer=eng)
-    for text in ("Muss ich tanken?", "Muss ich noch tanken?", "Reicht der Sprit?"):
+    for text in ("Wie viel muss ich noch tanken?", "Muss ich bis zum Ziel tanken?", "Muss ich tanken?", "Muss ich noch tanken?", "Reicht der Sprit?"):
         assert session.on_spoken(text)[0].intents == ("fuel",)
 
 
