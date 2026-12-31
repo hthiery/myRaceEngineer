@@ -37,13 +37,15 @@ MENU = {"compounds": ["dry", "wet"], "compound": "dry"}
     ("de", "Auf Regenreifen wechseln", WET), ("de", "auf regen reifen wechseln", WET), ("de", "Wechsel auf Trockenreifen", DRY), ("de", "auf trocken reifen wechseln", DRY),
     ("de", "auf trocken reifenwechsel", DRY), ("de", "Hinterreifen wechseln", REAR), ("de", "hinter reifenwechsel", REAR), ("de", "vordere reifenwechsel", FRONT),
     ("de", "reifen von links wechseln", {"lf"}), ("de", "reifen von wechseln", FRONT), ("de", "Die Reifen von Max", UNCLEAR),
-    ("de", "auf reifenwechsel", UNCLEAR), ("de", "Reifen auf der linken Seite wechseln", LEFT), ("en", "Switch to tyres", UNCLEAR),
+    ("de", "reifen links", LEFT), ("de", "reifen rechts", RIGHT), ("de", "reifen vorne", FRONT), ("de", "reifen hinten", REAR), ("de", "linke reifen", LEFT),
+    ("de", "reifen vorne links", {"lf"}), ("de", "reifen von rechts", {"rf"}), ("de", "reifen hinten rechts", {"rr"}), ("de", "reifen links und rechts", ALL),
+    ("de", "auf reden reifenwechsel", WET), ("de", "auf reifenwechsel", UNCLEAR), ("de", "Reifen auf der linken Seite wechseln", LEFT), ("en", "Switch to tyres", UNCLEAR),
     ("de", "Auf Slicks wechseln", DRY), ("de", "Neue Regenreifen", WET),
     ("de", "Regenreifen", UNCLEAR), ("de", "Keine Regenreifen", UNCLEAR), ("de", "Regenreifen vorne", UNCLEAR), ("de", "Brauche ich Regenreifen?", UNCLEAR),
     ("de", "Regenreifen oder Trockenreifen", UNCLEAR), ("de", "Sind Regenreifen erlaubt?", UNCLEAR),
     ("en", "Switch to wet tyres", WET), ("en", "Change to rain tyres", WET), ("en", "Switch to slicks", DRY), ("en", "Change to dry tires", DRY), ("en", "Change left front tyre", {"lf"}),
     ("en", "Are wets allowed?", UNCLEAR), ("en", "Change the tyres", ALL), ("en", "Four new tires please", ALL), ("en", "No tyres", NONE), ("en", "Don't change tyres", NONE), ("en", "Do not change tyres", NONE),
-    ("en", "Only left", LEFT), ("en", "Change the rear tyres", REAR), ("en", "Right front tyre", UNCLEAR), ("en", "Only right front tyre", {"rf"}), ("en", "What tyres are ordered?", ASK),
+    ("en", "Only left", LEFT), ("en", "Change the rear tyres", REAR), ("en", "Right front tyre", {"rf"}), ("en", "left tyres", LEFT), ("en", "The rear tyres", UNCLEAR), ("en", "Only right front tyre", {"rf"}), ("en", "What tyres are ordered?", ASK),
     ("en", "Do I need new tyres?", UNCLEAR), ("en", "My rear tyres are gone", UNCLEAR), ("en", "Refuel", None)])
 def test_what_is_ordered(lang, text, wanted):
     assert parse(text, lang) == (Order(frozenset(wanted)) if isinstance(wanted, (set, frozenset)) else wanted)

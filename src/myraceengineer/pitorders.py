@@ -32,8 +32,8 @@ ASK, UNCLEAR = "ask", "unclear"  # gefragt, was bestellt ist; oder nicht zu vers
 _TYRE = {"de": ("reifen", "reifenwechsel", "vorderreifen", "hinterreifen"), "en": ("tyre", "tyres", "tire", "tires")}
 _COMPOUND = {"de": {"wet": ("regenreifen",), "dry": ("trockenreifen", "slicks")},
              "en": {"wet": ("wets",), "dry": ("dries", "slicks")}}
-# Die Erkennung trennt Zusammengesetztes: "Regen Reifen", "trocken Reifenwechsel"
-_FIRST = {"de": {"regen": "regenreifen", "trocken": "trockenreifen", "trockene": "trockenreifen", "hinter": "hinterreifen", "vorder": "vorderreifen"},
+# Die Erkennung trennt Zusammengesetztes: "Regen Reifen", "trocken Reifenwechsel"; statt "Regen" auch "reden"
+_FIRST = {"de": {"regen": "regenreifen", "reden": "regenreifen", "trocken": "trockenreifen", "trockene": "trockenreifen", "hinter": "hinterreifen", "vorder": "vorderreifen"},
           "en": {"wet": "wets", "rain": "wets", "dry": "dries", "slick": "slicks"}}
 _SIDE: dict[str, dict[str, tuple[str, ...]]] = {"de": {"left": ("links", "linke", "linken"), "right": ("rechts", "rechte", "rechten"),
                 "front": ("vorne", "vorn", "vordere", "vorderen", "vorderachse", "vorderreifen"), "rear": ("hinten", "hintere", "hinteren", "hinterachse", "hinterreifen")},
@@ -45,6 +45,7 @@ _QUESTION = {"de": ("wie", "was", "welche", "warum", "wann", "sind", "ist", "mus
              "en": ("how", "what", "which", "why", "when", "are", "is", "do", "did", "should", "have")}
 _ORDERED = {"de": ("bestellt",), "en": ("ordered",)}
 _ONLY = {"de": "nur", "en": "only"}
+_AND = {"de": ("und",), "en": ("and",)}
 _ONTO = {"de": "auf", "en": "to"}
 _SMALL = {"de": frozenset("die den der das beide beiden und auf an am seite mir uns ich wir will wollen möchte brauche brauchen beim zum nächsten box auch boxenstopp stopp stop "
                           "mach mache gib einen ein danke".split()),
@@ -89,8 +90,9 @@ def parse(text: str, lang: str) -> Order | str | None:
             wheels &= SIDES[named[0]]
         elif named and len(sides) > 2:  # "vorne links und hinten rechts"
             return UNCLEAR
-    # Unbekannte Wörter lässt die Erkennung weg: "Die Reifen (bauen) hinten (ab)" ist keine Bestellung
-    return Order(wheels) if _ONLY[lang] in said or any(w in _DO[lang] for w in said) else UNCLEAR
+    # Unbekannte Wörter lässt die Erkennung weg: "Die Reifen (bauen) hinten (ab)" ist keine Bestellung, nur "Reifen hinten" schon
+    places = {*_TYRE[lang], *_AND[lang], *(w for names in _SIDE[lang].values() for w in names)}
+    return Order(wheels) if sides and places.issuperset(said) or _ONLY[lang] in said or any(w in _DO[lang] for w in said) else UNCLEAR
 
 
 def ordered(work: int | None) -> Wheels | None:
