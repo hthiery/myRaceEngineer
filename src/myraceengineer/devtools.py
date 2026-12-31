@@ -28,6 +28,7 @@ from myraceengineer.live import LiveSession, press
 from myraceengineer.phrasebook import forget, learn
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
+from myraceengineer.tyretest import TyreTest
 from myraceengineer.understanding import INTENTS, Heard, words
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
@@ -35,7 +36,7 @@ from myraceengineer.webserver import WebServer
 HOST = "127.0.0.1"
 STARTED = time.time()
 STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"),
-          "/dev-corners.js": ("dev-corners.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+          "/dev-corners.js": ("dev-corners.js", "text/javascript"), "/dev-tyres.js": ("dev-tyres.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
@@ -87,6 +88,15 @@ class DevTools:
         self._example: LiveSession | None = None  # beantwortet Fragen und Knöpfe, solange nichts läuft
         self._example_lock = threading.Lock()
         self.corner_test = CornerTest(runtime.store, runtime.factory, self._driven_track)
+        self._tyre_test: TyreTest | None = None
+
+    @property
+    def tyre_test(self) -> TyreTest:
+        """Erst auf Abruf: Die Spracheingabe entsteht nach dieser Seite."""
+        if self._tyre_test is None:
+            runtime = self.runtime
+            self._tyre_test = TyreTest(runtime.store, runtime.listener, lambda: runtime.current is not None, lambda: runtime.persons.running, runtime.voice_test)
+        return self._tyre_test
 
     def _driven_track(self) -> str | None:
         current = self.runtime.current
@@ -269,6 +279,21 @@ class DevTools:
             raise DevError(f"Unbekannte Aktion: {action}")
         return {"ok": True}
 
+    def tyres(self, action: object, body: dict) -> dict:
+        """Reifenbestellung per Sprache testen, siehe tyretest.py."""
+        test = self.tyre_test
+        if action == "press":
+            test.press()
+        elif action == "release":
+            test.release()
+        elif action == "text":
+            test.text(body.get("text"))
+        elif action == "reset":
+            test.reset(body.get("wets") is not False)
+        else:
+            raise DevError(f"Unbekannte Aktion: {action}")
+        return {"ok": True}
+
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
             if scenario != FULL_RACE and scenario not in list(SCENARIOS):
@@ -330,6 +355,8 @@ class DevTools:
             return self.persons(body.get("action"), body)
         if path == "/api/corners":
             return self.corners(body.get("action"), body)
+        if path == "/api/tyres":
+            return self.tyres(body.get("action"), body)
         if path == "/api/hear":
             return self.hear(body.get("text"))
         if path == "/api/demo":
@@ -396,6 +423,9 @@ class DevServer:
                     return
                 if path == "/api/persons":
                     self._json(HTTPStatus.OK, tools.runtime.persons.status())
+                    return
+                if path == "/api/tyres":
+                    self._json(HTTPStatus.OK, tools.tyre_test.status())
                     return
                 if path == "/api/corners/status":
                     self._json(HTTPStatus.OK, tools.corner_test.status())
