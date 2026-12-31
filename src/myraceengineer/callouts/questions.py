@@ -75,9 +75,23 @@ class QuestionCallouts(Announcer):
     def answer_refuel(self, info: dict) -> str:
         return self._answer(text) if (text := self._refuel(info)) else self.reply("ans_no_data")
 
-    def order_sent(self, tyres: bool = True, fuel: bool = False) -> str:
+    def _extra(self, kind: str, info: dict) -> str:
+        on = pitorders.ordered_extra(info, kind)
+        return "" if on is None else self._t[f"{kind}_{'on' if on else 'off'}"]
+
+    def answer_service(self, info: dict) -> str:
+        """Alles, was im Boxenmenü steht; Scheibe und Schnellreparatur nur, wenn sie bestellt sind."""
+        extras = [self._extra(kind, info) for kind in pitorders.EXTRAS if pitorders.ordered_extra(info, kind)]
+        text = " ".join(filter(None, [self._tyres(info), self._refuel(info), *extras]))
+        return self._answer(text) if text else self.reply("ans_no_data")
+
+    def order_sent(self, tyres: bool = True, fuel: bool = False, extras: bool = False) -> str:
         """Nur zum Lesen: gesprochen wird erst, was das Boxenmenü zeigt."""
-        return " ".join(self._t[key] for key, sent in (("order_sent", tyres), ("refuel_sent", fuel)) if sent)
+        return " ".join(self._t[key] for key, sent in (("order_sent", tyres), ("refuel_sent", fuel), ("extra_sent", extras)) if sent)
+
+    def on_extra_order(self, done: bool, kind: str, info: dict) -> None:
+        """Wie on_tyre_order, für Scheibe ("tearoff") und Schnellreparatur ("fast_repair")."""
+        self._say(" ".join(filter(None, ["" if done else self._t["order_failed"], self._extra(kind, info)])), PRIO_PIT, "info", answer=True)
 
     def on_fuel_order(self, done: bool, info: dict, reach: str = "") -> None:
         """Wie on_tyre_order, nur fürs Tanken. reach: Reicht es bis zum Ziel? "ok", "later" oder "short", siehe pitorders.to_finish()."""

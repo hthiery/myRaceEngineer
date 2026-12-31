@@ -19,7 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
-- Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus; beides ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
+- Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus), dazu Schnellreparatur und Scheibe (alles ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
 - Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
@@ -81,7 +81,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar); mit dem Windows-Installer eingerichtet, lädt, prüft und installiert die App eine neue Version auf Klick und startet neu
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
 - „Über“ in den Einstellungen: Urheber und Lizenztexte der App und aller fremden Teile
-- Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Kurvennamen jeder Strecke anhören, Reifen- und Tankbefehle per Sprache testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
+- Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Kurvennamen jeder Strecke anhören, Boxenbefehle per Sprache testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
 - Demo ohne iRacing, mit Vor- und Zurückspulen: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
@@ -268,11 +268,11 @@ src/myraceengineer/
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
-    pitorders.py            Reifen und Sprit bestellen: was gemeint ist und ob das Boxenmenü es übernommen hat
+    pitorders.py            Boxenstopp bestellen: was gemeint ist und ob das Boxenmenü es übernommen hat
     understanding.py        Frei formulierte Fragen und Befehle verstehen
     listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
     cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
-    tyretest.py             Reifen- und Tankbefehle per Sprache testen (Entwickler-Seite)
+    tyretest.py             Boxenbefehle per Sprache testen (Entwickler-Seite)
     persontest.py           Personentest der Spracheingabe: Aufgaben, Protokoll, Auswertung
     phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
     buttons.py              Lenkradknöpfe und Tasten für Abfragen, Reifen, Funkstille und Sprechtaste

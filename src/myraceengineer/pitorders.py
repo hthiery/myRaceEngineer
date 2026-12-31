@@ -1,4 +1,4 @@
-"""Reifen und Sprit für den nächsten Boxenstopp bestellen: was gemeint ist und ob iRacing es übernommen hat.
+"""Reifen, Sprit, Schnellreparatur und Scheibe für den nächsten Boxenstopp bestellen: was gemeint ist und ob iRacing es übernommen hat.
 
 Bestellt wird immer der ganze Satz: "nur links" heißt links wechseln und rechts nicht. Ist nicht eindeutig, welche Reifen gemeint
 sind, oder steckt noch anderes im Satz ("Die Reifen hinten bauen ab"), wird nichts bestellt. Beim Tanken zählt die Menge, die dazukommt.
@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from myraceengineer.understanding import content
-from myraceengineer.watchers.pitstop import TYRES
+from myraceengineer.watchers.pitstop import EXTRAS, FUEL, TYRES
 
 Wheels = frozenset[str]
 ALL: Wheels = frozenset(TYRES)
@@ -34,14 +34,22 @@ class Fuel:
     finish: bool = False  # so viel, wie bis zum Ziel fehlt; die Menge folgt aus dem Verbrauch, siehe to_finish()
 
 
-Orders = tuple[Order | Fuel, ...]
-FUEL_BIT = 0x10  # irsdk_FuelFill in PitSvFlags
+@dataclass(frozen=True, slots=True)
+class Extra:
+    """Häkchen für die Scheibe ("tearoff") oder die Schnellreparatur ("fast_repair"). Gewöhnliche Schäden repariert die Crew immer."""
+
+    kind: str
+    on: bool = True
+
+
+Orders = tuple[Order | Fuel | Extra, ...]
 MAX_LITRES = 200  # mehr fasst kein Tank: ein Hörfehler
 
 WAIT_S = 2.0  # s: so lange darf das Boxenmenü für die Änderung brauchen
 
 ASK, UNCLEAR = "ask", "unclear"  # gefragt, was bestellt ist; oder nicht zu verstehen
 ASK_FUEL, UNCLEAR_FUEL = "ask_fuel", "unclear_fuel"  # dasselbe beim Tanken
+ASK_ALL, UNCLEAR_ALL = "ask_all", "unclear_all"  # gefragt nach allem; oder mehreres, Scheibe oder Reparatur nicht zu verstehen
 
 _TYRE = {"de": ("reifen", "reifenwechsel", "vorderreifen", "hinterreifen"), "en": ("tyre", "tyres", "tire", "tires")}
 _COMPOUND = {"de": {"wet": ("regenreifen",), "dry": ("trockenreifen", "slicks")},
@@ -53,6 +61,7 @@ _SIDE: dict[str, dict[str, tuple[str, ...]]] = {"de": {"left": ("links", "linke"
                 "front": ("vorne", "vorn", "vordere", "vorderen", "vorderachse", "vorderreifen"), "rear": ("hinten", "hintere", "hinteren", "hinterachse", "hinterreifen")},
          "en": {"left": ("left", "lefts"), "right": ("right", "rights"), "front": ("front", "fronts"), "rear": ("rear", "rears")}}
 _NOT = {"de": ("kein", "keine", "keinen", "nicht", "ohne", "abbestellen", "abwählen"), "en": ("no", "not", "don't", "without", "cancel")}
+_BEFORE = {"de": ("kein", "keine", "keinen", "ohne"), "en": ("no", "without", "don't")}  # gehört zu dem, was danach kommt
 _DO = {"de": ("wechseln", "wechsel", "wechsle", "reifenwechsel", "bestellen", "neue", "neuen", "frische", "alle", "vier", "bitte"),
        "en": ("change", "switch", "order", "new", "fresh", "all", "four", "please")}
 _QUESTION = {"de": ("wie", "was", "welche", "warum", "wann", "sind", "ist", "muss", "soll", "sollen", "brauche", "brauchen", "hast", "habe", "haben"),
@@ -86,6 +95,12 @@ _GOAL = {"de": frozenset(("ziel", "ende", "schluss", "rennende")), "en": frozens
 _GOAL_SMALL = {"de": frozenset("bis bist im ins in zum für fürs so viel genug rennen rennens des".split()), "en": frozenset(("until", "till", "for", "race"))}
 _WANT = {"de": frozenset(("ich", "will", "möchte", "bitte", "noch")), "en": frozenset(("i", "want", "of"))}  # "Ich will vierzig Liter"
 _HUNDRED = {"de": "hundert", "en": "hundred"}
+
+_EXTRA = {"de": {"tearoff": frozenset(("scheibe", "frontscheibe", "windschutzscheibe")), "fast_repair": frozenset(("reparatur", "schnellreparatur", "reparieren", "repariere"))},
+          "en": {"tearoff": frozenset(("windscreen", "windshield")), "fast_repair": frozenset(("repair", "repairs"))}}
+_EXTRA_SMALL = {"de": {"tearoff": frozenset("die der neue neuen sauber putzen putze reinigen reinige wischen wechseln wechsel machen mach mache bitte ich will wir wollen möchte auch beim nächsten stopp".split()),
+                       "fast_repair": frozenset("die eine das den auto schaden schäden schnell schnelle bitte ich will wir wollen möchte machen mach mache auch beim nächsten stopp".split())},
+                "en": {"tearoff": frozenset("the a new clean change i want also at next stop".split()), "fast_repair": frozenset("the a car damage fast quick i want also at next stop".split())}}
 
 
 def _numbers(lang: str) -> dict[str, int]:
@@ -168,23 +183,56 @@ def parse_fuel(text: str, lang: str) -> Fuel | str | None:
     return Fuel(litres) if litres is not None and 0 < litres <= MAX_LITRES else UNCLEAR_FUEL
 
 
+def _parse_extra(text: str, lang: str, kind: str) -> Extra | str | None:
+    """Scheibe oder Schnellreparatur an oder ab, ASK_ALL, UNCLEAR_ALL oder None, wenn es nicht darum geht."""
+    said = set(_said(text, lang))
+    if said.isdisjoint(_EXTRA[lang][kind]):
+        return None
+    if not said.isdisjoint(_ORDERED[lang]):
+        return ASK_ALL
+    if not said <= _EXTRA[lang][kind] | _EXTRA_SMALL[lang][kind] | set(_NOT[lang]):
+        return UNCLEAR_ALL
+    return Extra(kind, on=said.isdisjoint(_NOT[lang]))
+
+
+def _single(text: str, lang: str) -> list[Order | Fuel | Extra | str]:
+    """Was der ganze Text für jedes Thema bedeutet, das darin vorkommt."""
+    found = (parse(text, lang), parse_fuel(text, lang), *(_parse_extra(text, lang, kind) for kind in EXTRAS))
+    return [f for f in found if f is not None]
+
+
+def _part(said: list[str], lang: str) -> Order | Fuel | Extra | None:
+    """Ein Teil eines Satzes mit mehreren Themen; None, wenn er für sich nicht genau eine Bestellung ist."""
+    if said[-1] in _BEFORE[lang]:
+        return None
+    if len(said) == 1 and said[0] in _TYRE[lang]:  # "Reifen und Scheibe wechseln"
+        return Order(ALL)
+    found = _single(" ".join(said), lang)
+    return found[0] if len(found) == 1 and not isinstance(found[0], str) else None
+
+
+def _topic(order: Order | Fuel | Extra) -> int:
+    return 0 if isinstance(order, Order) else 1 if isinstance(order, Fuel) else 2 + list(EXTRAS).index(order.kind)
+
+
 def parse_all(text: str, lang: str) -> Orders | str | None:
-    """Alles, was bestellt werden soll: Reifen, Sprit oder beides ("Volltanken und Reifen wechseln"); sonst wie parse() und parse_fuel()."""
-    tyres, fuel = parse(text, lang), parse_fuel(text, lang)
-    if isinstance(tyres, Order) and fuel is None:
-        return (tyres,)
-    if isinstance(fuel, Fuel) and tyres is None:
-        return (fuel,)
-    if tyres is None or fuel is None:
-        return tyres if isinstance(tyres, str) else fuel if isinstance(fuel, str) else None
-    said, found = _said(text, lang), set()
-    for at in range(1, len(said)):  # beides in einem Satz: Jeder Teil muss für sich eindeutig sein
-        first, second = said[:at], said[at + 1:] if said[at] in _AND[lang] else said[at:]
-        for one, other in ((first, second), (second, first)):
-            wheels, amount = parse(" ".join(one), lang), parse_fuel(" ".join(other), lang)
-            if isinstance(wheels, Order) and isinstance(amount, Fuel):
-                found.add((wheels, amount))
-    return found.pop() if len(found) == 1 else UNCLEAR
+    """Alles, was bestellt werden soll, nach Themen geordnet ("Volltanken, Reifen wechseln und Scheibe putzen"); sonst eine der Konstanten oben oder None."""
+    said, found = _said(text, lang), _single(text, lang)
+    if not found:
+        return ASK_ALL if any(w in _ORDERED[lang] for w in said) and said[0] in _QUESTION[lang] else None
+    if len(found) == 1:
+        return found[0] if isinstance(found[0], str) else (found[0],)
+    if any(w in _ORDERED[lang] for w in said):
+        return ASK_ALL
+    # Mehreres in einem Satz: Jeder Teil muss für sich eindeutig sein, und es darf nur eine Aufteilung geben
+    ways: list[set[Orders]] = [set() for _ in said] + [{()}]  # ab diesem Wort bis zum Ende
+    for at in reversed(range(len(said))):
+        if said[at] in _AND[lang] and at:
+            ways[at] |= ways[at + 1]
+        for end in range(at + 1, len(said) + 1):
+            if ways[end] and (order := _part(said[at:end], lang)) is not None:
+                ways[at] |= {tuple(sorted((order, *rest), key=_topic)) for rest in ways[end] if _topic(order) not in map(_topic, rest)}
+    return ways[0].pop() if len(ways[0]) == 1 else UNCLEAR_ALL
 
 
 def parse(text: str, lang: str) -> Order | str | None:
@@ -279,7 +327,7 @@ def to_finish(fuel: dict | None, tank: float | None, rest: float) -> tuple[Fuel,
 def ordered_fuel(info: dict) -> float | None:
     """Liter laut Boxenmenü; 0 = kein Häkchen beim Tanken, None = unbekannt."""
     work, add = info.get("work"), info.get("fuel_add")
-    return None if work is None else 0.0 if not work & FUEL_BIT else add
+    return None if work is None else 0.0 if not work & FUEL else add
 
 
 class FuelCheck:
@@ -302,3 +350,26 @@ class FuelCheck:
             return None
         self._wanted = None
         return done
+
+
+def ordered_extra(info: dict, kind: str) -> bool | None:
+    """Steht das Häkchen? None = unbekannt. Bei der Schnellreparatur steht es auch, wenn es keine gibt; dann zählt es nicht."""
+    work = info.get("work")
+    return None if work is None else bool(work & EXTRAS[kind]) and (kind != "fast_repair" or info.get("fast_repairs") != 0)
+
+
+class ExtraCheck:
+    """Wie OrderCheck, nur für Scheibe und Schnellreparatur."""
+
+    def __init__(self) -> None:
+        self._wanted: dict[str, tuple[bool, float]] = {}
+
+    def expect(self, order: Extra, now: float) -> None:
+        self._wanted[order.kind] = order.on, now + WAIT_S
+
+    def update(self, now: float, info: dict) -> list[tuple[bool, str]]:
+        """(geklappt, "tearoff" oder "fast_repair"), einmal je Bestellung."""
+        ready = [(ordered_extra(info, kind) == on, kind) for kind, (on, until) in self._wanted.items() if ordered_extra(info, kind) == on or now >= until]
+        for _, kind in ready:
+            del self._wanted[kind]
+        return ready

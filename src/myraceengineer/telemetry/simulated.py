@@ -15,7 +15,7 @@ from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.damage import WARNINGS
 from myraceengineer.watchers.flags import FLAGS
 from myraceengineer.watchers.gaps import CarState
-from myraceengineer.watchers.pitstop import TYRES
+from myraceengineer.watchers.pitstop import EXTRAS, TYRES
 
 # Geschwindigkeitsprofil einer fiktiven Strecke: (Rundenanteil, Zielgeschwindigkeit km/h)
 _PROFILE: list[tuple[float, float]] = [
@@ -296,6 +296,8 @@ class SimulatedSource:
         self._state: tuple[float, int, float] = self._first  # Zeit, Runde, Position des Spielers
         self._fuel_now, self._speed = fuel, 0.0
         self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._extras: set[str] = set()  # bestellt, siehe order_extra()
+        self._fast_repairs = 1
         self._fuel_order: int | None = None  # l, siehe order_fuel(); None = so viel, wie bis zum Ziel fehlt
         self._tyres: frozenset[str] | None = None  # bestellt, siehe order_tyres(); None = beim Tanken alle vier
         self._compound = "dry"  # Mischung für den nächsten Stopp
@@ -372,6 +374,8 @@ class SimulatedSource:
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
             if self._fuel_order is not None:
                 add, self._fuel_order = min(self._fuel_order, PIT_TANK - fuel), None
+            if "fast_repair" in self._extras and self._repair and self._fast_repairs:
+                self._repair, self._fast_repairs = 0.0, self._fast_repairs - 1
             self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
             self._pit_add, self._pit_pump_at, self._pit_at = add, t + PIT_PUMP_S, t
             self._repair_until, self._repair = t + self._repair, 0.0
@@ -383,6 +387,7 @@ class SimulatedSource:
             if self._damage in ("repair", "repair_opt"):
                 self._damage = None  # in der Box repariert
             self._pit = "out"
+            self._extras.clear()
             who = self._exits.popleft() if self._exits else "rival" if self._rejoin_car else "clear"
             self._rejoin_car = False
             if who != "clear" and len(self._opponents) < 25:
@@ -415,7 +420,7 @@ class SimulatedSource:
         return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
                 "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
-                "work": self._pit_work(), "compounds": ["dry", "wet"], "compound": self._compound, "wet_allowed": True, "fuel_add": self._pit_add if self._fuel_order is None else float(self._fuel_order),
+                "work": self._pit_work() | sum(EXTRAS[k] for k in self._extras), "compounds": ["dry", "wet"], "compound": self._compound, "wet_allowed": True, "fast_repairs": self._fast_repairs, "fuel_add": self._pit_add if self._fuel_order is None else float(self._fuel_order),
                 "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 
@@ -437,6 +442,11 @@ class SimulatedSource:
     def order_fuel(self, litres: int) -> bool:
         """Wie IRacingSource.order_fuel."""
         self._fuel_order = litres
+        return True
+
+    def order_extra(self, kind: str, on: bool) -> bool:
+        """Wie IRacingSource.order_extra."""
+        self._extras = self._extras | {kind} if on else self._extras - {kind}
         return True
 
     def track_info(self) -> dict:

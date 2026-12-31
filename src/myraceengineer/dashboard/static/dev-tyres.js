@@ -1,9 +1,10 @@
-// Reifen und Sprit per Sprache bestellen, zum Testen, siehe tyretest.py. Bestellt wird nur in einem nachgebauten Boxenmenü.
+// Den Boxenstopp per Sprache bestellen, zum Testen, siehe tyretest.py. Bestellt wird nur in einem nachgebauten Boxenmenü.
 import { INTENTS } from "/dev.js";
 
 const $ = (id) => document.getElementById(id);
 const WHEELS = { lf: "vorne links", rf: "vorne rechts", lr: "hinten links", rr: "hinten rechts" };
 const PAIRS = { "lf,rf": "nur vorne", "lr,rr": "nur hinten", "lf,lr": "nur links", "rf,rr": "nur rechts" };
+const EXTRA = { tearoff: "Scheibe", fast_repair: "Schnellreparatur" };
 const KIND = { wet: "Regenreifen", dry: "Trockenreifen" };
 const STATE = { off: "Die Spracheingabe ist aus. Einschalten: Einstellungen → Eingaben. Tippen geht trotzdem.", no_package: "Die Spracherkennung fehlt. Tippen geht trotzdem.",
   no_model: "Das Sprachmodell fehlt. Laden: Einstellungen → Eingaben. Tippen geht trotzdem.", starting: "Die Spracheingabe startet …", ready: "", listening: "Ich höre zu …", thinking: "Einen Moment …" };
@@ -13,8 +14,8 @@ let last = null, examples = "", rows = [], chosen = -1, held = false, timer = 0,
 const visible = () => !$("dev-panel-tyres").hidden;
 const say = (text, error = false) => { $("tyres-state").textContent = text; $("tyres-state").className = error ? "error-text" : "muted small"; };
 const fuelName = ({ litres, full, finish }) => (finish ? "bis zum Ziel tanken" : full ? "voll tanken" : litres ? `${litres} Liter tanken` : "nicht tanken");
-const named = (x) => (x.kind === "ask" ? "sagt, was bestellt ist" : x.kind === "ask_fuel" ? "sagt, wie viel getankt wird" : x.kind !== "order" ? "bestellt nichts"
-  : [x.tyres && tyreName(x), x.litres !== null && fuelName(x)].filter(Boolean).join(" + "));
+const named = (x) => (x.kind === "ask" ? "sagt, was bestellt ist" : x.kind === "ask_fuel" ? "sagt, wie viel getankt wird" : x.kind === "ask_all" ? "sagt alles, was bestellt ist" : x.kind !== "order" ? "bestellt nichts"
+  : [x.tyres && tyreName(x), x.litres !== null && fuelName(x), ...Object.entries(x.extras).map(([k, on]) => (on ? EXTRA[k] : `keine ${EXTRA[k]}`))].filter(Boolean).join(" + "));
 const tyreName = ({ wheels, compound }) => (!wheels.length ? "keine Reifen" : wheels.length === 4 ? `alle vier${compound ? `, ${KIND[compound]}` : ""}` : PAIRS[wheels.join()] ?? `nur ${wheels.map((w) => WHEELS[w]).join(" + ")}`);
 const same = (a, b) => named(a) === named(b);
 
@@ -99,6 +100,11 @@ async function load() {
       const { litres, full } = data.menu;
       $("tyres-fuel").className = litres ? "is-on" : "";
       $("tyres-fuel").lastElementChild.textContent = !litres ? "nicht tanken" : full ? "✓ voll" : `✓ ${litres} Liter`;
+      for (const k of Object.keys(EXTRA)) {
+        const on = data.menu.extras.includes(k);
+        $(`tyres-${k}`).className = on ? "is-on" : "";
+        $(`tyres-${k}`).lastElementChild.textContent = on ? "✓" : "nein";
+      }
       $("tyres-compound").textContent = KIND[data.menu.compound];
       $("tyres-wets").checked = data.wets;
       $("tyres-talk").classList.toggle("is-active", data.state === "listening");
