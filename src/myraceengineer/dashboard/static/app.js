@@ -4694,10 +4694,11 @@ sfField("reset").addEventListener("click", () => {
 });
 
 // ---------- Streckenkarte -----------------------------------------------------------
-// Linien in Metern, Norden oben. Vergrößert wird über die viewBox; Strichbreiten bleiben gleich.
+// Linien in Metern, die ganze Strecke mit Norden oben, eine einzelne Kurve so gedreht, dass du von unten hineinfährst.
+// Vergrößert wird über die viewBox; Strichbreiten bleiben gleich.
 
 const MAP_POLL_MS = 10_000;
-const map = { data: null, view: null, svg: null, corner: null, timer: null, session: null };
+const map = { data: null, view: null, angle: 0, svg: null, corner: null, timer: null, session: null };
 const mapField = (name) => document.getElementById(`map-${name}`);
 const mapShown = () => !document.getElementById("view-map").hidden;
 
@@ -4714,14 +4715,14 @@ async function loadMap() {
     const data = await getJSON(`/api/map${known}`);
     if (!data.same) {
       map.data = data;
-      if (map.session !== data.session) Object.assign(map, { session: data.session, view: null, corner: null });
+      if (map.session !== data.session) Object.assign(map, { session: data.session, view: null, corner: null, angle: 0 });
       if (mapShown()) renderMap();
     }
   } catch (err) {
     if (!map.data) { mapField("empty").hidden = false; mapField("empty").textContent = String(err.message || err); }
   }
   clearTimeout(map.timer);
-  if (mapShown() && !document.hidden) map.timer = setTimeout(loadMap, MAP_POLL_MS);
+  if (mapShown() && !document.hidden) map.timer = setTimeout(loadMap, map.data?.surface_loading ? 1500 : MAP_POLL_MS);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && mapShown()) loadMap(); });
 
@@ -4753,6 +4754,7 @@ function renderMap() {
   mapField("notes").replaceChildren(...[
     d.reference_error,
     d.lap.line ? null : t("map.noLine"),
+    d.surface_loading && !d.surface ? t("map.roadLoading") : null,
     ref ? (ref.line ? null : t("map.noRefLine")) : t("map.noRef"),
   ].filter(Boolean).map((text) => el("p", { class: "notice", text })));
   mapField("corners").replaceChildren(...(d.corners.length ? [el("table", {}, [
@@ -4767,30 +4769,53 @@ function renderMap() {
   drawMap();
 }
 
+/** Linie in Bildschirmrichtung (y nach unten), gedreht um map.angle. */
+function mapTurned(line) {
+  const [c, s] = [Math.cos(map.angle), Math.sin(map.angle)];
+  return line && { ...line, x: line.x.map((x, i) => x * c + line.y[i] * s), y: line.x.map((x, i) => x * s - line.y[i] * c) };
+}
+const mapLines = () => [[map.data.reference?.line, "ref"], [map.data.lap.line, "own"]].filter(([line]) => line).map(([line, kind]) => [mapTurned(line), kind]);
+
+/** Punkt der Linie an diesem Rundenanteil und die Fahrtrichtung dort (Bogenmaß). */
+function mapSpot(line, pct) {
+  const n = line.pct.findIndex((p) => p >= pct), i = n < 0 ? line.x.length - 1 : n;
+  const a = Math.max(0, i - 3), b = Math.min(line.x.length - 1, i + 3);
+  return { x: line.x[i], y: line.y[i], heading: Math.atan2(line.y[b] - line.y[a], line.x[b] - line.x[a]) };
+}
+
 function drawMap() {
   const d = map.data;
-  const lines = [[d.reference?.line, "ref"], [d.lap.line, "own"]].filter(([line]) => line);
+  const lines = mapLines();
   map.svg = null;
   mapField("plot").replaceChildren();
   if (!lines.length) return;
   const svg = map.svg = svgEl("svg", { role: "img", "aria-label": t("map.title") });
+  const road = d.surface && ["left", "right"].map((side) => {
+    const edge = mapTurned(d.surface[side]);
+    return [...edge.x.map((x, i) => `${x} ${edge.y[i]}`), `${edge.x[0]} ${edge.y[0]}`];
+  });
+  if (road) {
+    svg.append(svgEl("path", { d: `M${road[0].join("L")}L${road[1].toReversed().join("L")}Z`, class: "map-road" }),
+      ...road.map((edge) => svgEl("path", { d: `M${edge.join("L")}`, class: "map-edge" })));
+  }
   for (const [line, kind] of lines) {
     let path = "", brake = "";
     line.x.forEach((x, i) => {
-      const at = `${x} ${-line.y[i]}`;
+      const at = `${x} ${line.y[i]}`;
       path += `${i ? "L" : "M"}${at}`;
       if (line.brake[i]) brake += `${i && line.brake[i - 1] ? "L" : "M"}${at}`;
     });
     svg.append(svgEl("path", { d: brake || "M0 0", class: `map-brake is-${kind}` }), svgEl("path", { d: path, class: `map-line is-${kind}` }));
   }
   const [line] = lines[0];
-  const [ax, ay, bx, by] = [line.x[0], -line.y[0], line.x[3], -line.y[3]];
-  const k = 9 / (Math.hypot(bx - ax, by - ay) || 1);
-  svg.append(svgEl("path", { d: `M${ax - (by - ay) * k} ${ay + (bx - ax) * k}L${ax + (by - ay) * k} ${ay - (bx - ax) * k}`, class: "map-start" }));
+  const start = mapSpot(line, 0), [nx, ny] = [-Math.sin(start.heading) * 9, Math.cos(start.heading) * 9];
+  svg.append(svgEl("path", { d: road ? `M${road[0][0]}L${road[1][0]}` : `M${start.x - nx} ${start.y - ny}L${start.x + nx} ${start.y + ny}`, class: "map-start" }));
+  // Pfeil in Fahrtrichtung neben der Strecke: am Start, bei einer vergrößerten Kurve an ihrem Anfang
+  const arrow = map.corner == null ? mapSpot(line, 0.01) : mapSpot(line, Math.max(0, d.corners[map.corner].from - 0.004));
+  svg.append(svgEl("path", { d: "M-9 -22H9M3 -28L9 -22L3 -16", class: "map-arrow", "data-x": arrow.x, "data-y": arrow.y, "data-turn": arrow.heading * 180 / Math.PI }));
   // Kurvennummern außen neben der Linie: vom Mittelpunkt der Kurve weg
   d.corners.forEach((c, i) => {
-    const at = (pct) => { const n = line.pct.findIndex((p) => p >= pct); const m = n < 0 ? line.x.length - 1 : n; return [line.x[m], -line.y[m]]; };
-    const [x, y] = at(c.apex), [x0, y0] = at(c.from), [x1, y1] = at(c.to);
+    const { x, y } = mapSpot(line, c.apex), { x: x0, y: y0 } = mapSpot(line, c.from), { x: x1, y: y1 } = mapSpot(line, c.to);
     const dx = x - (x0 + x1) / 2, dy = y - (y0 + y1) / 2, len = Math.hypot(dx, dy) || 1;
     const label = svgEl("text", { class: "map-number", "data-x": x, "data-y": y, "data-dx": dx / len, "data-dy": dy / len });
     label.textContent = c.number;
@@ -4809,7 +4834,7 @@ function mapBounds(lines, from, to) {
   for (const line of lines) line.pct.forEach((p, i) => {
     if (p < from || p > to) return;
     x0 = Math.min(x0, line.x[i]); x1 = Math.max(x1, line.x[i]);
-    y0 = Math.min(y0, -line.y[i]); y1 = Math.max(y1, -line.y[i]);
+    y0 = Math.min(y0, line.y[i]); y1 = Math.max(y1, line.y[i]);
   });
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: (x1 - x0) * 1.15 + 10, h: (y1 - y0) * 1.15 + 10 };
 }
@@ -4826,11 +4851,15 @@ function placeMap() {
   if (!box.width || !box.height) return;
   const [w, h] = [box.width * m, box.height * m], [left, top] = [map.view.x - w / 2, map.view.y - h / 2];
   map.svg.setAttribute("viewBox", `${left} ${top} ${w} ${h}`);
+  const room = (map.data.surface?.width ?? 0) * 0.8;  // neben der Fahrbahn
   map.svg.querySelectorAll(".map-number").forEach((n) => {
-    n.setAttribute("x", Number(n.dataset.x) + Number(n.dataset.dx) * 20 * m);
-    n.setAttribute("y", Number(n.dataset.y) + Number(n.dataset.dy) * 20 * m);
+    n.setAttribute("x", Number(n.dataset.x) + Number(n.dataset.dx) * (20 * m + room));
+    n.setAttribute("y", Number(n.dataset.y) + Number(n.dataset.dy) * (20 * m + room));
     n.setAttribute("font-size", 15 * m);
   });
+  const arrow = map.svg.querySelector(".map-arrow"), away = map.data.surface ? map.data.surface.width / 2 : 0;
+  const turn = Number(arrow.dataset.turn), side = turn * Math.PI / 180;
+  arrow.setAttribute("transform", `translate(${Number(arrow.dataset.x) + Math.sin(side) * away} ${Number(arrow.dataset.y) - Math.cos(side) * away}) rotate(${turn}) scale(${m})`);
   const metres = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].findLast((v) => v / m <= 140) ?? 1;
   const [x, y] = [left + 12 * m, top + h - 12 * m];
   map.svg.querySelector(".map-scale").setAttribute("d", `M${x} ${y - 6 * m}V${y}H${x + metres}V${y - 6 * m}`);
@@ -4840,9 +4869,14 @@ function placeMap() {
 }
 
 function showMapCorner(i) {
-  const c = map.data.corners[i], lines = [map.data.reference?.line, map.data.lap.line].filter(Boolean);
+  const c = map.data.corners[i];
   map.corner = i;
-  if (lines.length) map.view = mapBounds(lines, c.from - 0.008, c.to + 0.008);
+  map.angle = 0;
+  const [line] = mapLines()[0] ?? [];
+  if (line) {
+    map.angle = -Math.PI / 2 - mapSpot(line, Math.max(0, c.from - 0.004)).heading;
+    map.view = mapBounds(mapLines().map(([l]) => l), c.from - 0.008, c.to + 0.008);
+  }
   renderMap();
 }
 function zoomMap(factor, at = null) {
@@ -4858,7 +4892,7 @@ function zoomMap(factor, at = null) {
 }
 mapField("in").addEventListener("click", () => zoomMap(1 / 1.6));
 mapField("out").addEventListener("click", () => zoomMap(1.6));
-mapField("all").addEventListener("click", () => { map.view = map.corner = null; if (map.data) renderMap(); });
+mapField("all").addEventListener("click", () => { map.view = map.corner = null; map.angle = 0; if (map.data) renderMap(); });
 mapField("plot").addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(1.0015 ** e.deltaY, { x: e.clientX, y: e.clientY }); }, { passive: false });
 mapField("plot").addEventListener("pointerdown", (e) => {
   if (!map.svg || e.target.matches(".map-number")) return;

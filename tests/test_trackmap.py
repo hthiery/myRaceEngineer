@@ -13,10 +13,12 @@ from myraceengineer.analysis import SessionStore
 from myraceengineer.garage61 import parse_lap_csv
 from myraceengineer.imports import ImportStore
 from myraceengineer.garage61 import Garage61Service
-from myraceengineer.trackmap import METRES_PER_DEGREE, TelemetryFiles, TrackMap, left_of, project
+from myraceengineer.trackmap import METRES_PER_DEGREE, SURFACE_LAPS, TelemetryFiles, TrackMap, left_of, project
+from myraceengineer.tracksurface import Surface, estimate
 
 LAT, LON = 47.0, 14.0
 RADIUS = 600.0
+LAP = 5000  # Messpunkte je Runde im Kreis
 
 
 def position(pct, outwards=0.0):
@@ -25,17 +27,18 @@ def position(pct, outwards=0.0):
     return LAT + r * math.sin(a) / METRES_PER_DEGREE, LON + r * math.cos(a) / (METRES_PER_DEGREE * math.cos(math.radians(LAT)))
 
 
-def write_ibt(file, samples, outwards=0.0, closed=True, speed=1.0):
+def write_ibt(file, samples, outwards=0.0, closed=True, speed=1.0, place=3):
     """Schreibt Messpunkte so, wie iRacing sie ablegt. closed=False: Die Anzahl fehlt noch, wie während der Fahrt."""
-    names = [("SessionTime", 5, "d"), ("Lap", 2, "i"), ("LapDistPct", 4, "f"), ("Lat", 5, "d"), ("Lon", 5, "d"), ("Speed", 4, "f")]
+    names = [("SessionTime", 5, "d"), ("Lap", 2, "i"), ("LapDistPct", 4, "f"), ("Lat", 5, "d"), ("Lon", 5, "d"), ("Speed", 4, "f"),
+             ("PlayerTrackSurface", 2, "i"), ("OnPitRoad", 1, "?")]
     heads, offset = b"", 0
     for name, kind, fmt in names:
         heads += struct.pack("<iii4x32s64s32s", kind, offset, 1, name.encode(), b"", b"")
-        offset += struct.calcsize(fmt)
+        offset += struct.calcsize("<" + fmt)
     start = 144 + len(heads)
     head = struct.pack("<10i8x", 2, 1, 60, 0, 0, start, len(names), 144, 1, offset) + struct.pack("<ii", 0, start)
     head = head.ljust(112, b"\0") + struct.pack("<qddii", 0, 0.0, 0.0, 0, len(samples) if closed else 0)
-    rows = b"".join(struct.pack("<difddf", s.session_time, s.lap, s.lap_dist_pct, *position(s.lap_dist_pct, outwards), s.speed * speed) for s in samples)
+    rows = b"".join(struct.pack("<difddfi?", s.session_time, s.lap, s.lap_dist_pct, *position(s.lap_dist_pct, outwards), s.speed * speed, place, s.on_pit_road) for s in samples)
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_bytes(head.ljust(144, b"\0") + heads + rows)
 
@@ -91,6 +94,9 @@ def test_last_lap_and_reference(drawn):
     assert len(report["lap"]["line"]["x"]) == len(report["lap"]["line"]["brake"]) > 500 and any(report["lap"]["line"]["brake"])
     assert report["corners"] and all(c["outside"] == pytest.approx([2.0, 2.0, 2.0], abs=0.2) for c in report["corners"])
     json.dumps(report)
+    drawn.map.wait_surface()
+    report = drawn.map.report(drawn.garage61, drawn.settings)
+    assert report["surface"] is None and not report["surface_loading"]  # zu wenige Runden für die Fahrbahn
     assert drawn.map.report(drawn.garage61, drawn.settings, known=report["key"]) == {"same": True}
 
 
@@ -147,6 +153,76 @@ def test_reference_of_the_running_session_counts(drawn):
     report = drawn.map.report(drawn.garage61, drawn.settings, live)
     assert report["reference"]["driver"] == "Alex" and report["reference"]["line"] is None
     assert report["lap"]["line"] and report["corners"][0]["outside"] is None
+
+
+def laps_on_circle(*outwards, pit=False, first=0):
+    """Je Wert eine Runde, so viele Meter weiter außen."""
+    return [SimpleNamespace(session_time=0.0, lap=first + n, lap_dist_pct=i / LAP, speed=40.0, on_pit_road=pit and 700 < i < 800, outwards=out)
+            for n, out in enumerate(outwards) for i in range(LAP)]
+
+
+def radius(fix):
+    _, x, y = project([fix], (0.0, LAT, LON))[0]
+    return math.hypot(x, y)
+
+
+def test_road_reaches_as_far_as_the_laps():
+    spread = [-5.0, -4.9, 5.0, 4.9, 0.0, 0.0, 0.1, -0.1]
+    tracks = [(s.lap, s.lap_dist_pct, *position(s.lap_dist_pct, s.outwards)) for s in laps_on_circle(*spread)]
+    road = estimate(tracks, 2 * math.pi * RADIUS)
+    assert road.laps == 8 and road.width == pytest.approx(12.0, abs=0.2)  # 10 m Spur und ein halbes Auto auf jeder Seite
+    assert all(radius(fix) == pytest.approx(RADIUS - 6, abs=0.5) for fix in road.left)  # Linkskurve: innen ist links
+    assert all(radius(fix) == pytest.approx(RADIUS + 6, abs=0.5) for fix in road.right)
+    assert estimate(tracks[:LAP * 3], 2 * math.pi * RADIUS) is None  # drei Runden sind zu wenig
+    assert estimate([], 4000.0) is None
+
+
+def write_circle(file, *outwards, **options):
+    file.parent.mkdir(parents=True, exist_ok=True)
+    parts = []
+    for n, out in enumerate(outwards):
+        write_ibt(file, laps_on_circle(0.0, first=n, pit=options.get("pit", False)), outwards=out, place=options.get("place", 3))
+        parts.append(file.read_bytes())
+    head = struct.unpack_from("<i", parts[0], 52)[0]
+    file.write_bytes(parts[0] + b"".join(p[head:] for p in parts[1:]) + parts[0][head:][:3000])  # und der Anfang der nächsten Runde
+
+
+def test_road_comes_from_the_drives_on_this_track(tmp_path):
+    files, length = TelemetryFiles(tmp_path), 2 * math.pi * RADIUS
+    write_circle(tmp_path / "auto_spielberg gp 2026-12-01 10-00-00.ibt", -4, 4, -4, 4, 0, 0)
+    write_circle(tmp_path / "auto_spielberg gp 2026-12-02 10-00-00.ibt", -30, 30, 30, pit=True)  # durch die Box
+    write_circle(tmp_path / "auto_spielberg gp 2026-12-03 10-00-00.ibt", -30, 30, 30, place=0)  # neben der Strecke
+    write_circle(tmp_path / "auto_spielberg national 2026-12-04 10-00-00.ibt", -30, 30, 30)
+    (tmp_path / "auto_spielberg gp 2026-12-05 10-00-00.ibt").write_bytes(b"kaputt")
+    road = files.surface("spielberg gp", length)
+    assert road.laps == 6 and road.width == pytest.approx(10.0, abs=0.2)
+    assert files.surface("monza full", length) is None and TelemetryFiles(tmp_path / "fehlt").surface("spielberg gp", length) is None
+
+
+def test_road_is_estimated_in_the_background_and_kept(drawn, tmp_path, monkeypatch):
+    asked = []
+    edge = [(i / 100, *position(i / 100)) for i in range(100)]
+    road = Surface(edge, edge, 12.0, SURFACE_LAPS)
+    monkeypatch.setattr(TelemetryFiles, "surface", lambda self, name, length: asked.append(name) or road)
+    file = drawn.base / drawn.sid / "session.json"
+    file.write_text(json.dumps({**drawn.meta, "track_name": "spielberg gp"}), encoding="utf-8")
+
+    def new_map():
+        return TrackMap(SessionStore(drawn.base), TelemetryFiles(drawn.telemetry), tmp_path / "fahrbahnen")
+    first = new_map()
+    before = first.report(drawn.garage61, drawn.settings)
+    first.wait_surface()
+    after = first.report(drawn.garage61, drawn.settings, known=before["key"])
+    assert before["surface_loading"] and not after["surface_loading"]
+    assert after["surface"]["width"] == 12.0 and len(after["surface"]["left"]["x"]) == 100
+    again = new_map().report(drawn.garage61, drawn.settings)
+    assert again["surface"] == after["surface"] and not again["surface_loading"] and asked == ["spielberg gp"]
+    saved = next((tmp_path / "fahrbahnen").iterdir())
+    saved.write_text("{}", encoding="utf-8")  # unlesbar oder von einer älteren Fassung: neu schätzen
+    broken = new_map()
+    broken.report(drawn.garage61, drawn.settings)
+    broken.wait_surface()
+    assert asked == ["spielberg gp"] * 2
 
 
 def test_nothing_recorded(tmp_path):

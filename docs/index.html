@@ -395,19 +395,21 @@ pip install -e ".[dev]"</code></pre>
       <div lang="de">
         <p>Zeigt deine <b>letzte Runde</b> (orange) und die <b>Referenz</b> (blau) übereinander auf der Strecke. Wo die Linie breit ist, wird gebremst. Nach jeder Runde kommt die neue von selbst, auch eine mit Incident; Runden durch die Box zählen nicht.</p>
         <ul>
-          <li>Die Tabelle nennt je Kurve den Zeitunterschied, den Bremspunkt und wie viele Meter du beim <b>Einlenken</b>, am <b>Scheitel</b> und am <b>Ausgang</b> weiter außen oder innen warst als die Referenz. Ein Klick auf eine Kurve vergrößert sie; mit dem Mausrad und durch Ziehen geht es auch von Hand.</li>
+          <li>Die Tabelle nennt je Kurve den Zeitunterschied, den Bremspunkt und wie viele Meter du beim <b>Einlenken</b>, am <b>Scheitel</b> und am <b>Ausgang</b> weiter außen oder innen warst als die Referenz. Ein Klick auf eine Kurve vergrößert sie und dreht sie so, dass du von unten hineinfährst; der Pfeil zeigt die Fahrtrichtung. Mit dem Mausrad und durch Ziehen vergrößerst und verschiebst du von Hand.</li>
           <li>Referenz ist die eingestellte Live-Referenz (Einstellungen → Integrationen → Garage61), sonst deine Bestzeit. Es ist die Linie eines Fahrers, keine berechnete Ideallinie.</li>
           <li><b>Deine Linie</b> kommt aus den Telemetrie-Dateien von iRacing (<code>Dokumente\iRacing\telemetry</code>), denn live gibt iRacing die Position nicht heraus. Dafür muss dort die Telemetrie-Aufzeichnung laufen (<kbd>Alt</kbd>+<kbd>L</kbd>). Die Dateien werden nur gelesen. Lässt sich eine während der Fahrt noch nicht lesen, erscheint deine Linie, sobald es geht, spätestens nach dem Aussteigen; Zeiten und Bremspunkte stehen schon vorher da.</li>
-          <li>Mitgeschriebene Runden anderer Fahrer enthalten keine Position. Wo der Streckenrand liegt, ist nicht bekannt.</li>
+          <li>Die <b>Fahrbahn</b> schätzt die App aus deinen bisherigen Fahrten auf dieser Strecke: iRacing sagt nicht, wo der Rand liegt, aber zu jedem Messpunkt, ob das Auto auf der Strecke war. Das dauert beim ersten Mal einige Sekunden und braucht mindestens fünf ganze Runden. Der Rand kann ein, zwei Meter danebenliegen; Randsteine und Auslaufzonen fehlen.</li>
+          <li>Mitgeschriebene Runden anderer Fahrer enthalten keine Position.</li>
         </ul>
       </div>
       <div lang="en">
         <p>Shows your <b>last lap</b> (orange) and the <b>reference</b> (blue) on top of each other on the track. Where the line is wide, the driver is braking. After each lap the new one appears by itself, including laps with an incident; laps through the pits do not count.</p>
         <ul>
-          <li>For each corner the table gives the time difference, the brake point and how many metres further outside or inside than the reference you were at <b>turn-in</b>, <b>apex</b> and <b>exit</b>. Click a corner to zoom in; the mouse wheel and dragging work too.</li>
+          <li>For each corner the table gives the time difference, the brake point and how many metres further outside or inside than the reference you were at <b>turn-in</b>, <b>apex</b> and <b>exit</b>. Click a corner to zoom in and turn it so that you enter from the bottom; the arrow shows the driving direction. The mouse wheel and dragging work too.</li>
           <li>The reference is the live reference you have set (Settings → Integrations → Garage61), otherwise your best lap. It is the line of a driver, not a calculated ideal line.</li>
           <li><b>Your line</b> comes from the telemetry files of iRacing (<code>Documents\iRacing\telemetry</code>), because iRacing does not provide the position live. Telemetry recording has to be on there (<kbd>Alt</kbd>+<kbd>L</kbd>). The files are only read. If one cannot be read yet while you are driving, your line appears as soon as it can, at the latest after you leave the car; times and brake points are there before that.</li>
-          <li>Recorded laps of other drivers contain no position. Where the edge of the track is, is not known.</li>
+          <li>The <b>road</b> is estimated from your previous drives on this track: iRacing does not say where the edge is, but for every sample whether the car was on the track. The first time this takes a few seconds, and it needs at least five complete laps. The edge can be off by a metre or two; kerbs and run-off areas are missing.</li>
+          <li>Recorded laps of other drivers contain no position.</li>
         </ul>
       </div>
 
@@ -1275,6 +1277,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   setupfiles.py     SetupFiles, describe
   cornernames.py    Kurvennamen / corner names
   tracks.py         offizielle Kurvennummern / official turn numbers
+  tracksurface.py   Fahrbahn aus den eigenen Fahrten schätzen / estimate the road from your own drives
   trackmap.py       Streckenkarte: Linien aus Garage61 und .ibt / track map: lines from Garage61 and .ibt
   watchers/         Beobachter / watchers: gaps, pit, flags, spotter, fuel, damage, …
   events.py         Ereignisse / events

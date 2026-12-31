@@ -2,18 +2,20 @@
 
 Woher die Linien kommen: Runden aus Garage61 enthalten die GPS-Position. Live liefert iRacing sie nicht, schreibt sie aber
 in seine Telemetrie-Dateien (Documents/iRacing/telemetry/*.ibt). Dort wird die aufgezeichnete Runde an ihrer Startzeit gefunden
-und am Tempo geprüft. Die Dateien werden nur gelesen. Den Streckenrand kennt niemand davon, gezeichnet werden nur gefahrene Linien.
+und am Tempo geprüft. Die Dateien werden nur gelesen. Die Fahrbahn schätzt tracksurface.py aus denselben Dateien.
 """
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import struct
 import threading
+import time
 from bisect import bisect_left
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -21,10 +23,12 @@ from typing import Any, BinaryIO
 
 from myraceengineer import cornernames
 from myraceengineer.analysis import LapTrace, SessionStore, compare_corners, corner_exit, detect_corners
+from myraceengineer.files import write_json
 from myraceengineer.garage61 import Garage61Error
 from myraceengineer.laps import Lap
 from myraceengineer.recorder import lap_entry, read_session
 from myraceengineer.setupsync import documents
+from myraceengineer.tracksurface import Surface, estimate
 
 Fix = tuple[float, float, float]  # Rundenanteil, Breite und Länge in Grad
 Point = tuple[float, float, float]  # Rundenanteil, Meter nach Osten und nach Norden
@@ -37,6 +41,8 @@ SEARCH = 0.01  # Rundenanteil, in dem die nächste Stelle der anderen Linie gesu
 
 _STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)\.ibt$")
 _TYPES = {0: "c", 1: "?", 2: "i", 3: "I", 4: "f", 5: "d"}
+_ON_TRACK = 3  # irsdk_TrkLoc
+SURFACE_FILES, SURFACE_LAPS = 15, 80  # so viele Fahrten höchstens und so viele Runden reichen für die Fahrbahn
 _BEFORE, _AFTER = timedelta(hours=12), timedelta(hours=24)  # so weit kann eine Datei vor oder nach dem Start der Aufzeichnung beginnen
 _MAX_SPEED_DIFF = 3.0  # km/h im Mittel, sonst ist es eine andere Runde
 
@@ -68,6 +74,29 @@ class _Telemetry:
         wanted = [self._vars[n] for n in names]
         return [tuple(struct.unpack_from(fmt, data, at + offset)[0] for fmt, offset in wanted)
                 for at in range(0, len(data) - self._size + 1, self._size)]
+
+    def whole_laps(self) -> list[list[Fix]]:
+        """Ganze Runden ohne Boxengasse, zehnmal pro Sekunde und nur, wo das Auto auf der Strecke war.
+
+        Runden mit Ausritt gehören dazu: Sie zeigen am besten, wo die Strecke aufhört.
+        """
+        laps: list[list[Fix]] = []
+        lap: list[Fix] = []
+        good, last = False, 1.0
+        for i in range(0, self.count, max(1, self.rate // 10)):
+            if i % 6000 == 0:
+                time.sleep(0.001)  # beim Fahren gehen die Live-Daten vor
+            (pct, lat, lon, place, pit, speed), = self.rows(i, i + 1, "LapDistPct", "Lat", "Lon", "PlayerTrackSurface", "OnPitRoad", "Speed")
+            if pct < last - 0.5:
+                if good and lap and lap[-1][0] > 0.98 and lap[0][0] < 0.02:
+                    laps.append(lap)
+                lap, good = [], True
+            last = pct
+            if pit:
+                good = False
+            if good and place == _ON_TRACK and speed > 8 and (lat or lon):
+                lap.append((pct, lat, lon))
+        return laps
 
 
 def _lap_in(file: BinaryIO, start: float, lap_time: float, speed_at: Callable[[float], float]) -> list[Fix] | None:
@@ -121,6 +150,25 @@ class TelemetryFiles:
                 return line
         return None
 
+    def surface(self, track_name: str, length_m: float) -> Surface | None:
+        """Fahrbahn aus den neuesten Fahrten auf dieser Strecke; dauert einige Sekunden."""
+        folder = self._folder or documents() / "iRacing" / "telemetry"
+        end = re.compile(rf"_{re.escape(track_name)} {_STAMP.pattern}", re.IGNORECASE)
+        try:
+            files = sorted(((m[1], f) for f in folder.iterdir() if (m := end.search(f.name))), reverse=True)
+        except OSError:
+            return None
+        laps: list[list[Fix]] = []
+        for _, file in files[:SURFACE_FILES]:
+            try:
+                with file.open("rb") as fh:
+                    laps += _Telemetry(fh).whole_laps()
+            except (OSError, ValueError, KeyError, struct.error):
+                continue
+            if len(laps) >= SURFACE_LAPS:
+                break
+        return estimate(((n, *fix) for n, lap in enumerate(laps) for fix in lap), length_m)
+
 
 def project(line: Sequence[Fix], origin: Fix) -> list[Point]:
     """Auf wenige Kilometer ist die Erde flach genug."""
@@ -168,6 +216,19 @@ def _drawn(line: Sequence[Point], trace: LapTrace) -> dict:
             "brake": [int(trace.channel_at("brake", p) >= BRAKING) for p, _, _ in shown]}
 
 
+SURFACE_VERSION = 1  # höher, wenn sich die Schätzung ändert: Gespeicherte gelten dann nicht mehr
+
+
+def _load_surface(file: Path) -> Surface | None:
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+        if data.pop("version") != SURFACE_VERSION:
+            return None
+        return Surface(**{**data, "left": [tuple(p) for p in data["left"]], "right": [tuple(p) for p in data["right"]]})
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 @dataclass(frozen=True)
 class Reference:
     lap: Lap
@@ -181,12 +242,15 @@ def _has_file(folder: Path, meta: dict, entry: dict) -> bool:
 
 
 class TrackMap:
-    def __init__(self, store: SessionStore, files: TelemetryFiles | None = None) -> None:
+    def __init__(self, store: SessionStore, files: TelemetryFiles | None = None, cache_dir: Path | None = None) -> None:
         self._store = store
         self._files = files or TelemetryFiles()
         self._lock = threading.Lock()
         self._lines: dict[tuple, list[Fix]] = {}  # gefundene Linien eigener Runden
         self._reference: tuple[tuple, Reference | None, str | None] | None = None
+        self._cache_dir = cache_dir
+        self._surfaces: dict[str, Surface | None] = {}  # je Strecke; None = zu wenige Runden
+        self._estimating: threading.Thread | None = None
 
     def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "") -> dict:
         """Karte der letzten Runde; live: laufende LiveSession. known: "key" der letzten Antwort, dann kommt nur {"same": True}."""
@@ -204,10 +268,42 @@ class TrackMap:
             ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running)
             if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
                 ref = self._own_best(sid, meta, entry)
-            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(line), ref and ref.lap.lap_time))
+            surface, waiting = self._surface(meta)
+            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(line), ref and ref.lap.lap_time, surface is not None, waiting))
             if known == key:
                 return {"same": True}
-            return {"state": "ok", "key": key, "reference_error": error, **self._compare(sid, meta, entry, lap, line, ref)}
+            return {"state": "ok", "key": key, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, line, ref, surface)}
+
+    def _surface(self, meta: dict) -> tuple[Surface | None, bool]:
+        """Fahrbahn, soweit schon bekannt, und ob sie gerade noch geschätzt wird."""
+        name, length = meta.get("track_name"), meta.get("track_length_m")
+        if not name or not length:
+            return None, False
+        if name in self._surfaces:
+            return self._surfaces[name], False
+        saved = self._cache_dir / f"fahrbahn-{re.sub(r'[^a-z0-9]+', '_', name.lower())}.json" if self._cache_dir else None
+        old = _load_surface(saved) if saved else None
+        if old is not None and old.laps >= SURFACE_LAPS:
+            self._surfaces[name] = old
+            return old, False
+        if self._estimating is None or not self._estimating.is_alive():
+            def work() -> None:
+                found = None
+                try:
+                    found = self._files.surface(name, length)
+                    if found is not None and saved is not None:
+                        saved.parent.mkdir(parents=True, exist_ok=True)
+                        write_json(saved, {"version": SURFACE_VERSION, **asdict(found)})
+                except Exception as exc:  # die Karte geht auch ohne
+                    print(f"Fahrbahn nicht geschätzt: {exc}")
+                self._surfaces[name] = found or old
+            self._estimating = threading.Thread(target=work, name="track-surface", daemon=True)
+            self._estimating.start()
+        return old, True
+
+    def wait_surface(self, timeout: float = 60.0) -> None:
+        if self._estimating is not None:
+            self._estimating.join(timeout)
 
     def _last_lap(self, running: str | None) -> tuple[str, dict, dict] | None:
         """Letzte ganze Runde ohne Box: der laufenden Aufzeichnung, sonst der neuesten, in der es eine gibt."""
@@ -254,17 +350,21 @@ class TrackMap:
         lap = replace(self._store.load_lap(sid, number), lap_time=lap_time, complete=True)
         return Reference(replace(lap, line=self._line(sid, lap, started)), {"source": source, "session": sid, "number": number}, started)
 
-    def _compare(self, sid: str, meta: dict, entry: dict, lap: Lap, line: list[Fix] | None, ref: Reference | None) -> dict:
+    def _compare(self, sid: str, meta: dict, entry: dict, lap: Lap, line: list[Fix] | None, ref: Reference | None, surface: Surface | None) -> dict:
         own = LapTrace.from_lap(lap, allow_incidents=True)
         result: dict[str, Any] = {
             "session": sid, "track": meta.get("track"), "car": meta.get("car"), "started": meta.get("started"),
             "lap": {"number": entry["number"], "lap_time": entry["lap_time"], "valid": bool(entry.get("valid")), "incidents": entry.get("incidents") or 0, "line": None},
-            "reference": None, "corners": []}
+            "reference": None, "corners": [], "surface": None}
         ref_line = ref.lap.line if ref else None
         origin = ref_line[0] if ref_line else line[0] if line else None
         drawn = project(line, origin) if line and origin else None
         if drawn:
             result["lap"]["line"] = _drawn(drawn, own)
+        if surface is not None and origin:
+            sides = {side: project(edge, origin) for side, edge in (("left", surface.left), ("right", surface.right))}
+            result["surface"] = {"width": round(surface.width, 1), "laps": surface.laps, "pct": [round(p, 5) for p, _, _ in sides["left"]],
+                                 **{side: {"x": [round(x, 2) for _, x, _ in e], "y": [round(y, 2) for _, _, y in e]} for side, e in sides.items()}}
         if ref is None:
             return result
         trace = LapTrace.from_lap(ref.lap)

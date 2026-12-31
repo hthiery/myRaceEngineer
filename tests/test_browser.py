@@ -528,7 +528,12 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     from test_trackmap import session_samples, write_ibt
 
     from myraceengineer import trackmap
+    from myraceengineer.tracksurface import Surface
 
+    from test_trackmap import position
+
+    edges = [[(i / 400, *position(i / 400, out)) for i in range(400)] for out in (-6.0, 6.0)]
+    monkeypatch.setattr(trackmap.TelemetryFiles, "surface", lambda self, name, length: Surface(*edges, 12.0, 80))
     base, sid, _ = recorded_session
     write_ibt(base / "iRacing" / "telemetry" / "auto_ring 2026-12-21 20-59-00.ibt", session_samples(base, sid))
     monkeypatch.setattr(trackmap, "documents", lambda: base)
@@ -536,10 +541,13 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     (base / sid).rename(base / "sessions" / sid)
     page, errors = opened({"display": {"lang": lang}}, "#map")
     page.wait_for_selector("#map-plot svg", timeout=10_000)
-    assert page.locator("#map-plot .map-line").count() == 2 and page.locator("#map-notes .notice").count() == 0
+    assert page.locator("#map-plot .map-line").count() == 2
+    page.wait_for_selector("#map-plot .map-road", state="attached", timeout=10_000)  # kommt nach, sobald sie geschätzt ist
+    assert page.locator("#map-plot .map-edge").count() == 2 and page.locator("#map-notes .notice").count() == 0
     whole = page.get_attribute("#map-plot svg", "viewBox")
     page.click("#map-corners tbody tr:nth-child(2) button")
     assert float(page.get_attribute("#map-plot svg", "viewBox").split()[2]) < float(whole.split()[2]) / 2
+    assert abs(float(page.get_attribute("#map-plot .map-arrow", "data-turn")) + 90) < 1  # hinein geht es nach oben
     page.click("#map-all")
     assert page.get_attribute("#map-plot svg", "viewBox") == whole
     page.mouse.move(400, 400)

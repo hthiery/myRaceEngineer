@@ -1356,6 +1356,12 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 .map-plot:active { cursor: grabbing; }
 .map-plot svg { display: block; width: 100%; height: 100%; user-select: none; }
 .map-plot path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+#view-map { --road: #d3d7dc; --road-edge: #59616b; }
+:root[data-theme="dark"] #view-map { --road: #3a4047; --road-edge: #aab2bb; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view-map { --road: #3a4047; --road-edge: #aab2bb; } }
+.map-plot .map-road { fill: var(--road); }
+.map-edge { stroke: var(--road-edge); stroke-width: 1.5; }
+.map-arrow { stroke: var(--text-primary); stroke-width: 2; }
 .map-line { stroke-width: 2.5; }
 .map-brake { stroke-width: 9; opacity: 0.35; }
 .map-plot .is-ref { stroke: var(--series-1); }

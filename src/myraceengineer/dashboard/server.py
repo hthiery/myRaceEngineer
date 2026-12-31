@@ -93,7 +93,8 @@ class DashboardServer:
         self.setup_files = SetupFiles()
         self.advisor = SetupAdvisor(self.store)
         self.advisor_lock = threading.Lock()
-        self.track_map = TrackMap(self.store)
+        cache = garage61.cache_dir if garage61 is not None else None
+        self.track_map = TrackMap(self.store, cache_dir=cache.parent / "fahrbahnen" if cache is not None else None)
         self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61
