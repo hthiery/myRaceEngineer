@@ -25,7 +25,7 @@ from myraceengineer.analysis import (
     detect_corners,
 )
 from myraceengineer.callouts.base import EVEN_THRESHOLD, PRIO_CORNER, PRIO_LAP, PRIO_SECTOR, Announcer
-from myraceengineer.cornernames import NamedCorner, next_corner
+from myraceengineer.cornernames import NamedCorner, corner_at, next_corner
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.phrases import TEXT, speak_amount
 from myraceengineer.telemetry.models import TelemetrySample
@@ -138,7 +138,7 @@ class CoachingCallouts(Announcer):
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
         self._prev_pct: float | None = None
         self.named_corners: tuple[NamedCorner, ...] = ()
-        self.naming = False  # Kurvennamen ansagen
+        self.naming = False  # Kurvennamen ansagen, Einstellung engineer.corner_names
         self._named: NamedCorner | None = None  # zuletzt angesagt
         self._corner_cache: tuple[ReferenceLap, LapTrace, list[Corner]] | None = None
 
@@ -225,6 +225,28 @@ class CoachingCallouts(Announcer):
         self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
         self._corner_callout(lap, ref, own_best)
 
+    # --- Wie eine Kurve heißt ----------------------------------------------------
+
+    def corner_label(self, c: Corner) -> str:
+        """Name oder offizielle Nummer wie bei den Kurvennamen; ohne sie die selbst gezählte Nummer.
+
+        Hat ein benannter Abschnitt mehrere Kurven (Hatzenbach), sagt "Teil 2", welche gemeint ist."""
+        t = self._t
+        named = corner_at(self.named_corners, c.apex_pct)
+        if named is None and self.named_corners:
+            return t["corner_after_line"]  # eine Nummer gehörte hier nach der offiziellen Zählung schon zu einer anderen Kurve
+        if named is None or not (named.name or named.number):
+            return t["corner_number"].format(n=c.number)
+        text = named.name or t["corner_number"].format(n=named.number)
+        found = self._corner_cache[2] if self._corner_cache is not None else []
+        part = 1 + sum(named.start_pct <= x.apex_pct < c.apex_pct for x in found if x.number != c.number)
+        return text if part == 1 else t["corner_part"].format(corner=text, part=part)
+
+    def _about(self, key: str, c: Corner, **values: str) -> str:
+        """Satz über eine Kurve; am Satzanfang groß."""
+        text = self._t[key].format(corner=self.corner_label(c), **values)
+        return text[0].upper() + text[1:]
+
     # --- Tipps vor oder nach der Kurve --------------------------------------------
 
     def _corner_callout(self, lap: Lap, reference: ReferenceLap, own_best: ReferenceLap | None = None) -> None:
@@ -234,7 +256,7 @@ class CoachingCallouts(Announcer):
         t = self._t
         if self.corner_timing == "after":
             for r, parts in tips:
-                text = t["corner"].format(n=r.corner.number, amount=speak_amount(r.time_loss, self.lang))
+                text = self._about("corner", r.corner, amount=speak_amount(r.time_loss, self.lang))
                 if parts:
                     detail = t["join"].join(parts)
                     text += " " + detail[0].upper() + detail[1:] + "."
@@ -245,7 +267,7 @@ class CoachingCallouts(Announcer):
             start = r.ref_brake_pct
             if start is None:
                 start = r.corner.span[0] if r.corner.span is not None else r.corner.start_pct
-            text = t["tip"].format(n=r.corner.number, tips=t["join"].join(parts))
+            text = self._about("tip", r.corner, tips=t["join"].join(parts))
             trigger = _tip_trigger(self._reference_corners(reference)[0], start, text, self._chars_per_s)
             pending.append([trigger, text, r.corner.number, False, r.corner])
         # Tipps gelten für die nächste Runde; ohne neuen Zeitverlust bleibt es still
@@ -348,8 +370,9 @@ class CoachingCallouts(Announcer):
 
     def toggle_corner_names(self) -> str:
         """Auf Knopfdruck, in jedem Modus und ohne Vergleichsrunde: vor jeder Kurve ihren Namen ansagen, an oder aus."""
-        self.naming, self._named = not self.naming and bool(self.named_corners), None
-        text = self._t["names_on" if self.naming else "names_off" if self.named_corners else "names_unknown"]
+        if self.named_corners:
+            self.naming, self._named = not self.naming, None
+        text = self._t["names_unknown" if not self.named_corners else "names_on" if self.naming else "names_off"]
         self._say(text, PRIO_LAP, "info", answer=True)
         return text
 
@@ -361,6 +384,9 @@ class CoachingCallouts(Announcer):
         if (corner.start_pct - s.lap_dist_pct) % 1.0 * self.track_length_m > s.speed * NAME_LEAD_S:
             return
         self._named = corner
+        due = [c for n, c in [*self._given.items(), *self._given_next.items()] if self._already_told(n)]
+        if any(corner_at(self.named_corners, c.apex_pct) == corner for c in due):
+            return  # der Tipp zu dieser Kurve hat sie gerade schon genannt
         if text := corner.name or (self._t["name_number"].format(n=corner.number) if corner.number else ""):
             self._say(text, PRIO_SECTOR, "corner_name", ttl=NAME_TTL_S)
 
@@ -385,10 +411,10 @@ class CoachingCallouts(Announcer):
             self._judged -= {corner.number} if pct <= corner.apex_pct else set()
         parts = self._tip_parts(r) if r.time_loss >= EVEN_THRESHOLD else []
         if parts:
-            return t["tip"].format(n=corner.number, tips=t["join"].join(parts))
+            return self._about("tip", corner, tips=t["join"].join(parts))
         if r.time_loss >= self.min_corner_loss:
-            return t["corner"].format(n=corner.number, amount=speak_amount(r.time_loss, self.lang))
-        return t["ask_ok"].format(n=corner.number)
+            return self._about("corner", corner, amount=speak_amount(r.time_loss, self.lang))
+        return self._about("ask_ok", corner)
 
     # --- Ergebnis zu einer Kurve mit Tipp -----------------------------------------
 
@@ -409,7 +435,7 @@ class CoachingCallouts(Announcer):
                 # mit Incident (Abkürzen, Ausrutscher) sagt die Zeit nichts, ein falscher Bremspunkt schon
                 brake = self._judge_brake(c, None)
                 if brake and brake != self._t["brake_good"]:
-                    self._results.append(self._t["result_brake_only"].format(n=n, brake=": " + brake))
+                    self._results.append(self._about("result_brake_only", c, brake=": " + brake))
                 continue
             brake = self._judge_brake(c, (check, end - start))
             verdict = self._brake_verdicts.pop(n, None)
@@ -423,8 +449,8 @@ class CoachingCallouts(Announcer):
                 brake = brake + self._t["join"] + text if brake else text
             gain = (before.time_at(check) - before.time_at(c.start_pct)) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"
-            self._results.append(self._t[f"result_{word}"].format(
-                n=n, amount=speak_amount(gain, self.lang), brake=self._t["join"] + brake if brake else ""))
+            self._results.append(self._about(
+                f"result_{word}", c, amount=speak_amount(gain, self.lang), brake=self._t["join"] + brake if brake else ""))
         waiting = self._given_next or any(n not in self._judged for n in self._given)
         if self._results and not waiting:  # sonst steht gerade die nächste angesagte Kurve an
             text = " ".join(self._results)
@@ -529,7 +555,7 @@ class CoachingCallouts(Announcer):
             key, speed = verdict
             texts = [self._t[key].format(v=speed)] if braked else []
             if gear:
-                text = self._t["gear_wrong"].format(n=c.number, gear=self._t[f"gear_{gear}"])
+                text = self._about("gear_wrong", c, gear=self._t[f"gear_{gear}"])
                 both = [f"{texts[0]} {text}"] if texts and key != "braked_ok" else []
                 texts = [*both, text, *texts]
             # Nie in das nächste Signal oder einen Tipp hinein: dann das Kürzere oder gar nichts

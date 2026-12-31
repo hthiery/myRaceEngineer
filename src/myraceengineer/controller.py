@@ -221,7 +221,10 @@ class LiveController:
 
     def on_button(self, action: str) -> str:
         """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind" oder "quiet"."""
-        return press(self.session, action)
+        text = press(self.session, action)
+        if action == "corner_name" and self.engineer.naming != self.store.get()["engineer"]["corner_names"]:
+            self.store.update({"engineer": {"corner_names": self.engineer.naming}})  # gilt auch in der nächsten Session
+        return text
 
     def on_spoken(self, text: str) -> tuple[Heard, str]:
         """Gesprochene Frage oder Befehl, schon als Text."""
@@ -462,7 +465,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], engineer_name=v["engineer_name"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            gear_feedback=e["gear_feedback"],
+            gear_feedback=e["gear_feedback"], corner_names=e["corner_names"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 

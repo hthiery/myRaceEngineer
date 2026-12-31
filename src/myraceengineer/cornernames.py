@@ -39,3 +39,8 @@ def corners(track_name: str | None) -> tuple[NamedCorner, ...]:
 def next_corner(track: tuple[NamedCorner, ...], pct: float) -> NamedCorner | None:
     """Die Kurve, die als Nächstes anfängt, auch über die Linie; in einer Kurve also schon die danach."""
     return min(track, key=lambda c: (c.start_pct - pct) % 1.0, default=None)
+
+
+def corner_at(track: tuple[NamedCorner, ...], pct: float) -> NamedCorner | None:
+    """Die Kurve, die an dieser Stelle zuletzt angefangen hat; None vor der ersten der Runde."""
+    return max((c for c in track if c.start_pct <= pct), key=lambda c: c.start_pct, default=None)

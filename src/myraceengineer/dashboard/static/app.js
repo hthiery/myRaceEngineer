@@ -2073,6 +2073,8 @@ function fillSettings() {
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
   field("engineer.gear_feedback").checked = !!st.engineer.gear_feedback;
   field("engineer.gear_feedback").disabled = !("gear_feedback" in st.engineer);  // älterer Server
+  field("engineer.corner_names").checked = !!st.engineer.corner_names;
+  field("engineer.corner_names").disabled = !("corner_names" in st.engineer);
   document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
   document.getElementById("set-ask-hint").textContent = buttonHint();
@@ -2871,6 +2873,8 @@ function collectSettings() {
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
       ...("gear_feedback" in settingsUI.data.settings.engineer ? { gear_feedback: field("engineer.gear_feedback").checked } : {}),
+      // nur wenn hier geändert: der Knopf am Lenkrad kann es inzwischen umgeschaltet haben
+      ...(field("engineer.corner_names").checked !== !!settingsUI.data.settings.engineer.corner_names ? { corner_names: field("engineer.corner_names").checked } : {}),
     },
     ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.entries(settingsUI.data.settings.alerts).map(([key, old]) => [key,
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)

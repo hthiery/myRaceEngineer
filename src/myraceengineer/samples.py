@@ -95,8 +95,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
     "sector": lambda e: e._say(e._t["sector_faster"].format(n=2, amount=speak_amount(0.3, e.lang)), 1, "sectors"),
     "lap": lambda e: e._say(e._t["lap"].format(n=5, time=speak_lap_time(88.3, e.lang)) + " "
                             + e._t["new_best"].format(amount=speak_amount(0.2, e.lang)), 1, "laps"),
-    "corner": lambda e: e._say(e._t["tip"].format(n=3, tips=e._t["tip_brake_later"].format(m=10)), 1, "corners"),
-    "gear": lambda e: e._say(e._t["gear_wrong"].format(n=3, gear=e._t["gear_3"]), 1, "corners"),
+    "corner": lambda e: e._say(e._t["tip"].format(corner=e._t["corner_number"].format(n=3).capitalize(), tips=e._t["tip_brake_later"].format(m=10)), 1, "corners"),
+    "gear": lambda e: e._say(e._t["gear_wrong"].format(corner=e._t["corner_number"].format(n=3).capitalize(), gear=e._t["gear_3"]), 1, "corners"),
     "leader": _traffic("behind", "leader"), "lapping": _traffic("behind", "lapping"),
     "faster_class": _traffic("behind", "faster_class"), "lapped": _traffic("ahead", "lapped"),
     "slower_class": _traffic("ahead", "slower_class"),
