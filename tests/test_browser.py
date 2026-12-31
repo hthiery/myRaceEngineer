@@ -49,7 +49,7 @@ def opened(chrome, tmp_path):
             (rt.listener._folder / "vosk-model-small-de-0.15").mkdir(parents=True)
             rt.listener.sync()
         url = rt.open_dashboard("127.0.0.1", 0).url
-        page, errors = chrome.new_page(viewport=SCREEN), []
+        page, errors = chrome.new_page(viewport=SCREEN, service_workers="block"), []  # er holte Antworten an page.route vorbei
         pages.append(page)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)

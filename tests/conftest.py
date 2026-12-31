@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+from socketserver import BaseServer
 
 import pytest
 
@@ -33,6 +34,12 @@ def own_folders(tmp_path_factory, monkeypatch):
         monkeypatch.delenv(f"XDG_{name}_HOME", raising=False)
     monkeypatch.setattr(folders, "_source_dir", lambda: None)  # sonst gilt data/ im Projektordner
     monkeypatch.chdir(base / "work")
+
+
+@pytest.fixture(autouse=True)
+def quick_server_stop(monkeypatch):
+    """Webserver enden sofort: Sonst wartet jeder Test beim Aufräumen bis zu 0,5 s auf die nächste Abfrage."""
+    monkeypatch.setattr(BaseServer.serve_forever, "__defaults__", (0.02,))
 
 
 @pytest.fixture(autouse=True)
