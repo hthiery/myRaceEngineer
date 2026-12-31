@@ -178,6 +178,11 @@ def lap_entry(meta: dict, file: str) -> dict | None:
     return next((l for l in reversed(meta.get("laps", [])) if l.get("file") == file), None)
 
 
+def is_overwritten(meta: dict, lap: dict) -> bool:
+    """Ob die Datei dieses Eintrags inzwischen eine andere Runde enthält; dann sind von ihm nur Zeit und Status bekannt."""
+    return lap.get("file") is not None and lap_entry(meta, lap["file"]) is not lap
+
+
 def load_lap(file: Path) -> Lap:
     """Liest eine gespeicherte Runde wieder ein (Rundenzeit/Status aus session.json)."""
     file = Path(file)

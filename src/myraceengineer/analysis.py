@@ -13,7 +13,7 @@ from pathlib import Path
 
 from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
-from myraceengineer.recorder import lap_entry, load_lap, read_session
+from myraceengineer.recorder import is_overwritten, lap_entry, load_lap, read_session
 from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3
@@ -420,7 +420,7 @@ class SessionStore:
                 continue
             for lap in other.get("laps", []):
                 if (lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"])
-                        and lap_entry(other, lap.get("file")) is lap):  # sonst ist die Datei schon überschrieben
+                        and not is_overwritten(other, lap)):
                     best = {"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"],
                             "started": other.get("started")}
         saved = self._saved_best(meta)
@@ -509,7 +509,10 @@ class SessionStore:
         return self._traces.get(state, lambda: LapTrace.from_lap(load_lap(file)))
 
     def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
-        """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet."""
+        """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet.
+
+        Runden, deren Datei eine spätere überschrieben hat, bekommen "overwritten" und keine Sektorzeiten.
+        """
         d = self.session_dir(session_id)
         meta = read_session(d)
         cuts = sector_cuts(sectors or meta.get("sector_starts") or DEFAULT_SECTORS)
@@ -517,7 +520,9 @@ class SessionStore:
         for entry in meta.get("laps", []):
             row = dict(entry)
             row["sectors"] = None
-            if entry.get("valid"):
+            if is_overwritten(meta, entry):
+                row["overwritten"] = True
+            elif entry.get("valid"):
                 file = _lap_file(d, entry["number"])
                 state = _lap_state(file, entry)
                 row["sectors"] = list(self._sectors.get(
@@ -582,5 +587,8 @@ def sector_summary(laps: list[dict], sectors: int | Sequence[float] = DEFAULT_SE
             if best[i] is None or t < best[i]:
                 best[i] = t
     theoretical = sum(best) if laps and all(b is not None for b in best) else None
+    lost = [l["lap_time"] for l in laps if l.get("overwritten") and l.get("valid")]
+    if theoretical is not None and lost and min(lost) < theoretical:
+        theoretical = None  # von der schnellsten Runde fehlen die Sektorzeiten
     return {"sector_count": len(best), "sector_cuts": list(cuts), "laps": laps, "best_sectors": best, "theoretical_best": theoretical,
             "stats": lap_stats(laps, theoretical)}

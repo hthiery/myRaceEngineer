@@ -344,6 +344,22 @@ def test_views_load(opened, view):
     assert errors == []
 
 
+def test_views_of_an_old_session_with_overwritten_laps(opened, recorded_session):
+    from test_analysis import _overwrite
+
+    base, sid, _ = recorded_session
+    _overwrite(base, sid)
+    (base / "sessions").mkdir()
+    (base / sid).rename(base / "sessions" / sid)
+    page, errors = opened({"display": {"lang": "de"}}, f"#analysis/{sid}")
+    page.wait_for_selector("#an-laps tbody tr", timeout=10_000)
+    lost = page.locator("#an-laps tbody tr:has-text('nur Zeit')")
+    assert lost.count() == 1 and lost.locator("input:disabled").count() == 2 and lost.locator("input:checked").count() == 0
+    assert page.locator("#an-laps input:checked").count() == 2  # verglichen werden zwei andere Runden
+    page.wait_for_selector("#compare-charts canvas, #compare-charts svg", timeout=10_000)
+    assert page.locator("#compare-error:visible").count() == 0 and errors == []
+
+
 def test_live_view_of_the_demo_fits(opened):
     page, errors = opened({})
     page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start'})})")

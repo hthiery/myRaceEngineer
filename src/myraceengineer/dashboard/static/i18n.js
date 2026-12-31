@@ -1315,6 +1315,7 @@ export const STRINGS = {
     "table.status": "Status",
     "table.best": "Bestwert",
     "status.valid": "gültig",
+    "status.overwritten": "nur Zeit",
     "status.pit": "Box",
     "status.incomplete": "unvollständig",
 
@@ -2589,6 +2590,7 @@ export const STRINGS = {
     "table.status": "Status",
     "table.best": "Best",
     "status.valid": "valid",
+    "status.overwritten": "time only",
     "status.pit": "pit",
     "status.incomplete": "incomplete",
 
