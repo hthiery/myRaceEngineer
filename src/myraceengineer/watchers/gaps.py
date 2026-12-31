@@ -125,7 +125,7 @@ class GapTracker:
         self.__init__()  # type: ignore[misc]
         self.traffic_gap = traffic_gap
 
-    def _opening(self, me: CarState) -> bool:
+    def opening(self, me: CarState) -> bool:
         """Erste Runde: Im Startgetümmel sind alle nah, und die Runden stimmen noch nicht."""
         return self._first_lap is None or me.lap <= (max(self._first_lap, 1) if self.race else self._first_lap)
 
@@ -176,13 +176,13 @@ class GapTracker:
             self._first_lap = me.lap
 
         b = self.behind
-        if b is not None and b.laps == 0 and not self._opening(me) and not me.on_pit_road:
+        if b is not None and b.laps == 0 and not self.opening(me) and not me.on_pit_road:
             if SIDE_BY_SIDE <= b.gap < CLOSE_BEHIND and not self._close_warned:
                 self._close_warned = True
                 events.close_behind = b
             elif b.gap > CLOSE_RESET:
                 self._close_warned = False
-        if self.race and ahead is not None and not (self._opening(me) or me.on_pit_road or ahead.on_pit_road):
+        if self.race and ahead is not None and not (self.opening(me) or me.on_pit_road or ahead.on_pit_road):
             events.close_ahead = self._caught(lap_time)
         self.nearby = self._nearby(me, others, lap_time)
         events.traffic = self._update_traffic(me, others, lap_time)
@@ -213,7 +213,7 @@ class GapTracker:
             side, dist, kind = _traffic_kind(me, c)
             if dist * lap_time > NEARBY_S:
                 continue
-            if not self.race or self._opening(me):
+            if not self.race or self.opening(me):
                 kind = None
             rival = kind is None and c.class_id == me.class_id  # fährt um eine Position in deiner Klasse
             sides[side].append({"idx": c.idx, "number": c.number, "name": c.name, "side": side, "gap": dist * lap_time,
@@ -228,7 +228,7 @@ class GapTracker:
             return []
         traffic: dict[str, Traffic | None] = {"behind": None, "ahead": None}
         near: dict[tuple[int, str], tuple[str, Traffic]] = {}
-        if not self._opening(me):
+        if not self.opening(me):
             for c in others:
                 side, dist, kind = _traffic_kind(me, c)
                 if not self.race and kind != "faster_class":  # Runden und Plätze sagen dort nichts aus

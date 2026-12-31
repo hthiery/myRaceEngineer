@@ -18,6 +18,7 @@ from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import SMALL_TALK, Dialog, Heard
+from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
@@ -97,6 +98,7 @@ class LiveSession:
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
+        self.ahead_off = AheadOffWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self.known_friends: list[dict] = []  # die ganze Liste, für die Frage nach ihrem Platz
         self._race_places: dict[int, int] = {}  # Auto -> zuletzt bekannter Platz im Rennen; bleibt, wenn jemand aussteigt
@@ -257,7 +259,7 @@ class LiveSession:
                     self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind,
                                           close_ahead=self._with_nickname(events.close_ahead, cars))
                     self.engineer.on_traffic(self._with_nicknames(self._thin_out(events.traffic), cars))
-                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
+                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in), self._watch_ahead_off(near, lap_time))
                 self._announce_ranking(events.line)
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
@@ -308,8 +310,21 @@ class LiveSession:
             events.append(NeighbourPit(side, car.name, friends.short_name(friend, car.name) if friend else ""))
         return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
 
-    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int]) -> None:
-        """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist."""
+    def _watch_ahead_off(self, cars: list[CarState], lap_time: float | None) -> int | None:
+        """Vordermann neben der Strecke; liefert ihn, solange diese Ansage für ihn zuständig ist."""
+        s, me, ref = self._last, self._own_car, self.reference
+        if s is None or me is None or self.engineer is None:
+            return None
+        fighting = self.gaps.race and not me.on_pit_road and not self.gaps.opening(me)
+        car = self.ahead_off.update(s.session_time, self.gaps.ahead if fighting else None, cars, lap_time,
+                                    ref.time_at if ref else None, ref.lap_time if ref else None)
+        if car is not None:
+            friend = friends.find(self.known_friends, {"user_id": car.user_id, "name": car.name})  # auch Freunde ohne eigene Ansagen
+            self.engineer.on_ahead_off(friends.short_name(friend, car.name) if friend else "")
+        return self.ahead_off.watching if "gaps" in self.engineer.callouts else None
+
+    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int], off: int | None = None) -> None:
+        """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist; off: ebenso neben der Strecke."""
         if self._last is None:
             return
         race = self.gaps.race if self.race is None else self.race
@@ -318,7 +333,7 @@ class LiveSession:
             timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
             places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
             events = [replace(e, position=places.get(e.idx, 0)) if isinstance(e, FriendLap) else e for e in events]
-        self.engineer.on_friends([e for e in events if e.kind != "pit_in" or e.idx not in told])
+        self.engineer.on_friends([e for e in events if not (e.kind == "pit_in" and e.idx in told or e.kind == "off" and e.idx == off)])
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""

@@ -259,6 +259,7 @@ EXPECTED = {
     "traffic": (["Blaue Flagge", "Schnellere Klasse"], {"leader", "faster_class"}),
     "penalty": (["Strecke verlassen", "Kontakt", "Kontrolle verloren"], {"limit", "penalty"}),
     "battle": (["Links!", "Immer noch links.", "Rechts!", "Drei nebeneinander", "Rechts frei.", ("Du bist an ", " direkt vor dir, ", " ist in Reichweite, "), ("Vordermann ", " vor dir fährt", " vor dir biegt"), ("Hintermann ", " hinter dir fährt", " hinter dir biegt")], set()),
+    "ahead_off": (["Fahrzeug vor dir von der Strecke."], set()),
     "flags": (["Gelbe Flagge! In ", "Gefahrenstelle, 300 Meter.", "Strecke wieder frei.", "Achtung, Schmutz", "Schwarze Flagge"],
               {"flag_yellow", "flag_blue", "flag_debris", "flag_black"}),
     "damage": (["Wasser zu heiß, 124 Grad!", "Leichter Schaden.", "Schaden am Auto", "Reparatur, 20 Sekunden."],
