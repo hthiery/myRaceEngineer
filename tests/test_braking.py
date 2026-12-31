@@ -44,9 +44,10 @@ def drive(lap, change=lambda s: s, mode="coaching"):
     eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(), track_length_m=LENGTH)
     eng.configure(mode=mode)
     eng.brake_cue = cue = Cue()
+    ref = ReferenceLap(lap)
     for s in lap.samples:
         before = cue.count
-        eng.on_sample(change(s), None, ReferenceLap(lap) if eng._brake_ref is None else eng._brake_ref)
+        eng.on_sample(change(s), None, ref)
         if cue.count > before:
             at.append(s.lap_dist_pct)
     return eng, at, said
