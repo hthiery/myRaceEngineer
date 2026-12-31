@@ -430,3 +430,10 @@ def test_pit_stop_changes_only_what_was_ordered():
     assert source.pit_info()["work"] == 0x15
     source._state = (95.0, 1, 0.0)
     assert source.pit_info()["work"] == 0x10 and source._tyres == NONE
+
+
+@pytest.mark.parametrize("text, litres", [("tanke elf liter", 11), ("tanke zwölf liter", 12), ("dreizehn liter tanken", 13), ("tanke einunddreißig liter", 31), ("tanke neuen liter", 9), ("tanke einen liter", 1),
+                                          ("tanke einhundert zwei liter", 102), ("tanke hundert zehn liter", 110), ("tanke einhundert liter", 100)])
+def test_amounts_as_the_recognition_hears_them(text, litres):
+    assert parse_fuel(text, "de") == Fuel(litres)
+    assert parse_fuel("neuen tanken", "de") == UNCLEAR_FUEL  # ohne Liter ist es keine Neun

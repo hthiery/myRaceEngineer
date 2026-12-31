@@ -21,6 +21,7 @@ from myraceengineer import listening
 from myraceengineer.dashboard import DashboardServer
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.listening import MODELS, Listener, ListenError, Model, fetch
+from myraceengineer.numberwords import number_words
 from myraceengineer.phrases import TEXT
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
@@ -351,6 +352,13 @@ def test_settings():
 def test_vocabulary_covers_every_phrase(lang):
     known = set(vocabulary(lang))
     assert known >= {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)} and all(w == w.lower() for w in known)
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_vocabulary_knows_every_number(lang):
+    """Fehlt eine, hört die Erkennung eine ähnliche, und es wird die falsche Menge bestellt."""
+    assert set(vocabulary(lang)) >= set(number_words(lang)) and set(number_words(lang).values()) >= {*range(1, 21), *range(20, 101, 10)}
+    assert len(number_words("de")) == 101  # auch "einundzwanzig", das ist im Deutschen ein Wort
 
 
 def test_every_state_and_topic_has_a_text():

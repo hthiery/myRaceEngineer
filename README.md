@@ -271,6 +271,7 @@ src/myraceengineer/
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
     pitorders.py            Boxenstopp bestellen: was gemeint ist und ob das Boxenmenü es übernommen hat
+    numberwords.py          Zahlwörter für gesprochene Mengen
     understanding.py        Frei formulierte Fragen und Befehle verstehen
     listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
     cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
