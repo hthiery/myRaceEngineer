@@ -19,6 +19,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
+- Per Sprache ein- und ausschalten: „Kurvennamen an“, „Coaching aus“, „Spotter aus“, auch Bremssignal und einzelne Ansagen
 - Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus), dazu Schnellreparatur und Scheibe (alles ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
@@ -281,6 +282,7 @@ src/myraceengineer/
     cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
     tyretest.py             Boxenbefehle per Sprache testen (Entwickler-Seite)
     persontest.py           Personentest der Spracheingabe: Aufgaben, Protokoll, Auswertung
+    switches.py             Funktionen per Sprache ein- und ausschalten: was gemeint ist und was sich ändert
     phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
     buttons.py              Lenkradknöpfe und Tasten für Abfragen, Reifen, Funkstille und Sprechtaste
     voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung

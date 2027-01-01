@@ -9,19 +9,19 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import cast
 
-from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
+from myraceengineer import alerts, asetek, briefing, friends, penalties, profile, switches
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import SessionKind
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
 from myraceengineer.live import LiveSession, press
-from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
+from myraceengineer.settings import DEFAULTS, MODE_NAMES, SettingsStore, callouts_for, effective_mode
 from myraceengineer.setup_advice import SetupAdvisor
 from myraceengineer.setupnews import SetupWatcher
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
-from myraceengineer.understanding import Heard
+from myraceengineer.understanding import NO, YES, Heard, learned, understand, words
 from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
@@ -63,6 +63,8 @@ class LiveController:
             session.race = briefing.is_race(self.session_type)
         session.alone = briefing.is_alone(self.session_type)
         self.mode = effective_mode(self.session_type, store.get()["mode"]["coaching"])
+        self._switch_asked: tuple[switches.Switch | None, float] = None, 0.0  # Rückfrage zum Umschalten und bis wann sie gilt
+        self._cue_kind: str = DEFAULTS["engineer"]["brake_cue"]  # Art des Bremssignals, bevor es ausgeschaltet wurde
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
@@ -236,8 +238,34 @@ class LiveController:
     def on_spoken(self, text: str) -> tuple[Heard, str]:
         """Gesprochene Frage oder Befehl, schon als Text."""
         self.session.weather = self.weather
-        self.session.phrases = self.store.get()["listen"]["phrases"]
-        return self.session.on_spoken(text)
+        settings = self.store.get()
+        lang = settings["voice"]["lang"]
+        self.session.phrases = settings["listen"]["phrases"]
+        said, (asked, until) = words(text), self._switch_asked
+        self._switch_asked = None, 0.0
+        if asked is not None and time.monotonic() < until and said:
+            if said[0] in YES[lang]:
+                return Heard("sure", ("switch",), 1.0), self._switch(asked)
+            if said[0] in NO[lang]:
+                return Heard("no"), self.engineer.reply("hear_ok")
+        known = understand(text, lang, self.session.phrases.get(lang), friends.call_names(settings["friends"]["list"]))
+        switch = switches.parse(said, lang)
+        if switch is None or learned(text, lang, self.session.phrases.get(lang)) or not switch.sure and known.kind == "sure":
+            return self.session.on_spoken(text)
+        if switch.sure:
+            return Heard("sure", ("switch",), 1.0), self._switch(switch)
+        self._switch_asked = switch, time.monotonic() + switches.CONFIRM_S
+        return Heard("ask", ("switch",), 0.5), self.engineer.answer_switch("sw_ask_on" if switch.on else "sw_ask_off", switch.topic)
+
+    def _switch(self, switch: switches.Switch) -> str:
+        """Umschalten, speichern und bestätigen; die Einstellungen zeigen danach denselben Stand."""
+        if switch.topic == "corner_names" and switch.on and not self.engineer.named_corners:
+            return self.engineer.reply("names_unknown")
+        settings = self.store.get()
+        if (cue := settings["engineer"]["brake_cue"]) != "off":
+            self._cue_kind = cue
+        self.store.update(switches.changes(switch, settings, self.mode, self._cue_kind))
+        return self.engineer.answer_switch(switches.answer(switch, self.mode), switch.topic)
 
     def _combo(self) -> dict:
         return {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,

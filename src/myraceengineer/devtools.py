@@ -224,8 +224,12 @@ class DevTools:
             return answer
 
         current = self.runtime.current
-        answer = ask(current[0]) if current is not None else self._on_example(ask)
-        heard = found[0]
+        controller = self.runtime.controller
+        if current is not None and controller is not None:  # wie mit der Sprechtaste, auch zum Umschalten
+            heard, answer = controller.on_spoken(text)
+        else:
+            answer = ask(current[0]) if current is not None else self._on_example(ask)
+            heard = found[0]
         return {"ok": True, "text": answer, "example": current is None, "heard": {"kind": heard.kind, "intents": heard.intents, "confidence": round(heard.confidence, 2)}}
 
     def speech(self) -> dict:

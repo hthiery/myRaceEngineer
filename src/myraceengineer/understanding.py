@@ -12,6 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from myraceengineer import switches
 from myraceengineer.numberwords import number_words
 
 SURE = 0.85  # ab hier wird sofort geantwortet
@@ -159,7 +160,7 @@ def vocabulary(lang: str) -> list[str]:
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
     known |= {w for phrases in FRIEND[lang].values() for p in phrases for w in words(p)}
     known |= set(number_words(lang))  # alle: Eine Zahl, die fehlt, hört die Erkennung als ähnliche, "zwölf" als "zwei"
-    return sorted(known | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
+    return sorted(known | switches.vocabulary(lang) | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
 @dataclass(frozen=True)
@@ -242,6 +243,12 @@ def _friend(said: list[str], lang: str, names: Names) -> tuple[str, str] | None:
                 if any(_find(words(p), rest) >= GAP_QUALITY for p in phrases):
                     return topic, who
     return None
+
+
+def learned(text: str, lang: str, own: Own | None) -> bool:
+    """Genau so hat der Benutzer es einer Absicht beigebracht."""
+    said = content(text, lang)
+    return any(content(p, lang) == said for phrases in (own or {}).values() for p in phrases)
 
 
 def understand(text: str, lang: str, own: Own | None = None, names: Names | None = None) -> Heard:
