@@ -279,6 +279,9 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
         del both[key]
     session(tmp_path / "sessions", "20260101_100000_a", [{"extra": 0.8}] * 5, both)
     page, errors = opened({"display": {"lang": "de"}}, "#setup")
+    damper = ("LowSpeedCompressionDamping", "HighSpeedCompressionDamping", "LowSpeedReboundDamping", "HighSpeedReboundDamping")
+    both |= {f"Dampers.{end}Dampers.{name}": "5 Klicks" for end in ("Front", "Rear") for name in damper}
+    both["TiresAero.TireType.TireType"] = "Trocken"
     values = dict(both)
     page.route("**/api/setups/current*", lambda route: route.fulfill(json={
         "setup": {"name": "a.sto", "fixed": False, "modified": False, "driven": True, "values": values, "base": both, "changed_at": None},
@@ -295,23 +298,34 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     arb = "Chassis.FrontBrakesLights.ArbBlades"
     assert "3 ✓ wie vorgeschlagen, vorher 4" in " ".join(change(arb, "3", "plan-done").split()) and "Grün" in page.inner_text("#setup-now-plan")
     tab = page.locator("#setup-now-values .garage-tab")
-    assert tab.count() == 2 and page.locator("#setup-now-values .garage-dot").count() == 1
+    assert tab.count() == 3 and page.locator("#setup-now-values .garage-dot").count() == 1
     place = """() => {
         const sheet = document.querySelector('#setup-now-values .garage:not([hidden])'), edge = (x) => x.getBoundingClientRect();
         const car = edge(sheet.querySelector('.garage-car')), values = [...sheet.querySelectorAll('.garage-row')].map(edge);
         const free = values.every((v) => v.right <= edge(sheet).right && (v.right <= car.left || v.left >= car.right || v.top >= car.bottom));
-        return {free: free && document.documentElement.scrollWidth <= innerWidth, car: [car.x, car.y, car.width, car.height], bottom: edge(sheet).bottom};
+        const mirrored = [...sheet.querySelectorAll('.garage-row')].every((row) => {  // Wert zum Auto hin, Name außen
+            const name = edge(row.querySelector('dt')), value = edge(row.querySelector('.garage-value, .garage-result'));
+            return row.closest('.garage-controls, .garage-left') ? name.right <= value.left : value.right <= name.left;
+        });
+        const inner = (side) => [...sheet.querySelectorAll(`.garage-${side} :is(.garage-value, .garage-result)`)].map(edge);
+        const gaps = [...inner('left').map((v) => car.left - v.right), ...inner('right').map((v) => v.left - car.right)];
+        return {mirrored: mirrored && Math.max(...gaps) - Math.min(...gaps) < 1.5, free: free && document.documentElement.scrollWidth <= innerWidth, car: [car.x, car.y, car.width, car.height], bottom: edge(sheet).bottom};
     }"""
     for width, high in ((1000, 800), (1366, 768), (1920, 1080), (2560, 1440)):
         page.set_viewport_size({"width": width, "height": high})
         cars = []
-        for name in ("TiresAero", "Chassis"):
+        for name in ("TiresAero", "Dampers", "Chassis"):
             page.locator(f'#setup-now-values [data-garage="{name}"]').click()
             now = page.evaluate(place)
+            assert now["mirrored"], (width, name)
             assert now["free"] and (width < 1366 or now["bottom"] <= high), (width, name, now)  # nichts überdeckt das Auto, alles ohne Rollen
             cars.append([*now["car"], now["bottom"]])
-        assert cars[0] == cars[1], width  # das Auto bleibt auf jedem Reiter gleich
+        assert cars[0] == cars[1] == cars[2], width  # das Auto bleibt auf jedem Reiter gleich
     page.set_viewport_size(SCREEN)
+    page.locator('#setup-now-values [data-garage="Dampers"]').click()
+    dampers = [page.locator(f"#setup-now-values .garage:not([hidden]) .garage-{side}").inner_text() for side in ("left", "right")]
+    assert all(dampers[i].count(kind) == 4 * (i == k) for i in (0, 1) for k, kind in enumerate(("Druckstufe", "Zugstufe")))
+    page.locator('#setup-now-values [data-garage="Chassis"]').click()
     shown = page.locator("#setup-now-values .garage:not([hidden])")
     assert shown.locator(".garage-tyre").count() == 4 and shown.locator(".garage-tyre.plan-open").count() >= 2
     x = {k: shown.locator(f'[data-section="{k}"]').bounding_box() for k in ("LeftFront", "RightFront", "LeftRear")}
@@ -319,8 +333,11 @@ def test_suggestions_turn_green_once_set_in_iracing(opened, tmp_path):
     assert shown.locator('[data-section="LeftFront"] h4').inner_text().lower() == "vorne links"
     page.locator('#setup-now-values [data-garage="TiresAero"]').click()
     assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 0
+    sides = [shown.locator(f".garage-{side}").inner_text().lower() for side in ("controls", "ends")]
+    assert "reifentyp" in sides[0] and "aero-rechner" in sides[1] and "aero" not in sides[0]
     values["TiresAero.AeroBalanceCalc.FrontRhAtSpeed"] = "44 mm"  # neue Werte lassen den gewählten Reiter stehen
     page.wait_for_selector("#setup-now-values .changed:visible", timeout=5000)
+    page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
     page.locator('#setup-now-values .garage-tab[aria-selected="true"]').press("ArrowRight")
     assert page.locator("#setup-now-values .garage-row.plan-done:visible").count() == 1
     page.click("#setup-tab-assistant")
