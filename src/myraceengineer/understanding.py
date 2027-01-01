@@ -112,9 +112,17 @@ INTENTS: dict[str, dict[str, Hints]] = {
 # Sagen nichts über den Inhalt und stehen sonst mitten in einer Wendung ("sei mal ruhig")
 FILLERS = {"de": frozenset(("mal", "nochmal", "denn", "eigentlich", "doch", "jetzt", "gerade", "grad", "eben", "äh", "ähm")),
            "en": frozenset(("just", "now", "currently", "uh", "um", "please"))}
-# Zusammen mit dem Namen eines Freundes: Wo liegt er? Ohne Namen gilt davon nichts, deshalb steht es nicht in INTENTS.
-FRIEND = {"de": ("platz", "position", "platzierung", "rang", "wievielte", "wievielter", "vielte", "wo ist", "wo liegt", "wo steht", "wo fährt", "wo bleibt", "wie liegt", "wie steht"),
-          "en": ("position", "place", "where is", "where's", "how is")}
+# Zusammen mit dem Namen eines Freundes: die erste passende gilt. Ohne Namen gilt davon nichts, deshalb steht es nicht in INTENTS.
+FRIEND = {
+    "de": {"friend_pit": ("box", "an boxen", "in boxen", "boxengasse", "boxenstopp"),
+           "friend_gap": ("wie weit", "abstand", "vorsprung", "rückstand", "vor mir", "hinter mir", "wie nah"),
+           "friend_lap": ("wie schnell", "rundenzeit", "rundenzeiten", "letzte runde", "bestzeit", "beste runde", "zeit", "zeiten", "gefahren"),
+           "friend": ("platz", "position", "platzierung", "rang", "wievielte", "wievielter", "vielte", "wo ist", "wo liegt", "wo steht", "wo fährt", "wo bleibt", "wie liegt", "wie steht")},
+    "en": {"friend_pit": ("pit", "pits", "pitting", "box"),
+           "friend_gap": ("how far", "gap", "ahead of me", "behind me", "how close"),
+           "friend_lap": ("how fast", "how quick", "lap time", "lap times", "last lap", "best lap", "time"),
+           "friend": ("position", "place", "where is", "where's", "how is")},
+}
 SMALL_TALK = ("name", "food", "everything")  # feste Antwort, auch ohne Session
 YES = {"de": ("ja", "jawohl", "genau", "richtig", "stimmt", "jo", "jep", "korrekt", "bitte"), "en": ("yes", "yeah", "yep", "correct", "right", "exactly", "please")}
 NO = {"de": ("nein", "ne", "nee", "nö", "falsch", "egal", "vergiss", "abbrechen"), "en": ("no", "nope", "wrong", "never", "forget", "cancel")}
@@ -149,7 +157,7 @@ _COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang], *(w.casefold
 def vocabulary(lang: str) -> list[str]:
     """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
-    known |= {w for p in FRIEND[lang] for w in words(p)}
+    known |= {w for phrases in FRIEND[lang].values() for p in phrases for w in words(p)}
     known |= set(number_words(lang))  # alle: Eine Zahl, die fehlt, hört die Erkennung als ähnliche, "zwölf" als "zwei"
     return sorted(known | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
@@ -161,7 +169,7 @@ class Heard:
     kind: str
     intents: tuple[str, ...] = ()
     confidence: float = 0.0
-    who: str = ""  # bei "friend": nach wem gefragt wird
+    who: str = ""  # bei "friend…": nach wem gefragt wird
 
 
 def words(text: str) -> list[str]:
@@ -222,14 +230,18 @@ def rank(text: str, lang: str, own: Own | None = None) -> list[tuple[str, float,
     return sorted(found, key=lambda x: -x[1])
 
 
-def _friend(said: list[str], lang: str, names: Names) -> str:
-    """Nach wessen Platz gefragt wird; leer = nach keinem. Namen müssen genau stimmen, geraten wird keiner."""
+def _friend(said: list[str], lang: str, names: Names) -> tuple[str, str] | None:
+    """(Thema aus FRIEND, Freund), nach dem gefragt wird. Namen müssen genau stimmen, geraten wird keiner."""
     for who, called in names.items():
         for name in sorted((words(c) for c in called), key=len, reverse=True):
             at = next((i for i in range(len(said) - len(name) + 1) if name and said[i:i + len(name)] == name), None)
-            if at is not None and any(_find(words(p), said[:at] + said[at + len(name):]) >= GAP_QUALITY for p in FRIEND[lang]):
-                return who
-    return ""
+            if at is None:
+                continue
+            rest = said[:at] + said[at + len(name):]
+            for topic, phrases in FRIEND[lang].items():
+                if any(_find(words(p), rest) >= GAP_QUALITY for p in phrases):
+                    return topic, who
+    return None
 
 
 def understand(text: str, lang: str, own: Own | None = None, names: Names | None = None) -> Heard:
@@ -239,8 +251,8 @@ def understand(text: str, lang: str, own: Own | None = None, names: Names | None
             return Heard("sure", (intent,), 1.0)
     if whole := WHOLE[lang].get(" ".join(words(text))):
         return Heard("sure", (whole,), 1.0)
-    if who := _friend(said, lang, names or {}):
-        return Heard("sure", ("friend",), 1.0, who)
+    if friend := _friend(said, lang, names or {}):
+        return Heard("sure", friend[:1], 1.0, friend[1])
     ranked = [r for r in rank(text, lang, own) if r[2] >= MAYBE]
     if not ranked:
         return Heard("unknown")

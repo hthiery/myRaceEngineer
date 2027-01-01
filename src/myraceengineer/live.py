@@ -24,7 +24,7 @@ from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
 from myraceengineer.watchers.start import PaceCarWatcher, StartWatcher
-from myraceengineer.watchers.friendwatch import FriendWatcher
+from myraceengineer.watchers.friendwatch import FriendWatcher, gap_to
 from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import SLOW, CarState, Gap, GapTracker, SlowFilter, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
@@ -114,7 +114,8 @@ class LiveSession:
         self.friend_watch = FriendWatcher()
         self.ahead_off = AheadOffWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
-        self.known_friends: list[dict] = []  # die ganze Liste, für die Frage nach ihrem Platz
+        self.known_friends: list[dict] = []  # die ganze Liste, für Fragen nach ihnen
+        self._field: dict[int, CarState] = {}  # alle Autos auf der Strecke oder an der Box
         self._race_places: dict[int, int] = {}  # Auto -> zuletzt bekannter Platz im Rennen; bleibt, wenn jemand aussteigt
         self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
@@ -260,6 +261,7 @@ class LiveSession:
         """Positionen aller Autos (einige Male pro Sekunde): Abstände und Ansagen."""
         with self._lock:
             self._own_car = next((c for c in cars if c.idx == player_idx), None)
+            self._field = {c.idx: c for c in cars}
             if self.gaps.race if self.race is None else self.race:
                 self._race_places.update({c.idx: place for c in cars if (place := c.class_position or c.position)})
             else:
@@ -655,20 +657,33 @@ class LiveSession:
             if heard.kind != "sure":
                 return heard, engineer.reply("hear_ok" if heard.kind == "no" else "hear_unknown")
             if heard.who:
-                return heard, engineer.answer_friend(heard.who, *self._friend_place(heard.who))
+                return heard, self._answer_friend(heard.intents[0], heard.who, engineer)
             return heard, self._answer(heard.intents[0], engineer)
 
-    def _friend_place(self, who: str) -> tuple[bool, int | None, bool]:
-        """Ist der Freund in der Session, auf welchem Platz und in deiner Klasse? Im Training zählt die Bestzeit."""
+    def _answer_friend(self, topic: str, who: str, engineer: RaceEngineer) -> str:
+        """Platz, Abstand, Rundenzeit oder Box eines Freundes. Im Training zählen für Platz und Abstand die Bestzeiten."""
         mine = [f for f in self.known_friends if friends.short_name(f) == who]
         driver = next((d for d in self.rivals.drivers() if friends.find(mine, d)), None)  # auch, wer gerade dein Auto fährt
         if driver is None:
-            return False, None, True
-        same = bool(driver.get("same_class", True))
-        if self.gaps.race if self.race is None else self.race:
-            return True, self._race_places.get(driver["idx"]), same
-        timed = [r["idx"] for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
-        return True, timed.index(driver["idx"]) + 1 if driver["idx"] in timed else None, same
+            return engineer.friend_says("absent", who)
+        idx, me, race = driver["idx"], self._own_car, self.gaps.race if self.race is None else self.race
+        rows, car = self.rivals.rows(), self._field.get(idx)
+        best = {r["idx"]: r["best"] for r in rows if r.get("best")}
+        if topic == "friend":
+            timed = [r["idx"] for r in rows if r["idx"] in best and (r["me"] or r["same_class"])]
+            place = self._race_places.get(idx) if race else timed.index(idx) + 1 if idx in timed else None
+            return engineer.answer_friend_place(who, place, bool(driver.get("same_class", True)))
+        if topic == "friend_lap":
+            return engineer.answer_friend_lap(who, car.last_lap if car else None, best.get(idx) or (car.best_lap if car else None))
+        if driver.get("me"):
+            return engineer.friend_says("yours", who)
+        if topic == "friend_gap" and not race:
+            own = next((best.get(r["idx"]) for r in rows if r["me"]), None)
+            return engineer.answer_friend_best(who, best.get(idx), own)
+        if topic == "friend_pit" or car is None or car.on_pit_road:
+            return engineer.friend_says("away" if car is None else "pit" if car.on_pit_road else "track", who)
+        gap, laps = gap_to(car, me, self._gap_lap_time())
+        return engineer.answer_friend_gap(who, gap, laps)
 
     def _answer(self, intent: str, engineer: RaceEngineer) -> str:
         s, gaps = self._last, self.gaps.status()

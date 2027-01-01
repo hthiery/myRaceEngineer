@@ -25,7 +25,7 @@ from myraceengineer.numberwords import number_words
 from myraceengineer.phrases import TEXT
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
-from myraceengineer.understanding import INTENTS, vocabulary, words
+from myraceengineer.understanding import FRIEND, INTENTS, vocabulary, words
 from myraceengineer.voice import microphone
 from myraceengineer.voice.listen_worker import MAX_S, RATE, louder, result, serve
 from myraceengineer.voice.microphone import BLOCK, MicrophoneError, microphones
@@ -363,7 +363,7 @@ def test_vocabulary_knows_every_number(lang):
 
 def test_every_state_and_topic_has_a_text():
     texts = (Path(listening.__file__).parent / "dashboard/static/i18n.js").read_text(encoding="utf-8")
-    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in (*INTENTS["de"], "friend")]
+    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in (*INTENTS["de"], *FRIEND["de"])]
     assert all(len(re.findall(rf'"talk\.{k}":', texts)) == 2 for k in keys)
 
 

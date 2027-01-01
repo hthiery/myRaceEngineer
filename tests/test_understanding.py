@@ -281,10 +281,40 @@ FRIENDS = [{"nickname": "", "iracing_name": "Max Beispiel", "iracing_id": 7}, {"
 @pytest.mark.parametrize("lang, text, who", [
     ("de", "Wo liegt Max?", "Max"), ("de", "Auf welchem Platz ist Max denn?", "Max"), ("de", "Position Speedy", "Speedy"), ("de", "Wo ist Tom?", "Speedy"),
     ("en", "What position is Max in?", "Max"), ("en", "Where is Eva?", "Eva"),
-    ("de", "Auf welchem Platz bin ich?", ""), ("de", "Max", ""), ("de", "Wo liegt Paul?", ""), ("de", "Wie weit ist Max weg?", "")])
+    ("de", "Auf welchem Platz bin ich?", ""), ("de", "Max", ""), ("de", "Wo liegt Paul?", ""), ("de", "Mag Max Kaffee?", ""), ("de", "was max du am boxen ende", "")])
 def test_asks_for_a_friend(lang, text, who):
     heard = understand(text, lang, None, call_names(FRIENDS))
     assert heard.who == who and (heard.intents == ("friend",)) == bool(who)
+
+
+@pytest.mark.parametrize("lang, topic, texts", [
+    ("de", "friend_gap", ["Wie weit ist Max weg?", "Abstand zu Max", "Wie weit ist Max vor mir?"]), ("de", "friend_lap", ["Wie schnell war Max?", "Welche Zeit fährt Max?", "Bestzeit von Max"]),
+    ("de", "friend_pit", ["Ist Max an der Box?", "War Max schon in der Box?"]), ("en", "friend_gap", ["How far away is Max?", "Gap to Max"]),
+    ("en", "friend_lap", ["How fast was Max?", "What was the last lap of Max?"]), ("en", "friend_pit", ["Is Max in the pits?"])])
+def test_asks_more_about_a_friend(lang, topic, texts):
+    for text in texts:
+        heard = understand(text, lang, None, call_names(FRIENDS))
+        assert (heard.intents, heard.who) == ((topic,), "Max"), text
+
+
+def test_gap_lap_and_pit_of_a_friend():
+    live, _ = session()
+    live.known_friends = FRIENDS
+    ask = lambda text: live.on_spoken(text)[1]  # noqa: E731
+    row = lambda i, uid, name, best: {"idx": i, "user_id": uid, "name": name, "me": i == 0, "same_class": True, "best": best}  # noqa: E731
+    live.rivals.set_drivers([row(0, 1, "Ich", 90.0), row(1, 7, "Max Beispiel", 89.6), row(2, 8, "Tom Muster", None)])
+    live.race = False
+    assert ask("Wie weit ist Max weg?") == "Die Bestzeit von Max ist 4 Zehntel schneller als deine." and ask("Wie weit ist Speedy weg?") == "Speedy hat noch keine Zeit."
+    assert ask("Wie schnell war Max?") == "Die Bestzeit von Max ist 1 Minute 29,6." and ask("Ist Max an der Box?") == "Max ist gerade nicht auf der Strecke."
+    live.race, live._gap_lap_time = True, lambda: 100.0
+    car = lambda i, pct, **more: CarState(i, str(i), "x", 3, pct, **more)  # noqa: E731
+    live.update_cars([car(0, 0.5), car(1, 0.52, last_lap=91.0), car(2, 0.4, on_pit_road=True)], 0)
+    assert ask("Wie weit ist Max weg?") == "Max ist 2 Sekunden vor dir." and ask("Wie schnell war Max?") == "Max fuhr zuletzt 1 Minute 31,0. Bestzeit 1 Minute 29,6."
+    assert ask("Ist Max an der Box?") == "Max ist auf der Strecke." and ask("Wie weit ist Speedy weg?") == ask("Ist Speedy an der Box?") == "Speedy ist an der Box."
+    live.update_cars([car(0, 0.5), CarState(1, "1", "x", 1, 0.2)], 0)
+    assert ask("Abstand zu Max") == "Max ist mindestens eine Runde hinter dir."
+    live.rivals.set_drivers([row(0, 7, "Max Beispiel", 90.0)])  # Teamkollege fährt
+    assert ask("Wie weit ist Max weg?") == "Max sitzt gerade in deinem Auto."
 
 
 def test_shared_first_names_need_a_nickname():

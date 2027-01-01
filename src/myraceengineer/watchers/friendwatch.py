@@ -124,7 +124,7 @@ class FriendWatcher:
             seen.lap = None
             if race and _place(car):
                 seen.position, seen.pending = _place(car), None  # wird gleich mitgesagt
-            gap, laps = _gap(car, me, lap_time) if race and not car.on_pit_road else (None, 0)
+            gap, laps = gap_to(car, me, lap_time) if race and not car.on_pit_road else (None, 0)
             events.append(FriendLap(car.idx, name, time, best, _place(car) if race else 0, gap, laps))
         elif race and (car.on_pit_road or car.lap <= 1):  # Boxenstopp und Startgetümmel: der Platz kommt mit der nächsten Runde
             seen.position, seen.pending = _place(car), None
@@ -152,7 +152,7 @@ def _place(car: CarState) -> int:
     return car.class_position or car.position
 
 
-def _gap(car: CarState, me: CarState | None, lap_time: float | None) -> tuple[float | None, int]:
+def gap_to(car: CarState, me: CarState | None, lap_time: float | None) -> tuple[float | None, int]:
     """Abstand im Rennen in Sekunden (positiv = vor dir) und in ganzen Runden."""
     if me is None or not lap_time:
         return None, 0

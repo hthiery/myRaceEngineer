@@ -118,10 +118,36 @@ class QuestionCallouts(Announcer):
     def answer_position(self, position: int | None) -> str:
         return self._answer(self._t["gap_pos"].format(p=position), "gap") if position else self.reply("ans_no_position")
 
-    def answer_friend(self, name: str, present: bool, position: int | None, same_class: bool) -> str:
-        """Platz eines Freundes, im Rennen in dessen Klasse."""
-        key = "ans_friend_absent" if not present else "ans_friend_open" if not position else "ans_friend" if same_class else "ans_friend_class"
-        return self._answer(self._t[key].format(name=sayable_name(name) or self._t["dc_someone"], p=position), "friends")
+    def friend_says(self, key: str, name: str, **values: object) -> str:
+        """Antwort zu einem Freund: "absent", "open", "yours", "away", "pit", "track" …, siehe ans_friend_* in phrases.py."""
+        return self._answer(self._t[f"ans_friend_{key}"].format(name=sayable_name(name) or self._t["dc_someone"], **values), "friends")
+
+    def answer_friend_place(self, name: str, position: int | None, same_class: bool) -> str:
+        return self.friend_says("place" if same_class else "class", name, p=position) if position else self.friend_says("open", name)
+
+    def answer_friend_lap(self, name: str, last: float | None, best: float | None) -> str:
+        if not last and not best:
+            return self.friend_says("no_time", name)
+        if not last or not best:
+            return self.friend_says("last" if last else "best", name, time=speak_lap_time(last or best or 0.0, self.lang))
+        if last <= best:
+            return self.friend_says("last_best", name, time=speak_lap_time(last, self.lang))
+        return self.friend_says("laps", name, time=speak_lap_time(last, self.lang), best=speak_lap_time(best, self.lang))
+
+    def answer_friend_best(self, name: str, best: float | None, own: float | None) -> str:
+        """Abstand der Bestzeiten im Training."""
+        if not best:
+            return self.friend_says("no_time", name)
+        if not own:
+            return self.reply("ans_no_lap")
+        return self.friend_says("faster" if best <= own else "slower", name, gap=speak_amount(best - own, self.lang))
+
+    def answer_friend_gap(self, name: str, gap: float | None, laps: int) -> str:
+        """Abstand im Rennen: Sekunden, positiv = vor dir, dazu ganze Runden."""
+        if gap is None:
+            return self.reply("ans_no_data")
+        side = "ahead" if gap > 0 else "behind"
+        return self.friend_says(f"laps_{side}", name) if laps else self.friend_says(side, name, gap=speak_amount(gap, self.lang))
 
     def answer_last_lap(self, last: float | None, best: float | None) -> str:
         t = self._t
