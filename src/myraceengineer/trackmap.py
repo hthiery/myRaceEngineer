@@ -279,15 +279,20 @@ class TrackMap:
         self._lines: dict[tuple, Driven] = {}  # gefundene Linien eigener Runden
         self._reference: tuple[tuple, Reference | None, str | None] | None = None
         self._cache_dir = cache_dir
+        self._places: dict[str, tuple] = {}  # je Aufzeichnung: Strecke, Variante, Auto
         self._surfaces: dict[str, Surface | None] = {}  # je Strecke; None = zu wenige Runden
         self._estimated_at: dict[str, tuple] = {}  # letzte Runde, als sie geschätzt wurde
         self._estimating: threading.Thread | None = None
 
-    def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "") -> dict:
-        """Karte der letzten Runde; live: laufende LiveSession. known: "key" der letzten Antwort, dann kommt nur {"same": True}."""
+    def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "",
+               where: tuple | None = None) -> dict:
+        """Karte der letzten Runde; live: laufende LiveSession. known: "key" der letzten Antwort, dann kommt nur {"same": True}.
+
+        where: Strecke, Variante und Auto, die gerade gefahren werden. Vor der ersten Runde zeigt die Karte dann eine frühere von dort.
+        """
         with self._lock:
             recorder = live.recorder if live is not None else None
-            found = self._last_lap(recorder.path.name if recorder is not None else None)
+            found = self._last_lap(recorder.path.name if recorder is not None else None, where)
             if found is None:
                 return {"state": "empty"}
             sid, meta, entry = found
@@ -300,10 +305,11 @@ class TrackMap:
             if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
                 ref = self._own_best(sid, meta, entry)
             surface, waiting = self._surface(meta, (sid, entry["number"], bool(driven)))
-            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(driven), ref and ref.lap.lap_time, surface is not None, waiting))
+            here = where is not None and self._place(sid, meta)[:2] == where[:2]
+            key = "/".join(str(x) for x in (*wanted, here, entry["number"], entry["lap_time"], bool(driven), ref and ref.lap.lap_time, surface is not None, waiting))
             if known == key:
                 return {"same": True}
-            return {"state": "ok", "key": key, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, driven, ref, surface)}
+            return {"state": "ok", "key": key, "live": here, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, driven, ref, surface)}
 
     def _surface(self, meta: dict, last_lap: tuple) -> tuple[Surface | None, bool]:
         """Fahrbahn, soweit schon bekannt, und ob sie gerade noch geschätzt wird.
@@ -345,11 +351,23 @@ class TrackMap:
         if self._estimating is not None:
             self._estimating.join(timeout)
 
-    def _last_lap(self, running: str | None) -> tuple[str, dict, dict] | None:
-        """Letzte ganze Runde ohne Box: der laufenden Aufzeichnung, sonst der neuesten, in der es eine gibt."""
+    def _place(self, sid: str, meta: dict | None = None) -> tuple:
+        if sid not in self._places:
+            meta = meta or read_session(self._store.base_dir / sid)
+            self._places[sid] = (meta.get("track"), meta.get("track_config"), meta.get("car"))
+        return self._places[sid]
+
+    def _last_lap(self, running: str | None, where: tuple | None = None) -> tuple[str, dict, dict] | None:
+        """Letzte ganze Runde ohne Box: der laufenden Aufzeichnung, sonst der neuesten, in der es eine gibt, wenn möglich von where."""
+        def rank(sid: str) -> int:
+            if sid == running or where is None:
+                return 0 if sid == running else 1
+            place = self._place(sid)
+            return 1 if place == where else 2 if place[:2] == where[:2] else 3
+
         base = self._store.base_dir
         names = sorted((d.name for d in base.iterdir() if (d / "session.json").is_file()), reverse=True) if base.is_dir() else []
-        for sid in sorted(names, key=lambda n: n != running):
+        for sid in sorted(names, key=rank):
             meta = read_session(base / sid)
             for entry in reversed(meta.get("laps") or []):
                 if (entry.get("complete") and not entry.get("pit") and entry.get("lap_time") and _has_file(base / sid, meta, entry)):

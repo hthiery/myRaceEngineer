@@ -5042,6 +5042,8 @@ function mapSide(value, limit, digits, plus, minus) {
 
 function renderMap() {
   const d = map.data;
+  navi.path = null;
+  showNavi();
   const ok = d?.state === "ok";
   mapField("content").hidden = !ok;
   mapField("empty").hidden = ok;
@@ -5196,6 +5198,7 @@ function placeMap() {
 
 function showMapCorner(i) {
   const c = map.data.corners[i];
+  navi.on = false;
   map.corner = i;
   map.angle = 0;
   const [line] = mapLines()[0] ?? [];
@@ -5206,6 +5209,7 @@ function showMapCorner(i) {
   renderMap();
 }
 function zoomMap(factor, at = null) {
+  if (naviReady() && navi.on) { navi.zoom = Math.min(Math.max(navi.zoom * factor, 0.4), 4); return; }
   if (!map.svg) return;
   const { box, m } = mapScale();
   const next = Math.min(Math.max(m * factor, 0.01), 20) / m;
@@ -5218,8 +5222,8 @@ function zoomMap(factor, at = null) {
 }
 mapField("in").addEventListener("click", () => zoomMap(1 / 1.6));
 mapField("out").addEventListener("click", () => zoomMap(1.6));
-mapField("all").addEventListener("click", () => { map.view = map.corner = null; map.angle = 0; if (map.data) renderMap(); });
-mapField("plot").addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(1.0015 ** e.deltaY, { x: e.clientX, y: e.clientY }); }, { passive: false });
+mapField("all").addEventListener("click", () => { navi.on = false; map.view = map.corner = null; map.angle = 0; if (map.data) renderMap(); });
+for (const id of ["plot", "navi"]) mapField(id).addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(1.0015 ** e.deltaY, { x: e.clientX, y: e.clientY }); }, { passive: false });
 mapField("plot").addEventListener("pointerdown", (e) => {
   if (!map.svg || e.target.matches(".map-number")) return;
   let last = e;
@@ -5231,6 +5235,203 @@ mapField("plot").addEventListener("pointerdown", (e) => {
 });
 new ResizeObserver(placeMap).observe(mapField("plot"));
 
+// Mitfahren wie im Navi: dein Auto unten, die Strecke voraus, oben die nächste Kurve. Wo du quer zur Fahrbahn bist, sagt iRacing live nicht;
+// das Auto fährt deshalb auf der Linie der Referenz. Gezeichnet wird auf eine Leinwand, das ist beim Fahren viel billiger als SVG.
+const NAVI_MS = 1000 / 30;
+const NAVI_STOP_MS = 120_000;  // so lange nach dem letzten Meter bleibt die Karte beim Auto, etwa in der Box
+const navi = { on: true, zoom: 1, stream: null, live: {}, at: 0, moved: -Infinity, pct: null, ahead: 250, path: null, next: null, drawn: 0, frame: 0, place: null };
+
+/** Die Linie, auf der das Auto fährt, mit ihrer Länge in Metern. */
+function naviPath() {
+  const line = map.data?.reference?.line ?? map.data?.lap?.line;
+  if (!line || line.x.length < 10) return null;
+  let length = 0;
+  for (let i = 1; i < line.x.length; i++) length += Math.hypot(line.x[i] - line.x[i - 1], line.y[i] - line.y[i - 1]);
+  return { ...line, length };
+}
+function naviReady() {
+  const { connected, pct } = navi.live;
+  if (!map.data?.live || !connected || pct == null || pct < 0 || performance.now() - navi.moved > NAVI_STOP_MS) return false;
+  navi.path ??= naviPath();
+  return !!navi.path;
+}
+/** Punkt der Linie an diesem Rundenanteil, auch über Start und Ziel hinweg. */
+function naviPoint(pct) {
+  const { pct: at, x, y } = navi.path, p = ((pct % 1) + 1) % 1, n = at.length;
+  let low = 0, high = n;
+  while (low < high) { const mid = (low + high) >> 1; if (at[mid] <= p) low = mid + 1; else high = mid; }
+  const i = (low - 1 + n) % n, j = low % n, span = (at[j] - at[i] + 1) % 1, part = span ? ((p - at[i] + 1) % 1) / span : 0;
+  return { x: x[i] + (x[j] - x[i]) * part, y: y[i] + (y[j] - y[i]) * part };
+}
+
+function showNavi() {
+  const ready = naviReady(), shown = ready && navi.on, button = mapField("follow");
+  button.disabled = !ready;
+  button.setAttribute("aria-pressed", String(shown));
+  button.title = t(ready ? "map.followHint" : "map.followOff");
+  if (mapField("navi").hidden === shown) {
+    mapField("navi").hidden = !shown;
+    navi.pct = navi.next = null;
+  }
+  if (!shown) {
+    mapField("next").hidden = true;
+    cancelAnimationFrame(navi.frame);
+    navi.frame = 0;
+  } else navi.frame ||= requestAnimationFrame(drawNavi);
+}
+
+function onNaviData(data) {
+  Object.assign(navi.live, data);
+  navi.at = performance.now();
+  if (navi.live.speed_kmh > 5) navi.moved = navi.at;
+  const { connected, track, track_config: config } = navi.live, place = connected ? `${track}/${config}` : "";
+  if (place !== navi.place) { Object.assign(navi, { place, moved: navi.at }); loadMap(); }  // andere Strecke: dafür gibt es eine andere Karte
+  if (naviReady() === mapField("follow").disabled) showNavi();
+}
+function openNavi() {
+  if (navi.stream || document.hidden) return;
+  const stream = navi.stream = new EventSource("/api/live/stream");
+  stream.addEventListener("state", (e) => onNaviData(JSON.parse(e.data)));
+  stream.addEventListener("fast", (e) => { if (navi.live.connected) onNaviData(JSON.parse(e.data)); });
+  stream.addEventListener("error", () => {
+    navi.live.connected = false;
+    showNavi();
+    if (stream.readyState === EventSource.CLOSED && navi.stream === stream) { closeNavi(); setTimeout(() => { if (mapShown()) openNavi(); }, 2000); }
+  });
+}
+function closeNavi() {
+  navi.stream?.close();
+  Object.assign(navi, { stream: null, live: {}, place: null });
+  showNavi();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) closeNavi(); else if (mapShown()) openNavi(); });
+
+/** Nächste Kurve: die erste, deren Scheitel noch vor dir liegt; enter und apex in Metern. */
+function naviCorner(pct) {
+  const far = (to) => (((to - pct) % 1 + 1) % 1) * navi.path.length;
+  let best = null;
+  map.data.corners.forEach((c, i) => { if (!best || far(c.apex) < best.apex) best = { i, c, apex: far(c.apex) }; });
+  if (!best) return null;
+  const [a, b, e] = [best.c.from, best.c.apex, best.c.to].map(naviPoint);
+  return { ...best, enter: Math.max(0, best.apex - (((best.c.apex - best.c.from) % 1 + 1) % 1) * navi.path.length), left: (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x) > 0 };
+}
+function showNext(next) {
+  mapField("next").hidden = !next;
+  if (!next) return;
+  setText("map-next-turn", next.left ? "↰" : "↱");
+  setText("map-next-name", next.c.name ? `${next.c.number} ${next.c.name}` : t("map.turn").replace("{n}", next.c.number));
+  setText("map-next-far", next.enter < 10 ? t("map.now") : `${Math.round(next.enter / 10) * 10} m`);
+  if (navi.next === next.i) return;
+  navi.next = next.i;
+  [...mapField("corners").querySelectorAll("tbody tr")].forEach((row, i) => {
+    row.classList.toggle("is-now", i === next.i);
+    if (i === next.i) row.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function drawNavi(now) {
+  navi.frame = 0;
+  if (!mapShown() || !naviReady() || !navi.on) { showNavi(); return; }
+  navi.frame = requestAnimationFrame(drawNavi);
+  if (now - navi.drawn < NAVI_MS - 2) return;
+  const dt = Math.min(now - navi.drawn, 200);
+  navi.drawn = now;
+  // Zwischen zwei Meldungen mit dem letzten Tempo weiterfahren, Abweichungen sanft ausgleichen
+  const { length } = navi.path, speed = (navi.live.speed_kmh || 0) / 3.6;
+  const goal = navi.live.pct + speed / length * Math.min(Math.max(now - navi.at, 0), 400) / 1000;
+  const off = navi.pct == null ? 1 : ((goal - navi.pct) % 1 + 1.5) % 1 - 0.5;
+  navi.pct = Math.abs(off) * length > 150 ? goal : navi.pct + off * (1 - Math.exp(-dt / 90));
+  const next = naviCorner(navi.pct);
+  showNext(next);
+  const wanted = Math.min(Math.max(speed * 6, 160, (next?.apex ?? 0) + 50), 600) * navi.zoom;
+  navi.ahead += (wanted - navi.ahead) * (1 - Math.exp(-dt / 700));
+  paintNavi(next);
+}
+
+function paintNavi(next) {
+  const canvas = mapField("navi"), g = canvas.getContext("2d"), dpr = devicePixelRatio || 1;
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.lineJoin = g.lineCap = "round";
+  const style = getComputedStyle(canvas), color = (name) => style.getPropertyValue(name).trim();
+  const me = naviPoint(navi.pct), near = 15 / navi.path.length, [back, front] = [naviPoint(navi.pct - near), naviPoint(navi.pct + near)];
+  const turn = Math.atan2(front.y - back.y, front.x - back.x), [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const foot = h * 0.82, scale = (foot - 100) / navi.ahead, reach = Math.hypot(w, h) / scale;
+  const spot = (x, y) => [w / 2 + ((x - me.x) * s - (y - me.y) * c) * scale, foot - ((x - me.x) * c + (y - me.y) * s) * scale];
+  const seen = (x, y) => Math.hypot(x - me.x, y - me.y) < reach;
+  /** Zusammenhängende Stücke einer Linie im Bild; closed: Ende und Anfang gehören zusammen. */
+  const pieces = (line, closed, use = () => true) => {
+    const found = [], n = line.x.length;
+    let piece = null;
+    for (let k = 0; k < n + (closed ? 1 : 0); k++) {
+      const i = k % n;
+      if (!seen(line.x[i], line.y[i]) || !use(i)) { piece = null; continue; }
+      if (!piece) found.push(piece = []);
+      piece.push(i);
+    }
+    return found;
+  };
+  const trace = (line, indexes) => indexes.forEach((i, k) => g[k ? "lineTo" : "moveTo"](...spot(line.x[i], line.y[i])));
+  const stroke = (line, closed, width, paint, use) => {
+    g.beginPath();
+    for (const piece of pieces(line, closed, use)) trace(line, piece);
+    g.lineWidth = width; g.strokeStyle = paint; g.stroke();
+  };
+  const road = map.data.surface;
+  if (road) {
+    g.fillStyle = color("--road");
+    for (const piece of pieces(road.left, true)) {
+      g.beginPath();
+      trace(road.left, piece);
+      for (const i of piece.toReversed()) g.lineTo(...spot(road.right.x[i], road.right.y[i]));
+      g.fill();
+    }
+    for (const side of [road.left, road.right]) stroke(side, true, 2, color("--road-edge"));
+    for (const kerb of road.kerbs ?? []) {
+      const n = road.left.x.length, inside = (i) => (i - kerb.first + n) % n <= (kerb.last - kerb.first + n) % n, width = Math.max(kerb.width * scale, 5);
+      g.lineCap = "butt";
+      stroke(road[kerb.side], true, width, "#fff", inside);
+      g.setLineDash([width * 1.4, width * 1.4]);
+      stroke(road[kerb.side], true, width, "#d01f2e", inside);
+      g.setLineDash([]);
+      g.lineCap = "round";
+    }
+  } else stroke(navi.path, true, Math.max(12 * scale, 14), color("--road"));
+  for (const [line, name] of [[map.data.reference?.line, "--series-1"], [map.data.lap.line, "--series-2"]]) {
+    if (!line) continue;
+    g.globalAlpha = 0.4;
+    stroke(line, false, 12, color(name), (i) => line.brake[i]);
+    g.globalAlpha = 1;
+    stroke(line, false, 3, color(name));
+  }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  map.data.corners.forEach((corner, i) => {
+    const [apex, a, b] = [corner.apex, corner.from, corner.to].map(naviPoint);
+    if (!seen(apex.x, apex.y)) return;
+    const dx = apex.x - (a.x + b.x) / 2, dy = apex.y - (a.y + b.y) / 2, len = Math.hypot(dx, dy) || 1, out = (road?.width ?? 12) * 0.8 + 24 / scale;
+    const [x, y] = spot(apex.x + dx / len * out, apex.y + dy / len * out), now = next?.i === i;
+    g.beginPath(); g.arc(x, y, now ? 19 : 14, 0, 2 * Math.PI);
+    g.fillStyle = color(now ? "--me" : "--surface-1"); g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = color("--road-edge"); g.stroke();
+    g.font = `700 ${now ? 20 : 15}px ${style.fontFamily}`;
+    g.fillStyle = now ? "#14181d" : color("--text-primary");
+    g.fillText(corner.number, x, y + 1);
+  });
+  g.beginPath();
+  for (const [k, [x, y]] of [[0, -18], [13, 14], [0, 7], [-13, 14]].entries()) g[k ? "lineTo" : "moveTo"](w / 2 + x, foot + y);
+  g.closePath();
+  g.fillStyle = color("--me"); g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = "#14181d"; g.stroke();
+}
+mapField("follow").addEventListener("click", () => {
+  navi.on = !navi.on;
+  if (navi.on) Object.assign(map, { corner: null, view: null, angle: 0 });
+  renderMap();
+});
+
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
@@ -5240,6 +5441,7 @@ function route() {
     tab.setAttribute(tab.matches(".tab") ? "aria-selected" : "aria-pressed", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
   document.getElementById("view-map").hidden = current !== "map";
+  if (current !== "map") closeNavi();
   document.getElementById("view-analysis").hidden = current !== "analysis";
   document.getElementById("view-setup").hidden = current !== "setup";
   document.getElementById("view-settings").hidden = current !== "settings";
@@ -5249,6 +5451,7 @@ function route() {
     stopLive();
     renderMap();
     loadMap();
+    openNavi();
   } else if (current === "settings") {
     stopLive();
     loadSettings(id);

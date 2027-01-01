@@ -1375,6 +1375,14 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 .map-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 620px); gap: 16px; height: calc(100vh - 100px); min-height: 420px; }
 .map-content > .card { display: flex; flex-direction: column; min-height: 0; --hue: var(--hue-teal); }
 .map-tools { display: flex; gap: 6px; }
+.map-stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.map-navi { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-stage:has(.map-navi:not([hidden])) .map-plot { visibility: hidden; }
+.map-next { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 16px); box-sizing: border-box; padding: 6px 18px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--axis); font-size: 24px; white-space: nowrap; }
+.map-next[hidden], .map-navi[hidden] { display: none; }
+.map-next b { overflow: hidden; text-overflow: ellipsis; }
+#map-next-turn { font-size: 30px; line-height: 1; }
+#map-follow[aria-pressed="true"] { background: var(--me); border-color: var(--me); color: #14181d; }
 .map-plot { flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; }
 .map-plot:active { cursor: grabbing; }
 .map-plot svg { display: block; width: 100%; height: 100%; user-select: none; }
