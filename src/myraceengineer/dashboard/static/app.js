@@ -2079,6 +2079,9 @@ function fillSettings() {
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
   field("engineer.gear_feedback").checked = !!st.engineer.gear_feedback;
   field("engineer.gear_feedback").disabled = !("gear_feedback" in st.engineer);  // älterer Server
+  field("engineer.straight_feedback").checked = !!st.engineer.straight_feedback;
+  field("engineer.straight_min_diff").value = st.engineer.straight_min_diff ?? 3;
+  for (const key of ["straight_feedback", "straight_min_diff"]) field(`engineer.${key}`).disabled = !(key in st.engineer);
   field("engineer.corner_names").checked = !!st.engineer.corner_names;
   field("engineer.pit_orders").checked = !!st.engineer.pit_orders;
   field("engineer.pit_orders").disabled = !("pit_orders" in st.engineer);
@@ -2902,6 +2905,10 @@ function collectSettings() {
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
       ...("gear_feedback" in settingsUI.data.settings.engineer ? { gear_feedback: field("engineer.gear_feedback").checked } : {}),
+      ...("straight_feedback" in settingsUI.data.settings.engineer ? {
+        straight_feedback: field("engineer.straight_feedback").checked,
+        straight_min_diff: Number(field("engineer.straight_min_diff").value),
+      } : {}),
       // nur wenn hier geändert: der Knopf am Lenkrad kann es inzwischen umgeschaltet haben
       ...(field("engineer.pit_orders").checked !== !!settingsUI.data.settings.engineer.pit_orders ? { pit_orders: field("engineer.pit_orders").checked } : {}),
       ...(field("engineer.corner_names").checked !== !!settingsUI.data.settings.engineer.corner_names ? { corner_names: field("engineer.corner_names").checked } : {}),

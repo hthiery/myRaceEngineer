@@ -106,6 +106,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], object]] = {
                             + e._t["new_best"].format(amount=speak_amount(0.2, e.lang)), 1, "laps"),
     "corner": lambda e: e._say(e._t["tip"].format(corner=e._t["corner_number"].format(n=3).capitalize(), tips=e._t["tip_step"].format(tips=e._t["tip_brake_later"].format(m=5))), 1, "corners"),
     "gear": lambda e: e._say(e._t["gear_wrong"].format(corner=e._t["corner_number"].format(n=3).capitalize(), gear=e._t["gear_3"]), 1, "corners"),
+    "straight": lambda e: e._say(e._t["straight_faster"].format(where=e._t["straight_any"], v=4), 1, "corners"),
     "leader": _traffic("behind", "leader"), "lapping": _traffic("behind", "lapping"),
     "faster_class": _traffic("behind", "faster_class"), "lapped": _traffic("ahead", "lapped"),
     "slower_class": _traffic("ahead", "slower_class"),
@@ -173,7 +174,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], object]] = {
 
 # Ansageart aus den Einstellungen -> ihre Beispiele; bei "contact" kommt der Ton dazu
 KINDS = {
-    "sectors": ("sector",), "laps": ("lap",), "corners": ("corner", "gear"), "fuel": ("fuel",),
+    "sectors": ("sector",), "laps": ("lap",), "corners": ("corner", "gear", "straight"), "fuel": ("fuel",),
     "incidents": ("incident", "limit", "penalty"), "contact": ("contact_hit", "contact_own"), "gaps": ("gaps", "close_ahead", "close_behind", "pit_in_ahead", "pit_in_behind", "ahead_off"),
     "traffic": ("leader", "lapping", "faster_class", "lapped", "slower_class"),
     "pit": ("pit_window", "pit_next", "pit_box", "pit_entry_mark", "pit_approach", "pit_speeding", "pit_stall", "pit_repair", "pit_service", "pit_soon", "pit_go", "pit_limiter_off", "pit_limiter_late", "pit_exit"),

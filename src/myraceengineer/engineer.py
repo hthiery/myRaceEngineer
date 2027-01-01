@@ -87,6 +87,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
         gear_feedback: bool | None = None,
+        straight_feedback: bool | None = None,
+        straight_min_diff: float | None = None,
         corner_names: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
@@ -130,6 +132,10 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self.brake_feedback = brake_feedback
         if gear_feedback is not None:
             self.gear_feedback = gear_feedback
+        if straight_feedback is not None:
+            self.straight_feedback = straight_feedback
+        if straight_min_diff is not None:
+            self.straight_min_diff = straight_min_diff
         if corner_names is not None:
             self.naming = corner_names
         if briefing_parts is not None:
@@ -187,6 +193,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         quiet = self._pit_lap or (delta is not None and delta > LOST_LAP_DELTA)
         if "corners" in self.callouts and not self._pit_lap:
             self._coach_corners(prev_pct, pct, quiet)
+        self._coach_straight(s, quiet)
         if quiet or "sectors" not in self.callouts or delta is None:
             return
         for k, boundary in enumerate(self.sectors, 1):

@@ -35,6 +35,7 @@ from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.spotter import MIN_SPEED as SPOTTER_MIN_SPEED, Spotter
+from myraceengineer.watchers.straights import StraightWatcher
 from myraceengineer.watchers.stints import StintWatcher, applies, planned_clock
 from myraceengineer.watchers.teammate import TeammateWatcher, mate_driving
 
@@ -129,6 +130,7 @@ class LiveSession:
         self.setups = SetupLog()
         self.loaded_setup = LoadedSetup()  # für die Setup-Seite, auch bevor jemand fährt
         self.rivals = RivalTracker()
+        self.straights = StraightWatcher()
         self.position = PositionWatcher()  # für die Karte beim Mitfahren
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
@@ -166,6 +168,7 @@ class LiveSession:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
             self.position.feed(s)
+            straight = self.straights.feed(s, self._length)
             elapsed = self.detector.elapsed(s)
             self._track_splits(s.lap_dist_pct, elapsed)
             self.delta_best = (self.best.delta(s.lap_dist_pct, elapsed)
@@ -180,6 +183,8 @@ class LiveSession:
             self._last = s
             if self.engineer is not None:
                 self.engineer.on_sample(s, self.delta, ref)
+                if straight is not None:
+                    self.engineer.on_straight(straight, s.session_time)
         return finished
 
     def _track_splits(self, pct: float, elapsed: float | None) -> None:
@@ -273,6 +278,7 @@ class LiveSession:
             if self._last is not None:
                 self.pit.on_cars(self._last.session_time, cars, player_idx, lap_time)
                 self.hazards.on_cars(self._last.session_time, near, player_idx, self._length)
+                self.straights.on_gap(self._ahead_s(near, self._last))
             if self.engineer is not None:
                 self.engineer.contacts.on_cars(near, player_idx)
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
@@ -281,6 +287,11 @@ class LiveSession:
                     self.engineer.on_traffic(self._with_nicknames(self._thin_out(events.traffic), cars))
                     self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in), self._watch_ahead_off(near, lap_time))
                 self._announce_ranking(events.line)
+
+    def _ahead_s(self, cars: list[CarState], s: TelemetrySample) -> float | None:
+        """Sekunden bis zum nächsten Auto davor auf der Strecke, für den Windschatten."""
+        ways = [(c.pct - s.lap_dist_pct) % 1.0 for c in cars if c is not self._own_car and c.pct >= 0 and not c.on_pit_road]
+        return min(ways) * self._length / s.speed if ways and self._length and s.speed > 1.0 else None
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
         """Boxenausfahrt: Strecke frei oder wer kommt."""

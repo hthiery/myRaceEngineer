@@ -520,7 +520,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], engineer_name=v["engineer_name"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            gear_feedback=e["gear_feedback"], corner_names=e["corner_names"],
+            gear_feedback=e["gear_feedback"], straight_feedback=e["straight_feedback"], straight_min_diff=e["straight_min_diff"], corner_names=e["corner_names"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 
