@@ -253,6 +253,7 @@ src/myraceengineer/
     watchers/start.py       Ablauf vor dem Rennstart
     watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
     watchers/teammate.py    Warteansicht: Platz und Abstände, während ein Teamkollege fährt
+    watchers/position.py    Lage des Autos neben der Linie und in der Boxengasse, für die Karte
     watchers/carlaps.py     Runden des Autos mit Fahrer
     watchers/session_end.py Ende von Training, Qualifying und Rennen
     watchers/weather.py     Regen, Streckennässe und Reifenwahl

@@ -26,7 +26,8 @@ VALUES: dict[str, tuple[str, str]] = {
     "SessionNum": (WHOLE, ""), "SessionState": (WHOLE, "irsdk_SessionState"), "SessionTick": (WHOLE, ""), "SessionTime": (DECIMAL, "s"),
     "SessionTimeRemain": (DECIMAL, "s"), "Speed": (DECIMAL, "m/s"), "SteeringWheelAngle": (DECIMAL, "rad"), "Throttle": (DECIMAL, "%"),
     "TrackTemp": (DECIMAL, "C"), "TrackTempCrew": (DECIMAL, "C"), "TrackWetness": (WHOLE, "irsdk_TrackWetness"), "VelocityX": (DECIMAL, "m/s"),
-    "VelocityY": (DECIMAL, "m/s"), "WaterTemp": (DECIMAL, "C"), "WeatherDeclaredWet": (WHOLE, ""), "YawRate": (DECIMAL, "rad/s"),
+    "VelocityY": (DECIMAL, "m/s"), "WaterTemp": (DECIMAL, "C"), "WeatherDeclaredWet": (WHOLE, ""), "YawNorth": (DECIMAL, "rad"),
+    "YawRate": (DECIMAL, "rad/s"),
     **{f"{wheel}tempC{pos}": (DECIMAL, "C") for wheel in _WHEELS for pos in "LMR"},
     **{f"{wheel}wear{pos}": (DECIMAL, "%") for wheel in _WHEELS for pos in "LMR"},
 }

@@ -28,7 +28,8 @@ from myraceengineer.garage61 import Garage61Error
 from myraceengineer.laps import Lap
 from myraceengineer.recorder import lap_entry, read_session
 from myraceengineer.setupsync import documents
-from myraceengineer.tracksurface import LEFT, RIGHT, STEP_M, Kerb, Rumble, Surface, estimate
+from myraceengineer.tracksurface import LEFT, RIGHT, STEP_M, Kerb, Rumble, Surface, estimate, pit_lane
+from myraceengineer.watchers.position import PIT_GAP_M, Route
 
 Fix = tuple[float, float, float]  # Rundenanteil, Breite und Länge in Grad
 Point = tuple[float, float, float]  # Rundenanteil, Meter nach Osten und nach Norden
@@ -95,10 +96,10 @@ class _Telemetry:
             wheels |= _RUMBLE[name] if pitch > 0 else 0
         return wheels
 
-    def whole_laps(self) -> list[Driven]:
+    def whole_laps(self, lane: list[Fix]) -> list[Driven]:
         """Ganze Runden ohne Boxengasse, zehnmal pro Sekunde und nur, wo das Auto auf der Strecke war.
 
-        Runden mit Ausritt gehören dazu: Sie zeigen am besten, wo die Strecke aufhört.
+        Runden mit Ausritt gehören dazu: Sie zeigen am besten, wo die Strecke aufhört. lane bekommt die Messpunkte aus der Boxengasse.
         """
         laps: list[Driven] = []
         lap: list[Fix] = []
@@ -116,6 +117,8 @@ class _Telemetry:
             last = pct
             if pit:
                 good = False
+                if lat or lon:
+                    lane.append((pct, lat, lon))
             if good and place == _ON_TRACK and speed > 8 and (lat or lon):
                 lap.append((pct, lat, lon))
                 if wheels := self.rumbling(pitches):
@@ -185,18 +188,21 @@ class TelemetryFiles:
         except OSError:
             return None
         laps: list[Driven] = []
+        lanes: list[list[Fix]] = []
         for n, (_, file) in enumerate(files[:MORE_FILES]):
             if n >= SURFACE_FILES and len(laps) >= FEW_LAPS:
                 break
             try:
                 with file.open("rb") as fh:
-                    laps += _Telemetry(fh).whole_laps()
+                    lanes.append([])
+                    laps += _Telemetry(fh).whole_laps(lanes[-1])
             except (OSError, ValueError, KeyError, struct.error):
                 continue
             if len(laps) >= SURFACE_LAPS:
                 break
-        return estimate(((n, *fix) for n, lap in enumerate(laps) for fix in lap.line), length_m,
+        road = estimate(((n, *fix) for n, lap in enumerate(laps) for fix in lap.line), length_m,
                         ((n, rumble) for n, lap in enumerate(laps) for rumble in lap.rumbles))
+        return replace(road, pit=pit_lane(lanes, length_m)) if road else None
 
 
 def project(line: Sequence[Fix], origin: Fix) -> list[Point]:
@@ -245,7 +251,7 @@ def _drawn(line: Sequence[Point], trace: LapTrace, length_m: float | None) -> di
             "brake": [int(trace.channel_at("brake", p) >= BRAKING) for p, _, _ in shown]}
 
 
-SURFACE_VERSION = 2  # höher, wenn sich die Schätzung ändert: Gespeicherte gelten dann nicht mehr
+SURFACE_VERSION = 3  # höher, wenn sich die Schätzung ändert: Gespeicherte gelten dann nicht mehr
 
 
 def _load_surface(file: Path) -> Surface | None:
@@ -254,7 +260,7 @@ def _load_surface(file: Path) -> Surface | None:
         if data.pop("version") != SURFACE_VERSION:
             return None
         return Surface(**{**data, "left": [tuple(p) for p in data["left"]], "right": [tuple(p) for p in data["right"]],
-                          "kerbs": tuple(Kerb(**k) for k in data["kerbs"])})
+                          "kerbs": tuple(Kerb(**k) for k in data["kerbs"]), "pit": tuple(tuple(p) for p in data["pit"])})
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -283,12 +289,14 @@ class TrackMap:
         self._surfaces: dict[str, Surface | None] = {}  # je Strecke; None = zu wenige Runden
         self._estimated_at: dict[str, tuple] = {}  # letzte Runde, als sie geschätzt wurde
         self._estimating: threading.Thread | None = None
+        self._route: Route | None = None  # Linie der letzten Karte, für die Lage des Autos
 
     def report(self, garage61: Any = None, settings: dict | None = None, live: Any = None, known: str = "",
-               where: tuple | None = None) -> dict:
+               where: tuple | None = None, on_route: Callable[[Route], None] | None = None) -> dict:
         """Karte der letzten Runde; live: laufende LiveSession. known: "key" der letzten Antwort, dann kommt nur {"same": True}.
 
         where: Strecke, Variante und Auto, die gerade gefahren werden. Vor der ersten Runde zeigt die Karte dann eine frühere von dort.
+        on_route bekommt dann die Linie, an der die laufende Session die Lage des Autos misst.
         """
         with self._lock:
             recorder = live.recorder if live is not None else None
@@ -307,6 +315,12 @@ class TrackMap:
             surface, waiting = self._surface(meta, (sid, entry["number"], bool(driven)))
             here = where is not None and self._place(sid, meta)[:2] == where[:2]
             key = "/".join(str(x) for x in (*wanted, here, entry["number"], entry["lap_time"], bool(driven), ref and ref.lap.lap_time, surface is not None, waiting))
+            line = (ref.lap.line if ref else None) or (driven.line if driven else None)
+            if here and on_route is not None and line:
+                pit = surface.pit if surface else ()
+                if self._route is None or self._route.source is not line or self._route.lane_source is not pit:
+                    self._route = Route(line, pit)
+                on_route(self._route)
             if known == key:
                 return {"same": True}
             return {"state": "ok", "key": key, "live": here, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, driven, ref, surface)}
@@ -415,7 +429,7 @@ class TrackMap:
         result: dict[str, Any] = {
             "session": sid, "track": meta.get("track"), "car": meta.get("car"), "started": meta.get("started"),
             "lap": {"number": entry["number"], "lap_time": entry["lap_time"], "valid": bool(entry.get("valid")), "incidents": entry.get("incidents") or 0, "line": None},
-            "reference": None, "corners": [], "surface": None}
+            "reference": None, "corners": [], "surface": None, "pit": []}
         ref_line = ref.lap.line if ref else None
         origin = ref_line[0] if ref_line else line[0] if line else None
         drawn = project(line, origin) if line and origin else None
@@ -423,6 +437,7 @@ class TrackMap:
             result["lap"]["line"] = _drawn(drawn, own, meta.get("track_length_m"))
         if surface is not None and origin:
             sides = {side: project(edge, origin) for side, edge in (("left", surface.left), ("right", surface.right))}
+            result["pit"] = _pieces(project(surface.pit, origin))
             result["surface"] = {"width": round(surface.width, 1), "laps": surface.laps, "pct": [round(p, 5) for p, _, _ in sides["left"]],
                                  "kerbs": [asdict(k) for k in surface.kerbs],
                                  **{side: {"x": [round(x, 2) for _, x, _ in e], "y": [round(y, 2) for _, _, y in e]} for side, e in sides.items()}}
@@ -446,6 +461,19 @@ class TrackMap:
         if surface is not None:
             _add_kerbs(result["corners"], surface, driven)
         return result
+
+
+def _pieces(lane: Sequence[Point]) -> list[dict]:
+    """Boxengasse zum Zeichnen: zusammenhängende Stücke, auch über Start und Ziel hinweg."""
+    pieces: list[list[Point]] = []
+    for point in lane:
+        if pieces and math.dist(point[1:], pieces[-1][-1][1:]) <= PIT_GAP_M:
+            pieces[-1].append(point)
+        else:
+            pieces.append([point])
+    if len(pieces) > 1 and math.dist(pieces[0][0][1:], pieces[-1][-1][1:]) <= PIT_GAP_M:
+        pieces[0] = pieces.pop() + pieces[0]
+    return [{"x": [round(x, 2) for _, x, _ in p], "y": [round(y, 2) for _, _, y in p]} for p in pieces if len(p) > 1]
 
 
 def _add_kerbs(corners: list[dict], surface: Surface, driven: Driven | None) -> None:

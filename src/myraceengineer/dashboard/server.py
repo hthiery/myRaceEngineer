@@ -35,6 +35,7 @@ from myraceengineer.trackmap import TrackMap
 from myraceengineer.setupfiles import SetupFiles
 from myraceengineer.setupsync import SetupSync
 from myraceengineer.voice.piper_install import PiperInstaller
+from myraceengineer.watchers.position import Route
 from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -67,6 +68,7 @@ class DashboardServer:
         ask_corner: Callable[[], str | None] | None = None,
         buttons: ButtonWatcher | None = None,
         live_fast: Callable[[], dict] | None = None,
+        live_route: Callable[[Route], None] | None = None,
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
         discord: DiscordLink | None = None,
@@ -81,6 +83,7 @@ class DashboardServer:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
         self.live_fast = live_fast
+        self.live_route = live_route
         self.live_access = live_access  # (LiveSession, LiveController) der echten Session
         self._stopping = threading.Event()
         self.settings = settings

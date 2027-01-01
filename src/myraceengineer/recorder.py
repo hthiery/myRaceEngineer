@@ -214,6 +214,7 @@ def load_lap(file: Path) -> Lap:
                     velocity_x=_opt(row.get("velocity_x"), float),
                     velocity_y=_opt(row.get("velocity_y"), float),
                     abs_active={"True": True, "False": False}.get(row.get("abs_active") or ""),
+                    yaw_north=_opt(row.get("yaw_north"), float),
                     session_time_remain=_opt(row.get("session_time_remain"), float),
                     session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )

@@ -837,16 +837,21 @@ def test_map_follows_the_car(opened, recorded_session, monkeypatch, lang):
     page.wait_for_selector("#map-next")
     assert page.inner_text("#map-next-name") and page.get_attribute("#map-follow", "aria-pressed") == "true"
     assert page.locator("#map-corners .is-now").count() == 1
-    painted = "document.getElementById('map-navi').getContext('2d').getImageData(0, 0, 400, 800).data.some((v) => v)"
+    painted = "document.getElementById('map-navi').getContext('2d').getImageData(0, 0, innerWidth, 800).data.some((v) => v)"
     assert page.evaluate(painted) and height(page) <= SCREEN["height"]
     page.evaluate("fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'skip', seconds: 40 }) })")
     page.wait_for_function("/^\\d+ m$/.test(document.getElementById('map-next-far').textContent)", timeout=20_000)
     before = page.inner_text("#map-next-far")
     page.wait_for_function("(old) => document.getElementById('map-next-far').textContent !== old", arg=before, timeout=20_000)  # es geht voran
-    page.click("#map-corners tbody tr:nth-child(2) button")
+    page.click("#map-all")
     assert page.is_hidden("#map-navi") and page.is_hidden("#map-next") and page.is_enabled("#map-follow")
+    assert page.is_visible(".map-side")
     page.click("#map-follow")
-    assert page.is_visible("#map-navi")
+    assert page.is_visible("#map-navi") and page.is_hidden(".map-side")
+    box = page.locator("#map-navi").bounding_box()
+    assert abs(box["x"] + box["width"] / 2 - page.evaluate("document.documentElement.clientWidth") / 2) < 2 and box["width"] > 1200
+    beside = page.evaluate("new Promise((done) => new EventSource('/api/live/stream').addEventListener('fast', (e) => { const d = JSON.parse(e.data); if (d.beside != null) done(d.beside); }))")
+    assert abs(beside) < 3
     page.evaluate(demo, "stop")
     page.wait_for_selector("#map-navi", state="hidden")
     assert page.is_disabled("#map-follow") and "map." not in page.inner_text("#view-map") and errors == []

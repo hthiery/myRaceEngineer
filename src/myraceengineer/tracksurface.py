@@ -51,6 +51,7 @@ class Surface:
     width: float  # m, übliche Breite
     laps: int  # aus so vielen Runden
     kerbs: tuple[Kerb, ...] = ()
+    pit: tuple[Fix, ...] = ()  # Mitte der Boxengasse, soweit du sie schon gefahren bist
 
     def touched(self, rumbles: Iterable[Rumble]) -> set[Kerb]:
         """Die Randsteine, über die ein Reifen hier gerollt ist."""
@@ -64,6 +65,19 @@ class Surface:
             at = ((lon - lon0) * east * x + (lat - lat0) * METRES_PER_DEGREE * y) / width  # m links vom rechten Rand
             hits |= {(i, "left" if at + side > width / 2 else "right") for side in _wheels(wheels)}
         return {k for k in self.kerbs if any(side == k.side and (i - k.first + 1) % n <= (k.last - k.first) % n + 2 for i, side in hits)}
+
+
+def pit_lane(drives: Iterable[Sequence[Fix]], length_m: float) -> tuple[Fix, ...]:
+    """Boxengasse aus den Messpunkten je Fahrt. Stand das Auto dort lange, zählt die Stelle trotzdem nur einmal."""
+    n = round(length_m / STEP_M)
+    bins: dict[int, list[Fix]] = {}
+    for drive in drives:
+        mine: dict[int, list[Fix]] = {}
+        for fix in drive:
+            mine.setdefault(min(int(fix[0] * n), n - 1), []).append(fix)
+        for i, fixes in mine.items():
+            bins.setdefault(i, []).append(fixes[len(fixes) // 2])
+    return tuple(((i + 0.5) / n, _middle([f[1] for f in fixes]), _middle([f[2] for f in fixes])) for i, fixes in sorted(bins.items()))
 
 
 def _wheels(wheels: int) -> list[float]:

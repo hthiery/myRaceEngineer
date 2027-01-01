@@ -163,12 +163,15 @@ class ReplaySource(SimulatedSource):
             if launch < 1.0:  # aus dem Stand: Vollgas, vorher auf der Bremse
                 v.update(throttle=0.0 if standing else 1.0, brake=1.0 if standing else 0.0, lat_accel=0.0,
                          long_accel=0.0 if standing else free / LAUNCH_S)
+            shown = speed if speed < free else v["speed"] / stretch
+            slower = shown / v["speed"] if v["speed"] else 1.0  # in der Boxengasse und beim Start, auch in beiden Richtungen
             yield from self._seat(self._bumped(TelemetrySample(
-                session_time=t, lap=lap, lap_dist_pct=pct, speed=speed if speed < free else v["speed"] / stretch,
+                session_time=t, lap=lap, lap_dist_pct=pct, speed=shown,
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
-                yaw_rate=a.yaw_rate, velocity_x=a.velocity_x, velocity_y=a.velocity_y, abs_active=a.abs_active,
+                yaw_rate=a.yaw_rate, velocity_x=None if a.velocity_x is None else a.velocity_x * slower,
+                velocity_y=None if a.velocity_y is None else a.velocity_y * slower, abs_active=a.abs_active, yaw_north=a.yaw_north,
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
             )))
             self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed

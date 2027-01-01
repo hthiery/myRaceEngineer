@@ -45,6 +45,7 @@ from myraceengineer.updates import Updates
 from myraceengineer.version import version
 from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.voice.speaker import NullSpeaker
+from myraceengineer.watchers.position import Route
 from myraceengineer.watchers.stints import planned_clock
 
 if TYPE_CHECKING:
@@ -262,6 +263,10 @@ class Runtime:
         """Gerade ist eine Ansage zu hören, auch eine Testansage ohne Session."""
         return bool(getattr(getattr(self.controller, "speaker", None), "on_air", False)) or self.voice_test.on_air()
 
+    def use_route(self, route: Route) -> None:
+        live = self._live
+        (live[0] if live is not None else self.demo).use_route(route)
+
     def fast_snapshot(self) -> dict:
         live = self._live
         fast = (live[0] if live is not None else self.demo).fast_snapshot()
@@ -328,7 +333,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_route=self.use_route, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()

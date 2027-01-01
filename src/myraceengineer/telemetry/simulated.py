@@ -612,6 +612,7 @@ class SimulatedSource:
                 velocity_x=speed,
                 velocity_y=0.0,
                 abs_active=brake > 0.9,
+                yaw_north=-2 * math.pi * pct % (2 * math.pi),  # die erfundene Strecke ist ein Kreis nach links
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 fuel_level=round(fuel, 4),
                 incidents=incidents,
