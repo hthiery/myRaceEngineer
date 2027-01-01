@@ -166,6 +166,8 @@ def test_pronunciation():
     assert spoken("Preset der Wheelbase", "de") == "Prieset der Wielbejs"
     assert spoken("Qualifying beendet.", "de") == "Quollifeiing beendet." and spoken("Qualifying is over.", "en") == "Qualifying is over."
     assert spoken("Rote Flagge, Session unterbrochen! 2 Sessions.", "de") == "Rote Flagge, Seschen unterbrochen! 2 Seschens."
+    assert spoken("Vorschlag fürs Setup: Setup-Assistent, 2 Setups.", "de") == "Vorschlag fürs ßettapp: ßettapp-Assistent, 2 ßettapps."
+    assert spoken("Setup suggestion.", "en") == "Setup suggestion."
     assert spoken("Red flag, session stopped!", "en") == "Red flag, session stopped!"
     assert spoken("in iRacing ein.", "de") == "in Ei-Rejssing ein." and spoken("in iRacing.", "en") == "in iRacing."
     assert spoken("Good luck, Ingo!", "en") == "Good luck, Ingo!"
