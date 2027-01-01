@@ -14,6 +14,7 @@
     <div class="brand"><img src="/tray.svg" width="40" height="40" alt="myRaceEngineer"> <small id="app-version"></small><a id="app-update" class="app-update" href="#settings/updates" data-i18n="update.badge" hidden></a><a id="app-storage" class="app-update" href="#settings/data" data-i18n="store.badge" hidden></a></div>
     <nav class="tabs" role="tablist">
       <button class="tab" role="tab" data-view="live"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-live"></use></svg><span data-i18n="nav.live">Live</span></button>
+      <button class="tab" role="tab" data-view="map"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg><span data-i18n="nav.map">Karte</span></button>
       <button class="tab" role="tab" data-view="analysis"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-analysis"></use></svg><span data-i18n="nav.analysis">Analyse</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
       <button class="tab" role="tab" data-view="setup"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-setup"></use></svg><span data-i18n="nav.setup">Setup</span><small class="wip-badge" data-i18n="wip.badge">in Arbeit</small></button>
     </nav>
@@ -270,6 +271,31 @@
     </section>
 
     <!-- Setup-Ansicht -->
+    <!-- Streckenkarte: letzte Runde und Referenz -->
+    <section id="view-map" class="view" hidden>
+      <div id="map-empty" class="notice" role="status" hidden></div>
+      <div id="map-content" class="map-content" hidden>
+        <div class="card map-card">
+          <div class="card-head">
+            <h2 id="map-track"></h2>
+            <div class="map-tools">
+              <button type="button" class="btn" id="map-out" data-i18n-title="map.out">−</button>
+              <button type="button" class="btn" id="map-in" data-i18n-title="map.in">+</button>
+              <button type="button" class="btn" id="map-all" data-i18n="map.all"></button>
+            </div>
+          </div>
+          <div id="map-plot" class="map-plot"></div>
+        </div>
+        <div class="card map-side">
+          <h2 data-i18n="map.title"></h2>
+          <div id="map-legend" class="legend"></div>
+          <div id="map-notes"></div>
+          <div id="map-corners" class="map-corners"></div>
+          <p id="map-kerbs"></p>
+          <p class="muted small" data-i18n="map.hint"></p>
+        </div>
+      </div>
+    </section>
     <section id="view-setup" class="view" hidden>
       <div class="tabs" role="tablist">
         <button type="button" class="tab" role="tab" id="setup-tab-driven" aria-controls="setup-panel-driven" data-setup-tab="driven"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-laps"></use></svg><span data-i18n="sf.tabDriven"></span></button>

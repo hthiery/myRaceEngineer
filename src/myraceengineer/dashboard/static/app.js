@@ -4708,19 +4708,259 @@ sfField("reset").addEventListener("click", () => {
   sfField("search").focus();
 });
 
+// ---------- Streckenkarte -----------------------------------------------------------
+// Linien in Metern, die ganze Strecke mit Norden oben, eine einzelne Kurve so gedreht, dass du von unten hineinfährst.
+// Vergrößert wird über die viewBox; Strichbreiten bleiben gleich.
+
+const MAP_POLL_MS = 10_000;
+const map = { data: null, view: null, angle: 0, svg: null, corner: null, timer: null, session: null };
+const mapField = (name) => document.getElementById(`map-${name}`);
+const mapShown = () => !document.getElementById("view-map").hidden;
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+async function loadMap() {
+  clearTimeout(map.timer);
+  try {
+    const known = map.data?.key ? `?known=${encodeURIComponent(map.data.key)}` : "";
+    const data = await getJSON(`/api/map${known}`);
+    if (!data.same) {
+      map.data = data;
+      if (map.session !== data.session) Object.assign(map, { session: data.session, view: null, corner: null, angle: 0 });
+      if (mapShown()) renderMap();
+    }
+  } catch (err) {
+    if (!map.data) { mapField("empty").hidden = false; mapField("empty").textContent = String(err.message || err); }
+  }
+  clearTimeout(map.timer);
+  if (mapShown() && !document.hidden) map.timer = setTimeout(loadMap, map.data?.surface_loading ? 1500 : MAP_POLL_MS);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && mapShown()) loadMap(); });
+
+function mapRefName(ref) {
+  if (ref.source === "own") return t("map.refOwn").replace("{n}", ref.number);
+  return ref.source === "alltime" ? t("map.refAlltime") : ref.driver || "Garage61";
+}
+
+/** Wert mit Richtung in Worten; unter der Grenze gilt er als gleich. */
+function mapSide(value, limit, digits, plus, minus) {
+  if (value == null) return "—";
+  return Math.abs(value) < limit ? t("map.same") : t(value > 0 ? plus : minus).replace("{m}", fmtNumber(Math.abs(value), digits));
+}
+
+function renderMap() {
+  const d = map.data;
+  const ok = d?.state === "ok";
+  mapField("content").hidden = !ok;
+  mapField("empty").hidden = ok;
+  if (!ok) { mapField("empty").textContent = t(d ? "map.empty" : "map.loading"); return; }
+  const ref = d.reference;
+  mapField("track").textContent = [d.track, d.car].filter(Boolean).join(" · ");
+  const lapName = `${t("map.lap").replace("{n}", d.lap.number)} · ${fmtTime(d.lap.lap_time)}`;
+  mapField("legend").replaceChildren(...[
+    ref && ["--series-1", `${t("map.ref").replace("{who}", mapRefName(ref))} · ${fmtTime(ref.lap_time)}`],
+    ["--series-2", ref ? `${lapName} (${fmtDelta(d.lap.lap_time - ref.lap_time)})` : lapName],
+  ].filter(Boolean).map(([color, text]) => el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch", style: `background:var(${color})` }), text])),
+  el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-wide" }), t("map.brakes")]),
+  ...(d.surface?.kerbs?.length ? [el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-kerb-swatch" }), t("map.kerb")])] : []));
+  mapField("notes").replaceChildren(...[
+    d.reference_error,
+    d.lap.line ? null : t("map.noLine"),
+    d.surface_loading && !d.surface ? t("map.roadLoading") : null,
+    ref ? (ref.line ? null : t("map.noRefLine")) : t("map.noRef"),
+  ].filter(Boolean).map((text) => el("p", { class: "notice", text })));
+  mapField("corners").replaceChildren(...(d.corners.length ? [el("table", {}, [
+    el("thead", {}, el("tr", {}, ["corner", "time", "brake", "enter", "apex", "exit"].map((k) => el("th", { text: t(`map.${k}`) })))),
+    el("tbody", {}, d.corners.map((c, i) => el("tr", { class: map.corner === i ? "is-now" : "", onclick: () => showMapCorner(i) }, [
+      el("td", {}, el("button", { type: "button", class: "text-btn", "aria-pressed": String(map.corner === i), text: `${c.number}${c.name ? ` ${c.name}` : ""}` })),
+      el("td", { class: `num ${c.time > 0.05 ? "is-slower" : c.time < -0.05 ? "is-faster" : ""}`, text: fmtDelta(Math.abs(c.time) < 0.005 ? 0 : c.time, 2) }),
+      el("td", { text: mapSide(c.brake_m, 3, 0, "map.later", "map.earlier") }),
+      ...[0, 1, 2].map((k) => el("td", { text: mapSide(c.outside?.[k], 0.3, 1, "map.outside", "map.inside") })),
+    ]))),
+  ])] : []));
+  const corner = d.corners[map.corner];
+  mapField("kerbs").textContent = !corner || !d.surface?.kerbs?.length ? "" : t("map.kerbs").replace("{n}", corner.number)
+    + (corner.kerbs?.map((k) => `${t(`map.kerb_${k.place}`)} ${t(k.hit == null ? "map.kerbShare" : k.hit ? "map.kerbHit" : "map.kerbMissed").replace("{p}", Math.round(k.share * 100))}`).join(" · ") || t("map.kerbNone"));
+  drawMap();
+}
+
+/** Linie in Bildschirmrichtung (y nach unten), gedreht um map.angle. */
+function mapTurned(line) {
+  const [c, s] = [Math.cos(map.angle), Math.sin(map.angle)];
+  return line && { ...line, x: line.x.map((x, i) => x * c + line.y[i] * s), y: line.x.map((x, i) => x * s - line.y[i] * c) };
+}
+const mapLines = () => [[map.data.reference?.line, "ref"], [map.data.lap.line, "own"]].filter(([line]) => line).map(([line, kind]) => [mapTurned(line), kind]);
+
+/** Punkt der Linie an diesem Rundenanteil und die Fahrtrichtung dort (Bogenmaß). */
+function mapSpot(line, pct) {
+  const n = line.pct.findIndex((p) => p >= pct), i = n < 0 ? line.x.length - 1 : n;
+  const a = Math.max(0, i - 3), b = Math.min(line.x.length - 1, i + 3);
+  return { x: line.x[i], y: line.y[i], heading: Math.atan2(line.y[b] - line.y[a], line.x[b] - line.x[a]) };
+}
+
+/** Randstein rot-weiß vom Rand der Fahrbahn nach außen; placeMap() gibt ihm die Breite. */
+function drawKerb(svg, surface, kerb) {
+  const sides = ["left", "right"].map((side) => mapTurned(surface[side]));
+  const [edge, other] = kerb.side === "left" ? sides : sides.toReversed();
+  const n = edge.x.length, points = [];
+  for (let k = 0; k <= (kerb.last - kerb.first + n) % n; k++) {
+    const i = (kerb.first + k) % n, [dx, dy] = [edge.x[i] - other.x[i], edge.y[i] - other.y[i]];
+    const out = kerb.width / 2 / (Math.hypot(dx, dy) || 1);
+    points.push(`${edge.x[i] + dx * out} ${edge.y[i] + dy * out}`);
+  }
+  for (const layer of ["rim", "white", "red"]) svg.append(svgEl("path", { d: `M${points.join("L")}`, class: `map-kerb is-${layer}`, "data-width": kerb.width }));
+}
+
+function drawMap() {
+  const d = map.data;
+  const lines = mapLines();
+  map.svg = null;
+  mapField("plot").replaceChildren();
+  if (!lines.length) return;
+  const svg = map.svg = svgEl("svg", { role: "img", "aria-label": t("map.title") });
+  const road = d.surface && ["left", "right"].map((side) => {
+    const edge = mapTurned(d.surface[side]);
+    return [...edge.x.map((x, i) => `${x} ${edge.y[i]}`), `${edge.x[0]} ${edge.y[0]}`];
+  });
+  if (road) {
+    svg.append(svgEl("path", { d: `M${road[0].join("L")}L${road[1].toReversed().join("L")}Z`, class: "map-road" }),
+      ...road.map((edge) => svgEl("path", { d: `M${edge.join("L")}`, class: "map-edge" })));
+  }
+  for (const kerb of d.surface?.kerbs ?? []) drawKerb(svg, d.surface, kerb);
+  for (const [line, kind] of lines) {
+    let path = "", brake = "";
+    line.x.forEach((x, i) => {
+      const at = `${x} ${line.y[i]}`;
+      path += `${i ? "L" : "M"}${at}`;
+      if (line.brake[i]) brake += `${i && line.brake[i - 1] ? "L" : "M"}${at}`;
+    });
+    svg.append(svgEl("path", { d: brake || "M0 0", class: `map-brake is-${kind}` }), svgEl("path", { d: path, class: `map-line is-${kind}` }));
+  }
+  const [line] = lines[0];
+  const start = mapSpot(line, 0), [nx, ny] = [-Math.sin(start.heading) * 9, Math.cos(start.heading) * 9];
+  svg.append(svgEl("path", { d: road ? `M${road[0][0]}L${road[1][0]}` : `M${start.x - nx} ${start.y - ny}L${start.x + nx} ${start.y + ny}`, class: "map-start" }));
+  // Pfeil in Fahrtrichtung neben der Strecke: am Start, bei einer vergrößerten Kurve an ihrem Anfang
+  const arrow = map.corner == null ? mapSpot(line, 0.01) : mapSpot(line, Math.max(0, d.corners[map.corner].from - 0.004));
+  svg.append(svgEl("path", { d: "M-9 -22H9M3 -28L9 -22L3 -16", class: "map-arrow", "data-x": arrow.x, "data-y": arrow.y, "data-turn": arrow.heading * 180 / Math.PI }));
+  // Kurvennummern außen neben der Linie: vom Mittelpunkt der Kurve weg
+  d.corners.forEach((c, i) => {
+    const { x, y } = mapSpot(line, c.apex), { x: x0, y: y0 } = mapSpot(line, c.from), { x: x1, y: y1 } = mapSpot(line, c.to);
+    const dx = x - (x0 + x1) / 2, dy = y - (y0 + y1) / 2, len = Math.hypot(dx, dy) || 1;
+    const label = svgEl("text", { class: "map-number", "data-x": x, "data-y": y, "data-dx": dx / len, "data-dy": dy / len });
+    label.textContent = c.number;
+    label.addEventListener("click", () => showMapCorner(i));
+    svg.append(label);
+  });
+  svg.append(svgEl("path", { class: "map-scale" }), svgEl("text", { class: "map-scale-text" }));
+  mapField("plot").append(svg);
+  if (!map.view) map.view = mapBounds(lines.map(([l]) => l), 0, 1);
+  placeMap();
+}
+
+/** Ausschnitt um alles zwischen diesen Rundenanteilen, mit etwas Rand: Mitte und Größe in Metern. */
+function mapBounds(lines, from, to) {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const line of lines) line.pct.forEach((p, i) => {
+    if (p < from || p > to) return;
+    x0 = Math.min(x0, line.x[i]); x1 = Math.max(x1, line.x[i]);
+    y0 = Math.min(y0, line.y[i]); y1 = Math.max(y1, line.y[i]);
+  });
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: (x1 - x0) * 1.15 + 10, h: (y1 - y0) * 1.15 + 10 };
+}
+
+/** Meter je Bildpunkt: Der Ausschnitt passt immer ganz hinein. */
+function mapScale() {
+  const box = mapField("plot").getBoundingClientRect();
+  return { box, m: Math.max(map.view.w / (box.width || 1), map.view.h / (box.height || 1)) };
+}
+
+function placeMap() {
+  if (!map.svg || !map.view) return;
+  const { box, m } = mapScale();
+  if (!box.width || !box.height) return;
+  const [w, h] = [box.width * m, box.height * m], [left, top] = [map.view.x - w / 2, map.view.y - h / 2];
+  map.svg.setAttribute("viewBox", `${left} ${top} ${w} ${h}`);
+  const room = (map.data.surface?.width ?? 0) * 0.8;  // neben der Fahrbahn
+  map.svg.querySelectorAll(".map-number").forEach((n) => {
+    n.setAttribute("x", Number(n.dataset.x) + Number(n.dataset.dx) * (20 * m + room));
+    n.setAttribute("y", Number(n.dataset.y) + Number(n.dataset.dy) * (20 * m + room));
+    n.setAttribute("font-size", 15 * m);
+  });
+  map.svg.querySelectorAll(".map-kerb").forEach((k) => {  // in echten Metern, aus der Ferne noch zu sehen
+    const width = Math.max(Number(k.dataset.width), 4 * m);
+    k.style.strokeWidth = k.classList.contains("is-rim") ? width + 2 * m : width;
+    if (k.classList.contains("is-red")) k.style.strokeDasharray = Math.max(2, 4 * m);
+  });
+  const arrow = map.svg.querySelector(".map-arrow"), away = map.data.surface ? map.data.surface.width / 2 : 0;
+  const turn = Number(arrow.dataset.turn), side = turn * Math.PI / 180;
+  arrow.setAttribute("transform", `translate(${Number(arrow.dataset.x) + Math.sin(side) * away} ${Number(arrow.dataset.y) - Math.cos(side) * away}) rotate(${turn}) scale(${m})`);
+  const metres = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].findLast((v) => v / m <= 140) ?? 1;
+  const [x, y] = [left + 12 * m, top + h - 12 * m];
+  map.svg.querySelector(".map-scale").setAttribute("d", `M${x} ${y - 6 * m}V${y}H${x + metres}V${y - 6 * m}`);
+  const text = map.svg.querySelector(".map-scale-text");
+  text.textContent = `${metres} m`;
+  for (const [k, v] of Object.entries({ x: x + 5 * m, y: y - 6 * m, "font-size": 13 * m })) text.setAttribute(k, v);
+}
+
+function showMapCorner(i) {
+  const c = map.data.corners[i];
+  map.corner = i;
+  map.angle = 0;
+  const [line] = mapLines()[0] ?? [];
+  if (line) {
+    map.angle = -Math.PI / 2 - mapSpot(line, Math.max(0, c.from - 0.004)).heading;
+    map.view = mapBounds(mapLines().map(([l]) => l), c.from - 0.008, c.to + 0.008);
+  }
+  renderMap();
+}
+function zoomMap(factor, at = null) {
+  if (!map.svg) return;
+  const { box, m } = mapScale();
+  const next = Math.min(Math.max(m * factor, 0.01), 20) / m;
+  if (at) {  // die Stelle unter dem Mauszeiger bleibt, wo sie ist
+    map.view.x += (at.x - box.left - box.width / 2) * m * (1 - next);
+    map.view.y += (at.y - box.top - box.height / 2) * m * (1 - next);
+  }
+  map.view.w *= next; map.view.h *= next;
+  placeMap();
+}
+mapField("in").addEventListener("click", () => zoomMap(1 / 1.6));
+mapField("out").addEventListener("click", () => zoomMap(1.6));
+mapField("all").addEventListener("click", () => { map.view = map.corner = null; map.angle = 0; if (map.data) renderMap(); });
+mapField("plot").addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(1.0015 ** e.deltaY, { x: e.clientX, y: e.clientY }); }, { passive: false });
+mapField("plot").addEventListener("pointerdown", (e) => {
+  if (!map.svg || e.target.matches(".map-number")) return;
+  let last = e;
+  const plot = mapField("plot"), { m } = mapScale();
+  plot.setPointerCapture(e.pointerId);
+  const move = (now) => { map.view.x -= (now.clientX - last.clientX) * m; map.view.y -= (now.clientY - last.clientY) * m; last = now; placeMap(); };
+  plot.addEventListener("pointermove", move);
+  for (const end of ["pointerup", "pointercancel"]) plot.addEventListener(end, () => plot.removeEventListener("pointermove", move), { once: true });
+});
+new ResizeObserver(placeMap).observe(mapField("plot"));
+
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
   const [view, id] = location.hash.replace(/^#/, "").split("/");
-  const current = ["analysis", "setup", "settings"].includes(view) ? view : "live";
+  const current = ["map", "analysis", "setup", "settings"].includes(view) ? view : "live";
   document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
     tab.setAttribute(tab.matches(".tab") ? "aria-selected" : "aria-pressed", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
+  document.getElementById("view-map").hidden = current !== "map";
   document.getElementById("view-analysis").hidden = current !== "analysis";
   document.getElementById("view-setup").hidden = current !== "setup";
   document.getElementById("view-settings").hidden = current !== "settings";
   if (current === "live") {
     startLive();
+  } else if (current === "map") {
+    stopLive();
+    renderMap();
+    loadMap();
   } else if (current === "settings") {
     stopLive();
     loadSettings(id);
@@ -4781,6 +5021,7 @@ onLangChange(() => {
   renderMode();
   renderSetups(); renderSetupNow();
   if (setupFiles.data) renderSetupFiles();
+  if (map.data) renderMap();
   if (advice.data || advice.error) renderAdvice();
   live.lapsKey = null;
   renderLive();

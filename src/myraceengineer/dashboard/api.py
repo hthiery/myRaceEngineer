@@ -9,6 +9,8 @@ API:
   GET  /api/setups/current                        In iRacing geladenes Setup, auch in der Garage, mit dem Stand der letzten Fahrt
   GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
   GET  /api/setup-advice[?session=<id>&setup=<id>&against=<id>]   Setup-Assistent: Fahrverhalten je Kurve, Vorschläge und Vergleich
+  GET  /api/map[?known=<key>]                     Streckenkarte: letzte Runde und Referenz als Linien, Vergleich je Kurve; mit dem
+                                                  "key" der letzten Antwort nur {"same": true}, solange sich nichts geändert hat
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
   GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
   GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
@@ -300,6 +302,13 @@ def _setup_advice(srv: DashboardServer, req: Request) -> object:
 
 
 # --- Live und Fahrer der Session --------------------------------------------------
+
+
+@route("GET", "map")
+def _map(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    settings = srv.settings.get()["garage61"] if srv.settings else {}
+    return srv.track_map.report(srv.garage61, settings, access[0] if access else None, req.query.get("known", [""])[0])
 
 
 @route("GET", "live")

@@ -22,6 +22,7 @@ class Lap:
     lap_time: float | None = None  # s, nur bei vollständigen Runden
     complete: bool = False
     pit: bool = False
+    line: list[tuple[float, float, float]] | None = None  # Rundenanteil, Breite, Länge; nur aus Dateien, live gibt iRacing es nicht her
 
     @property
     def incidents(self) -> int:

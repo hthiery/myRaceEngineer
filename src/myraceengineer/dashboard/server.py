@@ -31,6 +31,7 @@ from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.voice.meter import MicrophoneMeter
 from myraceengineer.setup_advice import SetupAdvisor
+from myraceengineer.trackmap import TrackMap
 from myraceengineer.setupfiles import SetupFiles
 from myraceengineer.setupsync import SetupSync
 from myraceengineer.voice.piper_install import PiperInstaller
@@ -92,6 +93,8 @@ class DashboardServer:
         self.setup_files = SetupFiles()
         self.advisor = SetupAdvisor(self.store)
         self.advisor_lock = threading.Lock()
+        cache = garage61.cache_dir if garage61 is not None else None
+        self.track_map = TrackMap(self.store, cache_dir=cache.parent / "fahrbahnen" if cache is not None else None)
         self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61

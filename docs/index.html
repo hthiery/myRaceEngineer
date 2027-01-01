@@ -144,7 +144,7 @@
           <li>Out-lap and pit-lap detection (not counted as valid)</li>
           <li>Live delta to your own best lap, in the console and in the dashboard</li>
           <li>Recording as one CSV per lap plus <code>session.json</code></li>
-          <li>Web dashboard (German/English, light/dark) with live view and lap analysis</li>
+          <li>Web dashboard (German/English, light/dark) with live view, track map and lap analysis</li>
           <li>Race-engineer voice callouts: sector deltas, lap times, corner tips before the corner (brake later, carry more speed, throttle earlier)</li>
           <li>Simulator to try everything without iRacing running</li>
         </ul>
@@ -387,6 +387,31 @@ pip install -e ".[dev]"</code></pre>
           <li><b>Race engineer callouts</b>: the latest voice callouts.</li>
           <li><b>Drivers in this session</b>: best lap, last lap, car and your gap. Clean laps of the others are recorded, but only in memory; they are gone when the app ends. <b>Use as live reference</b> applies to the running session only. Only what you pick with <b>Save</b> stays (then listed under “Comparison data”). iRacing only provides the position of other cars: times are exact, speed and brake point are calculated from it, and there are no throttle tips.</li>
           <li>The link <b>Open in analysis</b> jumps to the running session in the analysis view.</li>
+        </ul>
+      </div>
+
+      <h3 lang="de" id="map">Karte</h3>
+      <h3 lang="en">Map</h3>
+      <div lang="de">
+        <p>Zeigt deine <b>letzte Runde</b> (orange) und die <b>Referenz</b> (blau) übereinander auf der Strecke. Wo die Linie breit ist, wird gebremst. Nach jeder Runde kommt die neue von selbst, auch eine mit Incident; Runden durch die Box zählen nicht.</p>
+        <ul>
+          <li>Die Tabelle nennt je Kurve den Zeitunterschied, den Bremspunkt und wie viele Meter du beim <b>Einlenken</b>, am <b>Scheitel</b> und am <b>Ausgang</b> weiter außen oder innen warst als die Referenz. Ein Klick auf eine Kurve vergrößert sie und dreht sie so, dass du von unten hineinfährst; der Pfeil zeigt die Fahrtrichtung. Mit dem Mausrad und durch Ziehen vergrößerst und verschiebst du von Hand.</li>
+          <li>Referenz ist die eingestellte Live-Referenz (Einstellungen → Integrationen → Garage61), sonst deine Bestzeit. Es ist die Linie eines Fahrers, keine berechnete Ideallinie.</li>
+          <li><b>Deine Linie</b> kommt aus den Telemetrie-Dateien von iRacing (<code>Dokumente\iRacing\telemetry</code>), denn live gibt iRacing die Position nicht heraus. Dafür muss dort die Telemetrie-Aufzeichnung laufen (<kbd>Alt</kbd>+<kbd>L</kbd>). Die Dateien werden nur gelesen. Lässt sich eine während der Fahrt noch nicht lesen, erscheint deine Linie, sobald es geht, spätestens nach dem Aussteigen; Zeiten und Bremspunkte stehen schon vorher da.</li>
+          <li>Die <b>Fahrbahn</b> schätzt die App aus deinen bisherigen Fahrten auf dieser Strecke: iRacing sagt nicht, wo der Rand liegt, aber zu jedem Messpunkt, ob das Auto auf der Strecke war. Das dauert beim ersten Mal einige Sekunden und braucht mindestens fünf ganze Runden ohne Box, auf einer neuen Strecke erscheint sie also nach den ersten Runden und wird mit jeder weiteren genauer. Der Rand kann ein, zwei Meter danebenliegen; Auslaufzonen fehlen.</li>
+          <li><b>Randsteine</b> sind rot-weiß eingezeichnet, wo in mindestens zwei Runden ein Reifen gerüttelt hat. Wo keiner steht, kann also trotzdem einer sein, und auf manchen Strecken meldet iRacing gar keine. Klickst du eine Kurve an, steht unter der Tabelle, welche Randsteine du in dieser Runde mitgenommen hast und wie oft insgesamt.</li>
+          <li>Mitgeschriebene Runden anderer Fahrer enthalten keine Position.</li>
+        </ul>
+      </div>
+      <div lang="en">
+        <p>Shows your <b>last lap</b> (orange) and the <b>reference</b> (blue) on top of each other on the track. Where the line is wide, the driver is braking. After each lap the new one appears by itself, including laps with an incident; laps through the pits do not count.</p>
+        <ul>
+          <li>For each corner the table gives the time difference, the brake point and how many metres further outside or inside than the reference you were at <b>turn-in</b>, <b>apex</b> and <b>exit</b>. Click a corner to zoom in and turn it so that you enter from the bottom; the arrow shows the driving direction. The mouse wheel and dragging work too.</li>
+          <li>The reference is the live reference you have set (Settings → Integrations → Garage61), otherwise your best lap. It is the line of a driver, not a calculated ideal line.</li>
+          <li><b>Your line</b> comes from the telemetry files of iRacing (<code>Documents\iRacing\telemetry</code>), because iRacing does not provide the position live. Telemetry recording has to be on there (<kbd>Alt</kbd>+<kbd>L</kbd>). The files are only read. If one cannot be read yet while you are driving, your line appears as soon as it can, at the latest after you leave the car; times and brake points are there before that.</li>
+          <li>The <b>road</b> is estimated from your previous drives on this track: iRacing does not say where the edge is, but for every sample whether the car was on the track. The first time this takes a few seconds, and it needs at least five complete laps without the pits, so on a new track it appears after the first few laps and gets more accurate with each one. The edge can be off by a metre or two; run-off areas are missing.</li>
+          <li><b>Kerbs</b> are drawn in red and white where a tyre has rumbled in at least two laps. So there may be one where none is shown, and on some tracks iRacing reports none at all. Click a corner and the line below the table tells you which kerbs you used in this lap and how often overall.</li>
+          <li>Recorded laps of other drivers contain no position.</li>
         </ul>
       </div>
 
@@ -1208,6 +1233,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           <tr><td><code>GET /api/compare?session=&lt;id&gt;&amp;a=&lt;n&gt;&amp;b=&lt;n&gt;</code></td><td lang="de">Delta-Kurve B gegen A; optional <code>session_b</code> für Runden aus einer anderen Session</td><td lang="en">Delta trace B vs A; optional <code>session_b</code> for a lap from another session</td></tr>
           <tr><td><code>GET /api/setups/current</code></td><td lang="de">In iRacing geladenes Setup, auch in der Garage, mit dem zuletzt gefahrenen Stand; <code>?find=1</code> sucht dazu die neueste Session</td><td lang="en">Setup loaded in iRacing, also in the garage, with the state last driven; <code>?find=1</code> looks up the latest matching session</td></tr>
           <tr><td><code>GET /api/setups?session=&lt;id&gt;</code>, <code>GET /api/setups/compare?session=&lt;id&gt;&amp;a=&lt;id&gt;&amp;b=&lt;id&gt;</code></td><td lang="de">Setups für Auto/Strecke der Session (ohne Angabe: der neuesten); Unterschiede von B gegenüber A</td><td lang="en">Setups for the session's car/track (default: the latest); differences of B vs A</td></tr>
+          <tr><td><code>GET /api/map?known=&lt;key&gt;</code></td><td lang="de">Streckenkarte: letzte Runde und Referenz als Linien in Metern, Vergleich je Kurve; mit dem <code>key</code> der letzten Antwort nur <code>{"same": true}</code>, solange sich nichts geändert hat</td><td lang="en">Track map: last lap and reference as lines in metres, comparison by corner; with the <code>key</code> of the last response only <code>{"same": true}</code> while nothing has changed</td></tr>
           <tr><td><code>GET /api/live</code></td><td lang="de">Live-Zustand inklusive der letzten Ansagen (<code>callouts</code>); <code>{"available": false}</code> ohne <code>mre live --dashboard</code></td><td lang="en">Live state including the latest callouts (<code>callouts</code>); <code>{"available": false}</code> without <code>mre live --dashboard</code></td></tr>
           <tr><td><code>GET /api/rivals</code></td><td lang="de">Fahrer der laufenden Session mit Zeiten</td><td lang="en">Drivers of the running session with times</td></tr>
           <tr><td><code>POST /api/rivals/reference</code></td><td lang="de">Mitgeschriebene Runde als Referenz, nur im Speicher: <code>{"idx"}</code>, <code>null</code> beendet</td><td lang="en">Recorded lap as reference, in memory only: <code>{"idx"}</code>, <code>null</code> stops</td></tr>
@@ -1257,6 +1283,8 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
   setupfiles.py     SetupFiles, describe
   cornernames.py    Kurvennamen / corner names
   tracks.py         offizielle Kurvennummern / official turn numbers
+  tracksurface.py   Fahrbahn und Randsteine aus den eigenen Fahrten schätzen / estimate the road and kerbs from your own drives
+  trackmap.py       Streckenkarte: Linien aus Garage61 und .ibt / track map: lines from Garage61 and .ibt
   watchers/         Beobachter / watchers: gaps, pit, flags, spotter, fuel, damage, …
   events.py         Ereignisse / events
   engineer.py       RaceEngineer
