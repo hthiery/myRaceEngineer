@@ -51,7 +51,7 @@ def valid_binding(value: object) -> bool:
     if m:
         return int(m[1]) in KEYS
     m = re.fullmatch(r"joy:[0-9A-F]{4}:[0-9A-F]{4}:(\d{1,2})", value)
-    return bool(m) and 1 <= int(m[1]) <= 32
+    return m is not None and 1 <= int(m[1]) <= 32
 
 
 class WindowsInput:
@@ -134,7 +134,7 @@ class LinuxInput:
             if path.name in self._open or device is None:
                 continue
             try:
-                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)  # type: ignore[attr-defined]  # fehlt unter Windows
             except OSError as exc:
                 self._denied |= isinstance(exc, PermissionError)
                 continue
@@ -273,7 +273,8 @@ class ButtonWatcher:
                     down = self._source.is_pressed(binding)
                 was_down = held.get(key, True)  # gerade festgelegt: der Knopf ist oft noch gedrückt
                 held[key] = down
-                if not down and holding.pop(action, None):
+                if not down and action in holding:
+                    del holding[action]
                     self._call(self._on_release, action)
                 if not down or was_down or self._learning.locked() \
                         or action not in HOLD and time.monotonic() - last_press.get(action, 0.0) <= REPEAT_S:

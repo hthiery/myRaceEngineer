@@ -11,6 +11,7 @@ from myraceengineer.events import (
     DamageEvent,
     DiscordEvent,
     FriendEvent,
+    FriendKind,
     FriendLap,
     HalfTime,
     NeighbourPit,
@@ -22,8 +23,10 @@ from myraceengineer.events import (
     RaceSummary,
     RejoinCar,
     RejoinClear,
+    RejoinRole,
     SessionTimeLeft,
     SetupNews,
+    Side,
     Remaining,
     StartEvent,
     StintEvent,
@@ -35,15 +38,15 @@ from myraceengineer.watchers.contact import Verdict
 from myraceengineer.watchers.gaps import Gap, Traffic
 
 
-def _traffic(side: str, kind: str) -> Callable[[RaceEngineer], None]:
+def _traffic(side: str, kind: str) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_traffic([(side, Traffic(9, "9", "Kai Sommer", 2.1, kind, laps=2))])
 
 
-def _weather(event: str, wetness: int, rain: float) -> Callable[[RaceEngineer], None]:
+def _weather(event: str, wetness: int, rain: float) -> Callable[[RaceEngineer], object]:
     return lambda e: e.announce_weather([event], {"wetness": wetness, "rain": rain})
 
 
-def _incident(before: int, after: int) -> Callable[[RaceEngineer], None]:
+def _incident(before: int, after: int) -> Callable[[RaceEngineer], object]:
     def run(e: RaceEngineer) -> None:
         s = replace(next(SimulatedSource().samples()), session_time=0.0, incidents=before)
         e.on_sample(s, None)
@@ -52,47 +55,52 @@ def _incident(before: int, after: int) -> Callable[[RaceEngineer], None]:
     return run
 
 
-def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], None]:
+def _contact(kind: str, count: int, style: str) -> Callable[[RaceEngineer], object]:
     return lambda e: e.comment_contact(Verdict(kind, "", "9", "Kai Sommer", count), style)
 
 
-def _pit(event: PitEvent | PitBox | PitExit) -> Callable[[RaceEngineer], None]:
+def _pit(event: PitEvent | PitBox | PitExit) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_pit([event])
 
 
-def _rejoin(role: str | None, gap: float = 2.0, more: int = 0) -> Callable[[RaceEngineer], None]:
+def _rejoin(role: RejoinRole | None, gap: float = 2.0, more: int = 0) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_rejoin([RejoinCar(gap, role, "Tim Keller", 6, more)])
 
 
-def _gaps(**kwargs) -> Callable[[RaceEngineer], None]:
+def _gaps(**kwargs) -> Callable[[RaceEngineer], object]:
     def car(name: str, gap: float, trend: float, position: int) -> dict:
         return {"number": str(position), "name": name, "gap": gap, "laps": 0, "trend": trend, "position": position}
     status = {"race": True, "position": 5, "ahead": car("Lena Vogel", 1.2, -0.3, 4), "behind": car("Tim Keller", 2.5, 0.2, 6)}
     return lambda e: e.on_gaps(status, **kwargs)
 
 
-def _stints(event: StintEvent) -> Callable[[RaceEngineer], None]:
+def _stints(event: StintEvent) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_stints([event])
 
 
-def _progress(event: ProgressEvent) -> Callable[[RaceEngineer], None]:
+def _progress(event: ProgressEvent) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_progress([event], 88.3, 0)
 
 
-def _neighbour_pit(side: str) -> Callable[[RaceEngineer], None]:
+def _neighbour_pit(side: Side) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_neighbour_pit([NeighbourPit(side, "Tim Keller")])
 
 
-def _friend(kind: str, position: int | None = None) -> Callable[[RaceEngineer], None]:
+def _friend(kind: FriendKind, position: int | None = None) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_friends([FriendEvent(kind, 1, "Max", position)])
 
 
-def _friend_lap(time: float, best: bool, position: int, gap: float | None) -> Callable[[RaceEngineer], None]:
+def _friend_lap(time: float, best: bool, position: int, gap: float | None) -> Callable[[RaceEngineer], object]:
     return lambda e: e.on_friends([FriendLap(1, "Max", time, best, position, gap, laps=0)])
 
 
+def _blue_flag(e: RaceEngineer) -> None:
+    e.configure(callouts=["flags"])
+    e.on_flags(["blue"])
+
+
 # Beispiele, formuliert vom echten Renningenieur
-CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
+CALLOUTS: dict[str, Callable[[RaceEngineer], object]] = {
     "sector": lambda e: e._say(e._t["sector_faster"].format(n=2, amount=speak_amount(0.3, e.lang)), 1, "sectors"),
     "lap": lambda e: e._say(e._t["lap"].format(n=5, time=speak_lap_time(88.3, e.lang)) + " "
                             + e._t["new_best"].format(amount=speak_amount(0.2, e.lang)), 1, "laps"),
@@ -128,7 +136,7 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], None]] = {
        for k in ("green", "yellow", "clear", "white", "checkered", "red", "debris", "black", "furled", "repair", "dq")},
     "flag_yellow_at": lambda e: e.on_flags(["yellow"], {"hazard": "stopped", "metres": 600.0}),
     "flag_hazard": lambda e: e.on_flags(["hazard"], {"hazard": "stopped", "metres": 300.0}),
-    "flag_blue": lambda e: (e.configure(callouts=["flags"]), e.on_flags(["blue"]))[0],
+    "flag_blue": _blue_flag,
     "car_water": lambda e: e.on_damage([DamageEvent("water", 124.0)]),
     "car_oil": lambda e: e.on_damage([DamageEvent("oil", 142.0)]),
     **{f"car_{k}": (lambda e, k=k: e.on_damage([DamageEvent(k)])) for k in ("repair", "repair_opt", "oil_pressure", "fuel_pressure")},

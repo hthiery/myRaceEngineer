@@ -57,13 +57,15 @@ class QualifyingFuel:
     """Merkt sich den Sprit des Qualifyings: wer danach nicht umstellt, startet mit derselben Menge ins Rennen."""
 
     def __init__(self) -> None:
-        self._session = self._filled = self._last = None
+        self._session: int | None = None
+        self._filled: float | None = None
+        self._last: float | None = None
 
     def update(self, raw: dict) -> None:
         level = raw.get("fuel_level")
         if "qual" not in (raw.get("session_type") or "").lower() or not level:
             return
-        if raw.get("session_num") != self._session or level > self._last + SAME_FUEL_L:
+        if raw.get("session_num") != self._session or self._last is None or level > self._last + SAME_FUEL_L:
             self._session, self._filled = raw.get("session_num"), level
         self._last = level
 
@@ -75,7 +77,7 @@ class QualifyingFuel:
 def grid_neighbours(places: dict[int, int], drivers: list[dict], player: int | None) -> dict:
     """Vorder- und Hintermann im Grid. places: CarIdx -> Startplatz, drivers: Fahrer aus DriverInfo."""
     known = {d.get("CarIdx"): d for d in drivers}
-    order = sorted((idx for idx in places if idx in known), key=places.get)
+    order = sorted((idx for idx in places if idx in known), key=lambda idx: places[idx])
     at = order.index(player) if player in order else None
 
     def driver(i: int) -> dict | None:

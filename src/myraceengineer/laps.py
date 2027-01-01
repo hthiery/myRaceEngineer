@@ -61,7 +61,7 @@ class LapDetector:
         finished: Lap | None = None
         prev = self._prev
 
-        if self.current is None:
+        if self.current is None or prev is None:
             self._begin(s, start_time=s.session_time if s.lap_dist_pct < _START_TOLERANCE else None)
         elif s.session_time < prev.session_time:
             # Reset / neue Session: laufende Runde verwerfen. Zuerst prüfen: Der Sprung vom Rundenende in die
@@ -83,6 +83,7 @@ class LapDetector:
                 finished.complete = True
                 finished.lap_time = crossing - finished.start_time
             self._begin(s, start_time=crossing)
+        assert self.current is not None  # _begin() hat sie angelegt
 
         if not self._behind:
             self.current.samples.append(s)

@@ -44,6 +44,9 @@ class PitExit:
 
 # --- Boxenausfahrt (rejoin.py) ---------------------------------------------------------
 
+RejoinRole = Literal["rival", "lapping", "lapped", "class", "class_slow"]
+
+
 @dataclass(frozen=True, slots=True)
 class RejoinClear:
     kind: ClassVar[str] = "clear"
@@ -54,7 +57,7 @@ class RejoinClear:
 class RejoinCar:
     kind: ClassVar[str] = "car"
     gap: float  # s
-    role: Literal["rival", "lapping", "lapped", "class", "class_slow"] | None  # nur im Rennen
+    role: RejoinRole | None  # nur im Rennen
     name: str
     position: int | None
     more: int  # weitere Autos dahinter

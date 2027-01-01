@@ -27,7 +27,7 @@ class HazardWatcher:
         if not length:
             return
         if now < self._now:  # neue Session
-            self.__init__()
+            HazardWatcher.__init__(self)
         self._now, self._length = now, length
         others = {c.idx: c for c in cars if c.idx != player_idx and c.pct >= 0 and not c.on_pit_road}
         self._seen = {i: x for i, x in self._seen.items() if i in others}
@@ -50,7 +50,7 @@ class HazardWatcher:
         reach = min(AHEAD_M, self._length / 2)
         near = [((c.pct - pct) % 1.0 * self._length, c, kind) for c, kind in self._found.values()]
         metres, car, kind = min(near, key=lambda x: x[0], default=(reach, None, ""))
-        if metres >= reach:
+        if car is None or metres >= reach:
             return None
         return {"idx": car.idx, "number": car.number, "name": car.name, "hazard": kind, "metres": metres}
 

@@ -48,7 +48,7 @@ class FlagWatcher:
         if bits is None:
             return []
         if now < self._now:  # neue Session
-            self.__init__()
+            FlagWatcher.__init__(self)
         first, before = self._bits is None, self._bits or 0
         self._bits, self._now = bits, now
         events: list[str] = []

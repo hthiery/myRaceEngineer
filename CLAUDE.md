@@ -20,7 +20,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 python -m build                         # wheel; the version comes from the last git tag (setuptools-scm)
 ```
 
-Ruff and mypy must pass; CI runs both. Modules listed under `[[tool.mypy.overrides]]` in `pyproject.toml` are not type-checked yet: remove a module there once it is clean, never add one. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
+Ruff and mypy must pass; CI runs both. mypy checks every module under `src`; do not exempt any in `pyproject.toml`. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
 
 ## Conventions
 

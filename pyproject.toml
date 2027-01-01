@@ -68,52 +68,5 @@ ignore = [
 [tool.mypy]
 files = ["src"]
 python_version = "3.11"
+platform = "win32"  # auch in der CI unter Linux: iRacing läuft nur unter Windows, sonst käme überall etwas anderes heraus
 ignore_missing_imports = true  # pyirsdk, piper und pystray bringen keine Typen mit
-
-# Noch nicht aufgeräumt: diese Module prüft mypy nicht. Wer eines bereinigt, streicht es hier; neue kommen nicht dazu.
-[[tool.mypy.overrides]]
-module = [
-    "myraceengineer.alerts",
-    "myraceengineer.analysis",
-    "myraceengineer.app",
-    "myraceengineer.avatars",
-    "myraceengineer.briefing",
-    "myraceengineer.buttons",
-    "myraceengineer.cli",
-    "myraceengineer.controller",
-    "myraceengineer.demo",
-    "myraceengineer.devtools",
-    "myraceengineer.discord",
-    "myraceengineer.engineer",
-    "myraceengineer.garage61",
-    "myraceengineer.imports",
-    "myraceengineer.laps",
-    "myraceengineer.live",
-    "myraceengineer.phrases",
-    "myraceengineer.recorder",
-    "myraceengineer.runtime",
-    "myraceengineer.samples",
-    "myraceengineer.settings",
-    "myraceengineer.setups",
-    "myraceengineer.telemetry.iracing",
-    "myraceengineer.telemetry.replay",
-    "myraceengineer.telemetry.simulated",
-    "myraceengineer.tray",
-    "myraceengineer.updates",
-    "myraceengineer.voice.cue",
-    "myraceengineer.watchdog",
-    "myraceengineer.watchers.damage",
-    "myraceengineer.watchers.flags",
-    "myraceengineer.watchers.friendwatch",
-    "myraceengineer.watchers.fuel",
-    "myraceengineer.watchers.gaps",
-    "myraceengineer.watchers.hazard",
-    "myraceengineer.watchers.pit",
-    "myraceengineer.watchers.progress",
-    "myraceengineer.watchers.rejoin",
-    "myraceengineer.watchers.session_end",
-    "myraceengineer.watchers.spotter",
-    "myraceengineer.watchers.start",
-    "myraceengineer.watchers.weather",
-]
-ignore_errors = true

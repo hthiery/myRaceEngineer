@@ -340,12 +340,12 @@ class FuelCheck:
     def expect(self, order: Fuel, now: float) -> None:
         self._wanted, self._until = order, now + WAIT_S
 
-    def update(self, now: float, info: dict, level: float) -> bool | None:
+    def update(self, now: float, info: dict, level: float | None) -> bool | None:
         """Hat es geklappt? Einmal je Bestellung; level: Liter im Tank, denn iRacing darf auf den freien Platz kürzen."""
         if self._wanted is None:
             return None
         add, wanted, tank = ordered_fuel(info), self._wanted, info.get("tank")
-        done = add is not None and (add == 0 if not wanted.litres else add > 0 and (abs(add - wanted.litres) <= 1 or tank is not None and tank - level - 2 <= add < wanted.litres))
+        done = add is not None and (add == 0 if not wanted.litres else add > 0 and (abs(add - wanted.litres) <= 1 or tank is not None and level is not None and tank - level - 2 <= add < wanted.litres))
         if not done and now < self._until:
             return None
         self._wanted = None

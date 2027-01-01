@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from myraceengineer.events import Side
+
 CLOSE_BEHIND = 0.8  # s: darunter "Auto direkt hinter dir"
 CLOSE_RESET = 1.5  # s: erst wenn der Abstand wieder größer ist, wird erneut gewarnt
 CLOSE_AHEAD = 1.0  # s: darunter bist du im Rennen am Vordermann dran
@@ -94,7 +96,7 @@ class GapUpdate:
     close_behind: Gap | None = None  # der Hintermann ist gerade nah herangekommen
     close_ahead: Gap | None = None  # du bist gerade nah an den Vordermann herangekommen
     traffic: list[tuple[str, Traffic]] = field(default_factory=list)  # Seite und Auto, neu anzusagen
-    pit_in: list[tuple[str, CarState]] = field(default_factory=list)  # Nachbarn, die gerade an die Box fahren
+    pit_in: list[tuple[Side, CarState]] = field(default_factory=list)  # Nachbarn, die gerade an die Box fahren
 
 
 class GapTracker:
@@ -112,7 +114,7 @@ class GapTracker:
         self.race: bool = False
         # Abstand beim letzten Überfahren der Linie, je Auto: idx -> s
         self._at_line: dict[int, float] = {}
-        self._trend: dict[int, float] = {}
+        self._trend: dict[int, float | None] = {}
         self._close_warned = False
         self._chasing: tuple[int, bool] | None = None  # Vordermann und ob seine Meldung noch aussteht
         self._in_pit: dict[int, bool] = {}  # Auto -> zuletzt in der Boxengasse
@@ -154,13 +156,15 @@ class GapTracker:
         self.behind = self._gap(behind, me, lap_time, ahead=False)
 
         if self.race:  # Wechsel von der Strecke in die Boxengasse; wer schon drin war, als er Nachbar wurde, zählt nicht
-            events.pit_in = [(side, car) for side, car in (("ahead", ahead), ("behind", behind))
+            sides: tuple[tuple[Side, CarState | None], ...] = (("ahead", ahead), ("behind", behind))
+            events.pit_in = [(side, car) for side, car in sides
                              if car is not None and car.on_pit_road and was_in_pit.get(car.idx) is False]
 
         # Trend: Änderung des Abstands seit der letzten eigenen Linienüberfahrt
         if self._last_player_lap is not None and me.lap > self._last_player_lap:
             events.line = True
-            at_line, trend = {}, {}
+            at_line: dict[int, float] = {}
+            trend: dict[int, float | None] = {}
             for g in (self.ahead, self.behind):
                 if g is None:
                     continue

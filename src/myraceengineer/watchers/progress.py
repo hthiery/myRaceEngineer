@@ -27,7 +27,7 @@ class ProgressWatcher:
                cfg: dict) -> list[ProgressEvent]:
         """total: Dauer in s und Runden des Rennens, grid: Startplatz. Liefert, was der Renningenieur sagen soll."""
         if now < self._now or not race:
-            self.__init__()
+            ProgressWatcher.__init__(self)
         self._now = now
         if not race:
             return []

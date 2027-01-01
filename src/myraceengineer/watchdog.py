@@ -47,7 +47,8 @@ class Supervisor:
         self._stop.set()
 
     def run(self) -> int:
-        reason, restarts = "first", deque()
+        reason = "first"
+        restarts: deque[float] = deque()
         while True:
             code, hung = self._once(reason)
             if self._stop.is_set() or self._bye or (code == 0 and not hung):
@@ -121,7 +122,7 @@ class Supervisor:
     def _kill(proc: subprocess.Popen) -> None:
         if os.name == "posix":
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined]  # fehlt unter Windows
             except ProcessLookupError:
                 pass
         else:

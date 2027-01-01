@@ -220,7 +220,7 @@ def _sampled_time(lap: Lap, computed: float | None, length: float | None) -> flo
         return None
     n = len(lap.samples)
     rate = sample_rate(n, computed, MAX_TIME_MISMATCH)
-    if rate is None:
+    if rate is None or length is None:
         return None
     a, b = lap.samples[0], lap.samples[-1]
     ends = a.lap_dist_pct * length / max(1.0, a.speed) + (1 - b.lap_dist_pct) * length / max(1.0, b.speed)
@@ -299,12 +299,12 @@ def _json_columns(data: object, depth: int = 0) -> tuple[list, list] | None:
     if not isinstance(data, dict):
         return None
     for head_key in ("columns", "headers", "header", "fields"):
-        header = data.get(head_key)
-        if isinstance(header, list) and all(isinstance(h, str) for h in header):
+        names = data.get(head_key)
+        if isinstance(names, list) and all(isinstance(h, str) for h in names):
             for row_key in ("rows", "data", "values"):
                 rows = data.get(row_key)
-                if isinstance(rows, list) and rows and all(isinstance(r, list) and len(r) == len(header) for r in rows):
-                    return header, rows
+                if isinstance(rows, list) and rows and all(isinstance(r, list) and len(r) == len(names) for r in rows):
+                    return names, rows
     series = {k: v for k, v in data.items()
               if isinstance(v, list) and len(v) >= 10 and all(isinstance(x, (int, float)) or x is None for x in v)}
     if len(series) >= 2:

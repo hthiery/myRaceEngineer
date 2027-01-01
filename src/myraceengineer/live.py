@@ -10,7 +10,7 @@ from dataclasses import replace
 from myraceengineer import friends, pitorders
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
+from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary, Side
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
@@ -72,7 +72,7 @@ class LiveSession:
         self.last_lap: Lap | None = None
         self.alltime: dict | None = None  # Allzeit-Bestzeit mit diesem Auto auf dieser Strecke
         self.on_clean_lap: Callable[[], None] | None = None  # eine saubere Runde ist gespeichert; für den Setup-Assistenten
-        self.find_alltime = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
+        self.find_alltime: Callable[[], dict | None] | None = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
         self.delta: float | None = None
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
@@ -221,10 +221,10 @@ class LiveSession:
             }
         )
         previous_best = self.best
-        if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
+        if lap.valid and lap.lap_time is not None and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
         if self.engineer is not None:
-            alltime = self.external.lap_time if self._external_source() == "alltime" else None
+            alltime = self.external.lap_time if self.external is not None and self._external_source() == "alltime" else None
             corner_ref = self.reference if self.external is not None else None
             if corner_ref is self.best and previous_best is not None:
                 corner_ref = previous_best  # nicht mit sich selbst vergleichen
@@ -315,13 +315,13 @@ class LiveSession:
             result.append((side, replace(t, nickname=friends.short_name(friend, car.name)) if friend else t))
         return result
 
-    def _neighbour_pits(self, pit_in: list[tuple[str, CarState]]) -> set[int]:
+    def _neighbour_pits(self, pit_in: list[tuple[Side, CarState]]) -> set[int]:
         """Vorder- oder Hintermann fährt an die Box; liefert die Autos, die damit angesagt sind."""
         events = []
         for side, car in pit_in:
             friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
             events.append(NeighbourPit(side, car.name, friends.short_name(friend, car.name) if friend else ""))
-        return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
+        return {car.idx for _, car in pit_in} if events and self.engineer is not None and self.engineer.on_neighbour_pit(events) else set()
 
     def _watch_ahead_off(self, cars: list[CarState], lap_time: float | None) -> int | None:
         """Vordermann neben der Strecke; liefert ihn, solange diese Ansage für ihn zuständig ist."""
@@ -338,7 +338,7 @@ class LiveSession:
 
     def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int], off: int | None = None) -> None:
         """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist; off: ebenso neben der Strecke."""
-        if self._last is None:
+        if self._last is None or self.engineer is None:
             return
         race = self.gaps.race if self.race is None else self.race
         events = self.friend_watch.update(self._last.session_time, self.friends, cars, player_idx, lap_time, race)
@@ -408,7 +408,7 @@ class LiveSession:
 
     def _hazard(self) -> dict | None:
         s = self._last
-        return self.hazards.ahead(s.lap_dist_pct) if self.watch_cfg["flags"]["distance"] and not s.on_pit_road else None
+        return self.hazards.ahead(s.lap_dist_pct) if s is not None and self.watch_cfg["flags"]["distance"] and not s.on_pit_road else None
 
     def _flag_alert(self) -> dict | None:
         """Wichtigste Flagge mit dem, was dazu bekannt ist: Entfernung (m) oder das Auto hinter dir."""
@@ -432,7 +432,7 @@ class LiveSession:
         if line:
             self._ranking_due = None if self.gaps.race else now + RANKING_DELAY_S
         elif self._ranking_due is not None and now >= self._ranking_due:
-            if self.engineer.on_ranking(best_lap_ranking(self.rivals.rows())):
+            if self.engineer is not None and self.engineer.on_ranking(best_lap_ranking(self.rivals.rows())):
                 self._ranking_due = None
 
     def update_car_state(self, info: dict | None) -> None:
@@ -474,11 +474,11 @@ class LiveSession:
                 cfg = {**cfg, "enabled": False}
             event = next(iter(info.get("event_ids") or ()), None)  # die SubSessionID: nur dieses eine Rennen
             log = self.stint_log if event is not None and self.stints.override is None else None
-            if fresh and log is not None and (saved := log.get(event)) is not None:
+            if fresh and log is not None and event is not None and (saved := log.get(event)) is not None:
                 self.stints.recall(saved, t)
             events = self.stints.update(cfg, t, total, lap_time, info.get("car_in_pits", False), driving,
                                         info.get("car_driver") or "", running, tank_s, left)
-            if log is not None and (memory := self.stints.memory()) is not None:
+            if log is not None and event is not None and (memory := self.stints.memory()) is not None:
                 log.put(event, memory)
             for row in self.stints.view["rows"] if self.stints.view else ():
                 row["nickname"] = friends.nickname(self.nicknames, row["driver"])

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
 
 
 def _key(name: str) -> str:
@@ -82,7 +83,7 @@ def learn(friends: list[dict], drivers: list[dict]) -> list[dict]:
     return result
 
 
-def find_discord(friends: list[dict], uid: str, names: list[str]) -> dict | None:
+def find_discord(friends: list[dict], uid: str, names: Iterable[str]) -> dict | None:
     """Der Eintrag zu einer Person in Discord; names: Servername, Anzeigename und Benutzername."""
     by_id = next((f for f in friends if uid and f["discord_id"] == uid), None)
     keys = {_key(n) for n in names if n}

@@ -12,6 +12,7 @@ from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.start import grid_remain, until_race
 
 
@@ -30,7 +31,7 @@ class IRacingSource:
         self._ir = irsdk.IRSDK()
         self._last_tick: int | None = None
         self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
-        self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
+        self.rivals: RivalTracker | None = None  # bekommt auch dann Daten, wenn man selbst in der Garage ist
         self._rivals_due = 0.0
         self.idle = None  # Funktion; einmal pro Sekunde aufgerufen, solange man nicht im Auto sitzt
         self._idle_due = 0.0
@@ -93,7 +94,7 @@ class IRacingSource:
             fresh = tick != self._last_tick
             self._last_tick = tick
             if fresh and self.rivals is not None and int(tick) % 2 == 0:  # 30 pro Sekunde reichen
-                self._feed_rivals()
+                self._feed_rivals(self.rivals)
             # Der erste Messpunkt nach dem Einsteigen ist leer: Runde 0 auf der Ziellinie. Er sähe wie eine Zielüberfahrt aus
             empty = not ir["Lap"] and not ir["LapDistPct"] and not ir["Speed"]
             if fresh and ir["IsOnTrack"] and not empty:
@@ -174,15 +175,15 @@ class IRacingSource:
             ))
         return cars, int(player)
 
-    def _feed_rivals(self) -> None:
+    def _feed_rivals(self, rivals: RivalTracker) -> None:
         ir = self._ir
         now = float(ir["SessionTime"])
         if abs(now - self._rivals_due) >= 1.0:  # auch nach einem Sprung der Sitzungszeit
             self._rivals_due = now
-            self.rivals.set_drivers(self.standings())
+            rivals.set_drivers(self.standings())
         pcts, surfaces, last = ir["CarIdxLapDistPct"], ir["CarIdxTrackSurface"], ir["CarIdxLastLapTime"]
         if pcts and surfaces and last:
-            self.rivals.update(now, pcts, surfaces, last)
+            rivals.update(now, pcts, surfaces, last)
 
     def standings(self) -> list[dict]:
         """Alle Fahrer der Session mit Auto, iRating, Bestzeit und letzter Runde."""
@@ -190,7 +191,7 @@ class IRacingSource:
         info = ir["DriverInfo"] or {}
         player = info.get("DriverCarIdx")
         drivers = [d for d in info.get("Drivers", []) if not d.get("CarIsPaceCar") and not d.get("IsSpectator")]
-        me = next((d for d in drivers if d.get("CarIdx") == player), {})
+        me: dict = next((d for d in drivers if d.get("CarIdx") == player), {})
         num, sessions = ir["SessionNum"], (ir["SessionInfo"] or {}).get("Sessions", [])
         session = sessions[num] if num is not None and 0 <= num < len(sessions) else {}
         results = {r.get("CarIdx"): r for r in session.get("ResultsPositions") or []}
@@ -236,10 +237,10 @@ class IRacingSource:
         my_class = next((d.get("CarClassID") for d in drivers if d.get("CarIdx") == player), None)
 
         grid = grid_class = None
-        places = {}  # CarIdx -> Startplatz, für Vorder- und Hintermann
+        places: dict[int, int] = {}  # CarIdx -> Startplatz, für Vorder- und Hintermann
         for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
-            if _to_int(res.get("Position")) is not None:
-                places[res.get("CarIdx")] = _to_int(res.get("Position"))
+            if (place := _to_int(res.get("Position"))) is not None:
+                places[res.get("CarIdx")] = place
         for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
             if res.get("CarIdx") == player:
                 grid = _to_int(res.get("Position"))
@@ -441,9 +442,9 @@ class IRacingSource:
             return None
         tyres = {}
         for wheel in WHEELS:
-            temps = [_opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"])) for pos in "LMR"]  # noqa: B023 (sofort aufgerufen)
-            tread = [_opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"])) for pos in "LMR"]  # noqa: B023
-            if None in temps or None in tread:
+            temps = [t for pos in "LMR" if (t := _opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"]))) is not None]  # noqa: B023 (sofort aufgerufen)
+            tread = [t for pos in "LMR" if (t := _opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"]))) is not None]  # noqa: B023
+            if len(temps) != 3 or len(tread) != 3:
                 return None
             if wheel[0] == "R":  # links am rechten Reifen ist innen
                 temps, tread = temps[::-1], tread[::-1]
