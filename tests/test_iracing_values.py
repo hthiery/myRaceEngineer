@@ -57,7 +57,7 @@ def ir():
                        "DriverTires": [{"TireIndex": 0, "TireCompoundType": "Hard"}, {"TireIndex": 1, "TireCompoundType": "Wet"}],
                        "Drivers": [driver(0, "Ana Alt"), driver(1, "Ben Bach"), driver(ME, "Ich Selbst"), driver(3, "Cleo Carl", class_id=9, CarClassEstLapTime=110.0),
                                    driver(4, "Zoe Zuschau", IsSpectator=1), driver(5, "Pace Car", class_id=11, CarIsPaceCar=1)]},
-        "CarIdxLap": [7, 6, 7, 8, 0, 0], "CarIdxLapDistPct": [0.5, 0.9, 0.4, 0.1, 0.2, 0.0],
+        "CarIdxLap": [7, 6, 7, 8, 0, 0], "CarIdxLapDistPct": [0.5, 0.9, 0.4, 0.1, 0.2, 0.0], "CarIdxEstTime": [54.14616, 0.0, 42.11368, 8.8, 20.0, 0.0],
         "CarIdxPosition": [2, 4, 3, 1, 0, 0], "CarIdxClassPosition": [1, 3, 2, 1, 0, 0], "CarIdxClass": [87222, 87222, 87222, 9, 0, 11],
         "CarIdxOnPitRoad": [False, True, False, False, False, True], "CarIdxTrackSurface": [OUT, PITS, TRACK, TRACK, GONE, PITS],
         "CarIdxLastLapTime": [121.5, -1.0, 122.25, 111.0, -1.0, -1.0], "CarIdxBestLapTime": [120.5, 123.0, 121.75, 110.5, -1.0, -1.0],
@@ -85,6 +85,7 @@ def test_cars_on_track_with_their_values(source):
     assert [(c.position, c.class_position, c.class_id) for c in cars] == [(2, 1, 87222), (4, 3, 87222), (3, 2, 87222), (1, 1, 9)]
     assert [c.on_pit_road for c in cars] == [False, True, False, False] and [c.off_track for c in cars] == [True, False, False, False]
     assert (me.last_lap, me.best_lap, me.class_lap_time) == (122.25, 121.75, 120.3248) and cleo.class_lap_time == 110.0
+    assert [c.time_pct for c in cars] == pytest.approx([0.45, -1.0, 0.35, 0.08])  # je Klasse auf die eigene Runde bezogen; Ben: noch keine Zeit
     assert ben.last_lap is None and ben.best_lap == 123.0  # iRacing meldet -1, solange es keine Zeit gibt
 
 
@@ -101,10 +102,10 @@ def test_positions_count_only_in_the_race(source, ir, kind):
 
 
 def test_cars_without_the_optional_values(source, ir):
-    for key in ("CarIdxPosition", "CarIdxClassPosition", "CarIdxClass", "CarIdxOnPitRoad", "CarIdxTrackSurface", "CarIdxLastLapTime", "CarIdxBestLapTime"):
+    for key in ("CarIdxPosition", "CarIdxClassPosition", "CarIdxClass", "CarIdxOnPitRoad", "CarIdxTrackSurface", "CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxEstTime"):
         del ir[key]
     me = source.cars()[0][2]
-    assert (me.lap, me.pct, me.position, me.class_id, me.on_pit_road, me.off_track, me.last_lap) == (7, 0.4, 0, 0, False, False, None)
+    assert (me.lap, me.pct, me.position, me.class_id, me.on_pit_road, me.off_track, me.last_lap, me.time_pct) == (7, 0.4, 0, 0, False, False, None, -1.0)
 
 
 @pytest.mark.parametrize("key", ["DriverInfo", "CarIdxLap", "CarIdxLapDistPct"])

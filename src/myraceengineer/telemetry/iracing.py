@@ -12,7 +12,7 @@ from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
 from myraceengineer.telemetry.expected import deviations
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.gaps import CarState, time_share
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.start import grid_remain, until_race
 
@@ -161,7 +161,7 @@ class IRacingSource:
         classes = ir["CarIdxClass"] or []
         pit = ir["CarIdxOnPitRoad"] or []
         surfaces = _safe(lambda: ir["CarIdxTrackSurface"]) or []
-        last, best = (_safe(lambda k=k: ir[k]) or [] for k in ("CarIdxLastLapTime", "CarIdxBestLapTime"))
+        last, best, est = (_safe(lambda k=k: ir[k]) or [] for k in ("CarIdxLastLapTime", "CarIdxBestLapTime", "CarIdxEstTime"))
         cars = []
         for drv in driver_info.get("Drivers", []):
             idx = drv.get("CarIdx")
@@ -183,6 +183,8 @@ class IRacingSource:
                 off_track=idx < len(surfaces) and surfaces[idx] == 0,  # irsdk_OffTrack
                 user_id=_to_int(drv.get("UserID")) or 0,
                 last_lap=_lap_time(last, idx), best_lap=_lap_time(best, idx),
+                # geschätzte Zeit bis hierher, nach der typischen Runde der eigenen Klasse; als Anteil sind auch Klassen vergleichbar
+                time_pct=time_share(_opt_float(est[idx]) if idx < len(est) else None, _opt_float(drv.get("CarClassEstLapTime")) or 0.0, float(pcts[idx])),
             ))
         return cars, int(player)
 

@@ -4,9 +4,9 @@ Im Rennen zählen die Rennpositionen (in der eigenen Klasse): Vordermann ist P-1
 P+1, egal wo sie auf der Strecke sind. Ohne Rennpositionen (Training) zählen die Autos, die
 auf der Strecke direkt vor bzw. hinter dir fahren.
 
-Der Abstand in Sekunden ist der Abstand in Runden (Runde + Anteil) mal einer Rundenzeit
-(eigene Bestzeit, sonst die letzte Runde). Das ist auf Geraden und in Kurven gleich genau
-genug für Ansagen; iRacing rechnet für die Zeitenliste ähnlich.
+Der Abstand in Sekunden ist der Abstand in Runden mal einer Rundenzeit (eigene Bestzeit, sonst die
+letzte Runde). Gezählt wird dabei der Anteil an der Rundenzeit, nicht an der Strecke: Auf einer schnellen
+Geraden sind 2 s viel mehr Strecke als in einer Kurve, über die Strecke gerechnet käme dort fast 3 s heraus.
 
 Dazu im Rennen der Verkehr: Autos außerhalb des Positionskampfs, die auf der Strecke nah sind –
 hinten, wer dich überrundet oder in einer schnelleren Klasse fährt, vorne Überrundete und
@@ -53,10 +53,29 @@ class CarState:
     user_id: int = 0  # iRacing-ID, 0 = unbekannt
     last_lap: float | None = None  # s, letzte Runde
     best_lap: float | None = None  # s, Bestzeit dieser Session
+    time_pct: float = -1.0  # 0..1 wie pct, aber Anteil an der Rundenzeit statt an der Strecke, -1 = unbekannt
 
     @property
     def progress(self) -> float:
         return self.lap + self.pct
+
+    def lead(self, other: CarState) -> float:
+        """Vorsprung vor dem anderen in Runden, nach der Zeit; mal Rundenzeit sind das Sekunden. Negativ = dahinter."""
+        if self.time_pct < 0 or other.time_pct < 0:
+            return self.progress - other.progress  # nach der Strecke: auf Geraden zu viel, in langsamen Kurven zu wenig
+        return self.lap - other.lap + self.time_pct - other.time_pct
+
+
+def time_share(est: float | None, lap_time: float, pct: float) -> float:
+    """CarState.time_pct aus der geschätzten Zeit bis hierher und der ganzen Runde; -1, wenn das nicht zum Ort passt."""
+    if est is None or est < 0 or lap_time <= 0 or pct < 0:
+        return -1.0
+    share = min(est / lap_time, 0.999999)
+    if pct < 0.05 and share > 0.9:  # an der Linie springen Ort und Zeit nicht immer gleichzeitig
+        return 0.0
+    if pct > 0.95 and share < 0.1:
+        return 0.999999
+    return share if abs(share - pct) < 0.25 and (est > 0 or pct < 0.02) else -1.0  # 0: gibt es noch nicht
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,7 +233,8 @@ class GapTracker:
         for c in others:
             if c.idx in shown or c.on_pit_road:
                 continue
-            side, dist, kind = _traffic_kind(me, c)
+            side, _, kind = _traffic_kind(me, c)
+            dist = _track_gap(me, c, side)
             if dist * lap_time > NEARBY_S:
                 continue
             if not self.race or self.opening(me):
@@ -237,9 +257,10 @@ class GapTracker:
                 side, dist, kind = _traffic_kind(me, c)
                 if not self.race and kind != "faster_class":  # Runden und Plätze sagen dort nichts aus
                     continue
-                if kind and not c.on_pit_road and dist * lap_time <= self.traffic_gap + TRAFFIC_RESET:
+                gap = _track_gap(me, c, side) * lap_time
+                if kind and not c.on_pit_road and gap <= self.traffic_gap + TRAFFIC_RESET:
                     laps = round(me.progress - c.progress + dist) if kind == "lapped" else 0
-                    near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, dist * lap_time, kind, laps)
+                    near[c.idx, kind] = side, Traffic(c.idx, c.number, c.name, gap, kind, laps)
         self._traffic_seen = {key: self._traffic_seen.get(key, 0) + 1 for key in near}
         self._traffic_said &= near.keys()
         new = []
@@ -270,10 +291,11 @@ class GapTracker:
         if car is None:
             return None
         diff = car.progress - me.progress if ahead else me.progress - car.progress
-        if not self.race:
-            diff %= 1.0  # auf der Strecke: nur der Abstand innerhalb einer Runde
+        away = car.lead(me) if ahead else me.lead(car)
+        if not self.race:  # auf der Strecke: nur der Abstand innerhalb einer Runde
+            diff, away = diff % 1.0, away % 1.0
         laps = int(diff) if diff >= 1 else 0
-        return Gap(car.idx, car.number, car.name, abs(diff) * lap_time, laps, self._trend.get(car.idx),
+        return Gap(car.idx, car.number, car.name, abs(away) * lap_time, laps, self._trend.get(car.idx),
                    car.class_position or car.position)
 
     def _with_trend(self, g: Gap | None) -> Gap | None:
@@ -313,6 +335,12 @@ def _traffic_kind(me: CarState, car: CarState) -> tuple[str, float, str | None]:
     elif laps_up > 0:
         kind = "leader" if car.class_id == me.class_id and car.class_position == 1 else "lapping"
     return "ahead" if ahead else "behind", dist, kind
+
+
+def _track_gap(me: CarState, car: CarState, side: str) -> float:
+    """Abstand zum Auto auf dieser Seite, ohne ganze Runden, als Anteil an der Rundenzeit."""
+    gap = (car.lead(me) if side == "ahead" else me.lead(car)) % 1.0
+    return gap if gap < 0.9 else 0.0  # fast gleichauf: andere Klassen teilen ihre Runde etwas anders ein
 
 
 def _track_neighbours(me: CarState, others: list[CarState]) -> tuple[CarState | None, CarState | None]:

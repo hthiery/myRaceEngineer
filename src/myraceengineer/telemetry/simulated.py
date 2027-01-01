@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 import time
+from bisect import bisect_right
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
@@ -30,6 +31,7 @@ _PROFILE: list[tuple[float, float]] = [
 
 FUEL_PER_LAP = 2.6  # l, ungefährer Verbrauch auf der erfundenen Strecke
 OFF_S, OFF_LOSS_S = 5.0, 4.8  # so lange ist der Vordermann neben der Strecke, so viel verliert er dabei
+TIME_STEPS = 400  # so fein ist die Umrechnung von Ort in Zeitanteil
 OFF_AHEAD_S, OFF_BEHIND_S = 7.5, 2.0  # erst wenn der Vordermann so weit weg und hinter dir so viel Platz ist
 CATCH_S, CATCH_GAP_S = 9.0, 0.6  # so lange dauert das Einholen des Vordermanns, so nah bist du danach
 BUMP_DELAY_S = 2.0  # so lange nach dem Auslösen kommt der Kontakt
@@ -310,6 +312,7 @@ class SimulatedSource:
         self._off_wanted = False  # der Vordermann soll von der Strecke abkommen, sobald er außer Sicht ist
         self._offs: dict[int, float] = {}  # Gegner -> Beginn seines Ausritts
         self._caught: dict[int, tuple[float, float]] = {}  # Gegner -> Beginn und Zeit, die er auf dich verliert
+        self._time_table: list[float] = []  # Zeitanteil -> Ort, siehe _time_pct()
         self._bump: list | None = None  # [Zeitpunkt, Richtung (+1 = von hinten), Punkte schon gezählt]
         self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
 
@@ -701,7 +704,7 @@ class SimulatedSource:
             pos = order.index(car) + 1 if race else 0
             class_pos = [c for c in order if c[2] == class_id].index(car) + 1 if race else 0
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
-                                 lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
+                                 lap=int(p), pct=p % 1.0, time_pct=self._time_pct(p % 1.0), position=pos, class_position=class_pos, class_id=class_id,
                                  on_pit_road=idx in pits, off_track=self._is_off(idx),
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
                                  **(self._rival_laps(idx, int(p)) if idx else self._car_laps())))
@@ -733,7 +736,7 @@ class SimulatedSource:
         """Dein Vordermann verliert in den nächsten Sekunden so viel Zeit, dass du dicht hinter ihm bist."""
         rival = self._rival_ahead()
         if rival is not None and rival.idx not in self._caught:
-            gap = (rival.progress - self._state[1] - self._state[2]) * self._opponents[rival.idx - 1][1] * self._opponent_scale
+            gap = rival.lead(next(c for c in self.cars()[0] if c.idx == 0)) * self._opponents[rival.idx - 1][1] * self._opponent_scale
             self._caught[rival.idx] = self._driven_time(self._state[0]), max(0.0, gap - CATCH_GAP_S)
 
     def _rival_ahead(self) -> CarState | None:
@@ -747,8 +750,8 @@ class SimulatedSource:
         same = {c.class_position: c for c in cars if c.class_id == me.class_id}
         ahead, behind = same.get(me.class_position - 1), same.get(me.class_position + 1)
         lap_time = SIM_LAP_TIME * self._opponent_scale
-        if (ahead is not None and ahead.idx not in self._offs and OFF_AHEAD_S <= (ahead.progress - me.progress) * lap_time < lap_time / 2
-                and (behind is None or (me.progress - behind.progress) * lap_time >= OFF_BEHIND_S)):
+        if (ahead is not None and ahead.idx not in self._offs and OFF_AHEAD_S <= ahead.lead(me) * lap_time < lap_time / 2
+                and (behind is None or me.lead(behind) * lap_time >= OFF_BEHIND_S)):
             self._off_wanted, self._offs[ahead.idx] = False, self._driven_time(self._state[0])
 
     def _is_off(self, i: int) -> bool:
@@ -785,6 +788,14 @@ class SimulatedSource:
 
     def _opponent_pct(self, time_frac: float) -> float:
         return _pct_at(time_frac)
+
+    def _time_pct(self, pct: float) -> float:
+        """Umkehrung von _opponent_pct: Anteil der Rundenzeit, den ein Auto bis zu dieser Stelle braucht."""
+        if not self._time_table:
+            self._time_table = [*(self._opponent_pct(k / TIME_STEPS) for k in range(TIME_STEPS)), 1.0]
+        i = min(max(bisect_right(self._time_table, pct) - 1, 0), TIME_STEPS - 1)
+        a, b = self._time_table[i], self._time_table[i + 1]
+        return (i + min(max((pct - a) / (b - a), 0.0), 1.0) if b > a else i) / TIME_STEPS
 
     GRID_SECONDS = 50.0  # so lange stehst du in der Startaufstellung; das Start-Briefing dauert etwa 25 s
     LIGHTS_SECONDS = 9.0  # davon nach dem Ende des Countdowns bis Grün, wie bei iRacing
