@@ -11,7 +11,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 .venv/bin/python -m pytest                                   # all tests, 6 workers by default (pytest-xdist); -n 0 runs them serially
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
-.venv/bin/ruff check && .venv/bin/mypy                       # linter and type check
+.venv/bin/ruff check && .venv/bin/mypy && .venv/bin/oxlint   # linter, type check, JavaScript linter (no Node.js needed)
 .venv/bin/python -m pytest --cov                             # with coverage, least covered files first
 
 .venv/bin/mre app --no-browser          # full application (dashboard :8765, developer page :8766 if app.developer is on)
@@ -20,7 +20,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 python -m build                         # wheel; the version comes from the last git tag (setuptools-scm)
 ```
 
-Ruff and mypy must pass; CI runs both. mypy checks every module under `src`; do not exempt any in `pyproject.toml`. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
+Ruff, mypy and oxlint must pass; CI runs all three. oxlint checks the JavaScript, its rules are in `.oxlintrc.json`. mypy checks every module under `src`; do not exempt any in `pyproject.toml`. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
 
 ## Conventions
 

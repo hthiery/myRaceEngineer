@@ -156,6 +156,7 @@ Ein `data/` mit eigenen Daten im aktuellen Verzeichnis geht vor, `--config` und 
 pytest
 ruff check   # wahrscheinliche Fehler
 mypy         # Typen
+oxlint       # JavaScript der Oberfläche, braucht kein Node.js
 pytest --cov # Testabdeckung, am wenigsten geprüfte Dateien zuerst
 ```
 
