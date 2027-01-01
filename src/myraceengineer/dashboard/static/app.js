@@ -3067,11 +3067,22 @@ function renderStage() {
     return li;
   }));
 }
+/** Was iRacing seit einem Update anders liefert: kurz in der Live-Ansicht, einzeln in den Einstellungen. */
+function renderDeviations(list = []) {
+  const note = document.getElementById("live-deviations"), box = document.getElementById("ir-deviations");
+  note.hidden = box.hidden = !list.length;
+  if (!list.length) return;
+  const text = (d) => t(`ir.dev_${d.problem}`).replace("{name}", d.name).replace("{unit}", d.unit || "–").replace("{expected}", d.expected || "–");
+  const shown = list.slice(0, 8).map(text).join(", ") + (list.length > 8 ? ` … (+${list.length - 8})` : "");
+  setText("live-deviations-text", t("ir.devLive").replace("{n}", list.length));
+  setText("ir-deviations", `${t("ir.devTitle")} ${shown}. ${t("ir.devHelp")}`);
+}
 async function loadIracing() {
   const c = await getJSON("/api/iracing").catch(() => null);
   const state = c?.state || "restart";  // Anwendung antwortet nicht oder ist älter als diese Seite
   const connected = state === "driving" || state === "garage";
-  const text = [connected ? `${t("ir.ok")} ${[c.track, c.car].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
+  renderDeviations(c?.deviations);
+  const text = [connected ? `${t("ir.ok")} ${[c.track, c.car, c.build && `iRacing ${c.build}`].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
   for (const box of document.querySelectorAll("[data-ir-status]")) {
     box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;

@@ -47,7 +47,8 @@ def check(live=None, available: bool = True) -> dict:
     if live is not None:
         in_car, info = driving(live), live.info
         return {"state": "driving" if in_car else "garage", "steps": _steps(4 if in_car else 3),
-                "track": info.track if info else None, "car": info.car if info else None}
+                "track": info.track if info else None, "car": info.car if info else None,
+                "build": info.build if info else None, "deviations": live.deviations}
     if sys.platform != "win32":
         return {"state": "unsupported", "steps": None}
     if importlib.util.find_spec("irsdk") is None:
