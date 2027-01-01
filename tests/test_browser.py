@@ -702,6 +702,23 @@ def test_login_data_waits_for_its_button(opened):
     assert sent == [{"setups": {"enabled": False}}] and errors == []
 
 
+def test_coaching_switch(opened):
+    """Die Demo ist ein Rennen: Coaching lässt sich einschalten, wirkt aber erst wieder im Training."""
+    page, errors = opened({"display": {"lang": "de"}}, "#live")
+    button = page.locator("#mode-coaching")
+    button.wait_for()
+    assert page.is_hidden("#mode-now") and button.get_attribute("aria-pressed") == "false"
+    button.click()
+    page.wait_for_selector("#mode-coaching[aria-pressed=true]:not(.is-resting)", timeout=5000)
+    assert stored(page)["mode"] == {"coaching": True}
+    page.evaluate("fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'start' }) })")
+    page.wait_for_selector("#mode-coaching[aria-pressed=true].is-resting", timeout=15_000)
+    assert page.inner_text("#mode-now") == "Rennen"
+    button.click()
+    page.wait_for_selector("#mode-coaching[aria-pressed=false]:not(.is-resting)", timeout=5000)
+    assert stored(page)["mode"] == {"coaching": False} and errors == []
+
+
 def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
     page, errors = opened({"display": {"lang": "de"}, "engineer": {"ask_button": "key:120"}}, "#setup")
     here = lambda: page.evaluate("location.hash")  # noqa: E731

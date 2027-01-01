@@ -29,13 +29,19 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
     data = SettingsStore(path).get()
     assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session", "team", "setup"], "qualifying": ["laps", "asetek", "session", "team"], "race": ["fuel", "pit", "asetek", "session", "start", "stints", "team"],
                                 "coaching": ["asetek", "session", "team", "setup"]}
-    assert data["mode"] == {"active": "race"} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
+    assert data["mode"] == {"coaching": False} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert list(saved)[0] == "version" and saved.pop("version") == VERSION and saved == data  # gleich umgestellt gespeichert
     assert (tmp_path / "settings.v9.json").read_bytes() == before
     assert "von Version 9 auf" in capsys.readouterr().out
     assert SettingsStore(path).get() == data and names(tmp_path) == ["settings.json", "settings.v9.json"]  # nur einmal
     assert "Einstellungen" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("before, coaching", [("coaching", True), ("auto", False), ("race", False), (None, False), (7, False)])
+def test_only_coaching_is_left_of_the_mode(tmp_path, before, coaching):
+    path = write(tmp_path, {"version": 18, "mode": {} if before is None else {"active": before}})
+    assert SettingsStore(path).get()["mode"] == {"coaching": coaching}
 
 
 @pytest.mark.parametrize("version", range(VERSION))

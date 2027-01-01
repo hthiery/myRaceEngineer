@@ -401,12 +401,12 @@ def test_settings_names_and_api(tmp_path):
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None
         rt._on_discord([DiscordEvent("joined", "Max")])  # ohne Session: keine Ansage, kein Fehler
-        store.update({"mode": {"active": "training"}})
+        store.update({"callouts": {"race": ["discord"]}})  # die Demo ist ein Rennen
         rt.demo.start(None)
         wait_for(lambda: rt.controller is not None and isinstance(rt.controller.speaker, CallbackSpeaker))
         rt._on_discord([DiscordEvent("joined", "Max"), DiscordEvent("joined", "🏁"), DiscordEvent("left", "Eva")])
         wait_for(lambda: "Max und Jemand sind im Sprachkanal." in said and "Eva hat den Sprachkanal verlassen." in said)
-        store.update({"mode": {"active": "race"}})  # im Rennen ab Werk aus
+        store.update({"callouts": {"race": ["laps"]}})
         said.clear()
         rt._on_discord([DiscordEvent("left", "Max")])
         assert not any("Max" in text for text in said)

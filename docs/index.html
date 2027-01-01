@@ -198,14 +198,14 @@ pip install -e ".[dev]"</code></pre>
 
       <p lang="de">Oder per Knopf: Läuft <code>mre live --dashboard</code> und iRacing ist nicht verbunden, startest du sie in den Einstellungen unter „Dashboard“ mit
         <b>Demo starten</b>. Dann fährt etwa 10 Minuten lang ein simuliertes Rennen mit Gegnern, Startaufstellung mit Start-Briefing, stehendem Start bei Grün, knappem Sprit und einem Regenschauer.
-        Es gelten deine Einstellungen für Stimme und Modus; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.
+        Es gelten deine Einstellungen für Stimme und Ansagen; aufgezeichnet wird nichts. Sobald iRacing sich verbindet, endet die Demo.
         Mit <b>10 s zurück</b> und <b>10 s vor</b> in der Live-Ansicht spulst du; mehrmals klicken geht auch. Ansagen aus übersprungenen Stellen hörst du nicht, sie stehen aber in der Liste.<br>
         Unter <b>Ablauf</b> stehen neben dem ganzen Rennen kurze Demos von 1 bis 8 Minuten: Boxenstopp zum Tanken gleich nach dem Start (bei der Ausfahrt kommt ein Gegner), knapper Sprit mit letzter Runde und Tankstopp, drei Boxenausfahrten hintereinander (ein Gegner, der hinter dir platziert ist, freie Strecke, der Führende überrundet dich), Kollision am Start mit Reparatur, Regen auf Trockenreifen, Überrundung und schnellere Klasse, Incidents bis zur Strafe, Zweikampf mit Spotter und Nachbarn an der Box, Vordermann von der Strecke, Flaggen, Safety-Car bei Gelb (nur die Ansagen, das Feld fährt mit Renntempo weiter), Motorwarnung und Schaden, die letzten Runden bis ins Ziel, das Ende des Qualifyings. Sie laufen auf jeder Strecke.<br>
         Unter <b>Strecke</b> wählst du eine echte Strecke aus deinen Aufzeichnungen oder die erfundene. Auf echten Strecken fährt die Demo
         deine schnellsten gültigen Runden nach (bis zu 8 im Wechsel, zeitlich leicht verändert); Gegner, Sprit und Incidents sind erfunden.</p>
       <p lang="en">Or use the button: while <code>mre live --dashboard</code> is running and iRacing is not connected, start it in the settings under “Dashboard” with
         <b>Start demo</b>. It runs a simulated race of about 10 minutes with opponents, the grid with the start briefing, a standing start on green, tight fuel and a rain shower.
-        Your voice and mode settings apply; nothing is recorded. The demo ends as soon as iRacing connects.
+        Your voice and callout settings apply; nothing is recorded. The demo ends as soon as iRacing connects.
         <b>Back 10 s</b> and <b>Forward 10 s</b> in the live view move through the demo; you can click repeatedly. Callouts from skipped parts are not spoken, but they are in the list.<br>
         Under <b>Scenario</b> there are, besides the full race, short demos of 1 to 8 minutes: a fuel stop right after the start, fuel running low with the last lap and a stop, three pit exits in a row (a rival placed behind you, a clear track, the leader lapping you), a collision at the start with repairs, rain on dry tyres, being lapped and a faster class, incidents up to the penalty, side by side with the spotter and neighbours pitting, car ahead leaving the track, flags, safety car under yellow (callouts only, the field keeps racing), engine warning and damage, the last laps to the finish, the end of qualifying. They run on every track.<br>
         Under <b>Track</b> you pick a real track from your recordings or the made-up one. On real tracks the demo drives your fastest
@@ -231,12 +231,12 @@ pip install -e ".[dev]"</code></pre>
       <p lang="de">Ohne weiteren Befehl startet die Tray-Anwendung (auch <code>mre app</code>). Sie legt ein Symbol mit dem Logo in den
         Infobereich der Taskleiste, läuft im Hintergrund und verbindet sich mit jeder iRacing-Session, eine nach der anderen. Die Anzeige
         bleibt im Browser: Ein Klick auf das Symbol öffnet das Dashboard. Der Punkt am Symbol ist grau (wartet auf iRacing), grün (verbunden)
-        oder orange (Demo). Ein Rechtsklick öffnet das Menü mit Modus, Sprachansagen, Stimme, Lautstärke, Sprache, Demo, Freigabe im
+        oder orange (Demo). Ein Rechtsklick öffnet das Menü mit Coaching, Sprachansagen, Stimme, Lautstärke, Sprache, Demo, Freigabe im
         Netzwerk und Beenden. Änderungen gelten sofort und werden gespeichert.</p>
       <p lang="en">Without a further command the tray application starts (also <code>mre app</code>). It puts an icon with the logo in the
         notification area of the taskbar, runs in the background and connects to every iRacing session, one after another. The display stays
         in the browser: a click on the icon opens the dashboard. The dot on the icon is grey (waiting for iRacing), green (connected) or
-        orange (demo). A right click opens the menu with mode, voice callouts, voice, volume, language, demo, network sharing and quit.
+        orange (demo). A right click opens the menu with coaching, voice callouts, voice, volume, language, demo, network sharing and quit.
         Changes apply at once and are saved.</p>
       <p lang="de">Ist die Anwendung beendet, bleibt die Seite benutzbar und meldet „Die Hauptanwendung läuft nicht“; nach dem Start verbindet
         sie sich von selbst wieder. Auf diesem Rechner lässt sie sich dann auch neu öffnen, wenn sie vorher einmal geladen war. Auf anderen
@@ -293,7 +293,7 @@ pip install -e ".[dev]"</code></pre>
           <tr><td><code>--voice</code>, <code>--no-voice</code></td><td lang="de">Sprachansagen ein- oder ausschalten (siehe <a href="#voice">Sprachansagen</a>)</td><td lang="en">Turn voice callouts on or off (see <a href="#voice">Voice callouts</a>)</td><td lang="de">Einstellung (an)</td><td lang="en">setting (on)</td></tr>
           <tr><td><code>--callouts <span lang="de">LISTE</span><span lang="en">LIST</span></code></td><td lang="de">Welche Ansagen im Training: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>contact</code>, <code>gaps</code>, <code>weather</code>, kommagetrennt</td><td lang="en">Which callouts in practice: <code>sectors</code>, <code>laps</code>, <code>fuel</code>, <code>incidents</code>, <code>contact</code>, <code>gaps</code>, <code>weather</code>, comma-separated</td><td lang="de">Einstellung (alle)</td><td lang="en">setting (all)</td></tr>
           <tr><td><code>--voice-lang de|en</code></td><td lang="de">Sprache der Ansagen</td><td lang="en">Callout language</td><td lang="de">Einstellung (<code>de</code>)</td><td lang="en">setting (<code>de</code>)</td></tr>
-          <tr><td><code>--mode auto|training|qualifying|race|coaching</code></td><td lang="de">Training (Zeiten), Qualifying, Rennen (wenige Ansagen) oder Coaching (Kurven-Tipps zur Referenz); <code>auto</code> richtet sich nach der iRacing-Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Practice (times), coaching (corner tips against the reference) or race (few callouts); <code>auto</code> follows the iRacing session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (<code>auto</code>)</td><td lang="en">setting (<code>auto</code>)</td></tr>
+          <tr><td><code>--coaching</code>, <code>--no-coaching</code></td><td lang="de">Coaching im Training (Kurven-Tipps zur Referenz); Qualifying und Rennen richten sich nach der Sessionart (siehe <a href="#modes">Modus</a>)</td><td lang="en">Coaching in practice (corner tips against the reference); qualifying and races follow the session type (see <a href="#modes">Mode</a>)</td><td lang="de">Einstellung (aus)</td><td lang="en">setting (off)</td></tr>
           <tr><td><code>--config <span lang="de">DATEI</span><span lang="en">FILE</span></code></td><td lang="de">Einstellungsdatei (siehe <a href="#settings">Einstellungen</a>)</td><td lang="en">Settings file (see <a href="#settings">Settings</a>)</td><td><code>data/settings.json</code></td></tr>
           <tr><td><code>--voice-name NAME</code></td><td lang="de">Bestimmte Stimme, z. B. <code>Hedda</code> (sonst die erste passende zur Sprache)</td><td lang="en">Specific voice, e.g. <code>Zira</code> (otherwise the first one matching the language)</td><td>–</td></tr>
           <tr><td><code>--voice-rate N</code></td><td lang="de">Sprechtempo von −10 bis 10</td><td lang="en">Speaking rate from −10 to 10</td><td><code>1</code></td></tr>
@@ -866,8 +866,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
     <section id="modes">
       <h2><span lang="de">Training / Quali / Rennen / Coaching</span><span lang="en">Practice / quali / race / coaching</span></h2>
       <div lang="de">
-        <p>Oben im Dashboard wählst du <b>Auto</b>, <b>Training</b>, <b>Quali</b> oder <b>Rennen</b> aus der Liste. Der Knopf daneben schaltet <b>Coaching</b> ein; ein zweiter Klick bringt dich zur vorigen Auswahl zurück. Die Umschaltung wirkt sofort,
-          der Renningenieur bestätigt sie per Funk.</p>
+        <p>Die App richtet sich nach der Session in iRacing und schaltet selbst zwischen Training, Quali und Rennen um. Von Hand wählst du nur das <b>Coaching</b>: Der Knopf oben im Dashboard schaltet es ein und aus, links daneben steht, was gerade gilt. Es wirkt nur im Training und in Testfahrten. Im Qualifying und im Rennen ruht es und macht danach von selbst weiter. Die Umschaltung wirkt sofort, der Renningenieur bestätigt sie per Funk.</p>
         <table>
           <thead><tr><th>Modus</th><th>Ansagen</th><th>Referenz für Delta und Tipps</th></tr></thead>
           <tbody>
@@ -875,8 +874,6 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td>Qualifying</td><td>Spalte „Quali“ (Standard: wie Training, ohne Discord), Kurven-Tipps nur auf Knopfdruck</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter), Kurven-Tipps nur auf Knopfdruck</td><td>immer eigene Bestzeit</td></tr>
             <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
-            <tr><td>Auto</td><td colspan="2">Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training. Coaching wählst du immer selbst. Wechselt das Wochenende vom
-              Training über das Qualifying ins Rennen, schaltet die App innerhalb von etwa 2 Sekunden mit um.</td></tr>
           </tbody>
         </table>
         <p><b>Signal am Bremspunkt:</b> Im Coaching sagt die Stimme vor jeder Bremszone „Jetzt“, sobald es eine Referenz gibt. Maßgeblich ist der
@@ -933,8 +930,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
           geparkt und gilt nach der Rückkehr ins Training wieder.</p>
       </div>
       <div lang="en">
-        <p>At the top of the dashboard you pick <b>Auto</b>, <b>Practice</b>, <b>Quali</b> or <b>Race</b> from the list. The button next to it turns on <b>Coaching</b>; a second click takes you back to the previous choice. The switch applies
-          immediately and the race engineer confirms it over the radio.</p>
+        <p>The app follows the session in iRacing and switches between practice, quali and race itself. The only thing you choose is <b>Coaching</b>: the button at the top of the dashboard turns it on and off, and next to it you see what applies right now. It only works in practice and test drives. In qualifying and races it rests, and it resumes by itself afterwards. The switch applies immediately and the race engineer confirms it over the radio.</p>
         <table>
           <thead><tr><th>Mode</th><th>Callouts</th><th>Reference for delta and tips</th></tr></thead>
           <tbody>
@@ -942,8 +938,6 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td>Qualifying</td><td>“Quali” column (default: like practice, without Discord), corner tips only on demand</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather), corner tips only on demand</td><td>always your own best lap</td></tr>
             <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
-            <tr><td>Auto</td><td colspan="2">Race or qualifying when iRacing reports such a session, otherwise practice. You always pick coaching yourself. When the weekend moves
-              from practice through qualifying to the race, the app follows within about 2 seconds.</td></tr>
           </tbody>
         </table>
         <p><b>Brake point signal:</b> in coaching the voice says “Now” before every braking zone as soon as there is a reference. The reference's
@@ -1428,7 +1422,7 @@ python -m build</code></pre>
         <li class="status-done">Vergleich mit Referenzrunden aus Garage61</li>
         <li class="status-done">Einstellungsseite im Dashboard</li>
         <li class="status-done">Kurven-Coaching gegen schnellere Fahrer (Team/Garage61)</li>
-        <li class="status-done">Umschaltbar: Training / Quali / Rennen / Coaching / automatisch</li>
+        <li class="status-done">Training, Quali und Rennen automatisch, Coaching als Schalter</li>
         <li class="status-done">Persönliche Bestzeit über alle Sessions, Sprit-Rechner, Incidents, Session-Statistik</li>
         <li class="status-done">Abstände zu Vorder- und Hintermann im Rennen</li>
         <li class="status-done">Sprachansagen während der Fahrt</li>
@@ -1442,7 +1436,7 @@ python -m build</code></pre>
         <li class="status-done">Comparison with reference laps from Garage61</li>
         <li class="status-done">Settings page in the dashboard</li>
         <li class="status-done">Corner coaching against faster drivers (team/Garage61)</li>
-        <li class="status-done">Switchable: practice / race / automatic</li>
+        <li class="status-done">Practice, quali and race automatic, coaching as a switch</li>
         <li class="status-done">Personal best across sessions, fuel calculator, incidents, session statistics</li>
         <li class="status-done">Gaps to the cars ahead and behind in a race</li>
         <li class="status-done">Voice callouts while driving</li>

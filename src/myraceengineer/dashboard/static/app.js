@@ -1174,8 +1174,11 @@ function showLive(s) {
   renderTalk(s.listen);
   renderQuiet(s);
   if (joined) loadRivals();
-  if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
-  if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
+  if (s.mode || modeUI.effective) {
+    modeUI.effective = s.mode || null;
+    if (s.mode) modeUI.coaching = s.coaching ?? s.mode_setting === "coaching";
+    renderMode();
+  }
   renderLive();
 }
 
@@ -3217,7 +3220,7 @@ async function saveSettings(payload, done) {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
     done?.();
     fillSettings();
-    modeUI.setting = settingsUI.data.settings.mode.active;
+    readMode(settingsUI.data.settings);
     renderMode();
     markIntegrations();
     showShared("");
@@ -4240,52 +4243,44 @@ document.getElementById("set-g61-clear").addEventListener("click", async () => {
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus: Auswahl (Auto / Training / Quali / Rennen), daneben Coaching zum Ein- und Ausschalten ----
+// ---------- Modus: folgt der Session in iRacing; von Hand nur das Coaching im Training ----
 
-const modeUI = { setting: null, effective: null, last: "auto" };  // last: gilt wieder, wenn Coaching ausgeht
-const modeSwitch = document.getElementById("mode-switch");
-const modeSelect = document.getElementById("mode-select");
+const modeUI = { coaching: null, effective: null, older: false };  // older: Server, der noch eine Auswahl erwartet
 const modeCoaching = document.getElementById("mode-coaching");
 
+function readMode({ mode }) {
+  modeUI.older = !("coaching" in mode);
+  modeUI.coaching = mode.coaching ?? mode.active === "coaching";
+}
 function renderMode() {
-  if (!modeUI.setting) return;
-  modeSwitch.hidden = false;
-  const coaching = modeUI.setting === "coaching";
-  if (!coaching) modeUI.last = modeUI.setting;
+  if (modeUI.coaching === null) return;
+  const { coaching, effective } = modeUI, resting = coaching && ["qualifying", "race"].includes(effective);
+  document.getElementById("mode-switch").hidden = false;
+  document.getElementById("mode-now").hidden = !effective;
+  if (effective) setText("mode-now", t(`mode.${effective === "coaching" ? "training" : effective}`));
   modeCoaching.setAttribute("aria-pressed", coaching);
-  modeSelect.classList.toggle("is-on", !coaching);
-  const label = (option, text) => { if (option.textContent !== text) option.textContent = text; };  // sonst flackert die offene Liste
-  label(modeSelect.querySelector("[value=auto]"), modeUI.setting === "auto" && modeUI.effective
-    ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto"));
-  // Im Coaching ist ein versteckter Eintrag gewählt: so lässt sich auch die vorige Auswahl anklicken
-  label(modeSelect.options[0], t(`mode.${modeUI.last}`));
-  const value = coaching ? "" : modeUI.setting;
-  if (modeSelect.value !== value) modeSelect.value = value;
+  modeCoaching.classList.toggle("is-resting", resting);
+  modeCoaching.title = t(resting ? "mode.resting" : "mode.title");
 }
 
 async function loadMode() {
   const data = await getJSON("/api/settings").catch(() => null);
   useKeys(data);
   if (!data) return;
-  modeUI.setting = data.settings.mode.active;
-  modeSelect.querySelector("[value=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
+  readMode(data.settings);
   renderMode();
 }
-
-async function saveMode(mode) {
+modeCoaching.addEventListener("click", async () => {
+  const on = !modeUI.coaching;
   try {
-    const data = await sendJSON("/api/settings", "PUT", { mode: { active: mode } });
-    modeUI.setting = data.settings.mode.active;
-    // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
-    modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
+    const data = await sendJSON("/api/settings", "PUT", { mode: modeUI.older ? { active: on ? "coaching" : "auto" } : { coaching: on } });
+    readMode(data.settings);
     if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: Da tippt vielleicht gerade jemand
   } catch (err) {
     console.error(err);
   }
-  renderMode();  // auch nach einem Fehler: dann gilt wieder der alte Modus
-}
-modeSelect.addEventListener("change", () => saveMode(modeSelect.value));
-modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coaching" ? modeUI.last : "coaching"));
+  renderMode();
+});
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
