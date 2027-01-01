@@ -3827,7 +3827,7 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-panel-buttons [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", corner_name: "corner_name_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", tyres: "tyres_button", no_tyres: "no_tyres_button", talk: "talk_button" };
+const BUTTON_SETTINGS = { corner: "ask_button", corner_name: "corner_name_button", coaching: "coaching_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", tyres: "tyres_button", no_tyres: "no_tyres_button", talk: "talk_button" };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {

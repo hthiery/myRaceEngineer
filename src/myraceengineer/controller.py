@@ -64,6 +64,7 @@ class LiveController:
         session.alone = briefing.is_alone(self.session_type)
         self.mode = effective_mode(self.session_type, store.get()["mode"]["coaching"])
         self._switch_asked: tuple[switches.Switch | None, float] = None, 0.0  # Rückfrage zum Umschalten und bis wann sie gilt
+        self._confirming = False  # per Sprache oder Taste umgeschaltet: Die Bestätigung folgt von dort
         self._cue_kind: str = DEFAULTS["engineer"]["brake_cue"]  # Art des Bremssignals, bevor es ausgeschaltet wurde
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
@@ -229,7 +230,9 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+        """Festgelegter Knopf: "corner", "corner_name", "coaching", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+        if action == "coaching":  # steht in den Einstellungen, nicht in der Session
+            return self._switch(switches.Switch("coaching", not self.store.get()["mode"]["coaching"]))
         text = press(self.session, action)
         if action == "corner_name" and self.engineer.naming != self.store.get()["engineer"]["corner_names"]:
             self.store.update({"engineer": {"corner_names": self.engineer.naming}})  # gilt auch in der nächsten Session
@@ -264,7 +267,11 @@ class LiveController:
         settings = self.store.get()
         if (cue := settings["engineer"]["brake_cue"]) != "off":
             self._cue_kind = cue
-        self.store.update(switches.changes(switch, settings, self.mode, self._cue_kind))
+        self._confirming = True  # sonst käme vor „Coaching an“ noch die Ansage zum neuen Modus
+        try:
+            self.store.update(switches.changes(switch, settings, self.mode, self._cue_kind))
+        finally:
+            self._confirming = False
         return self.engineer.answer_switch(switches.answer(switch, self.mode), switch.topic)
 
     def _combo(self) -> dict:
@@ -392,7 +399,7 @@ class LiveController:
         self._apply_external()
         if changed and announce:
             print(f"\nModus: {MODE_NAMES[mode]}")
-            if settings["voice"]["enabled"]:
+            if settings["voice"]["enabled"] and not self._confirming:
                 self.engineer.announce_mode(mode)
         self._friend_times(settings)
 

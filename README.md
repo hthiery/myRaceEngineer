@@ -20,6 +20,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Tempo auf längeren Geraden im Vergleich zur Runde davor, auch mit Hinweis auf Windschatten (Coaching)
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
+- Coaching per Lenkradknopf oder Taste ein- und ausschalten, auch schon vor der Session
 - Per Sprache ein- und ausschalten: „Kurvennamen an“, „Coaching aus“, „Spotter aus“, auch Bremssignal und einzelne Ansagen
 - Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus), dazu Schnellreparatur und Scheibe (alles ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten

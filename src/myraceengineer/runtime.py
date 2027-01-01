@@ -281,6 +281,12 @@ class Runtime:
             self.listener.press()
             return None
         controller = self.controller
+        if controller is None and action == "coaching":  # geht auch schon vor der Session
+            settings = self.store.get()
+            text = self._switch_idle(switches.Switch("coaching", not settings["mode"]["coaching"]), settings)
+            if settings["voice"]["enabled"]:
+                self.voice_test(text)
+            return text
         return controller.on_button(action) if controller is not None else None
 
     def release_button(self, action: str) -> None:
