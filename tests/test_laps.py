@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from myraceengineer.cli import LiveSession
@@ -142,3 +144,68 @@ def test_getting_out_without_a_driver_change_keeps_the_lap():
     assert det.feed(sample(1010.0, 0.02, lap=2, pit=True)).lap_time > 1000
     det.feed(sample(1100.0, 0.98, lap=2))
     assert det.feed(sample(1104.0, 0.02, lap=3)).complete  # nur ein Aussetzer an der Linie
+
+
+def stop(det: LapDetector, start: float, seconds: float, pct: float = 0.5, **changes) -> list[TelemetrySample]:
+    """Steht `seconds` lang an einer Stelle, mit 60 Messpunkten pro Sekunde."""
+    fed = [replace(sample(start + i / 60, pct), speed=0.0, **changes) for i in range(round(seconds * 60))]
+    for s in fed:
+        det.feed(s)
+    return fed
+
+
+def test_standing_still_keeps_about_one_sample_per_second():
+    det = LapDetector()
+    for i in range(61):
+        det.feed(sample(i / 60, 0.499))
+    fed = stop(det, 1.1, 600)
+    kept = det.current.samples[61:]
+    assert 600 <= len(kept) <= 620
+    assert kept[0] is fed[0] and kept[-1] is fed[-1]  # Beginn und Ende des Stillstands bleiben genau
+    assert max(b.session_time - a.session_time for a, b in zip(kept, kept[1:])) < 1.05
+    det.feed(sample(601.2, 0.5001))
+    assert det.current.samples[-2] is fed[-1] and len(det.current.samples) == 61 + len(kept) + 1
+
+
+def test_every_sample_is_kept_while_moving_slowly():
+    det = LapDetector()
+    for i in range(600):
+        det.feed(replace(sample(i / 60, 0.3 + i * 1e-5), speed=2.0))
+    assert len(det.current.samples) == 600
+
+
+def test_what_happens_while_standing_is_kept():
+    """Incident, Meldung und Boxengasse gehen nicht verloren, auch wenn sie nur einen Messpunkt lang anliegen."""
+    det = LapDetector()
+    det.feed(sample(0.0, 0.001))
+    stop(det, 10.0, 0.5, incidents=0, incident_report=0)
+    stop(det, 10.5, 1 / 60, incidents=4, incident_report=3)
+    stop(det, 10.6, 0.3, incidents=4, incident_report=0)
+    stop(det, 11.0, 0.3, incidents=4, incident_report=0, on_pit_road=True)
+    kept = det.current.samples
+    assert [s.incident_report for s in kept].count(3) == 1
+    assert det.current.incidents == 4 and det.current.pit
+    assert next(s for s in kept if s.on_pit_road).session_time == 11.0
+
+
+def test_a_stop_does_not_change_lap_time_or_delta():
+    """Nach einem Dreher ohne Incident zählt die Runde: Zeit und Vergleich müssen stimmen wie mit allen Messpunkten."""
+    def drive(det):
+        t = 0.0
+        for i in range(1000):
+            det.feed(replace(sample(t, i / 1000), fuel_level=50 - i / 500))
+            t += 0.05
+            if i == 400:
+                for _ in range(1200):
+                    det.feed(replace(sample(t, i / 1000), speed=0.0, fuel_level=50 - i / 500))
+                    t += 1 / 60
+        return det.feed(sample(t, 0.0, lap=2))
+
+    thin = drive(LapDetector())
+    full = LapDetector()
+    full._keep = lambda s: full.current.samples.append(s)
+    full = drive(full)
+    assert len(full.samples) == 2200 and len(thin.samples) < 1030
+    assert thin.lap_time == full.lap_time and thin.valid
+    a, b = ReferenceLap(thin), ReferenceLap(full)
+    assert all(a.time_at(p / 997) == pytest.approx(b.time_at(p / 997), abs=1e-9) for p in range(998))
