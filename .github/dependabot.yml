@@ -1,0 +1,30 @@
+# Einmal im Monat nach neuen Versionen sehen; je Bereich ein Pull Request, an dem alle Tests laufen.
+# Bei Sicherheitslücken kommt er sofort, das ist in den Einstellungen des Repositorys eingeschaltet.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /installer  # genau diese Pakete kommen in den Windows-Installer
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7  # fehlerhafte oder unterwanderte Versionen fallen meist in den ersten Tagen auf
+    groups:
+      installer:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /  # pyproject.toml: nur, wenn eine neue Version außerhalb des erlaubten Bereichs liegt, etwa bei Ruff und mypy
+    versioning-strategy: increase-if-necessary
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      entwicklung:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

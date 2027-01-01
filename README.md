@@ -178,7 +178,7 @@ python installer/build.py            # erzeugt installer/dist/myRaceEngineer-Set
 python installer/build.py --folder   # nur der Programmordner installer/build/app
 ```
 
-Die Paketversionen stehen mit Prüfsummen in `installer/requirements.txt`. Die Setup-Datei ist nicht signiert, Windows warnt daher beim ersten Start.
+Die Paketversionen stehen mit Prüfsummen in `installer/requirements.txt`. Dependabot sucht einmal im Monat nach neuen Versionen und öffnet dafür Pull Requests (`.github/dependabot.yml`). Die Setup-Datei ist nicht signiert, Windows warnt daher beim ersten Start.
 
 ## Aufbau
 

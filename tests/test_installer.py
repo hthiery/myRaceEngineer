@@ -25,7 +25,8 @@ def build():
 
 def test_every_package_is_pinned_with_a_hash_and_named_in_about():
     lines = [x for x in (FOLDER / "requirements.txt").read_text(encoding="utf-8").splitlines() if x and not x.startswith("#")]
-    names = {re.fullmatch(r"([\w.-]+)==\S+ --hash=sha256:[0-9a-f]{64}", x)[1].lower() for x in lines}
+    # Dependabot trägt die Prüfsummen aller Dateien einer Version ein
+    names = {re.fullmatch(r"([\w.-]+)==\S+( --hash=sha256:[0-9a-f]{64})+", x)[1].lower() for x in lines}
     assert names == {p.package.lower() for p in about.PARTS if p.package and not p.optional}
     wanted = re.search(r"\ndependencies = \[(.*?)\n\]", (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.S)[1]
     assert {n.lower() for n in re.findall(r'^    "([\w-]+)', wanted, re.M)} <= names
