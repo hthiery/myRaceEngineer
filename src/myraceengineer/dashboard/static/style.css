@@ -567,6 +567,7 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 .settings-tabs { overflow-x: auto; }
 .settings-tabs .tab { flex: none; }
 .menu-group { display: none; }
+.dev-tabs { flex-wrap: wrap; }
 #set-message { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #set-open { font-size: 13px; line-height: 16px; padding: 3px 10px; text-align: center; }
 #set-undo { font: inherit; font-weight: 600; text-align: right; color: var(--text-primary); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
