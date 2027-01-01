@@ -60,7 +60,8 @@ def test_safety_car_changes_its_speed():
     said = [x for _, x in drive([(40, "track", 90, CAUTION), (40, "track", 100, CAUTION), (40, "track", 60, CAUTION)])]
     assert said[:2] == ["pace_out", 90] and len(said) == 3 and said[2] in (60, 65)  # Mittel über 10 s
     curves = [(4, "track", kmh, CAUTION) for kmh in (95, 80, 90, 85, 100, 75) * 6]
-    assert [x for _, x in drive(curves)] == ["pace_out", 90]
+    said = [x for _, x in drive(curves)]  # im Mittel 87,5; das Auf und Ab in den Kurven ist keine Änderung
+    assert said in (["pace_out", 85], ["pace_out", 90])
 
 
 def test_safety_car_in_the_formation_lap():
