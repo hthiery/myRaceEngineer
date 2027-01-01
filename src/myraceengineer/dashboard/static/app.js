@@ -5312,8 +5312,9 @@ function naviCorner(pct) {
   let best = null;
   map.data.corners.forEach((c, i) => { if (!best || far(c.apex) < best.apex) best = { i, c, apex: far(c.apex) }; });
   if (!best) return null;
-  const [a, b, e] = [best.c.from, best.c.apex, best.c.to].map(naviPoint);
-  return { ...best, enter: Math.max(0, best.apex - (((best.c.apex - best.c.from) % 1 + 1) % 1) * navi.path.length), left: (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x) > 0 };
+  const { from, apex, to } = best.c, [a, b, e] = [Math.min(from, apex - 0.005), apex, Math.max(to, apex + 0.005)].map(naviPoint);
+  return { ...best, enter: Math.max(0, best.apex - Math.max(0, apex - from) * navi.path.length),  // from liegt manchmal knapp hinter dem Scheitel
+    left: (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x) > 0 };
 }
 function showNext(next) {
   mapField("next").hidden = !next;
