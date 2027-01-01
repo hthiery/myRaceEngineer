@@ -8,7 +8,7 @@ dem fliegenden Start setzt iRacing 11 bis 52 s vor Grün das Bit greenHeld. Sind
 from __future__ import annotations
 
 from myraceengineer.briefing import STATE_GET_IN_CAR, STATE_PARADE, STATE_WARMUP, is_race
-from myraceengineer.events import StartEvent
+from myraceengineer.events import StartEvent, StartKind
 
 GREEN_HELD = 0x400  # irsdk_Flags
 MAX_WAIT_S = 3600.0  # längere Restzeiten heißen "unbegrenzt"
@@ -59,7 +59,7 @@ class StartWatcher:
         held = bool((raw.get("flags") or 0) & GREEN_HELD)
         events: list[StartEvent] = []
 
-        def once(kind: str, option: str) -> None:
+        def once(kind: StartKind, option: str) -> None:
             if kind not in self._told:
                 self._told.add(kind)
                 if cfg[option]:
@@ -71,8 +71,9 @@ class StartWatcher:
             events += [StartEvent("seconds", n, standing is not False) for n in cfg["seconds"]
                        if None not in (before, remain) and before > n >= remain > n - LATE_S][-1:]
         elif state == STATE_WARMUP:
-            phase = "formation" if standing is False else "ready"
-            once(phase, phase)
+            ready: StartKind = "formation" if standing is False else "ready"
+            phase = ready
+            once(ready, ready)
         else:
             phase = "soon" if held else "formation"
             if raw.get("pace_car") == "track":

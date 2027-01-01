@@ -173,7 +173,7 @@ def read_session(folder: Path) -> dict:
     return meta
 
 
-def lap_entry(meta: dict, file: str) -> dict | None:
+def lap_entry(meta: dict, file: str | None) -> dict | None:
     """Eintrag zu einer Datei. In älteren Aufzeichnungen kann eine spätere Runde eine frühere mit gleicher Nummer überschrieben haben."""
     return next((l for l in reversed(meta.get("laps", [])) if l.get("file") == file), None)
 
@@ -207,12 +207,12 @@ def load_lap(file: Path) -> Lap:
                     on_pit_road=row["on_pit_road"] == "True",
                     fuel_level=_opt(row.get("fuel_level"), float),
                     incidents=_opt(row.get("incidents"), int),
-                    off_track={"True": True, "False": False}.get(row.get("off_track")),
+                    off_track={"True": True, "False": False}.get(row.get("off_track") or ""),
                     incident_report=_opt(row.get("incident_report"), int),
                     yaw_rate=_opt(row.get("yaw_rate"), float),
                     velocity_x=_opt(row.get("velocity_x"), float),
                     velocity_y=_opt(row.get("velocity_y"), float),
-                    abs_active={"True": True, "False": False}.get(row.get("abs_active")),
+                    abs_active={"True": True, "False": False}.get(row.get("abs_active") or ""),
                     session_time_remain=_opt(row.get("session_time_remain"), float),
                     session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )

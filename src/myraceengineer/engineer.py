@@ -236,15 +236,17 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
 
     def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None, personal_best: float | None = None,
                      results: str = "") -> None:
-        t = self._t
-        parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap.lap_time, self.lang))]
-        if personal_best is not None and lap.lap_time < personal_best:
-            parts.append(address(t["personal_best"].format(amount=speak_amount(lap.lap_time - personal_best, self.lang)),
+        t, lap_time = self._t, lap.lap_time
+        if lap_time is None:
+            return
+        parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap_time, self.lang))]
+        if personal_best is not None and lap_time < personal_best:
+            parts.append(address(t["personal_best"].format(amount=speak_amount(lap_time - personal_best, self.lang)),
                                  self.driver, end=True))
         elif previous_best is None:
             parts.append(t["first_lap"])
         else:
-            gap = lap.lap_time - previous_best.lap_time
+            gap = lap_time - previous_best.lap_time
             if gap < 0:
                 text = (t["new_best_even"] if -gap < EVEN_THRESHOLD
                         else t["new_best"].format(amount=speak_amount(gap, self.lang)))

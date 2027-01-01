@@ -81,7 +81,7 @@ class WeatherWatcher:
     def status(self, raw: dict | None) -> dict | None:
         """Zustand für das Dashboard; verdict gilt wie bei den Ansagen erst auf beständiger Strecke."""
         w = (raw or {}).get("weather")
-        if not w:
+        if raw is None or not w:
             return None
         return {"wetness": w.get("wetness"), "rain": (w.get("rain") or 0) >= RAIN_MIN,
                 "verdict": verdict(w, self._track.value),
@@ -90,7 +90,7 @@ class WeatherWatcher:
     def update(self, raw: dict | None) -> list[str]:
         """Einmal pro Sekunde aufrufen; liefert die neuen Ereignisse."""
         w, now = (raw or {}).get("weather"), (raw or {}).get("time")
-        if not w or now is None:
+        if raw is None or not w or now is None:
             return []
         if raw.get("session_num") != self._session or (self._last is not None and now < self._last - 1.0):
             self._session = raw.get("session_num")
@@ -105,7 +105,7 @@ class WeatherWatcher:
 
         before = self._track.value
         if self._track.update(zone(w.get("wetness")), now, HOLD_S) and self._track.value == "damp" and w.get("wets"):
-            change = {("dry", "dry"): "damp_up", ("wet", "wet"): "damp_down"}.get((before, w.get("tyre")))
+            change = {("dry", "dry"): "damp_up", ("wet", "wet"): "damp_down"}.get((before or "", w.get("tyre") or ""))
             if change and now - self._changed.get(change, -CHANGE_EVERY_S) >= CHANGE_EVERY_S:
                 self._changed[change] = now
                 events.append(change)

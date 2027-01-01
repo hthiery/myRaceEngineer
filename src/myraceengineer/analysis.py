@@ -9,7 +9,9 @@ from bisect import bisect_left
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
@@ -45,7 +47,7 @@ class LapTrace:
 
     @classmethod
     def from_lap(cls, lap: Lap, allow_incidents: bool = False) -> LapTrace:
-        if not (lap.valid or (allow_incidents and lap.complete and not lap.pit)):
+        if lap.lap_time is None or not (lap.valid or (allow_incidents and lap.complete and not lap.pit)):
             raise ValueError("Nur vollständige, gültige Runden lassen sich auswerten")
         samples = _monotonic_samples(lap)
         start = lap.start_time if lap.start_time is not None else samples[0].session_time
@@ -182,7 +184,7 @@ def detect_corners(
             elif v < peak - min_drop_kmh:
                 seeking_min = True
                 low_idx = i
-    found = [(grid[i], speed[i], None) for i in apexes]
+    found: list[tuple[float, float, tuple[float, float] | None]] = [(grid[i], speed[i], None) for i in apexes]
     for a, b in fast_corners(trace, [grid[i] for i in apexes]):
         found.append(((a + b) / 2, _min_speed(trace, a, b), (a, b)))
     if not found:
@@ -355,7 +357,8 @@ class _Recent:
     """Die zuletzt benutzten Ergebnisse, höchstens `size` Stück; aus mehreren Threads benutzbar."""
 
     def __init__(self, size: int) -> None:
-        self._size, self._items, self._lock = size, OrderedDict(), threading.Lock()
+        self._size, self._lock = size, threading.Lock()
+        self._items: OrderedDict[tuple, Any] = OrderedDict()
 
     def get(self, key: tuple, make: Callable[[], object]):
         with self._lock:
@@ -417,7 +420,8 @@ class SessionStore:
         Zuordnung über die iRacing-IDs, wenn beide Seiten sie haben, sonst über die Namen
         (und die Streckenvariante).
         """
-        best = None
+        best: dict | None = None
+        lap: dict
         for s in self.list_sessions():
             if s["id"] == exclude:
                 continue
@@ -514,6 +518,9 @@ class SessionStore:
     def _trace(self, file: Path, state: tuple) -> LapTrace:
         return self._traces.get(state, lambda: LapTrace.from_lap(load_lap(file)))
 
+    def _sector_times(self, file: Path, state: tuple, cuts: tuple[float, ...]) -> Sequence[float]:
+        return self._trace(file, state).sector_times(cuts)
+
     def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
         """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet.
 
@@ -531,8 +538,7 @@ class SessionStore:
             elif entry.get("valid"):
                 file = _lap_file(d, entry["number"])
                 state = _lap_state(file, entry)
-                row["sectors"] = list(self._sectors.get(
-                    (state, tuple(cuts)), lambda file=file, state=state: self._trace(file, state).sector_times(cuts)))
+                row["sectors"] = list(self._sectors.get((state, tuple(cuts)), partial(self._sector_times, file, state, cuts)))
             laps.append(row)
         return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, cuts)}
 
@@ -592,7 +598,8 @@ def sector_summary(laps: list[dict], sectors: int | Sequence[float] = DEFAULT_SE
         for i, t in enumerate(lap.get("sectors") or []):
             if best[i] is None or t < best[i]:
                 best[i] = t
-    theoretical = sum(best) if laps and all(b is not None for b in best) else None
+    known = [b for b in best if b is not None]
+    theoretical = sum(known) if laps and len(known) == len(best) else None
     lost = [l["lap_time"] for l in laps if l.get("overwritten") and l.get("valid")]
     if theoretical is not None and lost and min(lost) < theoretical:
         theoretical = None  # von der schnellsten Runde fehlen die Sektorzeiten

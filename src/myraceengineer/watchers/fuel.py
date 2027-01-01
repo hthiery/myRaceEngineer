@@ -27,7 +27,7 @@ class FuelTracker:
         if used is None:
             return None
         self.usage.append(used)
-        if lap.valid:
+        if lap.valid and lap.lap_time is not None:
             self.lap_times.append(lap.lap_time)
         return used
 
@@ -39,7 +39,7 @@ class FuelTracker:
         if s is None or s.fuel_level is None:
             return None
         per_lap = self.per_lap
-        result = {"level": s.fuel_level, "per_lap": per_lap, "laps_left": None, "laps_to_go": None,
+        result: dict = {"level": s.fuel_level, "per_lap": per_lap, "laps_left": None, "laps_to_go": None,
                   "needed": None, "to_add": None, "warn": None}
         if not per_lap:
             return result

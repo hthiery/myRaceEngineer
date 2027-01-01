@@ -26,7 +26,7 @@ class SessionEndWatcher:
         if num is None or kind is None or not state:
             return None
         if num != self._num:
-            before = self._kind if self._running and num > self._num else None  # weitergeschaltet, ohne dass ein Ende zu sehen war
+            before = self._kind if self._running and self._num is not None and num > self._num else None  # weitergeschaltet, ohne dass ein Ende zu sehen war
             self._num, self._kind, self._lap, self._running = num, kind, None, state < CHECKERED
             return SessionEnd(before) if before else None
         self._kind = kind
@@ -47,7 +47,7 @@ class SessionEndWatcher:
             return finished
         if self._lap is None:
             self._lap = lap
-        return lap is None or lap > self._lap
+        return lap is None or self._lap is None or lap > self._lap
 
 
 class TimeLeftWatcher:

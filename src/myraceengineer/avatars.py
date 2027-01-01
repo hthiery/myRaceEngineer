@@ -87,6 +87,8 @@ class Avatars:
             self._remove(uid, image[0])
 
     def _remove(self, uid: str, key: str) -> None:
+        if self._folder is None:
+            return
         try:
             (self._folder / f"{uid}-{key}.png").unlink(missing_ok=True)
         except OSError:

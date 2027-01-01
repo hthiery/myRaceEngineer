@@ -148,7 +148,7 @@ class PitWatcher:
         now = s.session_time
         if now < self._now:  # neue Session
             kept = self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock
-            self.__init__()
+            PitWatcher.__init__(self)
             self.losses, self._lane_ends, self._own_ends, self._own_stall, self._clock = kept
             self._clock.stop()
         self._now = now
@@ -244,7 +244,7 @@ class PitWatcher:
             self._exit_told = True
             left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
             short = None  # nur nach dem Tanken etwas zum Sprit sagen
-            if (left is not None and goal is not None and self._fuel_in is not None
+            if (fuel is not None and left is not None and goal is not None and self._fuel_in is not None
                     and s.fuel_level is not None and s.fuel_level > self._fuel_in):
                 short = 0 if left >= goal else math.ceil(fuel["to_add"])
             events.append(PitExit(self.position(0.0), short))
@@ -355,11 +355,11 @@ class PitWatcher:
     def _strategy(self, s: TelemetrySample, tank: float | None, fuel: dict | None, ahead: float | None) -> list[PitEvent | PitBox | PitExit]:
         events: list[PitEvent | PitBox | PitExit] = []
         now_stage = stage(fuel, s.lap_dist_pct)
-        if self._told_lap == s.lap and (fuel or {}).get("laps_left") is not None and fuel["laps_left"] < (fuel["laps_to_go"] or 0):
+        if fuel is not None and self._told_lap == s.lap and fuel.get("laps_left") is not None and fuel["laps_left"] < (fuel["laps_to_go"] or 0):
             now_stage = "box"  # einmal gesagt, gilt es für diese Runde, auch wenn der Verbrauch knapp schwankt
-        if now_stage == "box":
+        if now_stage == "box" and fuel is not None:
             level_in = max(0.0, fuel["level"] - (1 - s.lap_dist_pct) * fuel["per_lap"])
-            full = bool(tank) and fuel["to_add"] > tank - level_in
+            full = bool(tank and fuel["to_add"] > tank - level_in)
             loss = self.loss
             self.due = {"litres": math.ceil(fuel["to_add"]), "full": full,
                         "position": self.position(loss) if loss is not None else None}

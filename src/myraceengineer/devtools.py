@@ -106,7 +106,7 @@ class DevTools:
 
     def overview(self) -> dict:
         rt = self.runtime
-        session, controller = rt.current or (None, None)
+        current = rt.current
         live = rt.snapshot()
         live.pop("delta_trace", None)
         demo = rt.demo.status()
@@ -121,12 +121,13 @@ class DevTools:
                 "Wächter": {None: "an" if rt.health else "aus", "crash": "an, Neustart nach Absturz", "hang": "an, Neustart nach Hänger"}[rt.restarted],
                 "Threads": ", ".join(sorted(t.name for t in threading.enumerate())),
             },
-            "source": ("demo" if demo["running"] else "iracing") if session is not None else None,
+            "source": ("demo" if demo["running"] else "iracing") if current is not None else None,
             "demo": demo, "session": None, "sample": None, "raw": None, "samples": None,
             "callouts": [], "log": list(devlog.LINES)[-200:],
             "live": live, "settings": settings_rows(rt.store.get()), "storage": storage.overview(rt),
         }
-        if session is not None:
+        if current is not None:
+            session, controller = current
             speaker = controller.speaker
             sample, engineer = session.last_sample, controller.engineer
             contact = engineer.last_contact
@@ -182,7 +183,7 @@ class DevTools:
             current[1].engineer.history.append({"time": time.time(), "kind": "info", "text": text})
         return {"ok": True, "text": text}
 
-    def simulate(self, event: str, value: object) -> dict:
+    def simulate(self, event: str | None, value: object) -> dict:
         """In die Telemetrie der Demo eingreifen; durchläuft danach die ganze Verarbeitung."""
         source = self.runtime.demo.source
         if source is None:
@@ -190,8 +191,8 @@ class DevTools:
         source.inject(event, value)
         return {"ok": True}
 
-    def button(self, action: str) -> dict:
-        if action not in ACTIONS or action in HOLD:
+    def button(self, action: str | None) -> dict:
+        if action is None or action not in ACTIONS or action in HOLD:
             raise DevError(f"Unbekannter Knopf: {action}")
         text = self.runtime.press_button(action)
         if text is not None:
@@ -204,6 +205,7 @@ class DevTools:
         with self._example_lock:
             if self._example is None:
                 self._example = example_session(self.runtime.store.get())
+            assert self._example.engineer is not None  # example_session() setzt ihn
             self._example.engineer.configure(lang=voice["lang"], varied=voice["varied"], driver=voice["driver"], engineer_name=voice["engineer_name"])
             text = ask(self._example)
         self.runtime.voice_test(text, queue=True)  # spricht sie gerade noch, steht die Antwort nur auf der Seite
@@ -318,7 +320,7 @@ class DevTools:
         print(f"Gespeicherte Daten gelöscht: {kind}")
         return {"ok": True}
 
-    def fault(self, kind: str) -> dict:
+    def fault(self, kind: str | None) -> dict:
         """Fehler herbeiführen, um den Wächter zu testen."""
         if kind not in ("crash", "hang"):
             raise DevError(f"Unbekannter Fehler: {kind}")
@@ -376,7 +378,7 @@ def version_cached() -> str:
 def _memory_mb() -> int | None:
     try:
         pages = int(Path("/proc/self/statm").read_text().split()[1])
-        return round(pages * os.sysconf("SC_PAGE_SIZE") / 1e6)
+        return round(pages * os.sysconf("SC_PAGE_SIZE") / 1e6)  # type: ignore[attr-defined]  # fehlt unter Windows
     except (OSError, ValueError, AttributeError):
         return None  # Windows
 

@@ -7,9 +7,11 @@ from dataclasses import replace
 import time
 from collections.abc import Callable
 from datetime import datetime
+from typing import cast
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.events import SessionKind
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
 from myraceengineer.live import LiveSession, press
@@ -196,20 +198,20 @@ class LiveController:
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
         self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):
-            self.engineer.announce_weather(events, weather)
+            self.engineer.announce_weather(events, weather or {})
             return
         self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time(), self._quali_fuel.same(raw.get("fuel_level")))
         for side in ("grid_ahead", "grid_behind"):  # Freunde mit Rufnamen, auch wenn ihre eigenen Ansagen aus sind
             if other := raw.get(side):
                 friend = friends.find(self.store.get()["friends"]["list"], other)
                 self.briefing[side] = {"name": other["name"], "nickname": friends.short_name(friend, other["name"]) if friend else ""}
-        if events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
+        if weather and events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
             self.briefing["weather"] = {"event": events[0], "wetness": weather["wetness"], "rain": weather["rain"]}
         text = self.briefing_text()
         if text:
             print(f"\nStart-Briefing: {text}")
         if self.engineer.announce_briefing(self.briefing) is None:
-            self.engineer.announce_weather(events, weather)
+            self.engineer.announce_weather(events, weather or {})
 
     def briefing_text(self) -> str | None:
         return self.engineer.briefing_text(self.briefing) if self.briefing else None
@@ -321,7 +323,7 @@ class LiveController:
         """Ansagen, wenn Training, Qualifying oder Rennen beendet ist oder Training und Qualifying es bald sind."""
         session_type, sample = raw.get("session_type"), self.session.last_sample
         lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
-        kind = effective_mode("auto", session_type) if session_type else None
+        kind = cast(SessionKind, effective_mode("auto", session_type)) if session_type else None  # mit "auto" nie "coaching"
         end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap, self.session.progress.finished)
         left = self._left_watch.update(raw.get("session_num"), kind, raw.get("state"), raw.get("time_remain"))
         if left is not None:
@@ -377,10 +379,11 @@ class LiveController:
             self._tell_bests(settings)
             return
         self._friends_asked = self._friends_loading = True
+        garage61 = self.garage61
 
         def load() -> None:
             try:
-                best = self.garage61.best_times(self._combo(), list(known))
+                best = garage61.best_times(self._combo(), list(known))
             except Exception as exc:  # darf die Fahrt nicht stören
                 print(f"\nBestzeiten der Freunde nicht geladen: {exc}")
                 self._friends_loading = False
@@ -511,6 +514,7 @@ class LiveController:
             self.reference_status = {"state": "error", "message": "Kein Garage61-Token eingetragen"}
             return
         self.reference_status = {"state": "loading"}
+        garage61 = self.garage61
 
         def load() -> None:
             meta = {
@@ -519,7 +523,7 @@ class LiveController:
                 "track_length_m": self.info.track_length_m,
             }
             try:
-                found = self.garage61.chosen_reference(meta, g61)
+                found = garage61.chosen_reference(meta, g61)
             except Garage61Error as exc:
                 status, lap, info = {"state": "error", "message": str(exc)}, None, None
             except Exception as exc:  # unerwartetes CSV o. Ä.

@@ -6,8 +6,9 @@ Welche Ansage wann kommt, entscheidet engineer.py. Jeder Schlüssel steht in bei
 from __future__ import annotations
 
 import random
+from typing import Any
 
-TEXT = {
+TEXT: dict[str, dict[str, Any]] = {
     "de": {
         "sector_even": "Sektor {n}: gleichauf.",
         "sector_faster": "Sektor {n}: {amount} schneller.",

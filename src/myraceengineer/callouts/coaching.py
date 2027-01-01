@@ -147,9 +147,12 @@ def _main_gear(gears: list[float]) -> int | None:
 class Cue(Protocol):
     """Klang am Bremspunkt, siehe voice/cue.py."""
 
-    lead: float
+    @property
+    def lead(self) -> float: ...
 
     def play(self) -> None: ...
+
+    def close(self) -> None: ...
 
 
 class CoachingCallouts(Announcer):

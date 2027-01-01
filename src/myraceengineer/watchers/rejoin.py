@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from myraceengineer.events import RejoinCar, RejoinClear
+from myraceengineer.events import RejoinCar, RejoinClear, RejoinRole
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.watchers.gaps import CLASS_DIFF, CarState
 
@@ -25,7 +25,7 @@ STEADY = 2  # Meldungen in Folge: Runde und Position springen an der Linie nicht
 SPEED_SPAN_S = 1.0  # s, über die das Tempo der anderen gemessen wird
 
 
-def role(me: CarState, car: CarState, here: float) -> str:
+def role(me: CarState, car: CarState, here: float) -> RejoinRole:
     """Wer da von hinten kommt: "class", "lapping" (eine Runde vor dir), "lapped" oder "rival" (hinter dir platziert).
 
     here: wo du auf die Strecke kommst (Rundenanteil).
@@ -56,7 +56,7 @@ class RejoinWatcher:
         """
         now = s.session_time
         if now < self._last:  # neue Session
-            self.__init__()
+            RejoinWatcher.__init__(self)
         self._last = now
         crawling = self._crawling(now, cars)
         me = next((c for c in cars if c.idx == player_idx), None)
@@ -82,21 +82,23 @@ class RejoinWatcher:
             gap = self._time(c, me, here, lap_time, time_at) - eta
             if -BESIDE_S <= gap <= WINDOW_S + KEEP_S * (c.idx == self._said):
                 coming.append((max(0.0, gap), c))
+        target: int | str = "clear"
+        state: object = "clear"
+        event: RejoinClear | RejoinCar
         if not coming:
-            state, self.view = "clear", {"clear": True}
+            self.view = {"clear": True}
             event = RejoinClear(again=self._said not in (None, "clear"))
         else:
             gap, car = min(coming, key=lambda x: x[0])
             kind = role(me, car, here) if race else None
             self.view = {"clear": False, "gap": gap, "role": kind}
-            state = car.idx, kind
+            target, state = car.idx, (car.idx, kind)
             event = RejoinCar(gap, kind, car.name, car.class_position or None, more=len(coming) - 1)
         self._seen = state, self._seen[1] + 1 if self._seen[0] == state else 1
-        target = "clear" if state == "clear" else state[0]
         if s.on_pit_road or self._seen[1] < STEADY or target == self._said or target in self.told:
             return []
         self._said = target
-        if target != "clear":
+        if isinstance(target, int):
             self.told.add(target)
         return [event]
 

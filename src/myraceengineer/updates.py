@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 REPO = "hthiery/myRaceEngineer"
 API = f"https://api.github.com/repos/{REPO}"
@@ -36,7 +37,7 @@ def installed() -> bool:
     return (Path(sys.executable).parent.parent / "unins000.exe").is_file()
 
 
-def fetch(path: str) -> object:
+def fetch(path: str) -> Any:
     req = urllib.request.Request(API + path, headers={"User-Agent": "myRaceEngineer", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=10) as res:
         return json.loads(res.read(MAX_BYTES))
@@ -52,11 +53,12 @@ def _commit(found: dict) -> dict:
     return {"date": commit["committer"]["date"], "title": commit["message"].split("\n")[0][:200]}
 
 
-def _main(ask: Callable[[str], object], tag: str | None, head: dict) -> dict:
+def _main(ask: Callable[[str], Any], tag: str | None, head: dict) -> dict:
     """Der Stand von main (head) mit der Version, die er in der App hätte."""
     name = head["sha"][:7]
-    if tag is not None and (count := ask(f"/compare/{tag}...{head['sha']}{_SMALL}")["ahead_by"]):
-        major, minor, patch = _number(tag)
+    number = _number(tag) if tag is not None else None
+    if number is not None and (count := ask(f"/compare/{tag}...{head['sha']}{_SMALL}")["ahead_by"]):
+        major, minor, patch = number
         name = f"{major}.{minor}.{patch + 1}-dev.{count}+{name}"
     elif tag is not None:
         name = tag.removeprefix("v")
@@ -73,7 +75,7 @@ def _setup(release: dict) -> dict | None:
     return None
 
 
-def check(version: str, ask: Callable[[str], object]) -> dict:
+def check(version: str, ask: Callable[[str], Any]) -> dict:
     """Läuft das Neueste? Dazu die letzte feste Version (release) und der Stand von main.
 
     state: "current", "outdated" (mit url, bei main auch commits, bei einem Release setup), "unpublished" = eigener Stand, "unknown" = nicht vergleichbar.
@@ -91,7 +93,7 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
             if exc.code != 404:  # 404: den Commit gibt es nur auf diesem Rechner
                 raise
     # GitHub antwortet auf verschiedene Fragen unterschiedlich aktuell: wo es geht, kommt main aus demselben Vergleich
-    if found is None:
+    if found is None or m is None:
         [head] = ask("/commits?sha=main&per_page=1")
     elif found["ahead_by"]:
         head = ask(f"/compare/{m[1]}...main?per_page=1&page={found['ahead_by']}")["commits"][-1]
@@ -103,7 +105,7 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
             return {**info, "state": "current"}
         return {**info, "state": "outdated", "latest": info["release"], "setup": _setup(releases[newest]),
                 "url": f"{WEB}/releases/tag/{releases[newest]['tag_name']}"}
-    if found is None:
+    if found is None or m is None:
         return {**info, "state": "unknown" if m is None else "unpublished"}
     info["date"] = _commit(found["base_commit"])["date"]
     if found["ahead_by"]:
@@ -112,7 +114,7 @@ def check(version: str, ask: Callable[[str], object]) -> dict:
 
 
 class Updates:
-    def __init__(self, version: str, enabled: Callable[[], bool], ask: Callable[[str], object] | None = None,
+    def __init__(self, version: str, enabled: Callable[[], bool], ask: Callable[[str], Any] | None = None,
                  on_new: Callable[[], None] = lambda: None) -> None:
         self.version, self._enabled, self._ask = version, enabled, ask
         self._on_new = on_new  # von selbst gefunden, nicht auf Knopfdruck

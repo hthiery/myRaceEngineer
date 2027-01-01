@@ -21,7 +21,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from myraceengineer.files import write_text
 from myraceengineer.laps import Lap
@@ -176,7 +178,7 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower().split("(")[0])
 
 
-def _find_columns(header: list[str]) -> dict[str, str]:
+def _find_columns(header: Sequence[str]) -> dict[str, str]:
     normalized = {_norm(h): h for h in header}
     found = {}
     for key, candidates in _COLUMNS.items():
@@ -187,7 +189,7 @@ def _find_columns(header: list[str]) -> dict[str, str]:
     return found
 
 
-def _num(value: str, default: float = 0.0) -> float:
+def _num(value: Any, default: float = 0.0) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -326,7 +328,7 @@ def driver_name(item: dict) -> str:
 
 
 def _same(a: str | None, b: str | None) -> bool:
-    return bool(a) and bool(b) and re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower())
+    return bool(a and b and re.sub(r"\W", "", a.lower()) == re.sub(r"\W", "", b.lower()))
 
 
 def match_id(items: list[dict], platform_id: int | None, name: str | None, variant: str | None = None) -> int | None:
@@ -405,7 +407,8 @@ class Garage61Service:
             return self._drivers[2]
         client = self.client()
         me = client.me()
-        drivers, hidden = {}, []
+        drivers: dict = {}
+        hidden: list[str] = []
         for t in me.get("teams") or []:
             if not isinstance(t, dict) or not t.get("slug"):
                 continue

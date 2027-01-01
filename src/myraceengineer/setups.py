@@ -70,7 +70,7 @@ def garage_tyres(setup: dict | None) -> dict | None:
         tread = _numbers(wheel.get("TreadRemaining"))
         if len(temps) != 3 or len(tread) != 3:
             return None
-        if temps_key.endswith("IMO"):  # rechte Räder: innen zuerst
+        if temps_key is not None and temps_key.endswith("IMO"):  # rechte Räder: innen zuerst
             temps, tread = temps[::-1], tread[::-1]
         tyres[short] = {"temps": temps, "tread": tread, "hot_pressure": _pressure(wheel.get("LastHotPressure"))}
     return tyres if _used(tyres) else None
@@ -297,7 +297,7 @@ def compare_setups(a: dict, b: dict) -> dict:
              "changed": a["values"].get(k) != b["values"].get(k)} for k in keys]
     both = a["median"] is not None and b["median"] is not None
     median = b["median"] - a["median"] if both else None
-    if not both or min(a["laps"], b["laps"]) < MIN_LAPS:
+    if median is None or min(a["laps"], b["laps"]) < MIN_LAPS:
         verdict = "few"
     else:
         spread = 2 * math.sqrt((a["consistency"] or 0) ** 2 / a["laps"] + (b["consistency"] or 0) ** 2 / b["laps"])

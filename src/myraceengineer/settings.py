@@ -764,8 +764,8 @@ def _salvage(raw: dict) -> tuple[dict, list[str]]:
             continue
         # meist stört genau ein Wert; manche gelten nur zusammen (etwa Runde und Rundenzeit), daher erst weglassen, dann einzeln
         single = next((k for k in values if fits(section, {x: y for x, y in values.items() if x != k}) is not None), None)
-        if single is not None:
-            result = fits(section, {x: y for x, y in values.items() if x != single})
+        if single is not None and (rest := fits(section, {x: y for x, y in values.items() if x != single})) is not None:
+            result = rest
             bad.append(f"{section}.{single}")
             continue
         good: dict = {}
@@ -827,6 +827,7 @@ class SettingsStore:
     def _backup(self, label: str) -> str:
         """Die Datei, wie sie ist, daneben kopieren, bevor sie überschrieben wird; liefert den Satz fürs Protokoll."""
         stamp = f"-{time.strftime('%Y%m%d-%H%M%S')}" if label == "defekt" else ""
+        assert self.path is not None  # ohne Datei gibt es nichts zu sichern
         copy_to = self.path.with_name(f"{self.path.stem}.{label}{stamp}{self.path.suffix}")
         try:
             shutil.copy2(self.path, copy_to)

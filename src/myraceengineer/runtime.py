@@ -8,6 +8,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
@@ -45,6 +46,10 @@ from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.voice.speaker import NullSpeaker
 from myraceengineer.watchers.stints import planned_clock
 
+if TYPE_CHECKING:
+    from myraceengineer.dashboard import DashboardServer
+    from myraceengineer.watchdog import Health
+
 MESSAGE_S = 3600.0  # so lange steht eine Nachricht aus dem Team ohne Session auf der Startseite
 
 
@@ -59,7 +64,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
 
     def test(text: str | None = None, upset: bool = False, queue: bool = False, mood: str = "") -> bool:
         v = store.get()["voice"]
-        tone = {"upset": upset, **({"mood": mood} if mood else {})}
+        tone: dict[str, Any] = {"upset": upset, **({"mood": mood} if mood else {})}
         speaker = current_speaker()
         live = speaker is not None and not isinstance(speaker, NullSpeaker)
         if (live and not queue and getattr(speaker, "busy", False)) or not playing.acquire(blocking=False):
@@ -89,7 +94,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
         threading.Thread(target=run, name="voice-test", daemon=True).start()
         return True
 
-    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))
+    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))  # type: ignore[attr-defined]
     return test
 
 
@@ -106,14 +111,14 @@ class Runtime:
         self.data_dir, self.voices_dir, self.record = Path(data_dir), Path(voices_dir), record
         self.log = Path(log) if log else store.path.parent / "app.log" if store.path else None
         self.demo = DemoRunner(store, factory, sessions=SessionStore(self.data_dir))
-        self.server = None
+        self.server: DashboardServer | None = None
         self.dev = DevTools(self)
         self.dev_server: DevServer | None = None
         self._dev_lock = threading.Lock()
         self.info: SessionInfo | None = None
         self.recorder: BackgroundRecorder | None = None
         self._live: tuple[LiveSession, LiveController] | None = None
-        self.health = None  # watchdog.Health, wenn ein Wächter läuft
+        self.health: Health | None = None  # wenn ein Wächter läuft
         self.restarted: str | None = None  # Neustart nach "crash" oder "hang"
         self.notice: str | None = None  # Hinweis darauf, noch nicht gesprochen
         self._notice_lock = threading.Lock()
@@ -124,7 +129,7 @@ class Runtime:
         self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
-        self.update_install = SetupInstaller(self.voices_dir.with_name("updates"), self._no_restart, self._unsaved_laps, lambda: self.server.port)
+        self.update_install = SetupInstaller(self.voices_dir.with_name("updates"), self._no_restart, self._unsaved_laps, self._port)
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken, on_talk=self.discord.talk)
         self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
         self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
@@ -134,6 +139,10 @@ class Runtime:
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
             self.buttons.start()
+
+    def _port(self) -> int:
+        assert self.server is not None  # installiert wird nur über das Dashboard
+        return self.server.port
 
     # --- Nach Fehlern ----------------------------------------------------------------
 
@@ -310,7 +319,7 @@ class Runtime:
 
     # --- Dashboard -------------------------------------------------------------------
 
-    def open_dashboard(self, host: str, port: int):
+    def open_dashboard(self, host: str, port: int) -> DashboardServer:
         """Dashboard starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie"."""
         from myraceengineer.dashboard import DashboardServer
 
@@ -376,6 +385,7 @@ class Runtime:
         return self._live
 
     def feed(self, source) -> Iterator[tuple[TelemetrySample, Lap | None]]:
+        assert self._live is not None  # erst begin()
         return feed(source, *self._live)
 
     def end(self) -> None:

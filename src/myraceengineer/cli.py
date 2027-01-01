@@ -118,9 +118,10 @@ def run_live(args: argparse.Namespace) -> int:
     source = _make_source(args)
     try:
         if args.dashboard:
-            _print_dashboard_urls(runtime.open_dashboard(args.host, args.port))
+            server = runtime.open_dashboard(args.host, args.port)
+            _print_dashboard_urls(server)
             if not args.no_browser:
-                webbrowser.open(runtime.server.url + "#live")
+                webbrowser.open(server.url + "#live")
         print("Warte auf iRacing …" if not args.sim else "Starte Simulator …", flush=True)
         while not source.connect():
             time.sleep(1.0)
@@ -137,7 +138,7 @@ def run_live(args: argparse.Namespace) -> int:
 
 
 def _print_session(runtime: Runtime, controller: LiveController, speaker_kind: str) -> None:
-    info, settings = runtime.info, runtime.store.get()
+    info, settings = controller.info, runtime.store.get()
     print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
     if runtime.recorder:
         print(f"Aufzeichnung nach: {runtime.recorder.path}")

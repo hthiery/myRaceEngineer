@@ -72,7 +72,8 @@ def icon_png(size: int, state: str | None = None) -> bytes:
         if state is not None and (d := math.hypot(x - 0.77, y - 0.77)) < 0.23:
             return (*COLORS[state], 255) if d < 0.18 else (12, 16, 28, 255)
         at = int(x * full) * 4
-        return tuple(logo[int(y * full)][at:at + 4])
+        r, g, b, a = logo[int(y * full)][at:at + 4]
+        return r, g, b, a
 
     n, rows = max(3, math.ceil(full / size)), []  # so fein, dass jedes Pixel des Logos zählt
     for py in range(size):
