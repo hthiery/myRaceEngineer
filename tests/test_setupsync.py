@@ -1,5 +1,7 @@
 import json
 import os
+import subprocess
+import sys
 import time
 
 import pytest
@@ -8,7 +10,7 @@ from myraceengineer import setupsync
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
-from myraceengineer.setupsync import SetupSync, chosen, matches
+from myraceengineer.setupsync import SetupSync, chosen, matches, scan
 from myraceengineer.voice.speaker import NullSpeaker
 from test_devtools import call, wait_for
 
@@ -123,13 +125,17 @@ def test_a_missing_or_empty_drive_changes_nothing(two):
 
 def test_a_half_read_folder_is_not_taken_for_deleted(two, monkeypatch):
     two.put(two.own, "a/x.sto", "A")
+    two.put(two.own, "b/y.sto", "B")
     two.round()
     before = (two.base / "data/state.json").read_text()
 
-    def broken(root, onerror):
-        onerror(PermissionError(13, "gesperrt"))
-        yield from ()
-    monkeypatch.setattr(setupsync.os, "walk", broken)
+    real = os.scandir
+
+    def broken(folder):
+        if os.path.basename(folder) == "b":
+            raise PermissionError(13, "gesperrt")
+        return real(folder)
+    monkeypatch.setattr(setupsync.os, "scandir", broken)
     s = two.round()
     assert (s["state"], s["error"]) == ("error", "gesperrt") and (two.base / "data/state.json").read_text() == before
 
@@ -263,3 +269,31 @@ def test_through_the_running_app(tmp_path):
     finally:
         rt.close()
     assert not rt.setups._thread.is_alive()
+
+
+def test_scan_lists_setups_without_asking_each_file(two, monkeypatch):
+    for name in ("b/z.sto", "b/Ä ö/regen.STO", "b/a.sto", "oben.sto", "b/notiz.txt", ".papierkorb/alt.sto", "b/.halb.sto"):
+        two.put(two.own, name, name)
+    (two.own / "ordner.sto").mkdir()
+    expected = {n.casefold(): (n, setupsync._stat(two.own / n)) for n in ("oben.sto", "b/a.sto", "b/z.sto", "b/Ä ö/regen.STO")}
+    monkeypatch.setattr(setupsync, "_stat", lambda path: pytest.fail("einzeln gefragt"))
+    found = scan(two.own)
+    assert {key: (f.name, f.stat) for key, f in found.items()} == expected and list(found) == list(expected)
+
+
+def test_scan_does_not_follow_links(two):
+    two.put(two.own, "echt/spa.sto", "A")
+    try:
+        os.symlink(two.own / "echt", two.own / "verweis", target_is_directory=True)
+        os.symlink(two.own / "echt/spa.sto", two.own / "verweis.sto")
+    except OSError:
+        pytest.skip("Verweise brauchen unter Windows besondere Rechte")
+    assert list(scan(two.own)) == ["echt/spa.sto"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Junctions")
+def test_scan_reads_junctions_like_folders(two):
+    """Wer den Ordner eines Teams so einbindet, dessen Setups dürfen nicht wie gelöscht aussehen."""
+    two.put(two.base, "team/spa.sto", "A")
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(two.own / "team"), str(two.base / "team")], check=True, capture_output=True)
+    assert list(scan(two.own)) == ["team/spa.sto"]
