@@ -28,7 +28,7 @@ const CALLOUTS = {
   "Rennstart und Safety-Car": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_out: "Safety-Car auf der Strecke", start_pace_speed: "Tempo des Safety-Cars", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
-const BUTTONS = { corner: "Nächste Kurve", corner_name: "Kurvennamen an/aus", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus", tyres: "Vier Reifen bestellen", no_tyres: "Reifen abbestellen" };
+const BUTTONS = { corner: "Nächste Kurve", corner_name: "Kurvennamen an/aus", coaching: "Coaching an/aus", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus", tyres: "Vier Reifen bestellen", no_tyres: "Reifen abbestellen" };
 export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", start: "Rennstart", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
   stint: "Fahrerwechsel", damage: "Schäden", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", name: "Name", food: "Essen", everything: "Antwort auf alles", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],

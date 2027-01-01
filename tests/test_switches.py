@@ -89,6 +89,25 @@ def test_coaching_and_brake_signal(driving):
     assert "weather" not in store.get()["callouts"]["race"] and "weather" in store.get()["callouts"]["coaching"]
 
 
+def test_coaching_button_toggles_and_confirms_once(driving):
+    controller, store = driving()
+    said = controller.engineer.history
+    for text, on, mode in (("Coaching an.", True, "coaching"), ("Coaching aus.", False, "training")):
+        said.clear()
+        assert controller.on_button("coaching") == text and store.get()["mode"]["coaching"] is on and controller.mode == mode
+        assert [x["text"] for x in said] == [text]  # nicht noch die Ansage zum neuen Modus
+    controller.session.toggle_quiet()
+    said.clear()
+    controller.on_button("coaching")
+    assert [x["text"] for x in said] == ["Coaching an."]  # eine Antwort kommt auch bei Funkstille
+    controller.session.toggle_quiet()
+    said.clear()
+    store.update({"mode": {"coaching": False}})  # im Dashboard umgeschaltet: wie bisher
+    assert len(said) == 1 and controller.mode == "training"
+    race, store = driving("Race")
+    assert race.on_button("coaching") == "Coaching an, wirkt aber nur im Training." and race.mode == "race" and store.get()["mode"]["coaching"]
+
+
 def test_corner_names_need_a_known_track(driving):
     controller, store = driving()
     controller.engineer.named_corners = ()
@@ -139,6 +158,8 @@ def test_without_a_session(tmp_path, monkeypatch):
     try:
         assert runtime._on_spoken("Coaching an")["answer"] == "Coaching an." and store.get()["mode"]["coaching"]
         assert runtime._on_spoken("Spotter aus")["answer"] == TEXT["de"]["ans_no_session"] and "spotter" in store.get()["callouts"]["training"]
+        assert runtime.press_button("coaching") == "Coaching aus." and not store.get()["mode"]["coaching"]
+        assert runtime.press_button("coaching") == "Coaching an." and runtime.press_button("quiet") is None
         monkeypatch.setattr(Listener, "trial", True)
         assert runtime._on_spoken("Coaching aus") == {"kind": "sure", "intents": ["switch"], "answer": ""} and store.get()["mode"]["coaching"]  # Probe: nur verstehen
     finally:
