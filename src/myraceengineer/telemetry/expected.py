@@ -33,7 +33,7 @@ VALUES: dict[str, tuple[str, str]] = {
 }
 
 # Stehen nicht in den Aufzeichnungsdateien von iRacing, deshalb ohne gesicherte Einheit: nur ob es sie gibt
-PRESENT = ("CarIdxBestLapTime", "CarIdxClass", "CarIdxClassPosition", "CarIdxLap", "CarIdxLapDistPct", "CarIdxLastLapTime", "CarIdxOnPitRoad",
+PRESENT = ("CarIdxBestLapTime", "CarIdxClass", "CarIdxClassPosition", "CarIdxEstTime", "CarIdxLap", "CarIdxLapDistPct", "CarIdxLastLapTime", "CarIdxOnPitRoad",
            "CarIdxPosition", "CarIdxTrackSurface", "CarLeftRight")
 
 OPTIONAL = ("dcABS", "dcBrakeBias", "dcTractionControl")  # hat nicht jedes Auto

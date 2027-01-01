@@ -156,5 +156,4 @@ def _gap(car: CarState, me: CarState | None, lap_time: float | None) -> tuple[fl
     """Abstand im Rennen in Sekunden (positiv = vor dir) und in ganzen Runden."""
     if me is None or not lap_time:
         return None, 0
-    diff = car.progress - me.progress
-    return diff * lap_time, int(abs(diff))
+    return car.lead(me) * lap_time, int(abs(car.progress - me.progress))

@@ -375,3 +375,61 @@ def test_caught_callout(lang, name, nickname, expected):
     eng.configure(callouts={"laps"})
     eng.on_gaps(status, close_ahead=gap)
     assert said == [expected]
+
+
+# --- Abstand nach der Zeit, nicht nach der Strecke -----------------------------------------
+
+
+def test_the_gap_is_a_time_not_a_distance():
+    """Auf der schnellen Geraden: 3 % der Strecke, aber nur 2 % der Rundenzeit."""
+    me, ahead, behind = (replace(car(i, 3, pct, pos=pos), time_pct=t) for i, pct, pos, t in ((0, 0.10, 2, 0.08), (1, 0.13, 1, 0.10), (2, 0.07, 3, 0.06)))
+    g = GapTracker()
+    g.update([me, ahead, behind], 0, 100.0)
+    assert [g.ahead.gap, g.behind.gap] == [pytest.approx(2.0), pytest.approx(2.0)]
+    g.update([me, replace(ahead, time_pct=-1.0), behind], 0, 100.0)
+    assert g.ahead.gap == pytest.approx(3.0)  # keine Zeit bekannt: wie früher nach der Strecke
+
+
+def test_time_gap_across_the_line():
+    me, ahead = replace(car(0, 3, 0.98, pos=2), time_pct=0.985), replace(car(1, 4, 0.02, pos=1), time_pct=0.01)
+    g = GapTracker()
+    g.update([me, ahead], 0, 100.0)
+    assert g.ahead.gap == pytest.approx(2.5) and g.ahead.laps == 0
+    g = GapTracker()
+    g.update([replace(me, position=0, class_position=0), replace(ahead, lap=9, position=0, class_position=0)], 0, 100.0)
+    assert g.ahead.gap == pytest.approx(2.5)  # Training: Runden zählen nicht
+
+
+def test_time_gap_to_traffic_and_cars_alongside():
+    me = replace(car(0, 5, 0.50, pos=4, cls=1), time_pct=0.50)
+    lapping = replace(car(1, 6, 0.46, pos=1, cls=1), time_pct=0.48)
+    beside = replace(car(2, 5, 0.501, pos=2, cls=2), time_pct=0.499)  # andere Klasse: knapp vorn, nach der Zeit knapp dahinter
+    g = GapTracker()
+    for lap in (4, 5, 5, 5):
+        g.update([replace(me, lap=lap), lapping, beside], 0, 100.0)
+    assert g.traffic()["behind"]["gap"] == pytest.approx(2.0)
+    assert {c["idx"]: pytest.approx(c["gap"]) for c in g.nearby} == {1: 2.0, 2: 0.0}
+
+
+@pytest.mark.parametrize("est, lap, pct, share", [
+    (50.0, 100.0, 0.55, 0.5), (0.0, 100.0, 0.001, 0.0),
+    (99.5, 100.0, 0.001, 0.0), (0.2, 100.0, 0.999, 0.999999), (101.0, 100.0, 0.99, 0.999999),  # rund um die Linie
+    (0.0, 100.0, 0.2, -1.0), (None, 100.0, 0.2, -1.0), (-1.0, 100.0, 0.2, -1.0), (50.0, 0.0, 0.5, -1.0), (90.0, 100.0, 0.3, -1.0)])  # unbrauchbar
+def test_time_share(est, lap, pct, share):
+    from myraceengineer.watchers.gaps import time_share
+
+    assert time_share(est, lap, pct) == pytest.approx(share)
+
+
+def test_simulated_gaps_hold_all_around_the_lap():
+    """Ein Gegner fährt 2 s vor dir dieselbe Linie: Der Abstand bleibt auf der ganzen Runde bei 2 s."""
+    from myraceengineer.telemetry.simulated import _pct_at
+
+    source, seen = SimulatedSource(realtime=False, seed=1), []
+    for k in range(200):
+        pos = [_pct_at(k / 200), _pct_at(k / 200 + 0.02)]
+        me, rival = (replace(car(i, 3 + (i and k >= 196), p, pos=2 - i), time_pct=source._time_pct(p)) for i, p in enumerate(pos))
+        g = GapTracker()
+        g.update([me, rival], 0, 100.0)
+        seen.append(g.ahead.gap)
+    assert min(seen) == pytest.approx(2.0, abs=0.05) and max(seen) == pytest.approx(2.0, abs=0.05)
