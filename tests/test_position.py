@@ -73,6 +73,14 @@ def test_pits_never_driven_are_unknown_until_the_car_has_moved():
     assert follow(w, drive(0.97, 2500, lambda pct: -25.0, t=1.0))["beside"] == pytest.approx(25.0, abs=2.0)
 
 
+def test_pit_lane_found_while_the_car_is_standing_there():
+    w = PositionWatcher()
+    w.use(Route(LINE))
+    assert follow(w, drive(0.97, 0.5, lambda pct: -25.0, speed=0.5, pit=True))["beside"] is None
+    w.use(Route(LINE, PIT))  # die Karte kennt sie erst, wenn die Fahrbahn geschätzt ist
+    assert w.view()["beside"] == pytest.approx(25.0, abs=0.5)
+
+
 def test_towed_car_is_found_again(watcher):
     follow(watcher, drive(0.3, 500, lambda pct: 15.0))
     first = next(iter(drive(0.97, 10, lambda pct: -25.0, pit=True)))

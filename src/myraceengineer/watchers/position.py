@@ -96,6 +96,8 @@ class PositionWatcher:
                 self.feed(s)
         elif self._at is not None:
             self._at = [(self._at[0] / old.east + old.lon - route.lon) * route.east, self._at[1] + (old.lat - route.lat) * METRES_PER_DEGREE]
+            if self._last is not None and self._last.on_pit_road and self._unsure(route, self._last) > KNOWN:
+                self._begin(route, self._last)  # die Boxengasse kommt nach, sobald sie geschätzt ist; im Stand ist sie der einzige Anhalt
 
     def feed(self, s: TelemetrySample) -> None:
         route = self._route
@@ -149,6 +151,11 @@ class PositionWatcher:
             self._at[i] += spread[i] / total * metres
         self._sure = [[p[i][j] - spread[i] * spread[j] / total for j in (0, 1)] for i in (0, 1)]
 
+    def _unsure(self, route: Route, s: TelemetrySample) -> float:
+        """Unsicherheit quer zur Strecke in m²."""
+        (dx, dy), p = route.along(s.lap_dist_pct), self._sure
+        return p[0][0] * dy * dy - 2 * p[0][1] * dx * dy + p[1][1] * dx * dx
+
     def view(self) -> dict[str, float | None]:
         """beside: Meter links der Linie, nose: wohin das Auto zeigt, gegenüber der Strecke nach links gedreht (rad). None = unbekannt."""
         s, route = self._last, self._route
@@ -159,9 +166,8 @@ class PositionWatcher:
         if s.yaw_north is not None:
             turned = math.pi / 2 - s.yaw_north - math.atan2(dy, dx)
             nose = round(math.remainder(turned, 2 * math.pi), 3)
-        p = self._sure
         if self._at is not None:
-            if p[0][0] * dy * dy - 2 * p[0][1] * dx * dy + p[1][1] * dx * dx <= KNOWN:
+            if self._unsure(route, s) <= KNOWN:
                 beside = (self._at[1] - y) * dx - (self._at[0] - x) * dy
         elif s.on_pit_road and (lane := route.lane(s.lap_dist_pct)):  # ältere Aufzeichnung in der Demo
             beside = (lane[1] - y) * dx - (lane[0] - x) * dy
