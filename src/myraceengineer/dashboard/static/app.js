@@ -2747,7 +2747,8 @@ function showTeam() {
   setText("tm-active", activeTeam === linkedTeam() ? t("tm.isActive") : t("tm.afterSave"));
   hide("tm-first", !known || !!viewed || document.getElementById("set-tab-stints").getAttribute("aria-selected") !== "true");
   document.getElementById("set-panel-stints").classList.toggle("is-empty", !viewed);
-  document.getElementById("tm-name").value = viewed?.name ?? "";
+  const nameField = document.getElementById("tm-name");
+  if (document.activeElement !== nameField) nameField.value = viewed?.name ?? "";  // gerade getippt: Die Antwort auf ein früheres Speichern darf es nicht überschreiben
   hide("tm-edit", !viewed);
   hide("tm-none", !!viewed);
   hide("tm-friends", !viewed);
@@ -2773,6 +2774,7 @@ document.getElementById("tm-activate").addEventListener("click", () => {
 document.getElementById("tm-name").addEventListener("change", (e) => {
   const to = cleanTeam(e.target.value);
   if (to && !teams.some((x) => x !== viewed && sameTeam(x.name, to))) viewed.name = to;  // leer oder doppelt: alter Name
+  e.target.value = viewed.name;
   friendRows().forEach(showFriendTeams);
   showTeam();
 });
