@@ -1855,8 +1855,7 @@ const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") =
 
 const MOVED_TABS = { reference: "garage61", alerts: "dashboard" };  // alte Adressen
 
-/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
- *  und ungespeicherte Eingaben gingen verloren. */
+/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen. */
 function showSettingsTab(name, focus = false) {
   name = MOVED_TABS[name] ?? name;
   const [group] = Object.entries(SUB_TABS).find(([, tabs]) => tabs.some((x) => tabName(x) === name)) ?? [];
@@ -1899,6 +1898,7 @@ document.addEventListener("keydown", (e) => {
 
 async function loadSettings(tab) {
   let data;
+  await saveNow();  // eine Änderung von eben soll nicht wieder verschwinden
   try {
     data = await getJSON("/api/settings");
   } catch {
@@ -1914,6 +1914,7 @@ async function loadSettings(tab) {
     if (st?.ok) settingsUI.teams = st.teams || [];
   }
   document.getElementById("set-unavailable").hidden = true;
+  await saveNow();  // während des Ladens umgestellt
   form.hidden = false;
   fillSettings();
   showSettingsTab(tab);
@@ -2021,7 +2022,7 @@ document.getElementById("voice-install-start").addEventListener("click", async (
 field("voice.lang").addEventListener("change", () => { renderPiper(); loadPiper(); });
 
 function fillSettings() {
-  const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
+  const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data, kept = openFields();
   document.getElementById("set-offline").hidden = isLive;
   loadDemoTracks();
   field("voice.enabled").checked = st.voice.enabled;
@@ -2110,7 +2111,6 @@ function fillSettings() {
   const perMode = st.asetek && !("announce" in st.asetek);  // bei einem älteren Server gilt noch ein Schalter für alle Modi
   for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;
   if (!perMode) document.querySelector("[data-callout=asetek]").disabled = true;
-  for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
   fillMasters(st.engineer.muted);
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
@@ -2149,13 +2149,19 @@ function fillSettings() {
   document.getElementById("set-tab-about").hidden = false;
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
-  const devLink = document.getElementById("set-dev-link");
-  devLink.parentElement.hidden = !settingsUI.data.dev_url;
-  devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
+  showDependents();
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   const { version } = settingsUI.data;  // fehlt bei einem älteren Server
   document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
+  startSaving(kept);
+}
+/** Was sich auch ohne neues Füllen nach den gespeicherten Werten richtet. */
+function showDependents() {
+  const { settings: st, dev_url: url } = settingsUI.data, devLink = document.getElementById("set-dev-link");
+  for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
+  devLink.parentElement.hidden = !url;
+  devLink.href = devLink.textContent = url || "";
 }
 
 /** Wer in iRacing angemeldet ist. Leere Felder füllt die App selbst, Abweichungen übernimmt nur der Knopf. */
@@ -2176,6 +2182,7 @@ document.getElementById("pf-take").addEventListener("click", () => {
   field("profile.name").value = user.name || field("profile.name").value;
   field("profile.iracing_id").value = user.id;
   showProfile();
+  autosave();
 });
 /** Plan ins Formular; er gehört immer zum gezeigten Team. */
 function fillStints(st) {
@@ -2198,6 +2205,10 @@ function sharedStints(stints = collectStints()) {
 /** Ungespeicherte Änderungen am Plan dieses Teams? Was nie im Formular stand, ist unverändert. */
 const stintsDirty = (team) => !!team && team.loaded !== null && sharedStints(team === viewed ? collectStints() : team.draft) !== team.loaded;
 
+const wholePlan = (team) => { const { for_team, ...plan } = team === viewed ? collectStints() : team.draft; return JSON.stringify(plan); };
+/** Steht irgendetwas im Formular, das noch nicht gespeichert ist, auch der eigene Schalter und das Boxenfenster? */
+const planOpen = (team) => !!team && team.full !== null && wholePlan(team) !== team.full;
+
 /** Stintplan im Team: Kommt ein neuer, steht er gleich im Formular; Ungespeichertes bleibt, bis du dich entscheidest. */
 let teamLink = null;
 /** Mit diesem Team ist die App verbunden: das aktive, wie es gespeichert ist. */
@@ -2208,7 +2219,7 @@ async function takeTeamPlan(force = false) {
   if (!data || !team || data.settings.teams.active !== team.saved || !force && stintsDirty(team)) return;
   const old = team.plan, own = team === viewed ? collectStints() : team.draft;
   settingsUI.data.settings.stints = team.plan = data.settings.stints;
-  team.draft = team.loaded = null;
+  team.draft = team.loaded = team.full = null;
   if (team !== viewed) return;
   viewed = null;
   viewTeam(team);
@@ -2224,6 +2235,7 @@ function showTeamPlan() {
     on && plan?.kept ? t("sp.kept").replace("{file}", plan.kept) : ""].filter(Boolean).join(" "));
   const box = document.getElementById("sp-newer");
   box.hidden = !newer || !stintsDirty(viewed);
+  showOpen();
   if (!box.hidden) setText("sp-newer-text", t("sp.newer").replace("{who}", () => plan.by || t("sp.someone")));
 }
 function syncTeamPlan(d) {
@@ -2392,6 +2404,7 @@ let stintTimer, stintRequest;
 /** Der Server rechnet: so zeigt die Vorschau genau den Plan, der im Rennen gilt. */
 async function previewStints() {
   const request = stintRequest = {}, note = document.getElementById("sp-note");
+  showOpen();
   let data, problem = "";
   try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
   if (request !== stintRequest) return;
@@ -2488,7 +2501,7 @@ document.getElementById("sp-file").addEventListener("change", async (e) => {
     if (file.size > MAX_PLAN_BYTES) throw new Error("zu groß");
     const { stints, me } = await sendJSON("/api/stints/import", "POST", { text: await file.text() });
     fillStints(stints);
-    viewed.loaded = "";  // noch nicht gespeichert
+    viewed.loaded = viewed.full = "";  // noch nicht gespeichert
     showTeamPlan();
     previewStints();
     showShared(`${t("sp.imported")}${me ? "" : ` ${t("sp.importedNotYou")}`}`);
@@ -2540,7 +2553,7 @@ function fillTeams(current) {
   document.getElementById("set-team-wrap").hidden = field("garage61.drivers").value !== "team";
 }
 
-// Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
+// Freundesliste: gespeichert wird jede Änderung sofort, ein neuer Eintrag mit dem Namen oder der ID
 /** Ein älterer Server kennt die Ansagen zu Freunden noch nicht und würde sie ablehnen. */
 const friendCallouts = () => calloutsVersion() >= 7;
 /** Ein älterer Server hat die Ansagen in "voice" und "mode" statt in "callouts". */
@@ -2593,6 +2606,7 @@ function friendRow(friend = {}) {
     row.remove();
     renderFriendsEmpty();
     document.getElementById("fr-add").focus();
+    autosave();
   };
   const row = el("tr", { class: "friend-row" }, [
     el("td", {}, nickname),
@@ -2675,13 +2689,13 @@ async function loadG61Drivers() {
   }
 }
 
-/** Teams: angelegt, umbenannt und gelöscht wird hier im Speicher, gespeichert mit „Speichern“.
+/** Teams: Anlegen, Umbenennen, Löschen und die Mitglieder werden sofort gespeichert, der Stintplan mit seinem Knopf.
  *  Je Team: name, saved = gespeicherter Name ("" = übernimmt den Plan aus der Zeit ohne Team, null = neu), plan = gespeicherter Stintplan,
- *  draft = Formular, während ein anderes Team gezeigt wird, loaded = der Plan, wie er ins Formular kam. Mitglieder stehen in row.teams der Freundesliste. */
+ *  draft = Formular, während ein anderes Team gezeigt wird, loaded = der Plan, wie er ins Formular kam, full = dasselbe mit den eigenen Einstellungen. Mitglieder stehen in row.teams der Freundesliste. */
 const MAX_TEAMS = 20;
 const EMPTY_PLAN = { enabled: false, name: "", drivers: [], stint_by: "time", stint_minutes: 60, change_minutes: [], rows: [], stops: 0, window_laps: 2, event_id: 0, start_time: "", race_minutes: 0, changed: 0 };
 let teams = [], activeTeam = null, viewed = null;
-const newTeam = (name, saved, plan) => ({ name, saved, plan: plan ?? EMPTY_PLAN, draft: null, loaded: null });
+const newTeam = (name, saved, plan) => ({ name, saved, plan: plan ?? EMPTY_PLAN, draft: null, loaded: null, full: null });
 const sameTeam = (a, b) => a.toLowerCase() === b.toLowerCase();
 const cleanTeam = (name) => name.trim().replace(/\s+/g, " ");
 const friendRows = () => [...document.querySelectorAll(".friend-row")];
@@ -2698,9 +2712,11 @@ const teamSlug = (name) => name.toLowerCase().replace(/ä/g, "ae").replace(/ö/g
 
 function loadTeams(st) {
   const shown = viewed?.name, known = !!st.teams;  // ein älterer Server kennt noch keine Pläne je Team
+  const open = teams.filter(planOpen).map((x) => ({ name: x.name, draft: x === viewed ? collectStints() : x.draft, loaded: x.loaded, full: x.full }));
   teams = known ? st.friends.teams.map((name) => newTeam(name, name, name === st.teams.active ? st.stints : st.teams.plans[name])) : [];
   activeTeam = teams.find((x) => x.name === st.teams?.active) ?? teams[0] ?? null;
   viewed = teams.find((x) => x.name === shown) ?? activeTeam;
+  for (const { name, ...draft } of open) Object.assign(teams.find((x) => x.name === name) ?? {}, draft);  // Ungespeichertes am Plan bleibt
 }
 /** Ein Team zeigen; was beim bisherigen im Formular steht, bleibt gemerkt. */
 function viewTeam(team) {
@@ -2709,6 +2725,7 @@ function viewTeam(team) {
   if (team) {
     fillStints({ ...team.plan, ...team.draft });
     team.loaded ??= sharedStints();
+    team.full ??= wholePlan(team);
     previewStints();
   } else fillStints(EMPTY_PLAN);  // leere Pflichtfelder ließen den Browser gar nichts speichern
   showTeam();
@@ -2745,6 +2762,7 @@ document.getElementById("tm-pick").addEventListener("change", (e) => { viewTeam(
 document.getElementById("tm-activate").addEventListener("click", () => {
   activeTeam = viewed;
   showTeam();
+  autosave();
   document.getElementById("tm-pick").focus();  // der Knopf verschwindet gleich
 });
 document.getElementById("tm-name").addEventListener("change", (e) => {
@@ -2761,6 +2779,7 @@ document.getElementById("tm-remove").addEventListener("click", async () => {
   for (const row of friendRows()) { row.teams.delete(team); showFriendTeams(row); }
   viewTeam(activeTeam);
   document.getElementById("tm-new").focus();
+  autosave();
 });
 function addTeam() {
   const input = document.getElementById("tm-new"), name = cleanTeam(input.value), { teams: saved, stints } = settingsUI.data.settings;
@@ -2770,6 +2789,7 @@ function addTeam() {
     teams.push(team);
     activeTeam ??= team;
     viewTeam(team);
+    autosave();
   }
   input.value = "";
   input.focus();
@@ -2777,7 +2797,7 @@ function addTeam() {
 document.getElementById("tm-add").addEventListener("click", addTeam);
 for (const id of ["tm-new", "tm-name"]) document.getElementById(id).addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
-  e.preventDefault();  // sonst würde gespeichert
+  e.preventDefault();
   if (id === "tm-new") addTeam(); else e.target.blur();
 });
 /** Fürs Speichern: Unverändertes nicht mitschicken, vielleicht hat das Team inzwischen einen neueren Plan. */
@@ -2934,18 +2954,269 @@ function collectSettings() {
 
 function setMessage(text, error = false) {
   const msg = document.getElementById("set-message");
-  msg.textContent = text;
+  msg.textContent = msg.title = text;
   msg.className = error ? "error-text" : "muted";
+  offerUndo(null);
 }
 
-async function saveSettings(payload) {
+/* Jede Änderung wird sofort gespeichert: Schalter und Listen beim Umstellen, Regler beim Loslassen, Textfelder beim Verlassen.
+   Geschickt wird nur, was sich geändert hat. Ausnahmen mit eigenem Knopf: was erst vollständig einen Sinn ergibt. */
+const OWN_BUTTON = {  // Reiter -> Felder, die sein Knopf speichert
+  garage61: ["garage61.token"],
+  discord: ["discord.enabled", "discord.client_id", "discord.client_secret"],
+  setups: ["setups.enabled", "setups.folder", "setups.iracing", "ss-only", "ss-skip"],
+  connection: ["team.host", "team.port", "team.user", "team.password"],
+};
+const SAVE_BUTTON = { garage61: "set-g61-check", discord: "dc-connect", setups: "ss-now", connection: "tl-connect" };
+const ownField = (name) => document.getElementById(name) ?? field(name);
+const ownValue = (name) => { const input = ownField(name); return input.type === "checkbox" ? input.checked : input.value; };
+const saving = { base: null, own: {}, timer: 0, queue: Promise.resolve(), refused: new Map(), undo: null, undoTimer: 0 };
+
+/** Ungespeichertes in den Feldern mit eigenem Knopf: Name -> Wert. */
+const openFields = () => Object.fromEntries(Object.keys(saving.own).filter((name) => ownValue(name) !== saving.own[name]).map((name) => [name, ownValue(name)]));
+/** Diese Felder gelten ab jetzt als gespeichert. */
+const ownSaved = (tab) => { for (const name of OWN_BUTTON[tab]) saving.own[name] = ownValue(name); };
+
+/** Nach dem Füllen: Das ist der gespeicherte Stand. kept: Eingaben, die noch auf ihren Knopf warten. */
+function startSaving(kept) {
+  saving.base = autoValues();
+  saving.refused.clear();
+  for (const input of form.querySelectorAll("[aria-invalid]")) input.removeAttribute("aria-invalid");
+  Object.keys(OWN_BUTTON).forEach(ownSaved);
+  for (const [name, value] of Object.entries(kept)) { const input = ownField(name); if (input.type === "checkbox") input.checked = value; else input.value = value; }
+  showOpen();
+}
+
+/** Alles, was von selbst gespeichert wird. */
+function autoValues() {
+  const values = collectSettings(), { engineer } = settingsUI.data.settings;
+  for (const key of ["team", "setups"]) delete values[key];
+  delete values.garage61.token;
+  if (values.discord) values.discord = { display: values.discord.display };
+  for (const key of ["pit_orders", "corner_names"]) if (key in engineer) values.engineer[key] = field(`engineer.${key}`).checked;
+  if ("lang" in display) values.display = { lang: field("display.lang").value, theme: field("display.theme").value };
+  if (values.friends) values.friends.list = values.friends.list.filter((f) => f.iracing_name || f.iracing_id);  // der Rest ist noch nicht fertig
+  if (values.teams) values.teams = { active: values.teams.active };
+  return values;
+}
+const inputsOf = (path) => [...form.querySelectorAll(`[name="${path}"]`)];
+/** Ein gespeicherter Freund, dem gerade Name und ID fehlen: lieber nichts speichern als ihn löschen. */
+const friendLost = () => friendRows().some((row) => (row.before.iracing_name || row.before.iracing_id) && !friendName(row) && !friendInput(row, "id").value.trim());
+const friendUnfinished = () => friendRows().some((row) => !friendName(row) && !friendInput(row, "id").value.trim() && friendInput(row, "nickname").value.trim());
+
+function autosave(delay = 200) {
+  clearTimeout(saving.timer);
+  saving.timer = setTimeout(saveNow, delay);
+}
+/** Liefert false, wenn etwas nicht gespeichert werden konnte. */
+function saveNow() {
+  clearTimeout(saving.timer);
+  return saving.queue = saving.queue.then(saveChanges);
+}
+const ROSTER = new Set(["friends", "teams"]);  // gehören zusammen: In der Freundesliste stehen die Namen der Teams
+function changedValues() {
+  const now = autoValues(), changes = [];
+  for (const [section, values] of Object.entries(now)) for (const [key, value] of Object.entries(values)) {
+    const path = `${section}.${key}`, old = saving.base[section]?.[key], json = JSON.stringify(value);
+    if (json !== JSON.stringify(old)) changes.push({ section, key, path, value, old, json });
+    else { saving.refused.delete(path); inputsOf(path).forEach((input) => input.removeAttribute("aria-invalid")); }
+  }
+  return changes;
+}
+function changesPayload(changes) {
+  const payload = {};
+  for (const { section, key, value } of changes) (payload[section] ??= {})[key] = value;
+  if (payload.friends || payload.teams) {
+    payload.friends = { list: autoValues().friends.list, ...(settingsUI.data.settings.teams ? { teams: teams.map((x) => x.name) } : {}), ...payload.friends };
+    if (settingsUI.data.settings.teams) payload.teams = { active: activeTeam?.name ?? "", was: Object.fromEntries(teams.map((x) => [x.name, x.saved])) };
+  }
+  return payload;
+}
+function markRefused({ path, json }) {
+  saving.refused.set(path, json);
+  inputsOf(path).forEach((input) => input.setAttribute("aria-invalid", "true"));
+}
+async function saveChanges() {
+  if (!saving.base) return true;
+  const changes = changedValues(), done = [];
+  let problem = "";
+  const good = changes.filter((change) => {
+    const wrong = inputsOf(change.path).find((input) => !input.validity.valid);
+    if (wrong) problem = t("set.invalid").replace("{field}", () => (wrong.closest("label")?.querySelector("span")?.textContent ?? "").trim()).replace("{why}", () => wrong.validationMessage);
+    else if (ROSTER.has(change.section) && friendLost()) problem = t("set.friendLost");
+    if (wrong) markRefused(change);
+    return !wrong && !(ROSTER.has(change.section) && friendLost()) && saving.refused.get(change.path) !== change.json;
+  });
+  const send = async (group) => {
+    const roster = group.some((x) => ROSTER.has(x.section)), sent = roster ? teams.map((x) => [x, x.name]) : [];
+    settingsUI.data = await sendJSON("/api/settings", "PUT", changesPayload(group));
+    for (const { section, key, path, value } of group) {
+      (saving.base[section] ??= {})[key] = value;
+      saving.refused.delete(path);
+      inputsOf(path).forEach((input) => input.removeAttribute("aria-invalid"));
+    }
+    if (roster) rosterSaved(sent);
+    done.push(...group);
+  };
+  if (good.length) {
+    try {
+      await send(good);
+    } catch (err) {
+      problem = String(err.message || err);
+      if (err.status >= 400 && err.status < 500) {  // ein falscher Wert soll die anderen nicht aufhalten
+        const groups = [...good.filter((x) => !ROSTER.has(x.section)).map((x) => [x]), good.filter((x) => ROSTER.has(x.section))].filter((x) => x.length);
+        for (const group of groups) await send(group).catch((why) => { problem = String(why.message || why); group.forEach(markRefused); });
+      } else problem = t("set.noAnswer");
+    }
+  }
+  if (done.length) showSavedChanges(done);
+  if (problem) setMessage(problem, true);
+  else if (done.length) {
+    setMessage(friendUnfinished() ? t("set.friendOpen") : settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
+    offerUndo(done);
+  } else if (friendUnfinished()) setMessage(t("set.friendOpen"));
+  else if (!good.length && document.getElementById("set-message").dataset.typing) setMessage("");  // doch nichts geändert
+  delete document.getElementById("set-message").dataset.typing;
+  return !problem;
+}
+/** sent: [Team, Name beim Senden] */
+function rosterSaved(sent) {
+  const { stints, teams: saved } = settingsUI.data.settings;
+  for (const row of friendRows()) if (friendName(row) || friendInput(row, "id").value.trim()) row.before = { ...row.before, iracing_name: friendName(row), iracing_id: Number(friendInput(row, "id").value) };
+  if (!saved) return;
+  for (const [team, name] of sent) {
+    const fresh = !team.saved;
+    team.saved = name;
+    if (fresh || !planOpen(team)) team.plan = (name === saved.active ? stints : saved.plans[name]) ?? team.plan;
+  }
+  showTeam();
+}
+/** Folgen auf dieser Seite, ohne das Formular neu zu füllen. */
+function showSavedChanges(changes) {
+  const has = (...names) => changes.some((x) => names.includes(x.section)), shown = Object.fromEntries(changes.filter((x) => x.section === "display").map((x) => [x.key, x.value]));
+  showDependents();
+  Object.assign(display, shown);
+  if ("theme" in shown) applyTheme(display.theme);
+  if ("lang" in shown) setLang(display.lang);  // füllt auch die Einstellungen neu
+  else if (has("garage61", "discord", "asetek", "friends", "teams")) markIntegrations();
+  if (has("app")) { loadStorage(); checkUpdate(); }
+  if (has("asetek")) loadAsetek();
+}
+
+const UNDO_MS = 20000;
+function offerUndo(changes) {
+  const button = document.getElementById("set-undo");
+  clearTimeout(saving.undoTimer);
+  const teamsChanged = changes?.some((x) => x.section === "teams" || x.path === "friends.teams");  // der Plan eines gelöschten Teams ist weg
+  saving.undo = changes && !teamsChanged ? changes : null;
+  button.hidden = !saving.undo;
+  if (saving.undo) saving.undoTimer = setTimeout(() => offerUndo(null), UNDO_MS);
+}
+document.getElementById("set-undo").addEventListener("click", async () => {
+  const last = saving.undo;
+  offerUndo(null);
+  if (!last) return;
+  await (saving.queue = saving.queue.then(async () => {
+    try {
+      const back = last.map((x) => ({ ...x, value: x.old }));
+      settingsUI.data = await sendJSON("/api/settings", "PUT", changesPayload(back));
+      showSavedChanges(back);
+      fillSettings();
+      setMessage(t("set.undone"));
+    } catch (err) {
+      setMessage(String(err.message || err), true);
+    }
+    return true;
+  }));
+  selectedTab(settingsTabs)?.focus();  // der Knopf ist verschwunden
+});
+
+/** Was noch auf seinen Knopf wartet: [Reiter, Text]. */
+function openDrafts() {
+  const names = Object.keys(openFields());
+  const found = Object.entries(OWN_BUTTON).filter(([, fields]) => fields.some((name) => names.includes(name))).map(([tab]) => [tab, t(`set.open_${tab}`)]);
+  const team = teams.find(planOpen);
+  return team ? [...found, ["stints", t("set.open_stints").replace("{team}", () => team.name)]] : found;
+}
+function showOpen() {
+  if (!saving.base) return;
+  const open = openDrafts(), note = document.getElementById("set-open"), tabs = new Set(open.map(([tab]) => tab));
+  note.hidden = !open.length;
+  if (open.length) {
+    setText("set-open", open[0][1]);
+    note.title = open.map(([, text]) => text).join("\n");
+    note.dataset.tab = open[0][0];
+  }
+  for (const [main, inner] of Object.entries(SUB_TABS)) {
+    for (const tab of inner) tab.classList.toggle("is-open", tabs.has(tabName(tab)));
+    settingsTabs.find((x) => tabName(x) === main).classList.toggle("is-open", inner.some((tab) => tabs.has(tabName(tab))));
+  }
+  const gear = document.getElementById("settings-open");
+  gear.classList.toggle("is-open", !!open.length);
+  gear.title = [t("nav.settings"), ...open.map(([, text]) => text)].join("\n");
+  for (const [tab, id] of Object.entries(SAVE_BUTTON)) document.getElementById(id).classList.toggle("btn-call", tabs.has(tab));
+  for (const id of ["sp-save", "sp-discard"]) document.getElementById(id).disabled = !planOpen(viewed);
+  document.getElementById("sp-save").classList.toggle("btn-call", planOpen(viewed));
+}
+document.getElementById("set-open").addEventListener("click", (e) => {
+  const { tab } = e.currentTarget.dataset;
+  if (tab === "stints" && !planOpen(viewed)) viewTeam(teams.find(planOpen));
+  showSettingsTab(tab, true);
+});
+window.addEventListener("beforeunload", (e) => {
+  if (!saving.leaving && settingsUI.loaded && openDrafts().length) e.preventDefault();
+});
+
+/** Seite zu, während noch etwas aussteht: im Hintergrund hinterherschicken. */
+window.addEventListener("pagehide", () => {
+  if (!saving.base) return;
+  const changes = changedValues().filter((x) => inputsOf(x.path).every((input) => input.validity.valid) && saving.refused.get(x.path) !== x.json && !(ROSTER.has(x.section) && friendLost()));
+  if (changes.length) fetch("/api/settings", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(changesPayload(changes)) }).catch(() => {});
+});
+
+/** Alle Felder einer Karte gültig? Sonst zeigt der Browser, welches nicht. */
+const panelValid = (id) => [...document.querySelectorAll(`#${id} :is(input, select)`)].every((input) => input.reportValidity());
+/** Ein Schalter ohne den Rest seiner Karte: aus geht immer, an nur, wenn schon alles gespeichert ist. */
+for (const [tab, needed] of [["discord", "client_id"], ["setups", "folder"]]) field(`${tab}.enabled`).addEventListener("change", async (e) => {
+  const value = e.target.checked, name = `${tab}.enabled`, others = Object.keys(openFields()).some((x) => x !== name && OWN_BUTTON[tab].includes(x));
+  if (value && (others || !settingsUI.data.settings[tab][needed])) return;
+  await saveNow();
+  try {
+    settingsUI.data = await sendJSON("/api/settings", "PUT", { [tab]: { enabled: value } });
+    saving.own[name] = value;
+    showDependents();
+    markIntegrations();
+    setMessage(t("set.saved"));
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+  showOpen();
+  if (tab === "discord") loadDiscord(); else loadSetupSync();
+});
+document.getElementById("sp-save").addEventListener("click", async () => {
+  if (!panelValid("set-panel-stints")) return;
+  await saveNow();  // das Team selbst könnte neu sein
+  const team = viewed, { for_team, ...plan } = collectStints();
+  const saved = await saveSettings({ teams: { plans: { [team.name]: stintsDirty(team) ? plan : { enabled: plan.enabled, window_laps: plan.window_laps } } } },
+    () => { team.draft = team.loaded = team.full = null; });
+  if (saved) document.getElementById("set-tab-stints").focus();
+});
+document.getElementById("sp-discard").addEventListener("click", () => {
+  const team = viewed;
+  team.draft = team.loaded = team.full = null;
+  viewTeam(team);
+  showShared("");
+  document.getElementById("set-tab-stints").focus();
+});
+
+/** Für die Karten mit eigenem Knopf. done: läuft nach dem Speichern und vor dem neuen Füllen. */
+async function saveSettings(payload, done) {
   if (!await mayReplacePlan(payload)) return false;
+  await saveNow();
   try {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
-    Object.assign(display, payload.display);
-    if (payload.display && "theme" in payload.display) applyTheme(display.theme);
-    if (payload.display?.lang) setLang(display.lang);  // füllt auch die Einstellungen neu
-    else fillSettings();
+    done?.();
+    fillSettings();
     modeUI.setting = settingsUI.data.settings.mode.active;
     renderMode();
     markIntegrations();
@@ -3151,7 +3422,7 @@ function carRow(car = "", preset = "") {
   const input = (label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "aria-label": t(label), placeholder: t(label), ...attrs });
   const row = el("div", { class: "as-car" }, [
     input("as.car", { value: car, maxlength: 80, list: "as-car-names" }), input("as.preset", { value: preset, maxlength: 40, list: "as-names" }),
-    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${car}`, onclick: () => row.remove() })]);
+    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${car}`, onclick: () => { row.remove(); autosave(); } })]);
   return row;
 }
 document.getElementById("as-add").addEventListener("click", () => {
@@ -3233,7 +3504,7 @@ for (const button of document.querySelectorAll("[data-pick]")) button.addEventLi
   button.focus();
 });
 document.getElementById("ss-now").addEventListener("click", async () => {
-  if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
+  if (!panelValid("set-panel-setups") || !(await saveSettings({ setups: collectSettings().setups }, () => ownSaved("setups")))) return;
   await sendJSON("/api/setup-sync", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadSetupSync();
 });
@@ -3386,7 +3657,8 @@ async function afterUpdate() {
   const before = update.from;
   update.from = "";
   const up = await getJSON("/api/update").catch(() => null);
-  if (up && up.version !== before) location.reload();
+  saving.leaving = !!up && up.version !== before;  // vor dem Update wurde schon gefragt
+  if (saving.leaving) location.reload();
   else checkUpdate();
 }
 document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
@@ -3397,12 +3669,12 @@ for (const [id, tab] of [["app-update", "updates"], ["app-storage", "data"]]) do
 });
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
-  e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
+  e.preventDefault();  // sonst würden die Einstellungen neu geladen
   showSettingsTab(link.hash.split("/")[1]);
 });
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
-  if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
+  if (!panelValid("set-panel-discord") || !(await saveSettings({ discord: collectSettings().discord }, () => ownSaved("discord")))) return;
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
 });
@@ -3417,6 +3689,7 @@ field("team.enabled").addEventListener("change", async (e) => {
       field("team.password").value = "";
       field("team.password").placeholder = t("dc.secretSet");
     }
+    ownSaved("connection");
     document.getElementById("tl-clear").hidden = !settings.team.host && !settings.team.password_set;
     setMessage(t("set.saved"));
   } catch (err) {
@@ -3429,24 +3702,32 @@ field("team.enabled").addEventListener("change", async (e) => {
 });
 document.getElementById("tl-connect").addEventListener("click", async () => {
   field("team.enabled").checked = true;
-  if (form.reportValidity() && await saveSettings(collectSettings())) loadTeamLink();
+  if (panelValid("set-panel-connection") && await saveSettings({ team: collectSettings().team }, () => ownSaved("connection"))) loadTeamLink();
 });
 document.getElementById("tl-clear").addEventListener("click", async () => {
-  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } });
+  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } }, () => ownSaved("connection"));
 });
 document.getElementById("dc-clear").addEventListener("click", async () => {
-  if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
+  if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } }, () => ownSaved("discord"));
 });
 
-// Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
-form.addEventListener("invalid", () => {
-  const { calloutPanel, integrationPanel, teamPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-callout-panel], [data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
+// Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe der Knopf ohne Wirkung und Meldung
+form.addEventListener("invalid", (e) => {
+  const { calloutPanel, integrationPanel, teamPanel, settingsPanel } = e.target.closest("[data-callout-panel], [data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
   showSettingsTab(calloutPanel || integrationPanel || teamPanel || settingsPanel);
 }, true);
-form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
+form.addEventListener("submit", (e) => { e.preventDefault(); saveNow(); });
+form.addEventListener("change", (e) => {
+  if (!Object.values(OWN_BUTTON).flat().includes(e.target.name || e.target.id) && !e.target.closest("#set-panel-stints")) autosave();
+  showOpen();
+});
 form.addEventListener("input", (e) => {
   if (e.target.type === "range") updateOutputs();
-  setMessage("");
+  const own = Object.values(OWN_BUTTON).flat().includes(e.target.name || e.target.id) || e.target.closest("#set-panel-stints") || e.target.id === "tm-new";
+  const typing = !own && e.target.matches("textarea, input:not([type=checkbox], [type=range])");
+  setMessage(typing ? t("set.typing") : "");
+  document.getElementById("set-message").dataset.typing = typing ? "1" : "";
+  showOpen();
 });
 field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
@@ -3901,7 +4182,7 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
   }
 });
 document.getElementById("set-voice-test").addEventListener("click", async () => {
-  if (!(await saveSettings(collectSettings()))) return;
+  if (!(await saveNow())) return;
   try {
     const { busy } = await sendJSON("/api/voice-test", "POST", {});
     if (busy) setMessage(t("set.voiceBusy"));
@@ -3949,12 +4230,13 @@ document.getElementById("set-contact-play").addEventListener("click", async () =
   }
 });
 document.getElementById("set-g61-check").addEventListener("click", async () => {
-  if (field("garage61.token").value.trim() && !(await saveSettings(collectSettings()))) return;
+  const token = field("garage61.token").value.trim();
+  if (token && !(await saveSettings({ garage61: { token } }, () => ownSaved("garage61")))) return;
   checkG61();
 });
 document.getElementById("set-g61-clear").addEventListener("click", async () => {
   if (!await askConfirm(t("set.g61ConfirmClear"), t("imp.delete"))) return;
-  await saveSettings({ garage61: { token: "", reference: "own" } });
+  await saveSettings({ garage61: { token: "", reference: "own" } }, () => ownSaved("garage61"));
   document.getElementById("set-g61-status").hidden = true;
 });
 
@@ -3996,7 +4278,7 @@ async function saveMode(mode) {
     modeUI.setting = data.settings.mode.active;
     // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
     modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
-    if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: ungespeicherte Eingaben blieben sonst nicht stehen
+    if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: Da tippt vielleicht gerade jemand
   } catch (err) {
     console.error(err);
   }
@@ -5005,7 +5287,10 @@ window.addEventListener("hashchange", (e) => {
   if (location.hash.startsWith("#settings") && !old.startsWith("#settings")) settingsFrom = old || "#live";
   route();
 });
-document.getElementById("settings-back").addEventListener("click", () => { location.hash = settingsFrom; });
+document.getElementById("settings-back").addEventListener("click", () => {
+  document.activeElement?.blur();  // mit Esc aus einem Textfeld: auch das speichern
+  location.hash = settingsFrom;
+});
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;
 });

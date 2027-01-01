@@ -110,7 +110,6 @@ def test_storage_note_and_tidy(opened, tmp_path, monkeypatch):
     page.click("#confirm-cancel")
     assert (tmp_path / "sessions" / OLD).is_dir()
     page.uncheck("[name='app.storage_notice']")
-    page.click("#settings-form [type=submit]")
     page.wait_for_selector("#app-storage", state="hidden", timeout=5000)
     page.click("#store-tidy")
     page.click("#confirm-ok")
@@ -531,15 +530,176 @@ def test_microphone_test_shows_whether_something_comes_in(opened, monkeypatch):
 
 
 @pytest.mark.parametrize("team", [{}, TEAM])
-def test_settings_can_be_saved_with_and_without_a_team(opened, team):
-    """Ohne Team blieben die Pflichtfelder des Stintplans leer; der Browser speicherte dann gar nichts, ohne es zu sagen."""
+def test_settings_are_saved_with_and_without_a_team(opened, team):
     page, errors = opened({"display": {"lang": "de"}, **team}, "#settings/buttons")
     page.wait_for_function("document.querySelector('[name=\"voice.engineer_name\"]').value")  # erst dann sind die Einstellungen im Formular
-    page.evaluate("document.querySelector('[name=\"listen.enabled\"]').checked = true")
     with page.expect_response(lambda r: r.url.endswith("/api/settings") and r.request.method != "GET", timeout=5000) as saved:
-        page.click("form button[type=submit]")
+        page.check("[name='listen.enabled']")
     assert saved.value.ok and page.evaluate("fetch('/api/settings').then((r) => r.json())")["settings"]["listen"]["enabled"]
     assert page.evaluate("document.querySelectorAll('form :invalid').length") == 0 and errors == []
+
+
+def stored(page):
+    return page.evaluate("fetch('/api/settings').then((r) => r.json())")["settings"]
+
+
+def says(page, text):
+    page.wait_for_function("(text) => document.getElementById('set-message').textContent.includes(text)", arg=text, timeout=5000)
+
+
+def sent_settings(page):
+    """Alles, was die Seite an die Einstellungen schickt."""
+    sent = []
+    page.on("request", lambda r: sent.append(r.post_data_json) if r.method == "PUT" and r.url.endswith("/api/settings") else None)
+    return sent
+
+
+def test_every_change_is_saved_at_once_and_can_be_undone(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/options")
+    page.wait_for_selector("#settings-form:visible")  # erst dann sind die Felder gefüllt
+    sent = sent_settings(page)
+    page.uncheck("[name='start.pace_car']")
+    says(page, "Gespeichert")
+    assert sent == [{"start": {"pace_car": False}}] and not stored(page)["start"]["pace_car"]  # nur, was sich geändert hat
+    page.click("#set-undo")
+    says(page, "Zurückgenommen")
+    assert stored(page)["start"]["pace_car"] and page.is_checked("[name='start.pace_car']") and page.is_hidden("#set-undo")
+
+    page.fill("[name='start.seconds']", "90, 20")
+    says(page, "beim Verlassen")
+    assert stored(page)["start"]["seconds"] == [60, 30]
+    page.press("[name='start.seconds']", "Tab")
+    says(page, "Gespeichert")
+    assert stored(page)["start"]["seconds"] == [90, 20]
+
+    page.click("#set-tab-dashboard")
+    page.select_option("[name='display.lang']", "en")
+    says(page, "Saved")
+    page.click("#set-undo")
+    says(page, "Zurückgenommen")
+    assert stored(page)["display"]["lang"] == "de" and errors == []
+
+
+def test_leaving_with_escape_saves_the_text_field(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#setup")
+    page.evaluate("location.hash = '#settings/profile'")
+    page.fill("[name='voice.driver']", "Ace")
+    page.press("[name='voice.driver']", "Escape")
+    page.wait_for_function("location.hash === '#setup'", timeout=3000)
+    page.evaluate("location.hash = '#settings/profile'")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.voice.driver === 'Ace')", timeout=5000)
+    assert page.input_value("[name='voice.driver']") == "Ace" and errors == []
+
+
+def test_a_wrong_value_is_marked_and_does_not_hold_up_the_others(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/options")
+    page.wait_for_selector("#settings-form:visible")  # erst dann sind die Felder gefüllt
+    before = stored(page)
+    for name, value in (("damage.water_max", "900"), ("start.seconds", "3, 4000")):  # einmal fällt es dem Browser auf, einmal dem Server
+        page.fill(f"[name='{name}']", value)
+        page.press(f"[name='{name}']", "Tab")
+        page.wait_for_selector(f"[name='{name}'][aria-invalid]", timeout=5000)
+        assert page.get_attribute("#set-message", "class") == "error-text" and page.is_hidden("#set-undo")
+    page.uncheck("[name='spotter.clear']")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => !d.settings.spotter.clear)", timeout=5000)
+    now = stored(page)
+    assert now["damage"] == before["damage"] and now["start"] == before["start"]
+    page.fill("[name='start.seconds']", "45")
+    page.press("[name='start.seconds']", "Tab")
+    page.wait_for_selector("[name='start.seconds']:not([aria-invalid])", timeout=5000)
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.start.seconds[0] === 45)", timeout=5000)
+    assert [e for e in errors if not e.startswith(("400", "422"))] == []
+
+
+def test_the_stint_plan_waits_for_its_button(opened):
+    page, errors = opened({"display": {"lang": "de"}, **TEAM}, "#settings/stints")
+    page.wait_for_selector("#sp-save:disabled")
+    sent = sent_settings(page)
+    team = stored(page)["teams"]["active"]
+    page.fill("[name='stints.name']", "24 h Spa")
+    page.wait_for_selector("#sp-save.btn-call:enabled")  # farbig, solange etwas zu speichern ist
+    assert page.inner_text("#set-open") == f"Stintplan {team} nicht gespeichert"
+    assert page.locator("#set-tab-team.is-open, #set-tab-stints.is-open, #settings-open.is-open").count() == 3 and height(page) <= SCREEN["height"]
+    page.click("#set-tab-callouts")
+    page.click("#set-tab-options")
+    page.uncheck("[name='spotter.clear']")  # anderes wird trotzdem gespeichert
+    says(page, "Gespeichert")
+    page.click("#settings-back")
+    page.evaluate("location.hash = '#settings'")
+    page.wait_for_function("!document.getElementById('view-settings').hidden")
+    page.click("#set-open")
+    assert page.input_value("[name='stints.name']") == "24 h Spa" and sent == [{"spotter": {"clear": False}}]
+    page.click("#sp-discard")
+    assert page.input_value("[name='stints.name']") == "" and page.is_hidden("#set-open") and page.locator(".is-open").count() == 0
+    page.fill("[name='stints.name']", "6 h Monza")
+    page.click("#sp-save")
+    says(page, "Gespeichert")
+    page.wait_for_selector("#sp-save:disabled:not(.btn-call)")
+    assert stored(page)["stints"]["name"] == "6 h Monza" and page.is_hidden("#set-open") and errors == []
+
+
+def test_teams_and_friends_are_saved_at_once(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/friends")
+    page.click("#fr-add")
+    page.keyboard.type("Maxi")
+    page.keyboard.press("Tab")
+    says(page, "braucht noch")
+    assert stored(page)["friends"]["list"] == []
+    page.keyboard.type("Max Keller")
+    page.keyboard.press("Tab")
+    says(page, "Gespeichert")
+    assert [f["nickname"] for f in stored(page)["friends"]["list"]] == ["Maxi"]
+
+    page.click("#set-tab-team")
+    page.click("#set-tab-members")
+    for name in ("Rot", "Blau"):
+        page.fill("#tm-new", name)
+        page.click("#tm-add")
+        page.wait_for_function("(name) => fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.friends.teams.includes(name))", arg=name, timeout=5000)
+    page.check("#tm-members input")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.friends.list[0].teams.join() === 'Blau')", timeout=5000)
+    page.click("#tm-activate")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.teams.active === 'Blau')", timeout=5000)
+    page.click("#set-tab-stints")
+    page.fill("[name='stints.name']", "Spa")
+    page.click("#set-tab-members")
+    page.fill("#tm-name", "Grün")
+    page.press("#tm-name", "Enter")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.teams.active === 'Grün')", timeout=5000)
+    page.click("#set-tab-stints")
+    assert page.input_value("[name='stints.name']") == "Spa"  # der angefangene Plan überlebt das Umbenennen
+    page.click("#sp-save")
+    page.wait_for_selector("#sp-save:disabled", timeout=5000)
+    now = stored(page)
+    assert now["stints"]["name"] == "Spa" and now["friends"]["teams"] == ["Rot", "Grün"] and now["friends"]["list"][0]["teams"] == ["Grün"]
+
+    page.click("#set-tab-friends")
+    page.fill("[data-friend=name]", "")
+    page.press("[data-friend=name]", "Tab")
+    says(page, "fehlen Name und ID")
+    assert len(stored(page)["friends"]["list"]) == 1 and errors == []  # nicht versehentlich gelöscht
+    page.click(".friend-row .btn-delete")
+    page.click("#confirm-ok")
+    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => !d.settings.friends.list.length)", timeout=5000)
+
+
+def test_login_data_waits_for_its_button(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/connection")
+    page.wait_for_function("document.querySelector('[name=\"team.port\"]').value === '8883'")
+    sent = sent_settings(page)
+    assert page.locator("#tl-connect.btn-call").count() == 0
+    page.fill("[name='team.host']", "broker.test")
+    assert page.locator("#tl-connect.btn-call").count() == 1 and page.locator("#dc-connect.btn-call").count() == 0
+    page.click("#set-tab-integrations")
+    page.click("#set-tab-setups")
+    page.check("[name='setups.enabled']")
+    page.fill("[name='setups.folder']", "C:/gibt/es/nicht")
+    page.press("[name='setups.folder']", "Tab")
+    page.wait_for_timeout(500)
+    assert sent == [] and page.get_attribute("#set-open", "title") == "Setup-Ordner nicht gespeichert\nTeam-Zugang nicht gespeichert"
+    page.uncheck("[name='setups.enabled']")  # ausschalten geht immer
+    says(page, "Gespeichert")
+    assert sent == [{"setups": {"enabled": False}}] and errors == []
 
 
 def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
