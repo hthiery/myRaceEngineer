@@ -98,24 +98,34 @@ def iracing_setups() -> Path | None:
 
 
 def scan(root: Path) -> dict[str, Found]:
-    """Alle Setups im Ordner. Ein Fehler bricht ab: Eine halbe Liste sähe aus wie gelöschte Setups."""
-    def fail(exc: OSError) -> None:
-        raise exc
+    """Alle Setups im Ordner. Ein Fehler bricht ab: Eine halbe Liste sähe aus wie gelöschte Setups.
 
+    Größe und Zeit kommen aus der Ordnerliste: Jede Datei einzeln zu fragen dauert im Cloud-Ordner mehrere Sekunden.
+    Unter Windows können sie kurz veraltet sein, solange jemand schreibt; _read() prüft deshalb an der Datei selbst.
+    """
     found: dict[str, Found] = {}
-    for folder, dirs, files in os.walk(root, onerror=fail):
-        dirs[:] = sorted(d for d in dirs if not d.startswith("."))  # Verwaltung und Papierkorb der Cloud-Programme
-        for file in sorted(files):
-            path = Path(folder, file)
-            if not file.lower().endswith(SUFFIX) or file.startswith(".") or path.is_symlink():
-                continue
+    _scan(str(root), "", found)
+    return found
+
+
+def _scan(folder: str, prefix: str, found: dict[str, Found]) -> None:
+    with os.scandir(folder) as listing:
+        entries = sorted((e for e in listing if not e.name.startswith(".")), key=lambda e: e.name)  # mit Punkt: Verwaltung und Papierkorb der Cloud-Programme
+    folders = []
+    for entry in entries:
+        if entry.is_symlink():
+            continue
+        if entry.is_dir():
+            folders.append(entry)
+        elif entry.name.lower().endswith(SUFFIX):
             try:
-                stat = _stat(path)
+                st = entry.stat()
             except FileNotFoundError:
                 continue  # eben verschwunden
-            name = path.relative_to(root).as_posix()
-            found.setdefault(name.casefold(), Found(name, stat))  # Windows unterscheidet Groß und Klein nicht
-    return found
+            name = prefix + entry.name
+            found.setdefault(name.casefold(), Found(name, (st.st_size, st.st_mtime_ns)))  # Windows unterscheidet Groß und Klein nicht
+    for entry in folders:
+        _scan(entry.path, f"{prefix}{entry.name}/", found)
 
 
 def _stat(path: Path) -> Stat:
