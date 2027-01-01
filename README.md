@@ -60,7 +60,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Aufzeichnung jeder Runde (60 Messungen pro Sekunde, im Stand eine) als CSV, dazu eine `session.json`
 - Prüfung der Datenmenge beim Start: Hinweis und Ansage ab einer einstellbaren Größe (beides abschaltbar), auf Wunsch werden die ältesten Sessions gelöscht (nie die letzten 30 Tage oder die Bestzeiten)
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
-- Streckenkarte: deine letzte Runde und die Referenz als Linien auf der Fahrbahn mit Randsteinen, je Kurve mit Bremspunkt und Metern weiter außen oder innen
+- Streckenkarte: deine letzte Runde und die Referenz als Linien auf der Fahrbahn mit Randsteinen, je Kurve mit Bremspunkt und Metern weiter außen oder innen; beim Fahren folgt sie dem Auto wie ein Navi, mit der nächsten Kurve voraus
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
 - Setup-Seite: geladenes Setup live, aufgebaut wie in der Garage von iRacing, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
 - Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben; wenn nicht, nennt er den nächsten Schritt. Verglichen werden nur Runden mit ähnlicher Streckentemperatur und Tankfüllung, nasse Runden getrennt. Aus Reifentemperaturen und ABS leitet er Vorschläge zu Sturz, Reifendruck und ABS ab, und die Reihenfolge der Schritte richtet sich nach dem Auto. Im Training und Coaching sagt der Renningenieur das Ergebnis an

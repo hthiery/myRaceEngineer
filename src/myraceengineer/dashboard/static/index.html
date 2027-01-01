@@ -273,12 +273,17 @@
           <div class="card-head">
             <h2 id="map-track"></h2>
             <div class="map-tools">
+              <button type="button" class="btn" id="map-follow" aria-pressed="false" data-i18n="map.follow" disabled></button>
               <button type="button" class="btn" id="map-out" data-i18n-title="map.out">−</button>
               <button type="button" class="btn" id="map-in" data-i18n-title="map.in">+</button>
               <button type="button" class="btn" id="map-all" data-i18n="map.all"></button>
             </div>
           </div>
-          <div id="map-plot" class="map-plot"></div>
+          <div class="map-stage">
+            <div id="map-plot" class="map-plot"></div>
+            <canvas id="map-navi" class="map-navi" role="img" data-i18n-title="map.navi" hidden></canvas>
+            <div id="map-next" class="map-next" hidden><span id="map-next-turn" aria-hidden="true"></span><b id="map-next-name"></b><span id="map-next-far" class="num"></span></div>
+          </div>
         </div>
         <div class="card map-side">
           <h2 data-i18n="map.title"></h2>

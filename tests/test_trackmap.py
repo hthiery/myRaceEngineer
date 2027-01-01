@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import math
+import shutil
 import struct
 from types import SimpleNamespace
 
@@ -104,6 +105,26 @@ def test_last_lap_and_reference(drawn):
     report = drawn.map.report(drawn.garage61, drawn.settings)
     assert report["surface"] is None and not report["surface_loading"]  # zu wenige Runden für die Fahrbahn
     assert drawn.map.report(drawn.garage61, drawn.settings, known=report["key"]) == {"same": True}
+
+
+def test_shows_the_track_being_driven(drawn):
+    """Vor der ersten Runde: eine frühere Session von dieser Strecke und Variante, am liebsten mit demselben Auto."""
+    meta = json.loads((drawn.base / drawn.sid / "session.json").read_text(encoding="utf-8"))
+    for name, changed in (("20261222_200000_auto", {"car": "Anderes Auto"}), ("20261223_200000_variante", {"track_config": "Kurz"}), ("20261224_200000_woanders", {"track": "Woanders"})):
+        shutil.copytree(drawn.base / drawn.sid, drawn.base / name)
+        (drawn.base / name / "session.json").write_text(json.dumps({**meta, **changed}), encoding="utf-8")
+
+    def shown(where):
+        report = drawn.map.report(drawn.garage61, drawn.settings, where=where)
+        return report["session"], report["live"]
+
+    track, config, car = meta["track"], meta.get("track_config"), meta["car"]
+    assert shown(None) == ("20261224_200000_woanders", False)
+    assert shown((track, config, car)) == (drawn.sid, True)
+    assert shown((track, config, "Anderes Auto")) == ("20261222_200000_auto", True)
+    assert shown((track, config, "Drittes Auto")) == ("20261222_200000_auto", True)
+    assert shown((track, "Kurz", car)) == ("20261223_200000_variante", True)
+    assert shown(("Nie gefahren", None, car)) == ("20261224_200000_woanders", False)
 
 
 def test_a_lap_with_incidents_is_shown_but_no_pit_lap(drawn):

@@ -774,8 +774,8 @@ def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
     assert [e for e in errors if not e.endswith("/api/button/learn")] == []  # abgebrochenes Anlernen meldet 409
 
 
-@pytest.mark.parametrize("lang", ["de", "en"])
-def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, monkeypatch, lang):
+def record_map(recorded_session, monkeypatch):
+    """Aufgezeichnete Session mit Telemetrie-Datei und Fahrbahn, damit die Karte alles zeigen kann."""
     from test_trackmap import session_samples, write_ibt
 
     from myraceengineer import trackmap
@@ -790,6 +790,11 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     monkeypatch.setattr(trackmap, "documents", lambda: base)
     (base / "sessions").mkdir()
     (base / sid).rename(base / "sessions" / sid)
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, monkeypatch, lang):
+    record_map(recorded_session, monkeypatch)
     page, errors = opened({"display": {"lang": lang}}, "#map")
     page.wait_for_selector("#map-plot svg", timeout=10_000)
     assert page.locator("#map-plot .map-line").count() == 2
@@ -811,6 +816,33 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     tabs, radio = page.locator(".topbar .tabs").bounding_box(), page.locator(".radio").bounding_box()
     assert tabs["x"] + tabs["width"] <= radio["x"]  # der Funk steht genau in der Mitte
     assert "map." not in page.inner_text("#view-map") and errors == []
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_map_follows_the_car(opened, recorded_session, monkeypatch, lang):
+    record_map(recorded_session, monkeypatch)
+    page, errors = opened({"display": {"lang": lang}}, "#map")
+    page.wait_for_selector("#map-plot svg", timeout=10_000)
+    assert page.is_disabled("#map-follow") and page.is_hidden("#map-navi")
+    demo = "(action) => fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })"
+    page.evaluate(demo, "start")
+    page.wait_for_selector("#map-navi", timeout=15_000)
+    page.wait_for_selector("#map-next")
+    assert page.inner_text("#map-next-name") and page.get_attribute("#map-follow", "aria-pressed") == "true"
+    assert page.locator("#map-corners .is-now").count() == 1
+    painted = "document.getElementById('map-navi').getContext('2d').getImageData(0, 0, 400, 800).data.some((v) => v)"
+    assert page.evaluate(painted) and height(page) <= SCREEN["height"]
+    page.evaluate("fetch('/api/demo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'skip', seconds: 40 }) })")
+    page.wait_for_function("/^\\d+ m$/.test(document.getElementById('map-next-far').textContent)", timeout=20_000)
+    before = page.inner_text("#map-next-far")
+    page.wait_for_function("(old) => document.getElementById('map-next-far').textContent !== old", arg=before, timeout=20_000)  # es geht voran
+    page.click("#map-corners tbody tr:nth-child(2) button")
+    assert page.is_hidden("#map-navi") and page.is_hidden("#map-next") and page.is_enabled("#map-follow")
+    page.click("#map-follow")
+    assert page.is_visible("#map-navi")
+    page.evaluate(demo, "stop")
+    page.wait_for_selector("#map-navi", state="hidden")
+    assert page.is_disabled("#map-follow") and "map." not in page.inner_text("#view-map") and errors == []
 
 
 def test_corner_names_can_be_heard_on_the_developer_page(opened):

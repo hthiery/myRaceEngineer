@@ -800,6 +800,7 @@ class LiveSession:
             return {
                 "connected": s is not None,
                 "track": info.track if info else None,
+                "track_config": info.track_config if info else None,
                 "car": info.car if info else None,
                 "session_id": self.recorder.path.name if self.recorder else None,
                 "lap": s.lap if s else None,
