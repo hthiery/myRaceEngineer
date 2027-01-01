@@ -1092,6 +1092,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   text-decoration: underline; text-underline-offset: 4px; cursor: pointer;
 }
 .live-caption .text-btn { margin: -10px 0; }
+.sa-list .text-btn, .sa-stop .text-btn { min-height: 0; padding-block: 4px; font-size: 13px; }
 
 .live-asetek { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; padding: 6px 12px; border: 1px solid var(--hue-amber); border-radius: 8px; background: color-mix(in srgb, var(--hue-amber) 18%, transparent); }
 .live-asetek[hidden], .as-loaded[hidden] { display: none; }

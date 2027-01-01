@@ -4806,8 +4806,29 @@ function saTyres({ tyres, way }) {
   return sfText(key, { axle: t(`sa.${tyres.axle}`), n: fmtNumber(Math.abs(tyres.middle ?? tyres.inside)) });
 }
 
+/** Meldet, dass iRacing einen Wert nicht weiter verstellen lässt; value null nimmt es zurück. */
+async function saStop(d, tip, value, button) {
+  button.disabled = true;
+  try {
+    await sendJSON("/api/setup-advice/stop", "POST", { car: d.car, step: tip.lever + tip.way, value });
+    await loadAdvice({ session: d.id, setup: d.setups[0]?.id === d.setup ? null : d.setup, against: saField("against").closest("label").hidden ? null : saField("against").value });
+    loadPlan();
+  } catch (err) {
+    button.disabled = false;
+    button.after(el("span", { class: "notice", text: ` ${err.message || err}` }));
+  }
+}
+function saStopButton(text, d, tip, value) {
+  const button = el("button", { type: "button", class: "text-btn", text: t(text), title: t(`${text}Hint`) });
+  button.addEventListener("click", () => saStop(d, tip, value, button));
+  return button;
+}
+/** Was am Anschlag steht und deshalb nicht vorgeschlagen wird. */
+const saStops = (d) => (d.stops ?? []).map((x) => el("p", { class: "sa-stop" }, [
+  el("span", { class: "muted", text: `${sfText("sa.atStop", { step: t(`sa.do.${x.lever}${x.way}`) })}${x.value ? ` (${x.value})` : ""} ` }), saStopButton("sa.unstop", d, x, null)]));
+
 function saTips(d) {
-  if (!d.tips.length) return saCard("sa.tips", [el("p", { text: t(d.findings.length ? "sa.noLever" : "sa.fine") })]);
+  if (!d.tips.length) return saCard("sa.tips", [el("p", { text: t(d.findings.length ? "sa.noLever" : "sa.fine") }), ...saStops(d)]);
   return saCard("sa.tips", [
     el("ol", { class: "sa-list" }, d.tips.map((tip) => el("li", { "data-lever": tip.lever + tip.way }, [
       el("b", { text: t(`sa.do.${tip.lever}${tip.way}`) }),
@@ -4817,7 +4838,9 @@ function saTips(d) {
       el("p", { text: tip.abs != null ? sfText("sa.absWhy", { n: fmtNumber(tip.abs * 100) }) : tip.tyres ? saTyres(tip) : sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
       tip.findings.some((n) => d.findings[n].tried) && el("p", { text: t("sa.nextStep") }),
       el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
+      d.stops && saStopButton("sa.stop", d, tip, tip.value && (saLoaded(d)?.values[tip.parts?.[0]?.key] ?? tip.value)),  // ein älterer Server kennt das nicht
     ].filter(Boolean)))),
+    ...saStops(d),
     el("p", { class: "muted", text: t("sa.oneStep") }),
     d.state === "few" && el("p", { class: "muted", text: t("sa.before") }),
   ]);

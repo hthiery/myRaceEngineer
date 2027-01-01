@@ -102,7 +102,7 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
-            self._advisor, self._setup_watch = SetupAdvisor(self.history), SetupWatcher()
+            self._advisor, self._setup_watch = SetupAdvisor(self.history, lambda car: self.store.get()["setups"]["stops"].get(car, {})), SetupWatcher()
             self.session.on_clean_lap = self._check_setup
         self._friend_times(settings)
         self.store.subscribe(self._on_change)

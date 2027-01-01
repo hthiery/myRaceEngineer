@@ -40,6 +40,7 @@ API:
   POST /api/update/install                        Neue Version laden, installieren und neu starten (nur mit dem Windows-Installer)
   GET  /api/storage                               Datenmenge der Aufzeichnungen. POST {} löscht die ältesten Sessions bis zur eingestellten Grenze
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  POST /api/setup-advice/stop                     {"car", "step", "value"}: Dieser Hebel geht nicht weiter; value null nimmt es zurück
   GET  /api/setup-files                           Alle Setup-Dateien von iRacing mit Anbieter, Auto, Strecke, Saison und doppelten
   GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
   POST /api/setup-sync                            Jetzt abgleichen; {"refill": true} füllt einen leeren Ordner wieder
@@ -524,6 +525,16 @@ def _setup_sync(srv: DashboardServer, req: Request) -> object:
     if srv.setup_sync is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     return {**srv.setup_sync.status(), "pick": req.local and folderpick.available()}
+
+
+@route("POST", "setup-advice/stop")
+def _setup_stop(srv: DashboardServer, req: Request) -> object:
+    settings, (car, step, value) = _settings(srv), (req.get(k, None) for k in ("car", "step", "value"))
+    if not isinstance(car, str) or not isinstance(step, str) or not car or not step:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "car und step erwartet")
+    stops = settings.get()["setups"]["stops"]
+    own = {k: v for k, v in stops.get(car, {}).items() if k != step}
+    return {"stops": settings.update({"setups": {"stops": {**stops, car: own if value is None else {**own, step: value}}}})["setups"]["stops"].get(car, {})}
 
 
 @route("POST", "setup-sync")
