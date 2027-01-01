@@ -27,7 +27,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
-from myraceengineer import pitorders
+from myraceengineer import pitorders, switches
 from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
@@ -38,7 +38,7 @@ from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.telemetry.expected import describe
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import SMALL_TALK, Heard, understand
+from myraceengineer.understanding import SMALL_TALK, Heard, learned, understand, words
 from myraceengineer.voice import list_voices
 from myraceengineer.update_install import SetupInstaller
 from myraceengineer.updates import Updates
@@ -294,11 +294,21 @@ class Runtime:
             heard, answer = controller.on_spoken(text)
         else:
             voice = settings["voice"]
-            heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]], call_names(settings["friends"]["list"]))
-            answer = "" if trial else self._answer_idle(heard, settings, text)
+            own = settings["listen"]["phrases"][voice["lang"]]
+            switch = None if learned(text, voice["lang"], own) else switches.parse(words(text), voice["lang"])
+            heard = Heard("sure", ("switch",), 1.0) if switch is not None and switch.sure else understand(text, voice["lang"], own, call_names(settings["friends"]["list"]))
+            answer = "" if trial else self._switch_idle(switch, settings) if switch is not None and switch.sure else self._answer_idle(heard, settings, text)
             if answer and voice["enabled"]:
                 self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
+
+    def _switch_idle(self, switch: switches.Switch, settings: dict) -> str:
+        """Umschalten ohne Session; Ansagen gelten je Modus, und den gibt es erst in einer Session."""
+        text = TEXT[settings["voice"]["lang"]]
+        if switch.topic in switches.KINDS:
+            return text["ans_no_session"]
+        self.store.update(switches.changes(switch, settings, "training"))
+        return text[switches.answer(switch, None)].format(what=text[f"sw_{switch.topic}"])
 
     def _answer_idle(self, heard: Heard, settings: dict, text: str = "") -> str:
         """Antwort ohne Session: Uhrzeit, geplanter Rennstart und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""

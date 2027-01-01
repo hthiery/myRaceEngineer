@@ -104,6 +104,10 @@ class QuestionCallouts(Announcer):
             parts.append(self._t["order_wet_closed"])
         self._say(" ".join(filter(None, [*parts, self._tyres(info)])), PRIO_PIT, "info", answer=True)
 
+    def answer_switch(self, key: str, topic: str) -> str:
+        """Bestätigung oder Rückfrage zum Umschalten; topic aus switches.TOPICS."""
+        return self._answer(self._t[key].format(what=self._t[f"sw_{topic}"]), "info")
+
     def answer_fuel(self, fuel: dict | None) -> str:
         t = self._t
         if fuel is None:
