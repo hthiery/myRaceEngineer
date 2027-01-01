@@ -16,6 +16,7 @@ from myraceengineer.phrases import TEXT
 from myraceengineer.setup_advice import (
     SetupAdvisor,
     abs_tips,
+    at_stop,
     car_rules,
     changed_keys,
     changed_steps,
@@ -236,11 +237,40 @@ def test_tips_never_pull_one_lever_both_ways():
     assert len({t["lever"] for t in out}) == len(out) <= 3
 
 
+def test_a_value_at_its_stop_is_not_pushed_further():
+    levers = {"front_spring": "140 N/mm", "front_ride": "50.4 mm", "rear_ride": "", "rear_camber": "-3.0 deg"}
+    assert at_stop(levers, {"front_spring-": "140 N/mm", "front_ride-": "50.0 mm", "rear_ride-": "", "rear_camber+": "-3.0 deg", "wing-": "1"}) == {
+        "front_spring-", "front_ride-", "rear_ride-", "rear_camber+"}
+    assert at_stop(levers, {"front_spring-": "120 N/mm", "front_spring+": "300 N/mm", "front_ride-": "48.0 mm"}) == set()
+    assert at_stop({"front_spring": "130 N/mm"}, {"front_spring-": "140 N/mm"}) == {"front_spring-"}  # noch weicher geht erst recht nicht
+
+
+def test_the_next_lever_takes_over_at_the_stop(tmp_path):
+    stops: dict[str, dict[str, str]] = {}
+    advisor = SetupAdvisor(SessionStore(tmp_path), lambda car: stops.get(car, {}))
+    values = {**SETUP, "Chassis.LeftFront.SpringRate": "140 N/mm", "Chassis.RightFront.SpringRate": "140 N/mm"}
+    session(tmp_path, "20260101_100000_a", [{"extra": 0.8}] * 6, values)
+
+    def steps():
+        return [t["lever"] + t["way"] for t in advisor.report()["tips"]]
+
+    assert steps() == ["front_arb-", "bias-", "rear_arb+"] and advisor.report()["stops"] == []
+    stops["GT3"] = {"front_arb-": "4", "rear_arb+": "3"}
+    assert steps() == ["front_spring-", "bias-", "rear_spring+"] and advisor.report()["stops"] == [
+        {"lever": "front_arb", "way": "-", "value": "4"}, {"lever": "rear_arb", "way": "+", "value": "3"}]
+    stops["GT3"]["front_spring-"] = "140 N/mm"
+    assert "front_spring-" not in steps() and "bias-" in steps()
+    stops["GT3"] = {"front_arb-": "1"}  # so weit ist es noch nicht
+    assert steps() == ["front_arb-", "bias-", "rear_arb+"]
+    stops["GT3"], stops["GT4"] = {}, {"front_arb-": "4"}  # gilt nur für das Auto
+    assert steps() == ["front_arb-", "bias-", "rear_arb+"]
+
+
 def test_every_tip_has_a_text_in_both_languages():
     text = (Path(setup_advice.__file__).parent / "dashboard" / "static" / "i18n.js").read_text(encoding="utf-8")
     steps = {"abs-"} | {f"{axle}_pressure{way}" for axle in ("front", "rear") for way in "+-"} | {s for table in (setup_advice._SLOW, setup_advice._FAST, setup_advice._FRONT) for way in table.values() for s in way} | {f"{axle}_camber{way}" for axle in ("front", "rear") for way in "+-"}
     assert {s[:-1] for s in steps} == set(setup_advice.LEVERS) and all(f"su_do_{s}" in TEXT[lang] for s in steps for lang in ("de", "en"))
-    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same", "nextStep", "tried", "front", "rear", "tyresIn", "tyresOut", "tyresMiddle", "tyresEdges", "absWhy", "unfair", "alike", "many", "wet", "wetOnly", "rules.gt", "rules.road", "rules.front", "rules.aero", "now.camber+", "now.camber-")]:
+    for key in [f"sa.{part}.{s}" for s in steps for part in ("do", "side")] + [f"sa.{k}" for k in ("empty", "few", "unclear", "better", "worse", "same", "nextStep", "tried", "front", "rear", "tyresIn", "tyresOut", "tyresMiddle", "tyresEdges", "absWhy", "unfair", "alike", "many", "wet", "wetOnly", "rules.gt", "rules.road", "rules.front", "rules.aero", "now.camber+", "now.camber-", "stop", "stopHint", "atStop", "unstop", "unstopHint")]:
         assert len(re.findall(rf'"{re.escape(key)}":', text)) == 2, key
 
 

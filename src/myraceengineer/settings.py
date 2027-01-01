@@ -18,6 +18,7 @@ from myraceengineer.files import write_text
 from myraceengineer.friends import slug
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
+from myraceengineer.setup_advice import LEVERS
 from myraceengineer.understanding import INTENTS, content
 from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
 from myraceengineer.watchers.flags import OPTIONS as FLAG_OPTIONS
@@ -32,6 +33,7 @@ MAX_TEAM_NAME = 40
 MAX_STINTS = 40
 MAX_PATH = 500  # Zeichen
 MAX_PATTERNS = 50
+MAX_STOP_CARS = 200
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team", "setup")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
@@ -249,6 +251,7 @@ DEFAULTS["setups"] = {  # Setup-Ordner mit einem zweiten Ordner gleich halten, s
     "iracing": "",  # Setup-Ordner von iRacing; leer = der übliche unter "Dokumente"
     "only": [],  # nur Setups, auf die eines dieser Muster passt, z. B. "bmwm4gt3" oder "*spa*"; leer = alle
     "skip": [],  # diese nicht, geht vor
+    "stops": {},  # Auto -> {Schritt des Setup-Assistenten: Wert am Anschlag}, vom Nutzer gemeldet
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
@@ -566,6 +569,19 @@ def _check_setups(s: dict) -> None:
             raise SettingsError("Setup-Ordner: bitte den vollständigen Pfad angeben, z. B. G:\\Meine Ablage\\Setups")
     for key in ("only", "skip"):
         s[key] = setup_patterns(s[key])
+    s["stops"] = _setup_stops(s["stops"])
+
+
+def _setup_stops(stops: object) -> dict[str, dict[str, str]]:
+    """Anschläge bereinigen; Autos ohne Eintrag fallen weg."""
+    def text(x: object, top: int) -> bool:
+        return isinstance(x, str) and len(x) <= top and (x == "" or x.isprintable())
+
+    if (not isinstance(stops, dict) or len(stops) > MAX_STOP_CARS
+            or not all(car and text(car, 100) and isinstance(own, dict) for car, own in stops.items())
+            or not all(step[:-1] in LEVERS and step[-1] in "+-" and text(value, 40) for own in stops.values() for step, value in own.items())):
+        raise SettingsError("setups.stops: je Auto Schritte des Setup-Assistenten mit ihrem Wert")
+    return {car: dict(own) for car, own in stops.items() if own}
 
 
 def _check_discord(d: dict) -> None:

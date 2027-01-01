@@ -280,6 +280,13 @@ def test_setup_assistant_shows_advice_and_comparison(opened, tmp_path):
             assert picks[2]["y"] < sheet["y"] < tips["y"]
     page.select_option("#sa-against", "none")
     page.wait_for_function("!document.getElementById('sa-content').textContent.includes('Hat es geholfen')", timeout=5000)
+    tip = page.locator('#sa-tips [data-lever="front_arb-"]')
+    tip.get_by_role("button", name="Geht nicht weiter").click()
+    page.wait_for_selector("#sa-tips .sa-stop:has-text('Am Anschlag: Stabilisator vorne weicher (3)')", timeout=10_000)
+    assert tip.count() == 0 and page.locator("#sa-tips [data-lever]").count() and page.input_value("#sa-against") == "none"
+    page.get_by_role("button", name="Wieder vorschlagen").click()
+    tip.wait_for(timeout=10_000)
+    assert page.locator(".sa-stop").count() == 0
     page.click("#setup-tab-driven")
     assert page.evaluate("location.hash") == "#setup" and errors == []
 

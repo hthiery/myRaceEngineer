@@ -91,7 +91,7 @@ class DashboardServer:
         self.setup_sync = setup_sync
         self.housekeeping = housekeeping
         self.setup_files = SetupFiles()
-        self.advisor = SetupAdvisor(self.store)
+        self.advisor = SetupAdvisor(self.store, lambda car: settings.get()["setups"]["stops"].get(car, {}) if settings is not None else {})
         self.advisor_lock = threading.Lock()
         cache = garage61.cache_dir if garage61 is not None else None
         self.track_map = TrackMap(self.store, cache_dir=cache.parent / "fahrbahnen" if cache is not None else None)

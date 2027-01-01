@@ -2,14 +2,14 @@
 
 Die Vorschläge folgen allgemeinen Fahrwerksregeln: in langsamen Kurven über Stabilisatoren und Federn, in schnellen über
 Fahrhöhe und Flügel. Hat eine Änderung nichts gebracht, kommt der nächste Hebel an die Reihe (persisting). Genannt wird nur, was das Setup-Blatt des Autos enthält, und nur die Richtung: Schrittweite und
-Grenzen verrät iRacing nicht. Die Texte dazu hat die Seite.
+Grenzen verrät iRacing nicht. Einen Anschlag meldet deshalb der Nutzer (at_stop); danach kommt der nächste Hebel. Die Texte dazu hat die Seite.
 """
 
 from __future__ import annotations
 
 import re
 from collections import OrderedDict
-from collections.abc import Sequence
+from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 from statistics import mean, median
 
@@ -119,6 +119,18 @@ def with_values(steps: Sequence[dict], values: dict[str, str]) -> list[dict]:
             to = str(int(number[0]) + (1 if tip["way"] == "+" else -1)) if number and tip["lever"] in STEP_ONE else None
             parts.append({"key": key, "from": old, "to": to if to is not None and int(to) >= 0 else None})
         out.append({**tip, "parts": parts})
+    return out
+
+
+def at_stop(levers: dict[str, str], stops: dict[str, str]) -> set[str]:
+    """Die Schritte, bei denen der Hebel schon am gemeldeten Anschlag steht oder dahinter; ohne bekannten Wert gilt der Anschlag immer."""
+    out = set()
+    for step, stop in stops.items():
+        lever, way = step[:-1], 1 if step[-1:] == "+" else -1
+        if lever in levers:
+            left = (_mm(stop) - _mm(levers[lever])) * way if stop and levers[lever] else 0.0
+            if left < (1.0 if lever.endswith("_ride") else 0.001):  # Fahrhöhe: bis 1 mm macht der Sprit aus
+                out.add(step)
     return out
 
 
@@ -276,17 +288,17 @@ def alike(a: Sequence[Lap], b: Sequence[Lap]) -> tuple[list[Lap], list[Lap]] | N
     return (left, right) if all(p is None or q is None or abs(p - q) <= limit for p, q, limit in pairs) else None
 
 
-def tips(found: Sequence[dict], values: dict[str, str], rules: str = "gt") -> list[dict]:
+def tips(found: Sequence[dict], values: dict[str, str], rules: str = "gt", stuck: Collection[str] = ()) -> list[dict]:
     """Höchstens MAX_TIPS Schritte, die wichtigsten Befunde zuerst; nie derselbe Hebel in zwei Richtungen.
 
-    Was eher am Fahren liegt, bekommt keinen Vorschlag.
+    Was eher am Fahren liegt, bekommt keinen Vorschlag, und was am Anschlag steht (stuck), wird übersprungen.
     """
     out: list[dict] = []
     for rank in range(MAX_TIPS):
         for n, f in enumerate(found):
             if f["style"]:
                 continue
-            usable = [s for s in ladder(f, rules) if s[:-1] in values]
+            usable = [s for s in ladder(f, rules) if s[:-1] in values and s not in stuck]
             if rank >= len(usable):
                 continue
             lever, way = usable[rank][:-1], usable[rank][-1]
@@ -321,8 +333,9 @@ def compare(before: dict, after: dict) -> list[dict]:
 class SetupAdvisor:
     """Wertet die Aufzeichnungen aus; gelesene Runden bleiben im Speicher, bis sich ihre Datei ändert."""
 
-    def __init__(self, store: SessionStore) -> None:
+    def __init__(self, store: SessionStore, stops: Callable[[str], dict[str, str]] = lambda car: {}) -> None:
         self._store = store
+        self._stops = stops  # Auto -> gemeldete Anschläge, Schritt -> Wert
         self._read: OrderedDict[tuple, Channels] = OrderedDict()
 
     def report(self, session_id: str | None = None, setup: str | None = None, against: str | None = None) -> dict:
@@ -347,7 +360,7 @@ class SetupAdvisor:
         if len(group["clean"]) < MIN_LAPS:
             # Gerade erst umgestellt: Bis genug Runden da sind, gelten die Vorschläge zum Setup davor
             before = self.report(session_id, earlier[0]) if setup is None and earlier else {}
-            return {**base, "state": "few", **{k: before[k] for k in ("tips", "findings") if k in before}}
+            return {**base, "state": "few", **{k: before[k] for k in ("tips", "findings", "stops") if k in before}}
         used = [groups[sid] for sid in (chosen, other) if sid is not None and len(groups[sid]["clean"]) >= MIN_LAPS]
         clean = [self._channels(g["clean"][-MAX_LAPS:]) for g in used]
         model = balance.fit([c for part in clean for c in part])  # für beide dasselbe Maß
@@ -376,8 +389,10 @@ class SetupAdvisor:
                 moved = [s for sid in same for s in changed_steps(lever_values(groups[sid]["values"], group["fixed"]), levers)]
                 if fair is not None:  # sonst weiß niemand, ob die Änderung geholfen hat
                     out["findings"] = persisting(out["compare"]["rows"], before["findings"], now["findings"], moved, len(clean[0]), rules)
-        extra = [*abs_tips(now["abs"], levers, moved), *([] if group["wet"] else tyre_tips(group["tyres"], levers))]
-        out["tips"] = with_values([*tips(out["findings"], levers, rules), *extra[:MAX_EXTRA]], group["values"])
+        stuck = at_stop(levers, self._stops(str(combo["car"] or "")))
+        out["stops"] = [{"lever": s[:-1], "way": s[-1], "value": levers[s[:-1]]} for s in sorted(stuck)]
+        extra = [t for t in (*abs_tips(now["abs"], levers, moved), *([] if group["wet"] else tyre_tips(group["tyres"], levers))) if t["lever"] + t["way"] not in stuck]
+        out["tips"] = with_values([*tips(out["findings"], levers, rules, stuck), *extra[:MAX_EXTRA]], group["values"])
         return out
 
     def _combo(self, session_id: str | None) -> list[dict]:

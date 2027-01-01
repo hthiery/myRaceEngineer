@@ -422,3 +422,11 @@ def test_sectors_of_the_track_win_over_the_setting(tmp_path):
 
 def test_every_section_is_checked():
     assert settings_module._CHECKS.keys() == DEFAULTS.keys()
+
+
+def test_stops_of_the_setup_assistant_are_checked():
+    stops = {"GT3": {"front_spring-": "140 N/mm", "rear_ride-": ""}, "GT4": {}}
+    assert validate({"setups": {"stops": stops}})["setups"]["stops"] == {"GT3": stops["GT3"]}
+    for bad in ([], {"": {"tc+": "3"}}, {"GT3": []}, {"GT3": {"tc": "3"}}, {"GT3": {"": "3"}}, {"GT3": {"turbo+": "3"}}, {"GT3": {"tc+": 3}}, {"GT3": {"tc+": "x" * 41}}):
+        with pytest.raises(SettingsError):
+            validate({"setups": {"stops": bad}})
