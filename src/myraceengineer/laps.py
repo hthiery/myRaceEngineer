@@ -12,6 +12,8 @@ from myraceengineer.telemetry.models import TelemetrySample
 _START_TOLERANCE = 0.03
 _END_TOLERANCE = 0.97
 _AWAY_S = 3.0  # s ohne Messpunkt: du saßt nicht im Auto
+_STANDING = 0.5  # m/s: langsamer gilt als Stand
+_STANDING_S = 1.0  # s zwischen zwei Messpunkten im Stand
 
 
 @dataclass
@@ -33,6 +35,13 @@ class Lap:
     def valid(self) -> bool:
         """Vollständig, ohne Boxengasse und ohne Incident (z. B. Abkürzen) – taugt als Referenz."""
         return self.complete and not self.pit and self.lap_time is not None and self.lap_time > 0 and self.incidents == 0
+
+
+def _same_stand(a: TelemetrySample, b: TelemetrySample) -> bool:
+    """Steht das Auto in beiden Messpunkten, ohne dass dazwischen etwas passiert ist?"""
+    return (a.speed < _STANDING and b.speed < _STANDING and abs(a.lap_dist_pct - b.lap_dist_pct) < 0.001
+            and (a.on_pit_road, a.off_track, a.incidents, a.incident_report)
+            == (b.on_pit_road, b.off_track, b.incidents, b.incident_report))
 
 
 def _crossing_time(prev: TelemetrySample, nxt: TelemetrySample) -> float:
@@ -85,10 +94,22 @@ class LapDetector:
             self._begin(s, start_time=crossing)
 
         if not self._behind:
-            self.current.samples.append(s)
+            self._keep(s)
         self.current.pit |= s.on_pit_road
         self._prev = s
         return finished
+
+    def _keep(self, s: TelemetrySample) -> None:
+        """Messpunkt behalten, im Stand nur etwa einen pro Sekunde: Minuten in der Box füllten sonst Speicher und Festplatte.
+
+        Der letzte Messpunkt ist immer der neueste. Beginn und Ende des Stillstands bleiben deshalb genau.
+        """
+        samples = self.current.samples  # type: ignore[union-attr]
+        if (len(samples) >= 2 and 0 <= s.session_time - samples[-2].session_time < _STANDING_S
+                and _same_stand(samples[-2], samples[-1]) and _same_stand(samples[-1], s)):
+            samples[-1] = s
+        else:
+            samples.append(s)
 
     def elapsed(self, s: TelemetrySample) -> float | None:
         """Zeit seit Beginn der laufenden Runde (None, wenn Rundenstart unbekannt)."""
