@@ -22,7 +22,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus), dazu Schnellreparatur und Scheibe (alles ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
-- Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
+- Vier Modi: Training, Qualifying und Rennen automatisch nach Sessionart, Coaching im Training per Schalter
 - Ansage, wenn das Training noch 10 oder das Qualifying noch 5 Minuten läuft und wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen

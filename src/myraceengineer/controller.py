@@ -62,7 +62,7 @@ class LiveController:
         if self.session_type is not None:  # sonst fehlt beim Einstieg direkt ins Rennen das Grün
             session.race = briefing.is_race(self.session_type)
         session.alone = briefing.is_alone(self.session_type)
-        self.mode = effective_mode(store.get()["mode"]["active"], self.session_type)
+        self.mode = effective_mode(self.session_type, store.get()["mode"]["coaching"])
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
@@ -130,7 +130,7 @@ class LiveController:
     def announce_preset(self) -> None:
         """Zu Beginn der Session und beim Einsteigen: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
         settings = self.store.get()
-        self._preset_waits = self.session_type is None and settings["mode"]["active"] == "auto"
+        self._preset_waits = self.session_type is None
         check = asetek.judge(settings["asetek"], self.info.car)
         if not self._preset_waits and check and check["state"] in ("mismatch", "unconfirmed"):
             self._preset_said = time.monotonic()
@@ -151,7 +151,7 @@ class LiveController:
             "reference_status": self.reference_status,
             "quiet": self.engineer.quiet,
             "mode": self.mode,
-            "mode_setting": self.store.get()["mode"]["active"],
+            "coaching": self.store.get()["mode"]["coaching"],  # eingeschaltet, auch wenn es gerade nicht wirkt
             "session_type": self.session_type,
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
@@ -323,7 +323,7 @@ class LiveController:
         """Ansagen, wenn Training, Qualifying oder Rennen beendet ist oder Training und Qualifying es bald sind."""
         session_type, sample = raw.get("session_type"), self.session.last_sample
         lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
-        kind = cast(SessionKind, effective_mode("auto", session_type)) if session_type else None  # mit "auto" nie "coaching"
+        kind = cast(SessionKind, effective_mode(session_type)) if session_type else None  # ohne Coaching
         end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap, self.session.progress.finished)
         left = self._left_watch.update(raw.get("session_num"), kind, raw.get("state"), raw.get("time_remain"))
         if left is not None:
@@ -357,7 +357,7 @@ class LiveController:
         self.session.watch_presence()
 
     def _update_mode(self, settings: dict, announce: bool = True) -> None:
-        mode = effective_mode(settings["mode"]["active"], self.session_type)
+        mode = effective_mode(self.session_type, settings["mode"]["coaching"])
         changed = mode != self.mode
         self.mode = mode
         self._apply_engineer(settings)
@@ -374,7 +374,7 @@ class LiveController:
             self._tell_bests(settings)  # die Ansage kann erst jetzt eingeschaltet worden sein
             return
         known = {f["garage61"]: f for f in settings["friends"]["list"] if f["garage61"]}
-        if (not known or self.session_type is None or briefing.is_race(self.session_type) or self.mode == "race"
+        if (not known or self.session_type is None or self.mode == "race"
                 or self.garage61 is None or not self.garage61.configured):
             self._tell_bests(settings)
             return
@@ -419,7 +419,7 @@ class LiveController:
 
     def _tell_bests(self, settings: dict) -> None:
         """Bestzeiten der Freunde und die eigene einmal pro Session ansagen, nie im Rennen."""
-        if self.session_type is None or briefing.is_race(self.session_type) or self.mode == "race" or self._friends_loading:
+        if self.session_type is None or self.mode == "race" or self._friends_loading:
             return
         with self._friends_lock:
             kinds, alltime = callouts_for(self.mode, settings), self.session.alltime

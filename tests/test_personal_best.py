@@ -66,9 +66,9 @@ def test_controller_uses_alltime_reference(tmp_path):
     assert live.external is not None and abs(live.external.lap_time - old.best.lap_time) < 1e-9
     assert live.snapshot()["reference"]["source"] == "alltime"
 
-    store.update({"mode": {"active": "race"}})  # im Rennen nur eigene Session-Bestzeit
+    ctl.set_session_type("Race")  # im Rennen nur eigene Session-Bestzeit
     assert live.external is None
-    store.update({"mode": {"active": "training"}})
+    ctl.set_session_type("Practice")
     assert live.external is not None
 
 

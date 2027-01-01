@@ -59,8 +59,7 @@ def test_best_times_at_the_start(fake):
 def test_never_in_a_race(fake):
     race = Start(fake, "Race")
     assert not race.asked() and race.ctl.status()["friend_times"] is None
-    assert not Start(fake, "Practice", mode={"active": "race"}).asked()  # Rennmodus von Hand
-    coaching = Start(fake, "Race", mode={"active": "coaching"})
+    coaching = Start(fake, "Race", mode={"coaching": True})
     assert not coaching.asked()
     unknown = Start(fake, None)
     assert not unknown.asked()

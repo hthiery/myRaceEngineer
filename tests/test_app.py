@@ -114,15 +114,15 @@ def test_menu_changes_settings(make_app):
     assert wait_for(lambda: app._voices)
     menu = app.menu()
     assert not menu[0].enabled and menu[0].text == "Wartet auf iRacing"
-    find(menu, "Modus", "Coaching").action()
+    find(menu, "Coaching im Training").action()
     find(menu, "Lautstärke", "60 %").action()
     find(menu, "Stimme", "Thorsten (Piper)").action()
     find(menu, "Sprachansagen").action()
     st = app.store.get()
-    assert st["mode"]["active"] == "coaching"
+    assert st["mode"]["coaching"] is True
     assert (st["voice"]["volume"], st["voice"]["name"], st["voice"]["enabled"]) == (60, "thorsten", False)
     menu = app.menu()
-    assert find(menu, "Modus", "Coaching").checked and not find(menu, "Modus", "Auto").checked
+    assert find(menu, "Coaching im Training").checked
     assert "Zira" not in [i.text for i in find(menu, "Stimme").children]  # nur Stimmen zur Sprache
     find(menu, "Alle Einstellungen …").action()
     assert app.opened[-1].endswith("/#settings")

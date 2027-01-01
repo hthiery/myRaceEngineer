@@ -34,25 +34,19 @@ MAX_PATH = 500  # Zeichen
 MAX_PATTERNS = 50
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team", "setup")
-MODES = ("auto", "training", "qualifying", "race", "coaching")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
 REFERENCES = ("own", "alltime", "garage61")
 
 
-def effective_mode(active: str, session_type: str | None) -> str:
-    """Tatsächlicher Modus: bei "auto" Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training.
-
-    Coaching wird immer von Hand gewählt.
-    """
-    if active != "auto":
-        return active
+def effective_mode(session_type: str | None, coaching: bool = False) -> str:
+    """Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training, auf Wunsch mit Coaching."""
     kind = (session_type or "").lower()  # "Practice", "Lone Qualify", "Open Qualify", "Race", ...
-    return "race" if "race" in kind else "qualifying" if "qual" in kind else "training"
+    return "race" if "race" in kind else "qualifying" if "qual" in kind else "coaching" if coaching else "training"
 
 DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.py
     "mode": {
-        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
+        "coaching": False,  # Kurven-Tipps im Training; Qualifying und Rennen erkennt die App selbst, siehe effective_mode()
     },
     "callouts": {  # welche Ansagen in welchem Modus kommen
         "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"],
@@ -632,8 +626,7 @@ def _check_engineer(e: dict) -> None:
 
 
 def _check_mode(m: dict) -> None:
-    if m["active"] not in MODES:
-        raise SettingsError(f"mode.active: {', '.join(MODES)}")
+    _bools(m, "mode", ("coaching",))
 
 
 def _check_garage61(g: dict) -> None:

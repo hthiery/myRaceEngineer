@@ -182,9 +182,16 @@ def _setup(raw: dict) -> None:
             kinds.append("setup")
 
 
+def _coaching(raw: dict) -> None:
+    """Der Modus folgt immer der Sessionart; geblieben ist nur, ob im Training Coaching gilt."""
+    mode = raw.get("mode", {})
+    if "active" in mode:
+        mode["coaching"] = mode.pop("active") == "coaching"
+
+
 # STEPS[n] macht aus Version n die Version n + 1
 STEPS: tuple[Callable[[dict], None], ...] = (
-    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team, _team_plans, _setup)
+    _weather, _traffic, _contact, _pit, _spotter, _discord, _friends, _rejoin, _qualifying, _callouts_section, _asetek, _alert_modes, _session_end, _start, _stints, _team, _team_plans, _setup, _coaching)
 VERSION = len(STEPS)
 
 
