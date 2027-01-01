@@ -113,6 +113,14 @@ def check(version: str, ask: Callable[[str], Any]) -> dict:
     return {**info, "state": "unpublished" if found["behind_by"] or m[2] else "current"}
 
 
+def _failure(exc: Exception) -> dict:
+    """Warum die Prüfung nicht ging: "limit" = zu viele Anfragen in dieser Stunde (until: Unixzeit, ab der es wieder geht), sonst "offline"."""
+    if isinstance(exc, urllib.error.HTTPError) and exc.code in (403, 429) and exc.headers.get("X-RateLimit-Remaining") == "0":
+        reset = exc.headers.get("X-RateLimit-Reset") or ""
+        return {"reason": "limit", "until": int(reset) if reset.isdecimal() else None}
+    return {"reason": "offline", "until": None}
+
+
 class Updates:
     def __init__(self, version: str, enabled: Callable[[], bool], ask: Callable[[str], Any] | None = None,
                  on_new: Callable[[], None] = lambda: None) -> None:
@@ -120,6 +128,7 @@ class Updates:
         self._on_new = on_new  # von selbst gefunden, nicht auf Knopfdruck
         self._lock = threading.Lock()
         self._result: dict | None = None
+        self._failed: dict | None = None  # die letzte Prüfung ging nicht, siehe _failure()
         self.checked: float | None = None  # letzte Antwort, Unixzeit
         self._asked = self._due = float("-inf")
         self._busy = self._by_hand = False
@@ -135,17 +144,20 @@ class Updates:
             if not self._busy and (on and clock >= self._due or now and clock - self._asked >= ASK_AGAIN_S):
                 self._busy, self._asked = True, clock
                 threading.Thread(target=self._run, args=(now,), name="updates", daemon=True).start()
-            return {**(self._result or {"state": "unknown"}), "busy": self._busy, "version": self.version, "checked": self.checked}
+            return {**(self._result or {"state": "unknown"}), "busy": self._busy, "version": self.version, "checked": self.checked, "failed": self._failed}
 
     def _run(self, by_button: bool) -> None:
+        failed = None
         try:
             result, wait = check(self.version, self._ask or fetch), KEEP_S
         except Exception as exc:  # kein Internet, zu viele Anfragen, unerwartete Antwort: später noch einmal
-            print(f"Versionsprüfung: GitHub nicht erreichbar ({exc})")
+            failed = _failure(exc)
+            print(f"Versionsprüfung: {'zu viele Anfragen bei GitHub in dieser Stunde' if failed['reason'] == 'limit' else 'GitHub nicht erreichbar'} ({exc})")
             result, wait = {"state": "error"}, RETRY_S
         if result["state"] == "outdated":
             print(f"Neue Version auf GitHub: {result.get('latest') or result['main']['version']} (hier läuft {self.version})")
         with self._lock:
+            self._failed = failed
             if result["state"] != "error" or (self._result or {}).get("state") != "outdated":
                 self._result = result  # dass es etwas Neues gibt, stimmt auch ohne Internet noch
                 if result["state"] != "error":
