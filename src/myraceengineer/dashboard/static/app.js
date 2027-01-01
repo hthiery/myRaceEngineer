@@ -1974,7 +1974,7 @@ async function loadPiper() {
   piper.asking = true;
   try {
     await takePiper(await getJSON("/api/piper"));
-  } catch (err) {
+  } catch {
     piper.missing = !piper.status;  // älterer Server ohne diese Adresse
   } finally {
     piper.asking = false;
@@ -4169,7 +4169,7 @@ async function loadSetupNow() {
       if (advice.data) renderAdvice();
     }
     setupUI.nowText = text;
-  } catch (err) {  // Server beendet oder noch ohne diese Adresse
+  } catch {  // Server beendet oder noch ohne diese Adresse
     setupUI.now = setupUI.nowKey = null;
     setupUI.nowText = "";
     renderSetupNow();

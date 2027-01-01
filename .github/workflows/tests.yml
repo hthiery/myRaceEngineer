@@ -36,6 +36,14 @@ jobs:
           { echo "## mypy"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
           mypy 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: oxlint (JavaScript)
+        if: always()
+        shell: bash
+        run: |
+          oxlint --format github || true  # Hinweise direkt an den Zeilen
+          { echo "## oxlint"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
+          oxlint --format unix 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
   tests:
     strategy:
       fail-fast: false
