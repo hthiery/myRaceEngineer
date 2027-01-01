@@ -389,6 +389,9 @@ input[type="radio"].pick-b { accent-color: var(--series-2); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primary { background: var(--text-primary); border-color: var(--text-primary); color: var(--page); }
 .btn-primary:hover:not(:disabled) { background: var(--text-primary); opacity: 0.88; }
+/* Fordert zu etwas auf: nur, solange wirklich etwas zu tun ist */
+.btn-call { background: var(--me); border-color: color-mix(in srgb, var(--me) 75%, #000); color: var(--on-me); font-weight: 600; }
+.btn-call:hover:not(:disabled) { background: color-mix(in srgb, var(--me) 88%, #000); }
 .btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
 .row-actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
 .row-me { background: var(--accent-wash); }
@@ -556,7 +559,8 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 .settings-tabs { flex-wrap: wrap; }
 .settings-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 10px; min-height: 36px; font-size: 13px; line-height: 18px; text-align: right; }
 #set-message { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.settings-state button { font: inherit; font-weight: 600; text-align: right; color: var(--text-primary); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#set-open { font-size: 13px; line-height: 16px; padding: 3px 10px; text-align: center; }
+#set-undo { font: inherit; font-weight: 600; text-align: right; color: var(--text-primary); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .stint-save { display: flex; gap: 8px; margin-left: auto; }
 /* Wartet noch auf seinen Knopf */
 .tab.is-open, .icon-btn.is-open { position: relative; }

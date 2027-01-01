@@ -617,7 +617,7 @@ def test_the_stint_plan_waits_for_its_button(opened):
     sent = sent_settings(page)
     team = stored(page)["teams"]["active"]
     page.fill("[name='stints.name']", "24 h Spa")
-    page.wait_for_selector("#sp-save:enabled")
+    page.wait_for_selector("#sp-save.btn-call:enabled")  # farbig, solange etwas zu speichern ist
     assert page.inner_text("#set-open") == f"Stintplan {team} nicht gespeichert"
     assert page.locator("#set-tab-team.is-open, #set-tab-stints.is-open, #settings-open.is-open").count() == 3 and height(page) <= SCREEN["height"]
     page.click("#set-tab-callouts")
@@ -634,7 +634,7 @@ def test_the_stint_plan_waits_for_its_button(opened):
     page.fill("[name='stints.name']", "6 h Monza")
     page.click("#sp-save")
     says(page, "Gespeichert")
-    page.wait_for_selector("#sp-save:disabled")
+    page.wait_for_selector("#sp-save:disabled:not(.btn-call)")
     assert stored(page)["stints"]["name"] == "6 h Monza" and page.is_hidden("#set-open") and errors == []
 
 
@@ -687,7 +687,9 @@ def test_login_data_waits_for_its_button(opened):
     page, errors = opened({"display": {"lang": "de"}}, "#settings/connection")
     page.wait_for_function("document.querySelector('[name=\"team.port\"]').value === '8883'")
     sent = sent_settings(page)
+    assert page.locator("#tl-connect.btn-call").count() == 0
     page.fill("[name='team.host']", "broker.test")
+    assert page.locator("#tl-connect.btn-call").count() == 1 and page.locator("#dc-connect.btn-call").count() == 0
     page.click("#set-tab-integrations")
     page.click("#set-tab-setups")
     page.check("[name='setups.enabled']")

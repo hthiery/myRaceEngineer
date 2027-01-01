@@ -2967,6 +2967,7 @@ const OWN_BUTTON = {  // Reiter -> Felder, die sein Knopf speichert
   setups: ["setups.enabled", "setups.folder", "setups.iracing", "ss-only", "ss-skip"],
   connection: ["team.host", "team.port", "team.user", "team.password"],
 };
+const SAVE_BUTTON = { garage61: "set-g61-check", discord: "dc-connect", setups: "ss-now", connection: "tl-connect" };
 const ownField = (name) => document.getElementById(name) ?? field(name);
 const ownValue = (name) => { const input = ownField(name); return input.type === "checkbox" ? input.checked : input.value; };
 const saving = { base: null, own: {}, timer: 0, queue: Promise.resolve(), refused: new Map(), undo: null, undoTimer: 0 };
@@ -3153,7 +3154,9 @@ function showOpen() {
   const gear = document.getElementById("settings-open");
   gear.classList.toggle("is-open", !!open.length);
   gear.title = [t("nav.settings"), ...open.map(([, text]) => text)].join("\n");
+  for (const [tab, id] of Object.entries(SAVE_BUTTON)) document.getElementById(id).classList.toggle("btn-call", tabs.has(tab));
   for (const id of ["sp-save", "sp-discard"]) document.getElementById(id).disabled = !planOpen(viewed);
+  document.getElementById("sp-save").classList.toggle("btn-call", planOpen(viewed));
 }
 document.getElementById("set-open").addEventListener("click", (e) => {
   const { tab } = e.currentTarget.dataset;

@@ -120,7 +120,7 @@
         </div>
       </div>
       <p id="demo-error" class="error-text" role="alert" hidden></p>
-      <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn"></button></div>
+      <div id="live-asetek" class="live-asetek" role="status" hidden><strong></strong><button type="button" class="btn btn-call"></button></div>
       <div id="live-links" class="live-links">
         <div id="live-event" class="live-event" data-i18n-title="ev.hint" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="ev.here"></span><b id="live-event-name"></b></div>
         <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
@@ -487,7 +487,7 @@
           <div class="settings-state">
             <span id="set-message" class="muted" role="status"></span>
             <button type="button" id="set-undo" class="link" data-i18n="set.undo" hidden></button>
-            <button type="button" id="set-open" class="link" hidden></button>
+            <button type="button" id="set-open" class="btn btn-call" hidden></button>
           </div>
         </div>
 
@@ -1208,7 +1208,7 @@
               <label class="stint-window stint-name"><span data-i18n="sp.name"></span><input type="text" name="stints.name" maxlength="60" autocomplete="off" data-i18n-placeholder="sp.nameExample"></label>
               <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
               <span class="stint-save">
-                <button type="button" class="btn btn-primary" id="sp-save" data-i18n="sp.save" disabled></button>
+                <button type="button" class="btn" id="sp-save" data-i18n="sp.save" disabled></button>
                 <button type="button" class="btn btn-quiet" id="sp-discard" data-i18n="sp.discard" disabled></button>
               </span>
             </section>
@@ -1440,7 +1440,7 @@
             <div><dt data-i18n="update.lastRelease"></dt><dd><b id="update-release"></b></dd></div>
             <div><dt data-i18n="update.checked"></dt><dd id="update-checked"></dd></div>
           </dl>
-          <div class="update-actions"><button type="button" class="btn btn-primary" id="update-install" hidden></button>
+          <div class="update-actions"><button type="button" class="btn btn-call" id="update-install" hidden></button>
             <button type="button" class="btn" id="update-now" data-i18n="update.now"></button>
             <a id="update-link" class="link" target="_blank" rel="noopener noreferrer" data-i18n="update.changes" hidden></a>
             <progress id="update-progress" max="1" hidden></progress>
