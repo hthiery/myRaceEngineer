@@ -8,6 +8,8 @@ Runde kurz vor der Kurve ("before") oder direkt nach der Runde ("after"). Gleich
 folgt das Ergebnis: besser oder langsamer als sonst (anfangs: als in der vorigen Runde), und ob der Bremspunkt
 gegenüber der Referenz gut, zu früh oder zu spät war. War es der falsche Gang, kommt der richtige. Keine Tipps nach
 Ausrutschern, in Boxenrunden und wenn die laufende Runde schon verloren ist.
+Nach einer längeren Geraden kommt, wie viel schneller oder langsamer du dort warst als in der Runde davor, sobald du
+aus der Kurve danach wieder Vollgas gibst und bis zum nächsten Bremspunkt Zeit dafür ist.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from myraceengineer.analysis import (
 )
 from myraceengineer.callouts.base import EVEN_THRESHOLD, PRIO_CORNER, PRIO_LAP, PRIO_SECTOR, Announcer
 from myraceengineer.cornernames import NamedCorner, corner_at, next_corner
+from myraceengineer.events import StraightSpeed
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.phrases import TEXT, speak_amount
 from myraceengineer.telemetry.models import TelemetrySample
@@ -73,6 +76,11 @@ SPEECH_CHARS_PER_S = 10.0  # gemessen mit der Windows-Stimme bei Sprechtempo 1
 TIP_MARGIN_S = 1.5
 TIP_LEAD_MAX_S = 12.0
 CORNER_TIMINGS = ("before", "after")
+STRAIGHT_MIN_DIFF = 3.0  # km/h
+STRAIGHT_TTL_S = 20.0  # s nach der Geraden: danach weiß niemand mehr, welche gemeint ist
+STRAIGHT_LIFTED = 0.5
+STRAIGHT_SAY_TTL_S = 3.0  # s, so lange darf der Satz auf andere Ansagen warten
+STRAIGHT_THROTTLE = 0.9  # so viel Gas heißt: aus der Kurve heraus
 
 
 def _round5(meters: float) -> int:
@@ -196,6 +204,11 @@ class CoachingCallouts(Announcer):
         self.gear_feedback = True
         self._brake_verdicts: dict[int, tuple[str, int]] = {}
         self.brake_feedback = True
+        self.straight_feedback = True
+        self.straight_min_diff = STRAIGHT_MIN_DIFF
+        self._straight: tuple[StraightSpeed, float] | None = None  # noch nicht gesagt, und seit wann (Sitzungszeit)
+        self._lifted = False  # seitdem vom Gas gegangen, also in der Kurve gewesen
+        self._talking = 0.0  # Sitzungszeit, bis zu der das Urteil über die Kurve noch dauert
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
         self._prev_pct: float | None = None
         self.named_corners: tuple[NamedCorner, ...] = ()
@@ -577,6 +590,7 @@ class CoachingCallouts(Announcer):
             text = " ".join(self._results)
             self._results = []
             self._say(text, PRIO_CORNER, "result")
+            self._talking = (self._prev_time or 0.0) + len(text) / self._chars_per_s
             self._pull_tips(pct, text)
 
     def _usual_time(self, start: float, end: float) -> float | None:
@@ -712,6 +726,7 @@ class CoachingCallouts(Announcer):
             spoken = next((t for t in texts if len(t) / self._chars_per_s + 0.5 < left), None)
             if spoken:
                 self._say(spoken, PRIO_SECTOR, "result")
+                self._talking = (self._prev_time or 0.0) + len(spoken) / self._chars_per_s
 
     def _right_gear(self, ref: LapTrace, c: Corner, check: float) -> int | None:
         """Gang der Referenz am Scheitel, wenn es deiner nicht war. None auch, wenn du in der Kurve schneller warst als sie."""
@@ -746,3 +761,59 @@ class CoachingCallouts(Announcer):
         if diff < 0:
             return "braked_much" if mine >= theirs else "apex_slow", round(-diff)
         return "braked_little" if mine <= theirs else "apex_fast", round(diff)
+
+    # --- Tempo auf den Geraden ------------------------------------------------------
+
+    def on_straight(self, straight: StraightSpeed, now: float) -> None:
+        """Ende einer längeren Geraden. Gesagt wird es erst nach der Kurve, siehe _coach_straight()."""
+        wanted = self.mode == "coaching" and self.straight_feedback and abs(straight.diff) >= self.straight_min_diff
+        self._straight, self._lifted = (straight, now) if wanted else None, False
+
+    def _coach_straight(self, s: TelemetrySample, quiet: bool) -> None:
+        if self._straight is None:
+            return
+        straight, since = self._straight
+        if quiet or self.mode != "coaching" or not 0 <= s.session_time - since <= STRAIGHT_TTL_S:
+            self._straight = None
+            return
+        self._lifted |= s.throttle < STRAIGHT_LIFTED
+        if not self._lifted or s.throttle < STRAIGHT_THROTTLE or s.brake >= CUE_BRAKING or s.session_time < self._talking or self._corner_open(s.lap_dist_pct):
+            return
+        left = self._free_time(s.lap_dist_pct)
+        text = next((t for t in self._straight_texts(straight) if len(t) / self._chars_per_s + 0.5 < left), None)
+        if text:
+            self._straight = None
+            self._say(text, PRIO_SECTOR, "result", ttl=STRAIGHT_SAY_TTL_S)
+
+    def _corner_open(self, pct: float) -> bool:
+        """Zu dieser Kurve kommt noch ein Urteil oder ein Ergebnis; das geht vor."""
+        if any(n not in self._judged for n in self._given):
+            return True
+        return any(c.apex_pct <= pct < check for c, check in self._verdicts())
+
+    def _verdicts(self) -> list[tuple[Corner, float]]:
+        return self._brake_checks + self._gear_checks if self.brake_feedback or self.gear_feedback else []
+
+    def _free_time(self, pct: float) -> float:
+        """Sekunden bis zum nächsten Bremspunkt der Referenz, Tipp oder Urteil; ohne Referenz unbegrenzt."""
+        ref = self._brake_trace
+        if ref is None:
+            return float("inf")
+        now = ref.time_at(pct)
+        brakes = [(t - now) % ref.lap_time - self.brake_lead for _, t, _ in self._brake_points]
+        tips = [(ref.time_at(tip[0]) - now) % ref.lap_time for tip in self.pending_tips if not tip[3]]
+        checks = [(ref.time_at(check) - now) % ref.lap_time for _, check in self._verdicts()]
+        return min([*brakes, *tips, *checks], default=float("inf"))
+
+    def _straight_texts(self, straight: StraightSpeed) -> list[str]:
+        """Der Satz und, wenn die Zeit dafür nicht reicht, ein kürzerer."""
+        t = self._t
+        way = "faster" if straight.diff > 0 else "slower"
+        tow = ""
+        if straight.tow and not straight.tow_before and way == "faster":
+            tow = t["straight_tow"]
+        elif straight.tow_before and not straight.tow and way == "slower":
+            tow = t["straight_no_tow"]
+        name, v = "line" if straight.line else "any", round(abs(straight.diff))
+        return [t[f"straight_{'tow_' if tow else ''}{way}"].format(where=t[f"straight_{name}"], v=v, tow=tow),
+                t[f"straight_short_{way}"].format(where=t[f"straight_short_{name}"], v=v)]

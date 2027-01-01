@@ -17,6 +17,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Rundenzeiten und Sektor-Deltas
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; nur bei wiederholtem Zeitverlust und in kleinen Schritten; danach das Ergebnis gegen die übliche Zeit
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
+- Tempo auf längeren Geraden im Vergleich zur Runde davor, auch mit Hinweis auf Windschatten (Coaching)
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
 - Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
 - Per Sprache ein- und ausschalten: „Kurvennamen an“, „Coaching aus“, „Spotter aus“, auch Bremssignal und einzelne Ansagen
@@ -252,6 +253,7 @@ src/myraceengineer/
     watchers/contact.py     Wer hat wen getroffen
     watchers/progress.py    Restzeit, Platzwechsel, Zusammenfassung
     watchers/start.py       Ablauf vor dem Rennstart
+    watchers/straights.py   Tempo auf den Geraden gegenüber der Runde davor
     watchers/stints.py      Stintplan: Fahrerwechsel und Pflichtstopps
     watchers/teammate.py    Warteansicht: Platz und Abstände, während ein Teamkollege fährt
     watchers/position.py    Lage des Autos neben der Linie und in der Boxengasse, für die Karte

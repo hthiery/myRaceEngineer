@@ -178,6 +178,15 @@ class FriendLap:
     laps: int  # ganze Runden Abstand
 
 
+@dataclass(frozen=True, slots=True)
+class StraightSpeed:
+    diff: float  # km/h am Ende der Geraden, positiv = schneller als in der Runde davor
+    speed: float  # km/h
+    line: bool  # Start und Ziel liegen darauf
+    tow: bool = False  # mit Windschatten
+    tow_before: bool = False  # ebenso in der Runde davor
+
+
 SetupHelped = Literal["better", "worse", "same", "mixed", "unclear"]
 
 
