@@ -262,6 +262,7 @@ EXPECTED = {
     "ahead_off": (["Fahrzeug vor dir von der Strecke."], set()),
     "flags": (["Gelbe Flagge! In ", "Gefahrenstelle, 300 Meter.", "Strecke wieder frei.", "Achtung, Schmutz", "Schwarze Flagge"],
               {"flag_yellow", "flag_blue", "flag_debris", "flag_black"}),
+    "safety_car": (["Das Safety-Car ist auf der Strecke.", "Das Safety-Car fährt etwa 90 km/h.", "Das Safety-Car fährt in die Box."], {"flag_yellow"}),
     "damage": (["Wasser zu heiß, 124 Grad!", "Leichter Schaden.", "Schaden am Auto", "Reparatur, 20 Sekunden."],
                {"car_water", "car_repair_opt", "car_repair"}),
     "finish": (["Noch 2 Minuten.", "Weiße Flagge", "Ziel, Rennen beendet! Du bist P"], {"flag_white", "flag_checkered"}),

@@ -189,10 +189,12 @@ DEFAULTS["briefing"] = {  # Teile der Ansage in der Startaufstellung, siehe brie
     "aids": True,  # Bremsbalance, Traktionskontrolle, ABS
 }
 
-DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
+DEFAULTS["start"] = {  # vor dem Rennstart und zum Safety-Car, siehe watchers/start.py
     "seconds": [60, 30],  # Restzeiten in der Startaufstellung, die angesagt werden
     "ready": True,  # "Mach dich bereit", kurz vor Grün
     "formation": True,  # die Einführungsrunde beginnt gleich
+    "pace_out": True,  # das Safety-Car kommt bei Gelb auf die Strecke
+    "pace_speed": True,  # wie schnell es fährt
     "pace_car": True,  # das Safety-Car fährt in die Box
     "display": True,  # Restzeit anstelle des Deltas
 }

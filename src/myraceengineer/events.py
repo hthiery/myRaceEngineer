@@ -124,7 +124,7 @@ class SessionTimeLeft:
 # --- Andere Fahrer (live.py, friendwatch.py, discord.py) -------------------------------
 
 FriendKind = Literal["here", "gone", "back", "pit_in", "pit_out", "off", "up", "down"]
-StartKind = Literal["seconds", "ready", "formation", "pace_car", "soon"]
+StartKind = Literal["seconds", "ready", "formation", "pace_car", "soon", "pace_out", "pace_speed"]  # "pace_car": es fährt in die Box
 # "plan" am Anfang; an den Fahrer: "soon", "box", "late"; an den Nächsten, der noch wartet: "heads_up", "ready"
 StintKind = Literal["plan", "soon", "box", "late", "heads_up", "ready"]
 DiscordKind = Literal["joined", "left", "speaking", "silent", "channel"]
@@ -132,10 +132,11 @@ DiscordKind = Literal["joined", "left", "speaking", "silent", "channel"]
 
 @dataclass(frozen=True, slots=True)
 class StartEvent:
-    """Vor dem Rennstart, siehe start.StartWatcher."""
+    """Vor dem Rennstart und zum Safety-Car, siehe watchers/start.py."""
     kind: StartKind
     seconds: int = 0  # nur bei "seconds"
     standing: bool = True  # stehender Start; sonst folgt die Einführungsrunde
+    kmh: int = 0  # nur bei "pace_speed"
 
 
 @dataclass(frozen=True, slots=True)

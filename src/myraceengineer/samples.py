@@ -161,8 +161,8 @@ CALLOUTS: dict[str, Callable[[RaceEngineer], object]] = {
     "fr_back": _friend("back"), "fr_up": _friend("up", position=3), "fr_down": _friend("down", position=6),
     "wrong_dry": _weather("wrong_dry", 4, 0.4), "wrong_wet": _weather("wrong_wet", 1, 0.0),
     "rain_start": _weather("rain_start", 1, 0.3), "rain_stop": _weather("rain_stop", 4, 0.0),
-    **{f"start_{k}": (lambda e, k=k, n=n, st=st: e.on_start([StartEvent(k, n, st)])) for k, n, st in (
-        ("seconds", 60, True), ("ready", 0, True), ("formation", 0, False), ("pace_car", 0, False), ("soon", 0, False))},
+    **{f"start_{k}": (lambda e, k=k, n=n, st=st: e.on_start([StartEvent(k, n, st, 85)])) for k, n, st in (
+        ("seconds", 60, True), ("ready", 0, True), ("formation", 0, False), ("pace_car", 0, False), ("soon", 0, False), ("pace_out", 0, False), ("pace_speed", 0, False))},
     **{f"su_{n}": (lambda e, h=h, tip=tip: e.on_setup_news(SetupNews(h, tip))) for n, h, tip in (
         ("tip", None, "front_arb-"), ("better", "better", None), ("same", "same", "rear_arb+"), ("worse", "worse", "wing-"), ("mixed", "mixed", None), ("unclear", "unclear", None))},
     "briefing": lambda e: e.announce_briefing({"grid_position": 5, "field_size": 12, "grid_ahead": {"name": "Max Keller"}, "grid_behind": {"name": "Ana Sommer"},
@@ -184,7 +184,7 @@ KINDS = {
     "damage": ("car_repair", "car_water", "car_oil", "car_oil_pressure"),
     "progress": ("prog_minutes", "prog_laps", "prog_half", "prog_gained", "prog_lost", "prog_summary"),
     "discord": ("dc_joined", "dc_left"), "asetek": ("as_mismatch", "as_needed"),
-    "start": ("start_seconds", "start_ready", "start_formation", "start_pace_car", "start_soon"),
+    "start": ("start_seconds", "start_ready", "start_formation", "start_pace_out", "start_pace_speed", "start_pace_car", "start_soon"),
     "stints": ("st_plan", "st_soon", "st_box", "st_late", "st_heads_up", "st_ready"),
     "team": ("tm_box", "tm_push"),
     "setup": ("su_tip", "su_better", "su_same", "su_worse", "su_mixed", "su_unclear"),
