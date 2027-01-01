@@ -74,6 +74,7 @@
       <div id="live-notes">
         <a id="live-update" class="live-update" href="#settings/updates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span id="live-update-text"></span> <b data-i18n="update.details"></b></a>
         <a id="live-storage" class="live-update" href="#settings/data" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-stored"></use></svg><span id="live-storage-text"></span> <b data-i18n="update.details"></b></a>
+        <a id="live-deviations" class="live-update" href="#settings/iracing" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span id="live-deviations-text"></span> <b data-i18n="update.details"></b></a>
       </div>
       <p id="wait-clock"></p>
       <ol id="live-stage" class="stage-bar" hidden></ol>
@@ -1298,6 +1299,7 @@
             <legend><h2>iRacing</h2><span class="tip"><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span></legend>
             <div class="notice" role="status" data-ir-status></div>
             <ol class="check-steps" data-ir-steps hidden></ol>
+            <div id="ir-deviations" class="notice notice-error" role="status" hidden></div>
           </fieldset>
           <fieldset class="card" role="tabpanel" id="set-panel-garage61" aria-labelledby="set-tab-garage61" data-integration-panel="garage61">
             <legend><h2>Garage61</h2></legend>

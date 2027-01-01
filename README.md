@@ -219,6 +219,7 @@ src/myraceengineer/
     telemetry/models.py     TelemetrySample, SessionInfo
     telemetry/source.py     Gemeinsame Schnittstelle der Quellen
     telemetry/iracing.py    Live-Quelle iRacing
+    telemetry/expected.py   Prüft beim Verbinden, ob iRacing die Werte noch wie erwartet liefert
     telemetry/simulated.py  Simulator
     telemetry/replay.py     Demo mit aufgezeichneten Runden
   Session

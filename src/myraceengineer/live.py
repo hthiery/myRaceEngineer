@@ -61,6 +61,7 @@ class LiveSession:
         self.detector = LapDetector()
         self.recorder = recorder
         self.info = info
+        self.deviations: list[dict[str, str]] = []  # was iRacing anders liefert als erwartet, siehe telemetry/expected.py
         # Grenzen der Strecke; kennt die Quelle keine, zählt die Anzahl gleich langer Abschnitte
         self.sectors = sector_cuts((info.sector_starts if info else None) or sectors)
         self.engineer = engineer

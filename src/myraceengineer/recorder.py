@@ -102,6 +102,7 @@ class SessionRecorder:
             "track_config": self.info.track_config,
             "track_name": self.info.track_name,
             "sector_starts": self.info.sector_starts,
+            "build": self.info.build,
             "started": self.started.isoformat(timespec="seconds"),
             "best_lap": min(valid) if valid else None,
             "setups": self.setups,

@@ -56,3 +56,4 @@ class SessionInfo:
     track_config: str | None = None  # Streckenvariante, z. B. "Road Course"
     track_name: str | None = None  # Kennung der Streckenvariante bei iRacing, z. B. "monza full"
     sector_starts: tuple[float, ...] | None = None  # innere Sektorgrenzen der Strecke, Anteil der Runde
+    build: str | None = None  # Version von iRacing, z. B. "2026.12.16.02"

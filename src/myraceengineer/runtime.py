@@ -36,6 +36,7 @@ from myraceengineer.settings import SettingsStore
 from myraceengineer.setupsync import SetupSync
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
+from myraceengineer.telemetry.expected import describe
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import SMALL_TALK, Heard, understand
 from myraceengineer.voice import list_voices
@@ -369,6 +370,11 @@ class Runtime:
         # kann über die Einstellungen jederzeit eingeschaltet werden.
         engineer = make_engineer(settings, info)
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+        session.deviations = source.deviations() if hasattr(source, "deviations") else []
+        if info.build:
+            print(f"iRacing {info.build}")
+        if session.deviations:
+            print(f"iRacing liefert anders als erwartet: {describe(session.deviations)}")
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
         session.stint_log = StintLog(self.data_dir) if self.record else None
         session.lap_log = LapLog(self.data_dir) if self.record else None

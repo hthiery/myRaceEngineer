@@ -118,6 +118,21 @@ def test_storage_note_and_tidy(opened, tmp_path, monkeypatch):
     assert not (tmp_path / "sessions" / OLD).exists() and height(page) <= SCREEN["height"] and errors == []
 
 
+@pytest.mark.parametrize("lang, unit", [("de", "FuelLevel in „gal“ statt „l“"), ("en", "FuelLevel in “gal” instead of “l”")])
+def test_note_when_iracing_delivers_something_else(opened, lang, unit):
+    page, errors = opened({"display": {"lang": lang}})
+    page.wait_for_function("document.getElementById('live-deviations').hidden")
+    found = [{"name": "FuelLevel", "problem": "unit", "unit": "gal", "expected": "l"}] + [{"name": f"CarIdxClassPosition{i}", "problem": "missing"} for i in range(11)]
+    page.route("**/api/iracing", lambda route: route.fulfill(json={"state": "garage", "steps": {"iracing": True, "sim": True, "session": True, "driving": False},
+                                                                   "track": "Spa", "car": "GT3", "build": "2026.12.16.02", "deviations": found}))
+    page.wait_for_selector("#live-deviations", timeout=5000)
+    assert ": 12." in page.inner_text("#live-deviations") and height(page) <= SCREEN["height"]
+    page.click("#live-deviations")
+    text = page.inner_text("#ir-deviations")
+    assert unit in text and "(+4)" in text and "iRacing 2026.12.16.02" in page.inner_text("#set-panel-iracing [data-ir-status]")
+    assert height(page) <= SCREEN["height"] and errors == []
+
+
 def height(page):
     return page.evaluate("document.documentElement.scrollHeight")
 

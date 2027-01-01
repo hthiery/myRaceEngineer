@@ -10,6 +10,7 @@ from myraceengineer.pitorders import Order
 from myraceengineer.briefing import grid_neighbours
 from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
+from myraceengineer.telemetry.expected import deviations
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import RivalTracker
@@ -70,7 +71,16 @@ class IRacingSource:
             track_config=weekend.get("TrackConfigName") or None,
             track_name=weekend.get("TrackName") or None,
             sector_starts=_sector_starts(self._ir["SplitTimeInfo"]),
+            build=weekend.get("BuildVersion") or None,
         )
+
+    def deviations(self) -> list[dict[str, str]]:
+        """Was iRacing anders liefert, als die App es erwartet. Die Prüfung selbst darf die Verbindung nie verhindern."""
+        try:
+            return deviations(self._ir)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            print(f"Daten von iRacing nicht prüfbar: {type(exc).__name__}: {exc}")
+            return []
 
     def current_session_type(self) -> str | None:
         """Art der laufenden Session ("Practice", "Qualify", "Race", …); ändert sich im Rennwochenende."""
