@@ -91,6 +91,24 @@ def test_update_on_click(opened, monkeypatch):
     assert not button.is_disabled() and height(page) <= SCREEN["height"] and not errors
 
 
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_a_failed_update_check_stands_out(opened, monkeypatch, lang):
+    monkeypatch.setattr("myraceengineer.updates.Updates.status", lambda self, now=False: dict(found))
+    found = {"state": "error", "busy": False, "version": "1.0.0", "checked": None, "failed": {"reason": "limit", "until": 1798806659}}
+    page, errors = opened({"display": {"lang": lang}}, "#settings/updates")
+    box = page.locator("#update-failed")
+    box.wait_for()
+    assert "60" in box.inner_text() and "{" not in box.inner_text() and ":30" in box.inner_text() and page.is_hidden("#update-state")
+    found["failed"] = {"reason": "offline", "until": None}
+    page.click("#update-now")
+    page.wait_for_function("(text) => document.getElementById('update-failed-title').textContent.includes(text)", arg={"de": "nicht erreichbar", "en": "cannot be reached"}[lang])
+    assert height(page) <= SCREEN["height"]
+    found.update(state="current", failed=None)
+    page.click("#update-now")
+    page.wait_for_selector("#update-failed", state="hidden")
+    assert page.is_visible("#update-state") and errors == []
+
+
 def test_storage_note_and_tidy(opened, tmp_path, monkeypatch):
     """Hinweis auf der Live-Seite, abschaltbar; gelöscht wird erst nach der Nachfrage."""
     from test_housekeeping import session

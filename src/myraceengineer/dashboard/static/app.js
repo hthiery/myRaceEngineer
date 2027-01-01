@@ -3604,6 +3604,14 @@ async function checkUpdate(now = false) {
   setText("live-update-text", text);
   setText("update-state", text);
   setClass("update-state", outdated ? "error-text" : up?.state === "current" ? "good-text" : "");
+  const failed = !up || up.busy ? null : up.failed ?? (up.state === "error" ? { reason: "offline" } : null);
+  document.getElementById("update-failed").hidden = !failed;
+  document.getElementById("update-state").hidden = !!failed && up.state === "error";  // dasselbe steht schon im Kasten
+  if (failed) {
+    const until = failed.until ? new Date(failed.until * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" }) : "";
+    setText("update-failed-title", t(failed.reason === "limit" ? "update.limit" : "update.error"));
+    setText("update-failed-text", failed.reason !== "limit" ? t("update.errorHint") : `${t("update.limitHint")} ${until ? t("update.limitUntil").replace("{time}", until) : ""}`.trim());
+  }
   link.hidden = !outdated;
   if (outdated) link.href = up.url;
   const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");

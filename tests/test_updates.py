@@ -3,6 +3,7 @@
 import threading
 import time
 import urllib.error
+from email.message import Message
 
 import pytest
 
@@ -133,7 +134,33 @@ def test_button_works_while_switched_off():
 
 
 def test_error_without_an_earlier_answer():
-    assert settled(Updates(DEV, lambda: True, offline))["state"] == "error"
+    found = settled(Updates(DEV, lambda: True, offline))
+    assert found["state"] == "error" and found["failed"] == {"reason": "offline", "until": None}
+
+
+@pytest.mark.parametrize(("code", "headers", "failed"), [
+    (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1798806659"}, {"reason": "limit", "until": 1798806659}),
+    (429, {"X-RateLimit-Remaining": "0"}, {"reason": "limit", "until": None}),
+    (403, {"X-RateLimit-Remaining": "12"}, {"reason": "offline", "until": None}),
+    (500, {}, {"reason": "offline", "until": None}),
+])
+def test_tells_the_hourly_limit_from_no_connection(monkeypatch, code, headers, failed):
+    monkeypatch.setattr("myraceengineer.updates.ASK_AGAIN_S", 0.0)
+    answer = [github(2)]
+    up = Updates(DEV, lambda: True, lambda path: answer[0](path))
+    assert settled(up)["failed"] is None
+    fields = Message()
+    for name, value in headers.items():
+        fields[name] = value
+
+    def refused(path):
+        raise urllib.error.HTTPError(path, code, "nein", fields, None)
+
+    answer[0] = refused
+    found = settled(up, now=True)
+    assert found["state"] == "outdated" and found["failed"] == failed  # was schon bekannt war, gilt weiter
+    answer[0] = github(0)
+    assert settled(up, now=True)["failed"] is None
 
 
 def test_api(tmp_path):
