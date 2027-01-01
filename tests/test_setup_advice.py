@@ -111,6 +111,15 @@ def test_fast_corners_need_aero(advisor, tmp_path):
     assert [t["lever"] + t["way"] for t in report["tips"]] == ["wing-", "rear_ride+", "front_ride-"][:len(report["tips"])] and len(report["tips"]) == 3
 
 
+def test_overwritten_laps_do_not_count(advisor, tmp_path):
+    session(tmp_path, "20260101_100000_a", [{}] * 5)
+    file = tmp_path / "20260101_100000_a" / "session.json"
+    meta = json.loads(file.read_text(encoding="utf-8"))
+    meta["laps"] += [dict(lap) for lap in meta["laps"][:2]]  # ältere Aufzeichnung: zwei Dateien enthalten jetzt spätere Runden
+    file.write_text(json.dumps(meta), encoding="utf-8")
+    assert advisor.report()["laps"] == 5
+
+
 def test_too_few_laps_and_no_laps(advisor, tmp_path):
     assert advisor.report()["state"] == "empty"
     session(tmp_path, "20260101_100000_a", [{}, {}, {"valid": False}])

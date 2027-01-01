@@ -740,7 +740,11 @@ function alertText(a) {
   }
 }
 
+/** Lässt sich die Runde auswerten? In alten Aufzeichnungen kann eine spätere Runde ihre Datei überschrieben haben. */
+const hasTrace = (lap) => lap.valid && !lap.overwritten;
+
 function statusText(lap) {
+  if (lap.valid && lap.overwritten) return t("status.overwritten");
   if (lap.valid) return t("status.valid");
   if (lap.incidents > 0) return t("status.incident").replace("{n}", lap.incidents);
   if (lap.pit) return t("status.pit");
@@ -767,7 +771,7 @@ function renderLapTable(container, data, opts = {}) {
           el("input", {
             type: "radio", name: `pick-${key}`, class: `pick-${key}`, value: lap.number,
             "aria-label": `${key.toUpperCase()} ${t("table.lap")} ${lap.number}`,
-            disabled: !lap.valid, checked: lap.number === sel,
+            disabled: !hasTrace(lap), checked: hasTrace(lap) && lap.number === sel,
             onchange: () => onPick?.(key, lap.number),
           }),
         ]));
@@ -845,7 +849,7 @@ async function loadSession(id) {
   select.options[0].disabled = !detail.sector_starts;
   select.value = wanted || (detail.sector_starts ? "" : String(detail.sector_count));
   analysis.detail = detail;
-  const valid = detail.laps.filter((l) => l.valid);
+  const valid = detail.laps.filter(hasTrace);
   const keep = (n) => valid.some((l) => l.number === n);
   const switched = analysis.g61Session !== id;  // Rundennummern gelten nur in ihrer Session
   if (switched || !keep(analysis.a) || !keep(analysis.b) || analysis.a === analysis.b) {

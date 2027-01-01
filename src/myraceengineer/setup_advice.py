@@ -16,7 +16,7 @@ from statistics import mean, median
 from myraceengineer import balance
 from myraceengineer.analysis import Corner, SessionStore, _same_combo, detect_corners
 from myraceengineer.balance import PHASES, Channels, Fit, Slide
-from myraceengineer.recorder import read_session
+from myraceengineer.recorder import is_overwritten, read_session
 from myraceengineer.setups import is_setting, setup_id
 
 MIN_LAPS = 3  # saubere Runden, vorher gibt es kein Urteil
@@ -407,6 +407,8 @@ class SetupAdvisor:
             for lap in reversed(meta["laps"]):
                 index = lap.get("setup")
                 if index is None or not 0 <= index < len(meta["setups"]) or not (folder / lap["file"]).is_file():
+                    continue
+                if is_overwritten(meta, lap):  # die Datei enthält eine andere Runde, vielleicht mit anderem Setup
                     continue
                 found = meta["setups"][index]
                 wet = bool(lap.get("wet"))
