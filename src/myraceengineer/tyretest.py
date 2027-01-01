@@ -100,7 +100,7 @@ class TyreTest:
             if self._busy():
                 raise ValueError("Der Personentest läuft gerade")
             if (state := self._listener.state()) != "ready":
-                raise ValueError({"off": "Die Spracheingabe ist aus. Einschalten: Einstellungen → Eingaben", "no_model": "Das Sprachmodell fehlt. Laden: Einstellungen → Eingaben"}
+                raise ValueError({"off": "Die Spracheingabe ist aus. Einschalten: Einstellungen → Tasten & Sprache", "no_model": "Das Sprachmodell fehlt. Laden: Einstellungen → Tasten & Sprache"}
                                  .get(state, "Die Spracheingabe ist noch nicht bereit"))
             self.status()  # ab hier zählt nur Neues
             self._waiting = time.monotonic() + WAIT_S

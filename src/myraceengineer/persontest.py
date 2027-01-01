@@ -140,7 +140,7 @@ class PersonTest:
             if self._run is not None:
                 raise PersonTestError("Es läuft schon ein Durchlauf")
             if self._listener.state() != "ready":
-                raise PersonTestError("Die Spracheingabe ist nicht bereit. Schalte sie im Dashboard unter Einstellungen → Eingaben ein")
+                raise PersonTestError("Die Spracheingabe ist nicht bereit. Schalte sie im Dashboard unter Einstellungen → Tasten & Sprache ein")
             settings = self._store.get()
             lang = settings["voice"]["lang"]
             run = self._folder / f"{time.strftime('%Y%m%d-%H%M%S')}-{person}"
