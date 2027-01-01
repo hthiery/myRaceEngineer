@@ -579,6 +579,15 @@ def stored(page):
     return page.evaluate("fetch('/api/settings').then((r) => r.json())")["settings"]
 
 
+def until_stored(page, check):
+    """Warten, bis es gespeichert ist. wait_for_function() wartet nicht auf ein fetch() darin: Ein Promise gilt ihm schon als erfüllt."""
+    for _ in range(100):
+        if check(stored(page)):
+            return
+        page.wait_for_timeout(50)
+    raise AssertionError(f"nach 5 s nicht gespeichert: {stored(page)}")
+
+
 def says(page, text):
     page.wait_for_function("(text) => document.getElementById('set-message').textContent.includes(text)", arg=text, timeout=5000)
 
@@ -623,7 +632,7 @@ def test_leaving_with_escape_saves_the_text_field(opened):
     page.press("[name='voice.driver']", "Escape")
     page.wait_for_function("location.hash === '#setup'", timeout=3000)
     page.evaluate("location.hash = '#settings/profile'")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.voice.driver === 'Ace')", timeout=5000)
+    until_stored(page, lambda s: s["voice"]["driver"] == "Ace")
     assert page.input_value("[name='voice.driver']") == "Ace" and errors == []
 
 
@@ -637,13 +646,13 @@ def test_a_wrong_value_is_marked_and_does_not_hold_up_the_others(opened):
         page.wait_for_selector(f"[name='{name}'][aria-invalid]", timeout=5000)
         assert page.get_attribute("#set-message", "class") == "error-text" and page.is_hidden("#set-undo")
     page.uncheck("[name='spotter.clear']")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => !d.settings.spotter.clear)", timeout=5000)
+    until_stored(page, lambda s: not s["spotter"]["clear"])
     now = stored(page)
     assert now["damage"] == before["damage"] and now["start"] == before["start"]
     page.fill("[name='start.seconds']", "45")
     page.press("[name='start.seconds']", "Tab")
     page.wait_for_selector("[name='start.seconds']:not([aria-invalid])", timeout=5000)
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.start.seconds[0] === 45)", timeout=5000)
+    until_stored(page, lambda s: s["start"]["seconds"][0] == 45)
     assert [e for e in errors if not e.startswith(("400", "422"))] == []
 
 
@@ -689,17 +698,17 @@ def test_teams_and_friends_are_saved_at_once(opened):
     for name in ("Rot", "Blau"):
         page.fill("#tm-new", name)
         page.click("#tm-add")
-        page.wait_for_function("(name) => fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.friends.teams.includes(name))", arg=name, timeout=5000)
+        until_stored(page, lambda s, name=name: name in s["friends"]["teams"])
     page.check("#tm-members input")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.friends.list[0].teams.join() === 'Blau')", timeout=5000)
+    until_stored(page, lambda s: s["friends"]["list"][0]["teams"] == ["Blau"])
     page.click("#tm-activate")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.teams.active === 'Blau')", timeout=5000)
+    until_stored(page, lambda s: s["teams"]["active"] == "Blau")
     page.click("#set-tab-stints")
     page.fill("[name='stints.name']", "Spa")
     page.click("#set-tab-members")
     page.fill("#tm-name", "Grün")
     page.press("#tm-name", "Enter")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => d.settings.teams.active === 'Grün')", timeout=5000)
+    until_stored(page, lambda s: s["teams"]["active"] == "Grün")
     page.click("#set-tab-stints")
     assert page.input_value("[name='stints.name']") == "Spa"  # der angefangene Plan überlebt das Umbenennen
     page.click("#sp-save")
@@ -714,7 +723,34 @@ def test_teams_and_friends_are_saved_at_once(opened):
     assert len(stored(page)["friends"]["list"]) == 1 and errors == []  # nicht versehentlich gelöscht
     page.click(".friend-row .btn-delete")
     page.click("#confirm-ok")
-    page.wait_for_function("fetch('/api/settings').then((r) => r.json()).then((d) => !d.settings.friends.list.length)", timeout=5000)
+    until_stored(page, lambda s: not s["friends"]["list"])
+
+
+def test_team_name_being_typed_survives_an_earlier_save(opened):
+    page, errors = opened({"display": {"lang": "de"}, "friends": {"teams": ["Rot", "Blau"]}, "teams": {"active": "Rot"}}, "#settings/members")
+    page.wait_for_selector("#tm-name:visible")
+    page.evaluate("""() => { const send = window.fetch;
+        window.fetch = async (url, options) => {
+            const answer = await send(url, options);
+            if (options?.method === "PUT") { await new Promise((done) => { window.answerNow = done; }); window.answered = true; }
+            return answer;
+        }; }""")
+    page.select_option("#tm-pick", "1")
+    page.click("#tm-activate")
+    page.wait_for_function("!!window.answerNow")
+    page.fill("#tm-name", "Grün")
+    page.evaluate("window.answerNow()")
+    page.wait_for_function("window.answered")
+    says(page, "Gespeichert")
+    assert page.input_value("#tm-name") == "Grün"
+    page.evaluate("window.answerNow = null")
+    page.press("#tm-name", "Enter")
+    until_stored(page, lambda s: s["friends"]["teams"] == ["Rot", "Grün"] and s["teams"]["active"] == "Grün")
+    page.wait_for_function("!!window.answerNow")
+    page.evaluate("window.answerNow()")
+    page.fill("#tm-name", " rot ")  # gibt es schon: Der alte Name kommt zurück
+    page.press("#tm-name", "Enter")
+    assert page.input_value("#tm-name") == "Grün" and errors == []
 
 
 def test_login_data_waits_for_its_button(opened):
