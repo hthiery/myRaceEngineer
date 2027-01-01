@@ -7,7 +7,7 @@ from dataclasses import replace
 
 import pytest
 
-from myraceengineer.analysis import LapTrace, corner_exit
+from myraceengineer.analysis import LapTrace, brake_point, corner_exit
 from myraceengineer.controller import LiveController
 from myraceengineer.callouts.coaching import _main_gear
 from myraceengineer.engineer import RaceEngineer
@@ -63,6 +63,81 @@ def test_signal_comes_once_before_every_brake_point(lap):
     for p, signal in zip(inside, at):
         assert 0.15 <= ref.time_at(p) - ref.time_at(signal) <= 0.35  # Vorlauf 0,3 s
     assert said and all("ichtig" in t or "passt" in t or "Gut" in t for t in said)
+
+
+def test_signal_moves_with_the_step_of_a_tip(lap):
+    """Nach „erst mal 5 Meter später bremsen“ kommt es am Ziel des Tipps, nicht erst am Punkt der Referenz."""
+    eng, at, _ = drive(lap)
+    ref, corner = eng._brake_trace, eng._brake_checks[1][0]
+    point = eng._brake_points[1][0]
+    cue = eng.brake_cue
+    for timing, told, moved in (("before", True, True), ("before", False, False), ("after", False, True)):
+        eng.configure(corner_timing=timing)
+        eng._targets = {99: (corner.apex_pct, 40 / LENGTH)}  # gezählt wird je nach Runde verschieden, der Scheitel zählt
+        eng._given, eng._judged, eng._brake_done = {99: corner} if told else {}, set(), None
+        signals = []
+        eng.on_sample(replace(lap.samples[-1], lap_dist_pct=0.9999), None, eng._brake_ref)
+        for s in lap.samples:
+            if s.lap_dist_pct > point:
+                break
+            before = cue.count
+            eng.on_sample(s, None, eng._brake_ref)
+            if cue.count > before:
+                signals.append(s.lap_dist_pct)
+        target = point - 40 / LENGTH * moved
+        assert 0.15 <= ref.time_at(target) - ref.time_at(signals[-1]) <= 0.35, (timing, told)
+
+
+def test_brake_point_is_where_the_foot_goes_down():
+    pct = [i / 100 for i in range(100)]
+    brake = [0.0] * 100
+    brake[30:50] = [6, 40, 90, 90, 60, 30, 12, 4, 3, 4, 8, 11, 12, 8, 3, 0, 0, 0, 0, 0]
+    assert brake_point(pct, brake, 0.2, 0.48) == 0.30  # beim Einlenken fast gelöst: immer noch dieselbe Bremsung
+    assert brake_point(pct, brake, 0.32, 0.48) == 0.30  # beginnt vor dem Abschnitt der Kurve
+    brake[37:40] = [0, 0, 0]
+    assert brake_point(pct, brake, 0.2, 0.48) == 0.40  # ganz gelöst: ein neues Bremsen
+
+
+@pytest.mark.parametrize("pace", [0.85, 1.0, 1.1])
+def test_high_tone_comes_with_the_brake_point_at_any_pace(lap, pace):
+    """Der Countdown kündigt den hohen Ton an, also bleibt nur ein Rest Vorlauf, auch wenn du langsamer oder schneller bist."""
+    t0, at = lap.samples[0].session_time, []
+    mine = [replace(s, speed=s.speed * pace, session_time=t0 + (s.session_time - t0) / pace, brake=0.0) for s in lap.samples]
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None), callouts=set(), track_length_m=LENGTH)
+    eng.configure(mode="coaching")
+    eng.brake_cue = cue = Cue()
+    cue.lead = TONE_LEAD_S
+    ref = ReferenceLap(lap)
+    for s in mine:
+        before = cue.count
+        eng.on_sample(s, None, ref)
+        if cue.count > before:
+            at.append(s.session_time - t0 + TONE_LEAD_S)
+    due = [t / pace for _, t, _ in eng._brake_points if t / pace > TONE_LEAD_S + 1]
+    assert len(due) >= 2 and len(at) >= len(due)
+    for t, high in zip(due, at[-len(due):]):
+        assert 0.0 <= t - high <= 0.25
+
+
+def test_result_measures_against_the_signal(lap):
+    """Nach „erst mal 5 Meter später“ zählt der Abstand zum Ziel des Tipps, dort kam auch das Signal."""
+    eng = drive(lap)[0]
+    ref, corner = eng._brake_trace, eng._brake_checks[1][0]
+    eng._corner_cache = (None, ref, [corner])
+    want = brake_point(ref.pct, ref.channels["brake"], corner.start_pct, corner.apex_pct)
+
+    def told(meters, ahead=0.0):
+        eng._targets = {corner.number: (corner.apex_pct, ahead / LENGTH)} if ahead else {}
+        eng._now_pct, at = list(ref.pct), want + meters / LENGTH
+        eng._now_brake = [50.0 if at <= p <= corner.apex_pct else 0.0 for p in ref.pct]
+        return eng._judge_brake(corner, None)
+
+    t = eng._t
+    assert told(-4) == told(4) == t["brake_good"]
+    assert told(-30) == t["brake_early"].format(m=30) and told(30) == t["brake_late"].format(m=30)
+    assert told(-20, ahead=20) == t["brake_closer"]
+    assert told(-24, ahead=20) is None  # am Signal, aber nicht weiter als bisher
+    assert told(-50, ahead=20) == t["brake_early"].format(m=30)
 
 
 def test_no_signal_when_not_wanted(lap):

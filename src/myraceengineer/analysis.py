@@ -226,14 +226,17 @@ def _corner_speed(trace: LapTrace, c: Corner) -> float:
     return sum(trace.channel_at("speed_kmh", a + (b - a) * i / 40) for i in range(41)) / 41
 
 
+BRAKE_HELD = 2.0  # %, darunter ist die Bremse gelöst; beim Einlenken bleibt oft nur ein Rest Druck
+
+
 def brake_point(
     pct: list[float], brake: list[float], start: float, apex: float, threshold: float = 10.0
 ) -> float | None:
     """Beginn der Bremszone vor dem Scheitel (brake in Prozent).
 
     Vom Scheitel rückwärts bis zum letzten Bremsdruck ≥ threshold %, dann weiter zurück,
-    solange noch mindestens halb so fest gebremst wird. So zählt nur die Bremszone dieser
-    Kurve, nicht ein früheres Bremsen im selben Abschnitt.
+    solange der Fuß auf der Bremse bleibt, auch über den Anfang des Abschnitts hinaus. So zählt
+    nur die Bremszone dieser Kurve, nicht ein früheres Bremsen im selben Abschnitt.
     """
     i = bisect_left(pct, apex)
     i = min(i, len(pct) - 1)
@@ -241,9 +244,12 @@ def brake_point(
         i -= 1
     if i < 0 or pct[i] < start:
         return None
-    while i > 0 and pct[i - 1] >= start and brake[i - 1] >= threshold / 2:
+    first = i
+    while i > 0 and brake[i - 1] >= BRAKE_HELD:
         i -= 1
-    return pct[i]
+        if brake[i] >= threshold / 2:
+            first = i
+    return pct[first]
 
 
 EXIT_LAT_ACCEL = 4.0  # m/s², darunter ist das Auto praktisch wieder geradeaus

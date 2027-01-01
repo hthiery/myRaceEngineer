@@ -124,7 +124,7 @@ def test_engineer_new_best_and_corner_message():
             assert "über Bestzeit" in msg
     corner_msgs = [t for t in texts if t.startswith("Kurve")]
     assert corner_msgs, texts
-    words = ("verloren", "bremsen", "Scheitel", "aufs Gas", "vorher")
+    words = ("verloren", "bremsen", "Scheitel", "aufs Gas", "vorher", "sonst")
     assert all(any(w in t for w in words) for t in corner_msgs)
 
 
@@ -217,7 +217,7 @@ def test_asking_in_fast_section_names_the_fast_corner():
     eng._corner_cache = (None, ref, corners)
     eng._compared = {c.number: CornerComparison(c, 0.2, -6.0, None) for c in corners}
     eng._prev_pct = 0.4
-    assert eng.ask_next_corner() == "Kurve 2: 6 km/h schneller durch die Kurve."
+    assert eng.ask_next_corner() == "Kurve 2: erst mal 3 km/h schneller durch die Kurve."
     eng._prev_pct = 0.59  # schon drin: jetzt zählt die nächste
     assert eng.ask_next_corner().startswith("Kurve 1:")
 
@@ -231,11 +231,12 @@ def _cmp(brake=None, apex=0.0, throttle=None, loss=0.3):
 
 
 @pytest.mark.parametrize("comparison,de,en", [
-    (_cmp(brake=-12), "10 Meter später bremsen", "brake 10 metres later"),
+    (_cmp(brake=-12), "5 Meter später bremsen", "brake 5 metres later"),
+    (_cmp(brake=-40), "10 Meter später bremsen", "brake 10 metres later"),
     (_cmp(brake=20), "20 Meter früher bremsen", "brake 20 metres earlier"),
-    (_cmp(apex=-8), "8 km/h mehr am Scheitel", "8 km/h more at the apex"),
+    (_cmp(apex=-8), "3 km/h mehr am Scheitel", "3 km/h more at the apex"),
     (_cmp(apex=6), "am Scheitel 6 km/h weniger", "6 km/h less at the apex"),
-    (_cmp(throttle=25), "25 Meter früher aufs Gas", "back on throttle 25 metres earlier"),
+    (_cmp(throttle=25), "10 Meter früher aufs Gas", "back on throttle 10 metres earlier"),
 ])
 def test_tip_wording(comparison, de, en):
     assert RaceEngineer(CallbackSpeaker(lambda *a: None))._tip_parts(comparison) == [de]
@@ -280,22 +281,23 @@ def test_corner_tips_limit_and_timing():
     eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"corners"},
                        track_length_m=4000.0, min_corner_loss=0.01, corner_tips=2)
     ref = ReferenceLap(fast)
-    tips = eng.corner_tips_for(slow, ref)
+    eng.on_lap(slow, ref)
+    assert eng.pending_tips == []  # einmal kann ein Patzer sein
+    eng.on_lap(slow, ref)
+    tips = eng.corner_tips_for(ref)
     assert 1 <= len(tips) <= 2
     assert tips == sorted(tips, key=lambda t: -t[0].time_loss)
-
-    eng.on_lap(slow, ref)
     assert said == [] and len(eng.pending_tips) == len(tips)  # "before": erst in der nächsten Runde
 
     eng.configure(corner_timing="after")
-    tips = eng.corner_tips_for(slow, ref)  # "after" nennt auch Kurven ohne konkreten Tipp
+    tips = eng.corner_tips_for(ref)  # "after" nennt auch Kurven ohne konkreten Tipp
     eng.on_lap(slow, ref)
     assert len(said) == len(tips) and all(t.startswith("Kurve") for t in said)
 
 
 def test_tip_drops_misdetected_brake_point_and_keeps_two_parts():
     eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
-    assert eng._tip_parts(_cmp(brake=120, apex=-6)) == ["6 km/h mehr am Scheitel"]
+    assert eng._tip_parts(_cmp(brake=120, apex=-6)) == ["3 km/h mehr am Scheitel"]
     assert len(eng._tip_parts(_cmp(brake=20, apex=-6, throttle=30))) == 2
 
 
@@ -394,6 +396,7 @@ def test_ask_for_the_next_corner(base_lap):
     eng, said = _engineer({"corners"}, track_length_m=4000.0)
     assert eng.ask_next_corner().startswith("Noch kein Vergleich")
     ref = ReferenceLap(base_lap)
+    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
     eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
     corners = eng._reference_corners(ref)[1]
     eng.on_sample(_sample(corners[1].apex_pct + 0.01), 0.1)
@@ -494,6 +497,7 @@ def test_no_tips_after_mistakes(base_lap):
     ref = ReferenceLap(base_lap)
     eng, _ = _engineer({"corners"}, track_length_m=4000.0)
     eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
+    eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
     assert [t[2] for t in eng.pending_tips] == [3]
     eng.on_lap(_slowed(base_lap, 0.45, 0.55, 2.0), ref)  # Ausrutscher in einer Kurve
     assert eng.pending_tips == []
@@ -516,6 +520,7 @@ def test_incident_only_silences_its_own_corner(base_lap):
     ref = ReferenceLap(base_lap)
     eng, said = _engineer({"laps", "corners"}, track_length_m=4000.0)
     eng.on_lap(with_incident(0.9), ref)
+    eng.on_lap(with_incident(0.9), ref)
     assert [t[2] for t in eng.pending_tips] == [3] and said == []  # ungültige Runde: Tipp ja, Zeit nein
     eng.on_lap(with_incident(0.5), ref)
     assert eng.pending_tips == []
@@ -523,10 +528,85 @@ def test_incident_only_silences_its_own_corner(base_lap):
     assert eng.pending_tips == []
 
 
-def test_huge_apex_difference_is_not_a_number():
-    eng = RaceEngineer(CallbackSpeaker(lambda *a: None))
-    assert eng._tip_parts(_cmp(apex=-35)) == ["deutlich schneller durch die Kurve"]
-    assert eng._tip_parts(_cmp(throttle=155)) == ["deutlich früher aufs Gas"]
+@pytest.mark.parametrize("comparison, text", [
+    (_cmp(brake=-25, apex=-12), "erst mal 5 Meter später bremsen, 5 km/h mehr am Scheitel"),
+    (_cmp(brake=-6, apex=-4), "5 Meter später bremsen, 4 km/h mehr am Scheitel"),  # schon fast da: gleich ganz
+    (_cmp(apex=-35), "erst mal 5 km/h mehr am Scheitel"),
+    (_cmp(throttle=155), "erst mal 20 Meter früher aufs Gas"),
+    (_cmp(brake=45, apex=9), "45 Meter früher bremsen, am Scheitel 9 km/h weniger"),  # ohne Risiko, also sofort ganz
+    (_cmp(apex=35), "deutlich langsamer durch die Kurve"),
+])
+def test_risky_changes_come_in_small_steps(comparison, text):
+    assert RaceEngineer(CallbackSpeaker(lambda *a: None))._tip_text(comparison) == text
+
+
+def test_only_what_repeats_becomes_a_tip(base_lap):
+    from myraceengineer.laps import ReferenceLap
+
+    ref, good, slow = ReferenceLap(base_lap), _slowed(base_lap, 0.45, 0.55, 0.0), _slowed(base_lap, 0.45, 0.55, 0.4)
+    eng, _ = _engineer({"corners"}, track_length_m=4000.0)
+    tips = []
+    for lap in (slow, good, slow, good, good, slow):
+        eng.on_lap(lap, ref)
+        tips.append([t[2] for t in eng.pending_tips])
+    assert tips == [[], [], [3], [], [], []]  # zwei der letzten drei, und die letzte gehört dazu
+
+
+def test_laps_before_a_new_reference_count_too(base_lap):
+    from myraceengineer.laps import ReferenceLap
+
+    eng, _ = _engineer({"corners"}, track_length_m=4000.0)
+    slow = _slowed(base_lap, 0.45, 0.55, 0.4)
+    eng.on_lap(slow, None)  # noch keine Vergleichsrunde
+    eng.on_lap(slow, ReferenceLap(base_lap))
+    assert [t[2] for t in eng.pending_tips] == [3]
+
+
+def test_typical_values_need_agreement():
+    from myraceengineer.callouts.coaching import _typical
+
+    three = _typical([_cmp(brake=-20, apex=-8), _cmp(brake=-10, apex=5, loss=0.1), _cmp(brake=30, apex=-6, loss=0.2)])
+    assert (three.brake_diff_m, three.min_speed_diff, three.time_loss) == (-15, -7, 0.2)
+    two = _typical([_cmp(brake=-20, apex=-8), _cmp(brake=10, apex=-6)])  # mal zu früh, mal zu spät: kein Tipp zum Bremsen
+    assert two.brake_diff_m is None and two.min_speed_diff == -7
+    assert _typical([_cmp(brake=-20), _cmp()]).brake_diff_m is None and _typical([_cmp(brake=-20)]).brake_diff_m == -20
+    assert _typical([_cmp(brake=90), _cmp(brake=-10), _cmp(brake=-12)]).brake_diff_m == -11  # falsch erkannt zählt nicht
+
+
+@pytest.mark.parametrize("lose, expected", [(0.0, "so schnell wie sonst"), (-0.4, "4 Zehntel besser als sonst"), (0.6, "6 Zehntel langsamer als sonst")])
+def test_result_counts_against_the_usual_time(base_lap, lose, expected):
+    eng, said = _engineer({"corners"})
+    slip = _slowed(base_lap, 0.41, 0.49, 0.5)
+    for lap in (base_lap, base_lap, base_lap, slip):  # die Runde davor war ein Patzer
+        eng.on_lap(lap, None)
+    eng._given = {3: CORNER}
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, base_lap, to=0.62, lose=lose)
+    assert said == [f"Kurve 3: {expected}."]
+
+
+def _braking(lap, at):
+    from dataclasses import replace
+
+    from myraceengineer.laps import Lap
+
+    return Lap(5, [replace(s, brake=float(at <= s.lap_dist_pct < 0.49)) for s in lap.samples], lap.start_time, lap.lap_time, True)
+
+
+@pytest.mark.parametrize("early, text", [(30, ", 10 Meter zu früh gebremst"), (26, ""),
+                                         (21, ", Bremspunkt schon besser"), (3, ", Bremspunkt gut")])
+def test_verdict_accepts_the_step_of_the_tip(base_lap, early, text):
+    """Gemessen wird am Ziel des Tipps, dort kam auch das Signal; knapp davor (26 m) gibt es weder Lob noch Tadel."""
+    from myraceengineer.laps import ReferenceLap
+
+    eng, said = _engineer({"corners"}, track_length_m=4000.0)
+    ref = _braking(base_lap, 0.44)
+    eng.on_lap(ref, None)
+    eng._reference_corners(ReferenceLap(ref))
+    eng._given, eng._targets = {3: CORNER}, {3: (CORNER.apex_pct, 20 / 4000)}  # zuletzt 30 m zu früh, erst mal 10 später
+    eng.on_sample(_sample(0.999), 0.1)
+    _drive(eng, _braking(base_lap, 0.44 - early / 4000), to=0.62, lose=0.3)
+    assert said == [f"Kurve 3: 3 Zehntel langsamer als vorher{text}."]
 
 
 def test_mistake_is_judged_by_own_best_not_by_faster_driver(base_lap):
@@ -535,6 +615,7 @@ def test_mistake_is_judged_by_own_best_not_by_faster_driver(base_lap):
     own = _slowed(base_lap, 0.45, 0.55, 1.5)
     eng, _ = _engineer({"corners"}, track_length_m=4000.0)
     faster = ReferenceLap(base_lap)
+    eng.on_lap(own, ReferenceLap(own), faster)
     eng.on_lap(Lap(5, own.samples, own.start_time, own.lap_time, True), ReferenceLap(own), faster)
     assert [t[2] for t in eng.pending_tips] == [3]
 
@@ -546,6 +627,7 @@ def test_tip_is_finished_before_reference_brake_point(base_lap):
     ref = ReferenceLap(base_lap)
     eng, _ = _engineer({"corners"}, track_length_m=4000.0)
     slow = _slowed(base_lap, 0.45, 0.55, 0.4)
+    eng.on_lap(slow, ref)
     eng.on_lap(slow, ref)
     trigger, text = eng.pending_tips[0][:2]
     trace, corners = eng._reference_corners(ref)
@@ -562,6 +644,7 @@ def test_slower_voice_starts_tip_earlier(base_lap):
         eng, _ = _engineer({"corners"}, track_length_m=4000.0)
         eng.configure(speech_rate=rate)
         eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
+        eng.on_lap(_slowed(base_lap, 0.45, 0.55, 0.4), ref)
         triggers.append(eng.pending_tips[0][0])
     assert triggers == sorted(triggers) and len(set(triggers)) == 3
 
@@ -572,6 +655,7 @@ def test_pause_after_two_repeats(base_lap):
     ref = ReferenceLap(base_lap)
     eng, said = _engineer({"laps", "corners"}, track_length_m=4000.0)
     slow = _slowed(base_lap, 0.45, 0.55, 0.6)
+    eng.on_lap(slow, ref)
     eng.on_lap(slow, ref)
     for expected in ([3], []):  # zweimal angesagt, dann eine Runde Pause
         eng._given = {3: eng.pending_tips[0][4]}
