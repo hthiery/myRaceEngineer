@@ -5142,6 +5142,7 @@ function drawMap() {
     const edge = mapTurned(d.surface[side]);
     return [...edge.x.map((x, i) => `${x} ${edge.y[i]}`), `${edge.x[0]} ${edge.y[0]}`];
   });
+  for (const { x: xs, y: ys } of (d.pit ?? []).map(mapTurned)) svg.append(svgEl("path", { d: `M${xs.map((x, i) => `${x} ${ys[i]}`).join("L")}`, class: "map-pit" }));
   if (road) {
     svg.append(svgEl("path", { d: `M${road[0].join("L")}L${road[1].toReversed().join("L")}Z`, class: "map-road" }),
       ...road.map((edge) => svgEl("path", { d: `M${edge.join("L")}`, class: "map-edge" })));
@@ -5261,11 +5262,11 @@ mapField("plot").addEventListener("pointerdown", (e) => {
 });
 new ResizeObserver(placeMap).observe(mapField("plot"));
 
-// Mitfahren wie im Navi: dein Auto unten, die Strecke voraus, oben die nächste Kurve. Wo du quer zur Fahrbahn bist, sagt iRacing live nicht;
-// das Auto fährt deshalb auf der Linie der Referenz. Gezeichnet wird auf eine Leinwand, das ist beim Fahren viel billiger als SVG.
+// Mitfahren wie im Navi: dein Auto unten, die Strecke voraus, oben die nächste Kurve. Wie weit links oder rechts der
+// Referenz du bist, rechnet watchers/position.py aus; ist es unbekannt, fährt das Auto auf ihrer Linie. Gezeichnet wird auf eine Leinwand, das ist beim Fahren viel billiger als SVG.
 const NAVI_MS = 1000 / 30;
 const NAVI_STOP_MS = 120_000;  // so lange nach dem letzten Meter bleibt die Karte beim Auto, etwa in der Box
-const navi = { on: true, zoom: 1, stream: null, live: {}, at: 0, moved: -Infinity, pct: null, ahead: 250, path: null, next: null, drawn: 0, frame: 0, place: null };
+const navi = { on: true, zoom: 1, stream: null, live: {}, at: 0, moved: -Infinity, pct: null, ahead: 250, path: null, next: null, drawn: 0, frame: 0, place: null, beside: 0, nose: 0 };
 
 /** Die Linie, auf der das Auto fährt, mit ihrer Länge in Metern. */
 function naviPath() {
@@ -5368,6 +5369,9 @@ function drawNavi(now) {
   const goal = navi.live.pct + speed / length * Math.min(Math.max(now - navi.at, 0), 400) / 1000;
   const off = navi.pct == null ? 1 : ((goal - navi.pct) % 1 + 1.5) % 1 - 0.5;
   navi.pct = Math.abs(off) * length > 150 ? goal : navi.pct + off * (1 - Math.exp(-dt / 90));
+  const fresh = off === 1 ? 1 : 1 - Math.exp(-dt / 150), { beside, nose } = navi.live;
+  navi.beside += ((beside ?? 0) - navi.beside) * fresh;
+  navi.nose += Math.atan2(Math.sin((nose ?? 0) - navi.nose), Math.cos((nose ?? 0) - navi.nose)) * fresh;
   const next = naviCorner(navi.pct);
   showNext(next);
   const wanted = Math.min(Math.max(speed * 6, 160, (next?.apex ?? 0) + 50), 600) * navi.zoom;
@@ -5384,8 +5388,9 @@ function paintNavi(next) {
   g.clearRect(0, 0, w, h);
   g.lineJoin = g.lineCap = "round";
   const style = getComputedStyle(canvas), color = (name) => style.getPropertyValue(name).trim();
-  const me = naviPoint(navi.pct), near = 15 / navi.path.length, [back, front] = [naviPoint(navi.pct - near), naviPoint(navi.pct + near)];
+  const on = naviPoint(navi.pct), near = 15 / navi.path.length, [back, front] = [naviPoint(navi.pct - near), naviPoint(navi.pct + near)];
   const turn = Math.atan2(front.y - back.y, front.x - back.x), [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const me = { x: on.x - s * navi.beside, y: on.y + c * navi.beside };
   const foot = h * 0.82, scale = (foot - 100) / navi.ahead, reach = Math.hypot(w, h) / scale;
   const spot = (x, y) => [w / 2 + ((x - me.x) * s - (y - me.y) * c) * scale, foot - ((x - me.x) * c + (y - me.y) * s) * scale];
   const seen = (x, y) => Math.hypot(x - me.x, y - me.y) < reach;
@@ -5407,6 +5412,7 @@ function paintNavi(next) {
     for (const piece of pieces(line, closed, use)) trace(line, piece);
     g.lineWidth = width; g.strokeStyle = paint; g.stroke();
   };
+  for (const lane of map.data.pit ?? []) stroke(lane, false, Math.max(9 * scale, 8), color("--road"));
   const road = map.data.surface;
   if (road) {
     g.fillStyle = color("--road");
@@ -5447,8 +5453,10 @@ function paintNavi(next) {
     g.fillStyle = now ? "#14181d" : color("--text-primary");
     g.fillText(corner.number, x, y + 1);
   });
+  g.translate(w / 2, foot);
+  g.rotate(-navi.nose);
   g.beginPath();
-  for (const [k, [x, y]] of [[0, -18], [13, 14], [0, 7], [-13, 14]].entries()) g[k ? "lineTo" : "moveTo"](w / 2 + x, foot + y);
+  for (const [k, point] of [[0, -18], [13, 14], [0, 7], [-13, 14]].entries()) g[k ? "lineTo" : "moveTo"](...point);
   g.closePath();
   g.fillStyle = color("--me"); g.fill();
   g.lineWidth = 2.5; g.strokeStyle = "#14181d"; g.stroke();

@@ -30,6 +30,7 @@ from myraceengineer.watchers.gaps import SLOW, CarState, Gap, GapTracker, SlowFi
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
 from myraceengineer.watchers.pitstop import PitStop
+from myraceengineer.watchers.position import PositionWatcher, Route
 from myraceengineer.watchers.progress import ProgressWatcher
 from myraceengineer.watchers.rejoin import RejoinWatcher
 from myraceengineer.watchers.rivals import RivalTracker
@@ -127,6 +128,7 @@ class LiveSession:
         self.setups = SetupLog()
         self.loaded_setup = LoadedSetup()  # für die Setup-Seite, auch bevor jemand fährt
         self.rivals = RivalTracker()
+        self.position = PositionWatcher()  # für die Karte beim Mitfahren
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
         self._splits: list[float | None] = []  # Zeit an den Sektorgrenzen der laufenden Runde
@@ -162,6 +164,7 @@ class LiveSession:
             if finished is not None:
                 self._finish_lap(finished)
             self.setups.on_sample(s)
+            self.position.feed(s)
             elapsed = self.detector.elapsed(s)
             self._track_splits(s.lap_dist_pct, elapsed)
             self.delta_best = (self.best.delta(s.lap_dist_pct, elapsed)
@@ -773,6 +776,11 @@ class LiveSession:
             in_pits = self._last is not None and self._last.on_pit_road
             return self._flag_alert(), None if in_pits else self.damage.alert(self.watch_cfg["damage"])
 
+    def use_route(self, route: Route) -> None:
+        """Linie der Streckenkarte, an der sich die Lage des Autos misst."""
+        with self._lock:
+            self.position.use(route)
+
     def fast_snapshot(self) -> dict:
         """Nur die Werte, die sich ständig ändern; klein und schnell genug für viele Abrufe pro Sekunde."""
         with self._lock:
@@ -782,6 +790,7 @@ class LiveSession:
             return {"lap": s.lap, "pct": s.lap_dist_pct, "elapsed": self.detector.elapsed(s), "delta": self.delta,
                     "delta_best": self.delta_best, "speed_kmh": s.speed_kmh, "gear": s.gear,
                     "flag_metres": (self._flag_alert() or {}).get("metres"),
+                    **self.position.view(),
                     "side": self.spotter.side if self.watch_cfg["spotter"]["display"] else None}
 
     def snapshot(self) -> dict:
@@ -805,6 +814,7 @@ class LiveSession:
                 "session_id": self.recorder.path.name if self.recorder else None,
                 "lap": s.lap if s else None,
                 "pct": s.lap_dist_pct if s else None,
+                **self.position.view(),
                 "elapsed": self.detector.elapsed(s) if s else None,
                 "delta": self.delta,
                 "delta_best": self.delta_best,

@@ -32,6 +32,7 @@ class TelemetrySample:
     velocity_x: float | None = None  # m/s in Richtung der Fahrzeugnase
     velocity_y: float | None = None  # m/s nach links; viel davon heißt, das Auto rutscht
     abs_active: bool | None = None  # das ABS regelt gerade
+    yaw_north: float | None = None  # rad, wohin die Nase zeigt: 0 = Norden, im Uhrzeigersinn
 
     @classmethod
     def field_names(cls) -> list[str]:

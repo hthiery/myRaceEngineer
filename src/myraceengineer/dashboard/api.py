@@ -312,7 +312,7 @@ def _map(srv: DashboardServer, req: Request) -> object:
     settings = srv.settings.get()["garage61"] if srv.settings else {}
     now = srv.live_state()  # auch die Demo
     where = (now.get("track"), now.get("track_config"), now.get("car")) if now.get("connected") else None
-    return srv.track_map.report(srv.garage61, settings, access[0] if access else None, req.query.get("known", [""])[0], where)
+    return srv.track_map.report(srv.garage61, settings, access[0] if access else None, req.query.get("known", [""])[0], where, srv.live_route)
 
 
 @route("GET", "live")

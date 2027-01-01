@@ -132,6 +132,7 @@ class IRacingSource:
                     velocity_x=_rounded(ir["VelocityX"]),
                     velocity_y=_rounded(ir["VelocityY"]),
                     abs_active=None if (regulating := ir["BrakeABSactive"]) is None else bool(regulating),
+                    yaw_north=_rounded(ir["YawNorth"]),
                 )
             elif fresh and self.idle is not None and self.last_loop >= self._idle_due:
                 self._idle_due = self.last_loop + 1.0

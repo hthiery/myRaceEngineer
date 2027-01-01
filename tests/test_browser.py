@@ -850,6 +850,8 @@ def test_map_follows_the_car(opened, recorded_session, monkeypatch, lang):
     assert page.is_visible("#map-navi") and page.is_hidden(".map-side")
     box = page.locator("#map-navi").bounding_box()
     assert abs(box["x"] + box["width"] / 2 - page.evaluate("document.documentElement.clientWidth") / 2) < 2 and box["width"] > 1200
+    beside = page.evaluate("new Promise((done) => new EventSource('/api/live/stream').addEventListener('fast', (e) => { const d = JSON.parse(e.data); if (d.beside != null) done(d.beside); }))")
+    assert abs(beside) < 3
     page.evaluate(demo, "stop")
     page.wait_for_selector("#map-navi", state="hidden")
     assert page.is_disabled("#map-follow") and "map." not in page.inner_text("#view-map") and errors == []

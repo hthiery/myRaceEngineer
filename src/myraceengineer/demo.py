@@ -28,6 +28,7 @@ from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import FUEL_PER_LAP, RACE_EVENTS, SCENARIOS, SIM_LAP_TIME, SimulatedSource
+from myraceengineer.watchers.position import Route
 
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
 # der Schauer zeigt die Ansagen zu Wetter und Reifen.
@@ -206,6 +207,11 @@ class DemoRunner:
         level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
         fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap and level is not None else None, "laps_to_go": None, "to_add": None}
         return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "stop": session.stop.view, "age": 0}
+
+    def use_route(self, route: Route) -> None:
+        run = self._run
+        if run is not None and run.live is not None:
+            run.live[0].use_route(route)
 
     def fast_snapshot(self) -> dict:
         run = self._run

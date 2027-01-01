@@ -1412,6 +1412,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 :root[data-theme="dark"] #view-map { --road: #3a4047; --road-edge: #aab2bb; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view-map { --road: #3a4047; --road-edge: #aab2bb; } }
 .map-plot .map-road { fill: var(--road); }
+.map-pit { stroke: var(--road); stroke-width: 7; }
 .map-edge { stroke: var(--road-edge); stroke-width: 1.5; }
 .map-plot .map-kerb { vector-effect: none; stroke-linecap: butt; }
 .map-kerb.is-rim { stroke: var(--road-edge); }
