@@ -11,6 +11,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from myraceengineer.numberwords import number_words
 from myraceengineer.understanding import content
 from myraceengineer.watchers.pitstop import EXTRAS, FUEL, TYRES
 
@@ -83,18 +84,10 @@ _LITRES = {"de": frozenset(("liter", "l")), "en": frozenset(("litre", "litres", 
 _TANK = {"de": frozenset(("sprit", "benzin", "kraftstoff", "tank")), "en": frozenset(("fuel", "gas", "tank"))}
 _FUEL_SMALL = {"de": frozenset("ich wir will wollen möchte noch bitte den das box boxenstopp stopp stop beim zum nächsten machen mach mache danke nur mit".split()),
                "en": frozenset("i we want need please the it to with of a at next pit box stop only tank".split())}
-_UNITS = {"de": ("ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun"),
-          "en": ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine")}
-_TEENS = {"de": ("zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"),
-          "en": ("ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen")}
-# "dreissig": words() schreibt ß als ss
-_TENS = {"de": ("zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"),
-         "en": ("twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")}
 _GOAL = {"de": frozenset(("ziel", "ende", "schluss", "rennende")), "en": frozenset(("finish", "end"))}
 # "bist (im) Ziel": so kommt "bis zum Ziel" manchmal an
 _GOAL_SMALL = {"de": frozenset("bis bist im ins in zum für fürs so viel genug rennen rennens des".split()), "en": frozenset(("until", "till", "for", "race"))}
 _WANT = {"de": frozenset(("ich", "will", "möchte", "bitte", "noch")), "en": frozenset(("i", "want", "of"))}  # "Ich will vierzig Liter"
-_HUNDRED = {"de": "hundert", "en": "hundred"}
 
 _EXTRA = {"de": {"tearoff": frozenset(("scheibe", "frontscheibe", "windschutzscheibe")), "fast_repair": frozenset(("reparatur", "schnellreparatur", "reparieren", "repariere"))},
           "en": {"tearoff": frozenset(("windscreen", "windshield")), "fast_repair": frozenset(("repair", "repairs"))}}
@@ -103,15 +96,9 @@ _EXTRA_SMALL = {"de": {"tearoff": frozenset("die der neue neuen sauber putzen pu
                 "en": {"tearoff": frozenset("the a new clean change i want also at next stop".split()), "fast_repair": frozenset("the a car damage fast quick i want also at next stop".split())}}
 
 
-def _numbers(lang: str) -> dict[str, int]:
-    """Alle Zahlwörter von 1 bis 100, die aus einem Wort bestehen."""
-    out = {word: n for n, word in enumerate((*_UNITS[lang], *_TEENS[lang]), 1)} | {word: 10 * n for n, word in enumerate(_TENS[lang], 2)} | {_HUNDRED[lang]: 100}
-    if lang == "de":
-        out |= {f"{one}und{ten}": 10 * i + n for i, ten in enumerate(_TENS["de"], 2) for n, one in enumerate(_UNITS["de"], 1)} | {"einhundert": 100}
-    return out
-
-
-_NUMBER = {lang: _numbers(lang) for lang in ("de", "en")}
+_BEFORE_LITRES = {"neuen": "neun", "einen": "ein"}  # "neuen Liter": So hört die Erkennung "neun Liter"
+# casefold wie words(): aus "dreißig" wird "dreissig"
+_NUMBER = {lang: {word.casefold(): n for word, n in number_words(lang).items()} for lang in ("de", "en")}
 
 
 def _joined(said: list[str], lang: str) -> list[str]:
@@ -147,7 +134,7 @@ def _amount(said: list[str], lang: str) -> tuple[int | None, list[str]]:
         value = values[0]
     elif len(values) == 2 and 0 < ones < 10 and 20 <= tens < 100 and tens % 10 == 0 and (lang == "en") != bool(joined):  # "fünf und vierzig", "forty five"
         value = ones + tens
-    elif len(values) == 2 and span[0] == _HUNDRED[lang] and values[1] < 100 or len(values) == 2 and values == [1, 100] and not joined:  # "hundert zehn", "one hundred"
+    elif len(values) == 2 and _NUMBER[lang].get(span[0]) == 100 and values[1] < 100 or len(values) == 2 and values == [1, 100] and not joined:  # "hundert zehn", "einhundert zwei", "one hundred"
         value = 100 + values[1] % 100
     else:
         return None, said
@@ -161,6 +148,7 @@ def parse_fuel(text: str, lang: str) -> Fuel | str | None:
         return ASK_FUEL if not (_FILL[lang] | _TANK[lang] | _LITRES[lang]).isdisjoint(said) else None
     if lang == "de":  # so trennt die Erkennung "volltanken" und "auftanken", und so hört sie "ich will"
         said = [w for i, w in enumerate(said) if not (w in ("auf", "nach") and said[i + 1:i + 2] == ["tanken"] or w in ("wie", "viel") and said[:i] == ["ich"])]
+        said = [_BEFORE_LITRES.get(w, w) if not _LITRES["de"].isdisjoint(said[i + 1:i + 2]) else w for i, w in enumerate(said)]
     litres, rest = _amount(said, lang)
     words = set(rest)
     fill, full = not words.isdisjoint(_FILL[lang]), not words.isdisjoint(_FULL[lang])
