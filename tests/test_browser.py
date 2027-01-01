@@ -528,12 +528,12 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     from test_trackmap import session_samples, write_ibt
 
     from myraceengineer import trackmap
-    from myraceengineer.tracksurface import Surface
+    from myraceengineer.tracksurface import Kerb, Surface
 
     from test_trackmap import position
 
     edges = [[(i / 400, *position(i / 400, out)) for i in range(400)] for out in (-6.0, 6.0)]
-    monkeypatch.setattr(trackmap.TelemetryFiles, "surface", lambda self, name, length: Surface(*edges, 12.0, 80))
+    monkeypatch.setattr(trackmap.TelemetryFiles, "surface", lambda self, name, length: Surface(*edges, 12.0, 80, (Kerb("left", 10, 380, 1.0, 0.5), Kerb("right", 398, 2, 1.0, 0.1))))
     base, sid, _ = recorded_session
     write_ibt(base / "iRacing" / "telemetry" / "auto_ring 2026-12-21 20-59-00.ibt", session_samples(base, sid))
     monkeypatch.setattr(trackmap, "documents", lambda: base)
@@ -545,7 +545,9 @@ def test_map_shows_both_lines_and_zooms_into_a_corner(opened, recorded_session, 
     page.wait_for_selector("#map-plot .map-road", state="attached", timeout=10_000)  # kommt nach, sobald sie geschätzt ist
     assert page.locator("#map-plot .map-edge").count() == 2 and page.locator("#map-notes .notice").count() == 0
     whole = page.get_attribute("#map-plot svg", "viewBox")
+    assert page.locator("#map-plot .map-kerb").count() == 6 and page.inner_text("#map-kerbs") == ""
     page.click("#map-corners tbody tr:nth-child(2) button")
+    assert ("innen nicht berührt (insgesamt in 50 %" if lang == "de" else "inside not touched (overall in 50 %") in page.inner_text("#map-kerbs")
     assert float(page.get_attribute("#map-plot svg", "viewBox").split()[2]) < float(whole.split()[2]) / 2
     assert abs(float(page.get_attribute("#map-plot .map-arrow", "data-turn")) + 90) < 1  # hinein geht es nach oben
     page.click("#map-all")

@@ -1361,6 +1361,11 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #view-map { --road: #3a4047; --road-edge: #aab2bb; } }
 .map-plot .map-road { fill: var(--road); }
 .map-edge { stroke: var(--road-edge); stroke-width: 1.5; }
+.map-plot .map-kerb { vector-effect: none; stroke-linecap: butt; }
+.map-kerb.is-rim { stroke: var(--road-edge); }
+.map-kerb.is-white { stroke: #fff; }
+.map-kerb.is-red { stroke: #d01f2e; }
+.legend-swatch.map-kerb-swatch { height: 7px; border: 1px solid var(--text-secondary); background: repeating-linear-gradient(90deg, #d01f2e 0 4px, #fff 4px 8px); }
 .map-arrow { stroke: var(--text-primary); stroke-width: 2; }
 .map-line { stroke-width: 2.5; }
 .map-brake { stroke-width: 9; opacity: 0.35; }

@@ -4750,7 +4750,8 @@ function renderMap() {
     ref && ["--series-1", `${t("map.ref").replace("{who}", mapRefName(ref))} · ${fmtTime(ref.lap_time)}`],
     ["--series-2", ref ? `${lapName} (${fmtDelta(d.lap.lap_time - ref.lap_time)})` : lapName],
   ].filter(Boolean).map(([color, text]) => el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch", style: `background:var(${color})` }), text])),
-  el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-wide" }), t("map.brakes")]));
+  el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-wide" }), t("map.brakes")]),
+  ...(d.surface?.kerbs?.length ? [el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-kerb-swatch" }), t("map.kerb")])] : []));
   mapField("notes").replaceChildren(...[
     d.reference_error,
     d.lap.line ? null : t("map.noLine"),
@@ -4766,6 +4767,9 @@ function renderMap() {
       ...[0, 1, 2].map((k) => el("td", { text: mapSide(c.outside?.[k], 0.3, 1, "map.outside", "map.inside") })),
     ]))),
   ])] : []));
+  const corner = d.corners[map.corner];
+  mapField("kerbs").textContent = !corner || !d.surface?.kerbs?.length ? "" : t("map.kerbs").replace("{n}", corner.number)
+    + (corner.kerbs?.map((k) => `${t(`map.kerb_${k.place}`)} ${t(k.hit == null ? "map.kerbShare" : k.hit ? "map.kerbHit" : "map.kerbMissed").replace("{p}", Math.round(k.share * 100))}`).join(" · ") || t("map.kerbNone"));
   drawMap();
 }
 
@@ -4783,6 +4787,19 @@ function mapSpot(line, pct) {
   return { x: line.x[i], y: line.y[i], heading: Math.atan2(line.y[b] - line.y[a], line.x[b] - line.x[a]) };
 }
 
+/** Randstein rot-weiß vom Rand der Fahrbahn nach außen; placeMap() gibt ihm die Breite. */
+function drawKerb(svg, surface, kerb) {
+  const sides = ["left", "right"].map((side) => mapTurned(surface[side]));
+  const [edge, other] = kerb.side === "left" ? sides : sides.toReversed();
+  const n = edge.x.length, points = [];
+  for (let k = 0; k <= (kerb.last - kerb.first + n) % n; k++) {
+    const i = (kerb.first + k) % n, [dx, dy] = [edge.x[i] - other.x[i], edge.y[i] - other.y[i]];
+    const out = kerb.width / 2 / (Math.hypot(dx, dy) || 1);
+    points.push(`${edge.x[i] + dx * out} ${edge.y[i] + dy * out}`);
+  }
+  for (const layer of ["rim", "white", "red"]) svg.append(svgEl("path", { d: `M${points.join("L")}`, class: `map-kerb is-${layer}`, "data-width": kerb.width }));
+}
+
 function drawMap() {
   const d = map.data;
   const lines = mapLines();
@@ -4798,6 +4815,7 @@ function drawMap() {
     svg.append(svgEl("path", { d: `M${road[0].join("L")}L${road[1].toReversed().join("L")}Z`, class: "map-road" }),
       ...road.map((edge) => svgEl("path", { d: `M${edge.join("L")}`, class: "map-edge" })));
   }
+  for (const kerb of d.surface?.kerbs ?? []) drawKerb(svg, d.surface, kerb);
   for (const [line, kind] of lines) {
     let path = "", brake = "";
     line.x.forEach((x, i) => {
@@ -4856,6 +4874,11 @@ function placeMap() {
     n.setAttribute("x", Number(n.dataset.x) + Number(n.dataset.dx) * (20 * m + room));
     n.setAttribute("y", Number(n.dataset.y) + Number(n.dataset.dy) * (20 * m + room));
     n.setAttribute("font-size", 15 * m);
+  });
+  map.svg.querySelectorAll(".map-kerb").forEach((k) => {  // in echten Metern, aus der Ferne noch zu sehen
+    const width = Math.max(Number(k.dataset.width), 4 * m);
+    k.style.strokeWidth = k.classList.contains("is-rim") ? width + 2 * m : width;
+    if (k.classList.contains("is-red")) k.style.strokeDasharray = Math.max(2, 4 * m);
   });
   const arrow = map.svg.querySelector(".map-arrow"), away = map.data.surface ? map.data.surface.width / 2 : 0;
   const turn = Number(arrow.dataset.turn), side = turn * Math.PI / 180;

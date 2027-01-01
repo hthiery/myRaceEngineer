@@ -14,7 +14,7 @@ from myraceengineer.garage61 import parse_lap_csv
 from myraceengineer.imports import ImportStore
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.trackmap import METRES_PER_DEGREE, SURFACE_LAPS, TelemetryFiles, TrackMap, left_of, project
-from myraceengineer.tracksurface import Surface, estimate
+from myraceengineer.tracksurface import LEFT, RIGHT, Kerb, Surface, estimate
 
 LAT, LON = 47.0, 14.0
 RADIUS = 600.0
@@ -27,10 +27,15 @@ def position(pct, outwards=0.0):
     return LAT + r * math.sin(a) / METRES_PER_DEGREE, LON + r * math.cos(a) / (METRES_PER_DEGREE * math.cos(math.radians(LAT)))
 
 
-def write_ibt(file, samples, outwards=0.0, closed=True, speed=1.0, place=3):
-    """Schreibt Messpunkte so, wie iRacing sie ablegt. closed=False: Die Anzahl fehlt noch, wie während der Fahrt."""
+def write_ibt(file, samples, outwards=0.0, closed=True, speed=1.0, place=3, rumble=None):
+    """Schreibt Messpunkte so, wie iRacing sie ablegt. closed=False: Die Anzahl fehlt noch, wie während der Fahrt.
+
+    rumble(Rundenanteil): LEFT oder RIGHT, wenn dort ein Hinterreifen rüttelt. Ältere Dateien haben diese Werte nicht.
+    """
     names = [("SessionTime", 5, "d"), ("Lap", 2, "i"), ("LapDistPct", 4, "f"), ("Lat", 5, "d"), ("Lon", 5, "d"), ("Speed", 4, "f"),
              ("PlayerTrackSurface", 2, "i"), ("OnPitRoad", 1, "?")]
+    tyres = ("TireLF", "TireRF", "TireLR", "TireRR") if rumble else ()
+    names += [(f"{tyre}_RumblePitch", 4, "f") for tyre in tyres]
     heads, offset = b"", 0
     for name, kind, fmt in names:
         heads += struct.pack("<iii4x32s64s32s", kind, offset, 1, name.encode(), b"", b"")
@@ -38,7 +43,8 @@ def write_ibt(file, samples, outwards=0.0, closed=True, speed=1.0, place=3):
     start = 144 + len(heads)
     head = struct.pack("<10i8x", 2, 1, 60, 0, 0, start, len(names), 144, 1, offset) + struct.pack("<ii", 0, start)
     head = head.ljust(112, b"\0") + struct.pack("<qddii", 0, 0.0, 0.0, 0, len(samples) if closed else 0)
-    rows = b"".join(struct.pack("<difddfi?", s.session_time, s.lap, s.lap_dist_pct, *position(s.lap_dist_pct, outwards), s.speed * speed, place, s.on_pit_road) for s in samples)
+    rows = b"".join(struct.pack(f"<difddfi?{len(tyres)}f", s.session_time, s.lap, s.lap_dist_pct, *position(s.lap_dist_pct, outwards), s.speed * speed, place, s.on_pit_road,
+                                *((0, 0, *(40.0 if rumble(s.lap_dist_pct) & bit else 0.0 for bit in (LEFT, RIGHT))) if rumble else ())) for s in samples)
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_bytes(head.ljust(144, b"\0") + heads + rows)
 
@@ -181,7 +187,8 @@ def write_circle(file, *outwards, **options):
     file.parent.mkdir(parents=True, exist_ok=True)
     parts = []
     for n, out in enumerate(outwards):
-        write_ibt(file, laps_on_circle(0.0, first=n, pit=options.get("pit", False)), outwards=out, place=options.get("place", 3))
+        write_ibt(file, laps_on_circle(0.0, first=n, pit=options.get("pit", False)), outwards=out, place=options.get("place", 3),
+                  rumble=(options["rumble"](out) if "rumble" in options else None))
         parts.append(file.read_bytes())
     head = struct.unpack_from("<i", parts[0], 52)[0]
     file.write_bytes(parts[0] + b"".join(p[head:] for p in parts[1:]) + parts[0][head:][:3000])  # und der Anfang der nächsten Runde
@@ -199,10 +206,59 @@ def test_road_comes_from_the_drives_on_this_track(tmp_path):
     assert files.surface("monza full", length) is None and TelemetryFiles(tmp_path / "fehlt").surface("spielberg gp", length) is None
 
 
+def test_kerbs_are_where_the_tyres_rumble_and_mark_the_edge(tmp_path):
+    def rumble(outwards):
+        """Linkskurve: Außen ist rechts. Ganz außen rüttelt es rechts, ganz innen links; eine einzelne Runde zählt nicht."""
+        return lambda pct: (RIGHT if outwards == 3 and 0.30 < pct < 0.33 else LEFT if outwards == -3 and (pct > 0.99 or pct < 0.01)
+                            else LEFT if outwards == -2 and 0.6 < pct < 0.63 else 0)
+    write_circle(tmp_path / "auto_ring 2026-12-01 10-00-00.ibt", 3, 3, -3, -3, -2, 0, 0, 0, 0, 0, rumble=rumble)
+    write_circle(tmp_path / "auto_ring 2026-11-01 10-00-00.ibt", 0, 0)  # ohne Angaben zu den Reifen
+    road = TelemetryFiles(tmp_path).surface("ring", 2 * math.pi * RADIUS)
+    n = len(road.left)
+    assert road.laps == 12 and [(k.side, k.share, k.width) for k in sorted(road.kerbs, key=lambda k: k.side)] == [("left", 0.17, 0.8), ("right", 0.17, 0.8)]
+    inside, outside = sorted(road.kerbs, key=lambda k: k.side)
+    assert inside.first / n == pytest.approx(0.99, abs=0.003) and inside.last / n == pytest.approx(0.01, abs=0.003)  # über Start und Ziel
+    assert (outside.first / n, outside.last / n) == pytest.approx((0.30, 0.33), abs=0.003)
+    assert radius(road.right[round(0.315 * n)]) == pytest.approx(RADIUS + 3.8, abs=0.3)  # wo der Reifen rüttelt, ist der Rand
+    assert radius(road.left[0]) == pytest.approx(RADIUS - 3.8, abs=0.3)
+    assert road.touched([(0.315, *position(0.315, 3), RIGHT)]) == {outside} and road.touched([(0.0, *position(0.0, -3), LEFT)]) == {inside}
+    assert road.touched([(0.315, *position(0.315, -3), LEFT), (0.5, *position(0.5, 3), RIGHT)]) == set()
+
+
+def test_a_kerb_everyone_uses_stays_on_one_side():
+    """Mitten auf dem Randstein am Ausgang fahren alle so weit außen, dass auch die inneren Reifen rütteln."""
+    def out(pct):
+        return 2.0 - abs(pct - 0.45) * 40 if 0.4 < pct < 0.5 else 0.0
+    samples = [(lap, i / LAP, *position(i / LAP, out(i / LAP) + lap * 0.1)) for lap in range(8) for i in range(LAP)]
+    rumbles = [(lap, (pct, lat, lon, RIGHT if out(pct) < 1.2 else LEFT)) for lap, pct, lat, lon in samples if 0.42 < pct < 0.48]
+    kerb, = estimate(samples, 2 * math.pi * RADIUS, rumbles).kerbs
+    assert kerb.side == "right" and kerb.share == 1.0
+
+
+def test_kerbs_of_each_corner(drawn, monkeypatch):
+    edges = [[(i / 1000, *position(i / 1000, out)) for i in range(1000)] for out in (-6.0, 6.0)]
+    first = drawn.map.report(drawn.garage61, drawn.settings)["corners"][0]
+    assert "kerbs" not in first  # ohne Fahrbahn
+    apex, leave = round(first["apex"] * 1000), round(first["to"] * 1000)
+    kerbs = (Kerb("left", apex - 1, apex + 1, 1.0, 0.5), Kerb("right", leave + 2, leave + 6, 1.0, 0.25))
+    monkeypatch.setattr(TelemetryFiles, "surface", lambda self, name, length: Surface(*edges, 12.0, 80, kerbs))
+    file = drawn.base / drawn.sid / "session.json"
+    file.write_text(json.dumps({**drawn.meta, "track_name": "ring"}), encoding="utf-8")
+    write_ibt(next(drawn.telemetry.iterdir()), session_samples(drawn.base, drawn.sid), outwards=5.0,
+              rumble=lambda pct: RIGHT if leave + 3 < pct * 1000 < leave + 5 else 0)
+    fresh = TrackMap(SessionStore(drawn.base), TelemetryFiles(drawn.telemetry))
+    fresh.report(drawn.garage61, drawn.settings)
+    fresh.wait_surface()
+    report = fresh.report(drawn.garage61, drawn.settings)
+    assert report["corners"][0]["kerbs"] == [{"place": "inside", "share": 0.5, "hit": False}, {"place": "exit", "share": 0.25, "hit": True}]
+    assert [k["side"] for k in report["surface"]["kerbs"]] == ["left", "right"]
+    json.dumps(report)
+
+
 def test_road_is_estimated_in_the_background_and_kept(drawn, tmp_path, monkeypatch):
     asked = []
     edge = [(i / 100, *position(i / 100)) for i in range(100)]
-    road = Surface(edge, edge, 12.0, SURFACE_LAPS)
+    road = Surface(edge, edge, 12.0, SURFACE_LAPS, (Kerb("left", 98, 2, 1.0, 0.5),))
     monkeypatch.setattr(TelemetryFiles, "surface", lambda self, name, length: asked.append(name) or road)
     file = drawn.base / drawn.sid / "session.json"
     file.write_text(json.dumps({**drawn.meta, "track_name": "spielberg gp"}), encoding="utf-8")

@@ -28,7 +28,7 @@ from myraceengineer.garage61 import Garage61Error
 from myraceengineer.laps import Lap
 from myraceengineer.recorder import lap_entry, read_session
 from myraceengineer.setupsync import documents
-from myraceengineer.tracksurface import Surface, estimate
+from myraceengineer.tracksurface import LEFT, RIGHT, STEP_M, Kerb, Rumble, Surface, estimate
 
 Fix = tuple[float, float, float]  # Rundenanteil, Breite und Länge in Grad
 Point = tuple[float, float, float]  # Rundenanteil, Meter nach Osten und nach Norden
@@ -42,12 +42,21 @@ SEARCH = 0.01  # Rundenanteil, in dem die nächste Stelle der anderen Linie gesu
 
 _STAMP = re.compile(r"(\d{4}-\d\d-\d\d \d\d-\d\d-\d\d)\.ibt$")
 _TYPES = {0: "c", 1: "?", 2: "i", 3: "I", 4: "f", 5: "d"}
+KERB_NEAR_M = 100.0  # so weit vor dem Einlenken und nach dem Ausgang gehört ein äußerer Randstein noch zur Kurve
 _ON_TRACK = 3  # irsdk_TrkLoc
+_RUMBLE = {"TireLF_RumblePitch": LEFT, "TireLR_RumblePitch": LEFT, "TireRF_RumblePitch": RIGHT, "TireRR_RumblePitch": RIGHT}
 SURFACE_FILES, SURFACE_LAPS = 15, 80  # so viele Fahrten höchstens und so viele Runden reichen für die Fahrbahn
 FEW_LAPS = 20  # bis dahin wird sie mit jeder neuen Runde besser und deshalb neu geschätzt
 MORE_FILES = 50  # so viele Fahrten höchstens, solange es noch so wenige Runden sind, etwa auf der Nordschleife
 _BEFORE, _AFTER = timedelta(hours=12), timedelta(hours=24)  # so weit kann eine Datei vor oder nach dem Start der Aufzeichnung beginnen
 _MAX_SPEED_DIFF = 3.0  # km/h im Mittel, sonst ist es eine andere Runde
+
+
+@dataclass(frozen=True)
+class Driven:
+    """Gefahrene Linie einer Runde und wo ein Reifen dabei über einen Rüttelstreifen gerollt ist."""
+    line: list[Fix]
+    rumbles: list[Rumble]
 
 
 class _Telemetry:
@@ -69,6 +78,7 @@ class _Telemetry:
             self._vars[name] = ("<" + _TYPES[kind], offset)
         fh.seek(0, 2)
         self.count = max(0, (fh.tell() - self._start) // self._size)
+        self.tyres = [name for name in _RUMBLE if name in self._vars]
 
     def rows(self, first: int, last: int, *names: str) -> list[tuple]:
         """Diese Werte der Messpunkte first bis last (ohne last)."""
@@ -78,47 +88,60 @@ class _Telemetry:
         return [tuple(struct.unpack_from(fmt, data, at + offset)[0] for fmt, offset in wanted)
                 for at in range(0, len(data) - self._size + 1, self._size)]
 
-    def whole_laps(self) -> list[list[Fix]]:
+    def rumbling(self, pitches: Sequence[float]) -> int:
+        """LEFT, RIGHT, beides oder 0; pitches: die Werte zu self.tyres."""
+        wheels = 0
+        for name, pitch in zip(self.tyres, pitches):
+            wheels |= _RUMBLE[name] if pitch > 0 else 0
+        return wheels
+
+    def whole_laps(self) -> list[Driven]:
         """Ganze Runden ohne Boxengasse, zehnmal pro Sekunde und nur, wo das Auto auf der Strecke war.
 
         Runden mit Ausritt gehören dazu: Sie zeigen am besten, wo die Strecke aufhört.
         """
-        laps: list[list[Fix]] = []
+        laps: list[Driven] = []
         lap: list[Fix] = []
+        rumbles: list[Rumble] = []
         good, last = False, 1.0
         for i in range(0, self.count, max(1, self.rate // 10)):
             if i % 6000 == 0:
                 time.sleep(0.001)  # beim Fahren gehen die Live-Daten vor
-            (pct, lat, lon, place, pit, speed), = self.rows(i, i + 1, "LapDistPct", "Lat", "Lon", "PlayerTrackSurface", "OnPitRoad", "Speed")
+            (pct, lat, lon, place, pit, speed, *pitches), = self.rows(
+                i, i + 1, "LapDistPct", "Lat", "Lon", "PlayerTrackSurface", "OnPitRoad", "Speed", *self.tyres)
             if pct < last - 0.5:
                 if good and lap and lap[-1][0] > 0.98 and lap[0][0] < 0.02:
-                    laps.append(lap)
-                lap, good = [], True
+                    laps.append(Driven(lap, rumbles))
+                lap, rumbles, good = [], [], True
             last = pct
             if pit:
                 good = False
             if good and place == _ON_TRACK and speed > 8 and (lat or lon):
                 lap.append((pct, lat, lon))
+                if wheels := self.rumbling(pitches):
+                    rumbles.append((pct, lat, lon, wheels))
         return laps
 
 
-def _lap_in(file: BinaryIO, start: float, lap_time: float, speed_at: Callable[[float], float]) -> list[Fix] | None:
+def _lap_in(file: BinaryIO, start: float, lap_time: float, speed_at: Callable[[float], float]) -> Driven | None:
     data = _Telemetry(file)
     for first in range(0, data.count - data.rate, data.rate):
         (t,), = data.rows(first, first + 1, "SessionTime")
         if not 0 <= start - t < 1.5:
             continue
-        rows = data.rows(first, min(data.count, first + round((lap_time + 3) * data.rate)), "SessionTime", "LapDistPct", "Lat", "Lon", "Speed")
-        inside, last = [], -1.0
-        for t, pct, lat, lon, speed in rows:
+        rows = data.rows(first, min(data.count, first + round((lap_time + 3) * data.rate)), "SessionTime", "LapDistPct", "Lat", "Lon", "Speed", *data.tyres)
+        inside, rumbles, last = [], [], -1.0
+        for t, pct, lat, lon, speed, *pitches in rows:
             if start <= t <= start + lap_time and pct > last:
                 inside.append((pct, lat, lon, speed))
+                if wheels := data.rumbling(pitches):
+                    rumbles.append((pct, lat, lon, wheels))
                 last = pct
         # steht das Rundenende noch nicht in der Datei oder ist es eine andere Runde, passt es nicht
         if len(inside) < 100 or inside[0][0] > 0.02 or inside[-1][0] < 0.98 or not any(lat or lon for _, lat, lon, _ in inside):
             continue
         if median(abs(speed * 3.6 - speed_at(pct)) for pct, _, _, speed in inside[::20]) <= _MAX_SPEED_DIFF:
-            return [(pct, lat, lon) for pct, lat, lon, _ in inside]
+            return Driven([(pct, lat, lon) for pct, lat, lon, _ in inside], rumbles)
     return None
 
 
@@ -128,7 +151,7 @@ class TelemetryFiles:
     def __init__(self, folder: Path | None = None) -> None:
         self._folder = folder
 
-    def line(self, lap: Lap, started: str | None) -> list[Fix] | None:
+    def line(self, lap: Lap, started: str | None) -> Driven | None:
         """started: Beginn der Aufzeichnung (session.json). None, wenn es keine passende Datei gibt."""
         if lap.start_time is None or not lap.lap_time or not started:
             return None
@@ -161,7 +184,7 @@ class TelemetryFiles:
             files = sorted(((m[1], f) for f in folder.iterdir() if (m := end.search(f.name))), reverse=True)
         except OSError:
             return None
-        laps: list[list[Fix]] = []
+        laps: list[Driven] = []
         for n, (_, file) in enumerate(files[:MORE_FILES]):
             if n >= SURFACE_FILES and len(laps) >= FEW_LAPS:
                 break
@@ -172,7 +195,8 @@ class TelemetryFiles:
                 continue
             if len(laps) >= SURFACE_LAPS:
                 break
-        return estimate(((n, *fix) for n, lap in enumerate(laps) for fix in lap), length_m)
+        return estimate(((n, *fix) for n, lap in enumerate(laps) for fix in lap.line), length_m,
+                        ((n, rumble) for n, lap in enumerate(laps) for rumble in lap.rumbles))
 
 
 def project(line: Sequence[Fix], origin: Fix) -> list[Point]:
@@ -221,7 +245,7 @@ def _drawn(line: Sequence[Point], trace: LapTrace, length_m: float | None) -> di
             "brake": [int(trace.channel_at("brake", p) >= BRAKING) for p, _, _ in shown]}
 
 
-SURFACE_VERSION = 1  # höher, wenn sich die Schätzung ändert: Gespeicherte gelten dann nicht mehr
+SURFACE_VERSION = 2  # höher, wenn sich die Schätzung ändert: Gespeicherte gelten dann nicht mehr
 
 
 def _load_surface(file: Path) -> Surface | None:
@@ -229,7 +253,8 @@ def _load_surface(file: Path) -> Surface | None:
         data = json.loads(file.read_text(encoding="utf-8"))
         if data.pop("version") != SURFACE_VERSION:
             return None
-        return Surface(**{**data, "left": [tuple(p) for p in data["left"]], "right": [tuple(p) for p in data["right"]]})
+        return Surface(**{**data, "left": [tuple(p) for p in data["left"]], "right": [tuple(p) for p in data["right"]],
+                          "kerbs": tuple(Kerb(**k) for k in data["kerbs"])})
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -251,7 +276,7 @@ class TrackMap:
         self._store = store
         self._files = files or TelemetryFiles()
         self._lock = threading.Lock()
-        self._lines: dict[tuple, list[Fix]] = {}  # gefundene Linien eigener Runden
+        self._lines: dict[tuple, Driven] = {}  # gefundene Linien eigener Runden
         self._reference: tuple[tuple, Reference | None, str | None] | None = None
         self._cache_dir = cache_dir
         self._surfaces: dict[str, Surface | None] = {}  # je Strecke; None = zu wenige Runden
@@ -267,18 +292,18 @@ class TrackMap:
                 return {"state": "empty"}
             sid, meta, entry = found
             lap = self._store.load_lap(sid, entry["number"])
-            line = self._line(sid, lap, meta.get("started"))
+            driven = self._line(sid, lap, meta.get("started"))
             external, info = (live.external, live.external_info) if recorder is not None and recorder.path.name == sid else (None, None)
             wanted = (sid, *((settings or {}).get(k) for k in ("reference", "lap_id", "drivers", "team")), (info or {}).get("lap_id"))
             running = Reference(external.lap, {"source": "garage61", **(info or {})}) if external is not None and (info or {}).get("source") != "alltime" else None
             ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running)
             if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
                 ref = self._own_best(sid, meta, entry)
-            surface, waiting = self._surface(meta, (sid, entry["number"], bool(line)))
-            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(line), ref and ref.lap.lap_time, surface is not None, waiting))
+            surface, waiting = self._surface(meta, (sid, entry["number"], bool(driven)))
+            key = "/".join(str(x) for x in (*wanted, entry["number"], entry["lap_time"], bool(driven), ref and ref.lap.lap_time, surface is not None, waiting))
             if known == key:
                 return {"same": True}
-            return {"state": "ok", "key": key, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, line, ref, surface)}
+            return {"state": "ok", "key": key, "reference_error": error, "surface_loading": waiting, **self._compare(sid, meta, entry, lap, driven, ref, surface)}
 
     def _surface(self, meta: dict, last_lap: tuple) -> tuple[Surface | None, bool]:
         """Fahrbahn, soweit schon bekannt, und ob sie gerade noch geschätzt wird.
@@ -331,7 +356,7 @@ class TrackMap:
                     return sid, meta, entry
         return None
 
-    def _line(self, sid: str, lap: Lap, started: str | None) -> list[Fix] | None:
+    def _line(self, sid: str, lap: Lap, started: str | None) -> Driven | None:
         key = (sid, lap.start_time, lap.lap_time)
         if key not in self._lines and (line := self._files.line(lap, started)):
             if len(self._lines) >= 20:
@@ -363,9 +388,11 @@ class TrackMap:
 
     def _own(self, sid: str, number: int, started: str | None, lap_time: float, source: str) -> Reference:
         lap = replace(self._store.load_lap(sid, number), lap_time=lap_time, complete=True)
-        return Reference(replace(lap, line=self._line(sid, lap, started)), {"source": source, "session": sid, "number": number}, started)
+        driven = self._line(sid, lap, started)
+        return Reference(replace(lap, line=driven.line if driven else None), {"source": source, "session": sid, "number": number}, started)
 
-    def _compare(self, sid: str, meta: dict, entry: dict, lap: Lap, line: list[Fix] | None, ref: Reference | None, surface: Surface | None) -> dict:
+    def _compare(self, sid: str, meta: dict, entry: dict, lap: Lap, driven: Driven | None, ref: Reference | None, surface: Surface | None) -> dict:
+        line = driven.line if driven else None
         own = LapTrace.from_lap(lap, allow_incidents=True)
         result: dict[str, Any] = {
             "session": sid, "track": meta.get("track"), "car": meta.get("car"), "started": meta.get("started"),
@@ -379,6 +406,7 @@ class TrackMap:
         if surface is not None and origin:
             sides = {side: project(edge, origin) for side, edge in (("left", surface.left), ("right", surface.right))}
             result["surface"] = {"width": round(surface.width, 1), "laps": surface.laps, "pct": [round(p, 5) for p, _, _ in sides["left"]],
+                                 "kerbs": [asdict(k) for k in surface.kerbs],
                                  **{side: {"x": [round(x, 2) for _, x, _ in e], "y": [round(y, 2) for _, _, y in e]} for side, e in sides.items()}}
         if ref is None:
             return result
@@ -397,12 +425,42 @@ class TrackMap:
             if ref_drawn and drawn:
                 row["outside"] = _outside(ref_drawn, drawn, (enter, corner.apex_pct, leave))
             result["corners"].append(row)
+        if surface is not None:
+            _add_kerbs(result["corners"], surface, driven)
         return result
+
+
+def _add_kerbs(corners: list[dict], surface: Surface, driven: Driven | None) -> None:
+    """Randsteine je Kurve: wo ("inside", "entry", "exit"), wie oft du sie mitnimmst und ob in dieser Runde."""
+    n = len(surface.left)
+    near = KERB_NEAR_M / STEP_M / n
+    edge = project(surface.left, surface.left[0])
+    hit = surface.touched(driven.rumbles) if driven else None
+    for i, c in enumerate(corners):
+        before = corners[i - 1]["to"] if i else 0.0
+        after = corners[i + 1]["from"] if i + 1 < len(corners) else 1.0
+        wide = range(int(min(c["from"], max(before, c["from"] - near)) * n), int(max(c["to"], min(after, c["to"] + near)) * n) + 1)
+        inner = "left" if _turns_left(edge, (c["from"], c["apex"], c["to"])) else "right"
+        found: dict[str, dict] = {}
+        for kerb in surface.kerbs:
+            length = (kerb.last - kerb.first) % n
+            places = range(int(c["from"] * n), int(c["to"] * n) + 1) if kerb.side == inner else wide
+            if not any((p - kerb.first) % n <= length for p in places):
+                continue
+            ahead = (kerb.first + length / 2 - c["apex"] * n + n / 2) % n - n / 2
+            place = "inside" if kerb.side == inner else "entry" if ahead < 0 else "exit"
+            old = found.get(place, {"share": 0.0, "hit": False})
+            found[place] = {"place": place, "share": max(old["share"], kerb.share), "hit": None if hit is None else old["hit"] or kerb in hit}
+        c["kerbs"] = [found[place] for place in ("entry", "inside", "exit") if place in found]
+
+
+def _turns_left(line: Sequence[Point], places: tuple[float, float, float]) -> bool:
+    enter, apex, leave = places
+    (ax, ay), (bx, by), (cx, cy) = (_at(line, p) for p in (min(enter, apex - 0.005), apex, max(leave, apex + 0.005)))
+    return (bx - ax) * (cy - by) - (by - ay) * (cx - bx) > 0
 
 
 def _outside(reference: Sequence[Point], line: Sequence[Point], places: tuple[float, float, float]) -> list[float | None]:
     """Meter weiter außen als die Referenz (negativ = weiter innen) beim Einlenken, am Scheitel und am Ausgang."""
-    enter, apex, leave = places
-    (ax, ay), (bx, by), (cx, cy) = (_at(reference, p) for p in (min(enter, apex - 0.005), apex, max(leave, apex + 0.005)))
-    left_turn = (bx - ax) * (cy - by) - (by - ay) * (cx - bx) > 0
+    left_turn = _turns_left(reference, places)
     return [None if (left := left_of(reference, line, p)) is None else round(-left if left_turn else left, 2) for p in places]
