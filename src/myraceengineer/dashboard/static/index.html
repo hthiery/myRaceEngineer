@@ -484,6 +484,11 @@
             <button type="button" class="tab" role="tab" id="set-tab-developer" aria-controls="set-panel-developer" data-settings-tab="developer"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-developer"></use></svg><span data-i18n="set.tabDeveloper"></span></button>
             <button type="button" class="tab" role="tab" id="set-tab-about" aria-controls="set-panel-about" data-settings-tab="about"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg><span data-i18n="set.tabAbout"></span></button>
           </div>
+          <div class="settings-state">
+            <span id="set-message" class="muted" role="status"></span>
+            <button type="button" id="set-undo" class="link" data-i18n="set.undo" hidden></button>
+            <button type="button" id="set-open" class="link" hidden></button>
+          </div>
         </div>
 
         <fieldset class="card" role="tabpanel" id="set-panel-profile" aria-labelledby="set-tab-profile" data-settings-panel="profile">
@@ -1202,6 +1207,10 @@
               <label class="check"><input type="checkbox" name="stints.enabled"> <span data-i18n="sp.enabled"></span></label>
               <label class="stint-window stint-name"><span data-i18n="sp.name"></span><input type="text" name="stints.name" maxlength="60" autocomplete="off" data-i18n-placeholder="sp.nameExample"></label>
               <label class="stint-window"><span data-i18n="sp.window"></span><input type="number" name="stints.window_laps" min="0" max="10" required></label>
+              <span class="stint-save">
+                <button type="button" class="btn btn-primary" id="sp-save" data-i18n="sp.save" disabled></button>
+                <button type="button" class="btn btn-quiet" id="sp-discard" data-i18n="sp.discard" disabled></button>
+              </span>
             </section>
             <div class="set-cols">
               <div class="stint-stack">
@@ -1471,14 +1480,9 @@
           <h3 data-i18n="about.optional"></h3>
           <ul class="about-parts" id="about-optional"></ul>
           <p class="small muted" data-i18n="about.marks"></p>
+          <p class="small muted"><span id="set-version"></span> · <span id="set-path"></span></p>
         </fieldset>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" data-i18n="set.save"></button>
-          <span id="set-message" class="muted" role="status"></span>
-          <span class="muted small" id="set-path"></span>
-          <span class="muted small" id="set-version"></span>
-        </div>
       </form>
     </section>
   </main>
