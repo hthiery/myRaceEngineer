@@ -84,11 +84,11 @@ class RaceCallouts(Announcer):
         return " ".join(parts)
 
     def on_start(self, events: list[StartEvent]) -> None:
-        """Restzeit bis zum Start, "mach dich bereit" und das Safety-Car, siehe start.StartWatcher."""
+        """Restzeit bis zum Start, "mach dich bereit" und das Safety-Car, siehe watchers/start.py."""
         if "start" in self.callouts:
             for e in events:
                 key = f"start_{e.kind}" + ("_formation" if e.kind == "seconds" and not e.standing else "")
-                self._say(self._t[key].format(n=e.seconds), PRIO_START, "start", ttl=5)
+                self._say(self._t[key].format(n=e.seconds, kmh=e.kmh), PRIO_START, "start", ttl=5)
 
     def on_session_end(self, kind: SessionKind) -> None:
         """Training, Qualifying oder Rennen ist vorbei, siehe session_end.SessionEndWatcher."""

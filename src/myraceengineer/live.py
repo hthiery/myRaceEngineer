@@ -23,7 +23,7 @@ from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
-from myraceengineer.watchers.start import StartWatcher
+from myraceengineer.watchers.start import PaceCarWatcher, StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher
 from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
 from myraceengineer.watchers.gaps import SLOW, CarState, Gap, GapTracker, SlowFilter, Traffic, best_lap_ranking
@@ -100,6 +100,7 @@ class LiveSession:
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.start = StartWatcher()
+        self.pace_car = PaceCarWatcher()
         self.stints = StintWatcher()
         self.stint_log: StintLog | None = None  # merkt sich gefahrene Stints über einen Neustart der App, setzt Runtime
         self.teammate = TeammateWatcher()
@@ -439,7 +440,7 @@ class LiveSession:
     def update_car_state(self, info: dict | None) -> None:
         """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde, dazu der Ablauf vor dem Start."""
         with self._lock:
-            events = self.start.update(info, self.watch_cfg["start"])
+            events = self.pace_car.update(info, self._length, self.watch_cfg["start"]) + self.start.update(info, self.watch_cfg["start"])
             if self.engineer is not None:
                 self.engineer.on_start(events)
             self.setups.on_car_state(info)

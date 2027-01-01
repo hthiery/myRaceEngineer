@@ -301,7 +301,7 @@ class IRacingSource:
             "grid_remain": grid_remain(_to_int(ir["SessionState"]), _remaining(ir["SessionTimeRemain"], 1e6), _opt_float(ir["SessionTime"])),
             "standing_start": self._standing_start(),
             "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
-            "pace_car": self._pace_car(driver_info),
+            "pace_car": self._pace_car(driver_info), "pace_pct": self._pace_pct(driver_info),
         }
 
     def _car_in_pits(self, idx: int | None) -> bool | None:
@@ -316,11 +316,17 @@ class IRacingSource:
 
     def _pace_car(self, driver_info: dict) -> str | None:
         """Safety-Car: "track", "pits" (auch auf dem Weg hinein) oder None, wenn keins fährt."""
-        idx = next((d.get("CarIdx") for d in driver_info.get("Drivers", []) if d.get("CarIsPaceCar")), None)
+        idx = _pace_idx(driver_info)
         surface = _safe(lambda: self._ir["CarIdxTrackSurface"][idx]) if idx is not None else None
         if surface in (1, 2) or surface == 3 and _safe(lambda: self._ir["CarIdxOnPitRoad"][idx]):  # irsdk_TrkLoc
             return "pits"
         return "track" if surface == 3 else None
+
+    def _pace_pct(self, driver_info: dict) -> float | None:
+        """Position des Safety-Cars auf der Runde; None, solange es nicht zu sehen ist."""
+        idx = _pace_idx(driver_info)
+        pct = _opt_float(_safe(lambda: self._ir["CarIdxLapDistPct"][idx])) if idx is not None else None
+        return pct if pct is not None and pct >= 0 else None
 
     def track_info(self) -> dict | None:
         """Autos neben dir (irsdk_CarLeftRight), Flaggen, Motorwarnungen und Temperaturen (°C)."""
@@ -515,6 +521,10 @@ def _user(driver_info: dict) -> dict | None:
     if not user_id or user_id < 0:
         return None
     return {"id": user_id, "name": next((d.get("UserName") or "" for d in driver_info.get("Drivers", []) if d.get("UserID") == user_id), "")}
+
+
+def _pace_idx(driver_info: dict) -> int | None:
+    return next((d.get("CarIdx") for d in driver_info.get("Drivers") or [] if d.get("CarIsPaceCar")), None)
 
 
 def _tank(driver_info: dict) -> float | None:

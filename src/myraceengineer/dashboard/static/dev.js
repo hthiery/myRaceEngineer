@@ -25,7 +25,7 @@ const CALLOUTS = {
   "Boxenausfahrt": { rejoin_clear: "Frei", rejoin_again: "Jetzt frei", rejoin_car: "Auto kommt", rejoin_beside: "Auto daneben", rejoin_rival: "Hinter dir platziert", rejoin_lapping: "Überrundet dich", rejoin_lapped: "Überrundeter", rejoin_class: "Schnellere Klasse", rejoin_class_slow: "Langsamere Klasse" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
-  "Rennstart": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
+  "Rennstart und Safety-Car": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_out: "Safety-Car auf der Strecke", start_pace_speed: "Tempo des Safety-Cars", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
 const BUTTONS = { corner: "Nächste Kurve", corner_name: "Kurvennamen an/aus", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus", tyres: "Vier Reifen bestellen", no_tyres: "Reifen abbestellen" };
@@ -34,6 +34,7 @@ export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Run
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
+  ["pace_car", "out", "Safety-Car kommt"], ["pace_car", "in", "Safety-Car in die Box"],
   ["damage", "repair", "Schaden"], ["damage", "water", "Wasser zu heiß"], ["damage", "oil_pressure", "Öldruck fällt"], ["damage", "none", "Auto wieder in Ordnung"],
   ["pit", null, "Am Rundenende zur Box"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
