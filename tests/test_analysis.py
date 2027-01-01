@@ -62,6 +62,35 @@ def test_session_detail_and_theoretical_best(recorded_session):
     assert detail["theoretical_best"] <= min(l["lap_time"] for l in valid) + 1e-9
 
 
+def _overwrite(base, sid, **later):
+    """Wie in älteren Aufzeichnungen: Nach einem Sessionwechsel hat eine spätere Runde 2 die Datei der ersten überschrieben."""
+    file = base / sid / "session.json"
+    meta = json.loads(file.read_text(encoding="utf-8"))
+    first = next(l for l in meta["laps"] if l["number"] == 2)
+    first["lap_time"] = 50.0  # die schnellste, aber ihre Telemetrie gibt es nicht mehr
+    meta["laps"].append({**first, "lap_time": 90.0, **later})
+    file.write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_session_with_overwritten_laps_opens(recorded_session):
+    base, sid, _ = recorded_session
+    _overwrite(base, sid, valid=False, complete=False, lap_time=None)
+    detail = SessionStore(base).session_detail(sid, sectors=3)
+    first, last = (l for l in detail["laps"] if l["number"] == 2)
+    assert first["overwritten"] and first["sectors"] is None and first["lap_time"] == 50.0
+    assert "overwritten" not in last
+    assert all(l["sectors"] for l in detail["laps"] if l["number"] in (3, 4))
+    assert detail["theoretical_best"] is None  # sonst langsamer als die beste Runde
+    assert detail["stats"]["potential"] is None
+
+
+def test_overwritten_lap_does_not_show_the_sectors_of_the_later_one(recorded_session):
+    base, sid, _ = recorded_session
+    _overwrite(base, sid)
+    first, last = (l for l in SessionStore(base).session_detail(sid, sectors=3)["laps"] if l["number"] == 2)
+    assert first["sectors"] is None and sum(last["sectors"]) == pytest.approx(90.0)
+
+
 def test_store_rejects_unknown_and_traversal(recorded_session):
     base, sid, _ = recorded_session
     store = SessionStore(base)

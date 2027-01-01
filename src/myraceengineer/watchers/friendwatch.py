@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from myraceengineer import friends
-from myraceengineer.events import FriendEvent, FriendLap
+from myraceengineer.events import FriendEvent, FriendKind, FriendLap
 from myraceengineer.watchers.gaps import CarState
 
 LAP_DELAY_S = 1.5  # nach der Linie kommen Bestzeit und Platz etwas später als die Rundenzeit
@@ -49,7 +49,8 @@ class FriendWatcher:
             self._seen = {}
             return []
         me = next((c for c in cars if c.idx == player_idx), None)
-        events, present = [], set()
+        events: list[FriendEvent | FriendLap] = []
+        present = set()
         for car in cars:
             who = {"user_id": car.user_id, "name": car.name}
             entry = None if car.idx == player_idx else friends.find(known, who)
@@ -141,7 +142,7 @@ class FriendWatcher:
         elif seen.pending is None or seen.pending[0] != position:
             seen.pending = (position, t)
         elif t - seen.pending[1] >= STEADY_S:
-            kind = "up" if position < seen.position else "down"
+            kind: FriendKind = "up" if position < seen.position else "down"
             seen.position, seen.pending = position, None
             return [FriendEvent(kind, car.idx, name, position)]
         return []

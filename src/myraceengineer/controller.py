@@ -7,13 +7,17 @@ from dataclasses import replace
 import time
 from collections.abc import Callable
 from datetime import datetime
+from typing import cast
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties, profile
 from myraceengineer.engineer import RaceEngineer
+from myraceengineer.events import SessionKind
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import other_car
 from myraceengineer.live import LiveSession, press
 from myraceengineer.settings import MODE_NAMES, SettingsStore, callouts_for, effective_mode
+from myraceengineer.setup_advice import SetupAdvisor
+from myraceengineer.setupnews import SetupWatcher
 from myraceengineer.telemetry.models import SessionInfo
 from myraceengineer.voice.cue import BrakeCue
 from myraceengineer.voice.speaker import NullSpeaker, Speaker
@@ -21,7 +25,7 @@ from myraceengineer.understanding import Heard
 from myraceengineer.watchers.fuel import tank_time
 from myraceengineer.watchers.gaps import CarState
 from myraceengineer.watchers.rivals import to_lap
-from myraceengineer.watchers.session_end import SessionEndWatcher
+from myraceengineer.watchers.session_end import SessionEndWatcher, TimeLeftWatcher
 from myraceengineer.watchers.stints import ahead, applies
 from myraceengineer.watchers.weather import VERDICTS, WeatherWatcher
 
@@ -54,14 +58,15 @@ class LiveController:
         self.history = history  # SessionStore mit früheren Sessions (für die persönliche Bestzeit)
         self.speaker: Speaker = NullSpeaker()
         self.reference_status: dict = {"state": "off"}
-        self.session_type = info.session_type
+        self.session_type = session.session_type = info.session_type
         if self.session_type is not None:  # sonst fehlt beim Einstieg direkt ins Rennen das Grün
             session.race = briefing.is_race(self.session_type)
         session.alone = briefing.is_alone(self.session_type)
-        self.mode = effective_mode(store.get()["mode"]["active"], self.session_type)
+        self.mode = effective_mode(self.session_type, store.get()["mode"]["coaching"])
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
+        self._setup_thread: threading.Thread | None = None
         self._friends_asked = False  # Bestzeiten der Freunde: einmal pro Session
         self._friends_thread: threading.Thread | None = None
         self._friends_lock = threading.Lock()
@@ -75,6 +80,7 @@ class LiveController:
         self._briefing_watch = briefing.BriefingWatcher()
         self._quali_fuel = briefing.QualifyingFuel()
         self._end_watch = SessionEndWatcher()
+        self._left_watch = TimeLeftWatcher()
         self.raw: dict | None = None  # letzte Session-Daten der Quelle, für die Entwickler-Seite
         self._incident_alert = alerts.IncidentAlert()
         self._weather_watch = WeatherWatcher()
@@ -96,6 +102,8 @@ class LiveController:
         if hasattr(self.history, "alltime"):  # die Demo hat keine Allzeit-Bestzeit
             self.session.find_alltime = lambda: self.history.alltime(self._combo())
             self.session.update_alltime()
+            self._advisor, self._setup_watch = SetupAdvisor(self.history, lambda car: self.store.get()["setups"]["stops"].get(car, {})), SetupWatcher()
+            self.session.on_clean_lap = self._check_setup
         self._friend_times(settings)
         self.store.subscribe(self._on_change)
 
@@ -122,7 +130,7 @@ class LiveController:
     def announce_preset(self) -> None:
         """Zu Beginn der Session und beim Einsteigen: ansagen, wenn das Preset der Wheelbase nicht zum Auto passt."""
         settings = self.store.get()
-        self._preset_waits = self.session_type is None and settings["mode"]["active"] == "auto"
+        self._preset_waits = self.session_type is None
         check = asetek.judge(settings["asetek"], self.info.car)
         if not self._preset_waits and check and check["state"] in ("mismatch", "unconfirmed"):
             self._preset_said = time.monotonic()
@@ -143,7 +151,7 @@ class LiveController:
             "reference_status": self.reference_status,
             "quiet": self.engineer.quiet,
             "mode": self.mode,
-            "mode_setting": self.store.get()["mode"]["active"],
+            "coaching": self.store.get()["mode"]["coaching"],  # eingeschaltet, auch wenn es gerade nicht wirkt
             "session_type": self.session_type,
             "weather": self.weather,
             "friend_times": self.friend_times and [{"name": f["name"], "lap_time": f["lap_time"]} for f in self.friend_times],
@@ -190,20 +198,20 @@ class LiveController:
         weather, events = raw.get("weather"), self._weather_watch.update(raw)
         self.weather = self._weather_watch.status(raw)
         if not self._briefing_watch.check(raw):
-            self.engineer.announce_weather(events, weather)
+            self.engineer.announce_weather(events, weather or {})
             return
         self.briefing = briefing.build(raw, self._fuel_per_lap(), self._lap_time(), self._quali_fuel.same(raw.get("fuel_level")))
         for side in ("grid_ahead", "grid_behind"):  # Freunde mit Rufnamen, auch wenn ihre eigenen Ansagen aus sind
             if other := raw.get(side):
                 friend = friends.find(self.store.get()["friends"]["list"], other)
                 self.briefing[side] = {"name": other["name"], "nickname": friends.short_name(friend, other["name"]) if friend else ""}
-        if events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
+        if weather and events and events[0] in VERDICTS:  # Reifenwahl gleich im Briefing, als Erstes
             self.briefing["weather"] = {"event": events[0], "wetness": weather["wetness"], "rain": weather["rain"]}
         text = self.briefing_text()
         if text:
             print(f"\nStart-Briefing: {text}")
         if self.engineer.announce_briefing(self.briefing) is None:
-            self.engineer.announce_weather(events, weather)
+            self.engineer.announce_weather(events, weather or {})
 
     def briefing_text(self) -> str | None:
         return self.engineer.briefing_text(self.briefing) if self.briefing else None
@@ -219,8 +227,11 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "ahead", "behind" oder "quiet"."""
-        return press(self.session, action)
+        """Festgelegter Knopf: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+        text = press(self.session, action)
+        if action == "corner_name" and self.engineer.naming != self.store.get()["engineer"]["corner_names"]:
+            self.store.update({"engineer": {"corner_names": self.engineer.naming}})  # gilt auch in der nächsten Session
+        return text
 
     def on_spoken(self, text: str) -> tuple[Heard, str]:
         """Gesprochene Frage oder Befehl, schon als Text."""
@@ -262,7 +273,7 @@ class LiveController:
         """Von der Telemetrie-Schleife aufgerufen, wenn iRacing die Session wechselt."""
         if session_type == self.session_type:
             return
-        self.session_type = session_type
+        self.session_type = self.session.session_type = session_type
         self.session.race = briefing.is_race(session_type)
         self.session.alone = briefing.is_alone(session_type)
         self._update_mode(self.store.get())
@@ -309,11 +320,14 @@ class LiveController:
         return cfg["enabled"] and applies(cfg, raw.get("event_ids") or ())
 
     def _watch_end(self, raw: dict, driving: bool) -> None:
-        """Ansagen, wenn Training, Qualifying oder Rennen beendet ist."""
+        """Ansagen, wenn Training, Qualifying oder Rennen beendet ist oder Training und Qualifying es bald sind."""
         session_type, sample = raw.get("session_type"), self.session.last_sample
         lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
-        end = self._end_watch.update(raw.get("session_num"), effective_mode("auto", session_type) if session_type else None,
-                                     raw.get("state"), lap, self.session.progress.finished)
+        kind = cast(SessionKind, effective_mode(session_type)) if session_type else None  # ohne Coaching
+        end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap, self.session.progress.finished)
+        left = self._left_watch.update(raw.get("session_num"), kind, raw.get("state"), raw.get("time_remain"))
+        if left is not None:
+            self.engineer.on_time_left(left)
         if end is not None:
             print(f"\n{MODE_NAMES[end.kind]} beendet")
             self.engineer.on_session_end(end.kind)
@@ -343,7 +357,7 @@ class LiveController:
         self.session.watch_presence()
 
     def _update_mode(self, settings: dict, announce: bool = True) -> None:
-        mode = effective_mode(settings["mode"]["active"], self.session_type)
+        mode = effective_mode(self.session_type, settings["mode"]["coaching"])
         changed = mode != self.mode
         self.mode = mode
         self._apply_engineer(settings)
@@ -360,15 +374,16 @@ class LiveController:
             self._tell_bests(settings)  # die Ansage kann erst jetzt eingeschaltet worden sein
             return
         known = {f["garage61"]: f for f in settings["friends"]["list"] if f["garage61"]}
-        if (not known or self.session_type is None or briefing.is_race(self.session_type) or self.mode == "race"
+        if (not known or self.session_type is None or self.mode == "race"
                 or self.garage61 is None or not self.garage61.configured):
             self._tell_bests(settings)
             return
         self._friends_asked = self._friends_loading = True
+        garage61 = self.garage61
 
         def load() -> None:
             try:
-                best = self.garage61.best_times(self._combo(), list(known))
+                best = garage61.best_times(self._combo(), list(known))
             except Exception as exc:  # darf die Fahrt nicht stören
                 print(f"\nBestzeiten der Freunde nicht geladen: {exc}")
                 self._friends_loading = False
@@ -384,9 +399,27 @@ class LiveController:
         self._friends_thread = threading.Thread(target=load, name="friend-times", daemon=True)
         self._friends_thread.start()
 
+    def _check_setup(self) -> None:
+        """Nach einer sauberen Runde fragen, was der Setup-Assistent dazu meint. Er liest viele Runden, deshalb nebenher."""
+        recorder = self.session.recorder
+        if recorder is None or "setup" not in self.engineer.callouts or self._setup_thread is not None and self._setup_thread.is_alive():
+            return
+
+        def check() -> None:
+            try:
+                news = self._setup_watch.update(self._advisor.report(recorder.path.name))
+            except Exception as exc:  # darf die Fahrt nicht stören
+                print(f"\nSetup-Assistent: {type(exc).__name__}: {exc}")
+                return
+            if news is not None:
+                self.engineer.on_setup_news(news)
+
+        self._setup_thread = threading.Thread(target=check, name="setup-advice", daemon=True)
+        self._setup_thread.start()
+
     def _tell_bests(self, settings: dict) -> None:
         """Bestzeiten der Freunde und die eigene einmal pro Session ansagen, nie im Rennen."""
-        if self.session_type is None or briefing.is_race(self.session_type) or self.mode == "race" or self._friends_loading:
+        if self.session_type is None or self.mode == "race" or self._friends_loading:
             return
         with self._friends_lock:
             kinds, alltime = callouts_for(self.mode, settings), self.session.alltime
@@ -449,6 +482,7 @@ class LiveController:
     def _apply_engineer(self, settings: dict) -> None:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
+        self.session.pit_orders = e["pit_orders"]
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
         self.session.watch_cfg["stints"] = {**settings["stints"], "me": profile.in_plan(settings["stints"], settings)}
         self.session.nicknames = friends.nicknames(settings["friends"]["list"], self.session.watch_cfg["stints"]["me"], v["driver"])
@@ -458,7 +492,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], engineer_name=v["engineer_name"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            gear_feedback=e["gear_feedback"],
+            gear_feedback=e["gear_feedback"], corner_names=e["corner_names"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 
@@ -480,6 +514,7 @@ class LiveController:
             self.reference_status = {"state": "error", "message": "Kein Garage61-Token eingetragen"}
             return
         self.reference_status = {"state": "loading"}
+        garage61 = self.garage61
 
         def load() -> None:
             meta = {
@@ -488,7 +523,7 @@ class LiveController:
                 "track_length_m": self.info.track_length_m,
             }
             try:
-                found = self.garage61.chosen_reference(meta, g61)
+                found = garage61.chosen_reference(meta, g61)
             except Garage61Error as exc:
                 status, lap, info = {"state": "error", "message": str(exc)}, None, None
             except Exception as exc:  # unerwartetes CSV o. Ä.

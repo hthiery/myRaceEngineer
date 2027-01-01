@@ -1,4 +1,7 @@
-"""Speichert Sessions auf der Festplatte: eine CSV pro Runde plus session.json."""
+"""Speichert Sessions auf der Festplatte: eine CSV pro Runde plus session.json.
+
+Training, Qualifying und Rennen bekommen je einen eigenen Ordner: iRacing zählt die Runden jedes Mal neu.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +12,8 @@ import queue
 import re
 import threading
 from collections.abc import Callable
-from datetime import datetime
+from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from myraceengineer.files import write_json
@@ -24,26 +28,42 @@ def _slug(text: str) -> str:
 
 class SessionRecorder:
     def __init__(self, base_dir: Path, info: SessionInfo, started: datetime | None = None) -> None:
-        started = started or datetime.now()
-        name = f"{started:%Y%m%d_%H%M%S}_{_slug(info.track)}"
-        self.path = Path(base_dir) / name
-        self.path.mkdir(parents=True, exist_ok=True)
+        self.base_dir = Path(base_dir)
         self.info = info
-        self.started = started
-        self.laps: list[dict] = []
         self.setups: list[dict] = []
         self.tyres: list[dict] = []
+        self._open(started or datetime.now())
         self._write_meta()
+
+    def _open(self, started: datetime) -> None:
+        self.started = started
+        self.path = self.base_dir / f"{started:%Y%m%d_%H%M%S}_{_slug(self.info.track)}"
+        self.path.mkdir(parents=True, exist_ok=True)
+        self.laps: list[dict] = []
+        self._time = 0.0  # Sitzungszeit am Ende der letzten Runde
+
+    def _next_session(self, lap: Lap, session_type: str | None) -> None:
+        """Gehört die Runde zu einer neuen Session, beginnt ein neuer Ordner; sonst überschriebe sie eine frühere."""
+        kind = session_type or self.info.session_type
+        first = lap.samples[0].session_time if lap.samples else self._time
+        if self.laps and (kind != self.info.session_type or lap.number <= self.laps[-1]["number"] or first < self._time - 1.0):
+            started = datetime.now()
+            while (self.base_dir / f"{started:%Y%m%d_%H%M%S}_{_slug(self.info.track)}").exists():
+                started += timedelta(seconds=1)
+            self._open(started)
+        self.info = replace(self.info, session_type=kind)
 
     def save_setups(self, setups: list[dict], tyres: list[dict]) -> None:
         self.setups, self.tyres = setups, tyres
         self._write_meta()
 
-    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None) -> None:
+    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None, session_type: str | None = None) -> None:
         """extra: weitere Angaben zur Runde (Setup, Bremsbalance …); saved wird aufgerufen, wenn sie gespeichert ist."""
+        self._next_session(lap, session_type)
         if not self.path.is_dir():  # unterwegs gelöscht: mit dieser Runde neu anfangen
             self.path.mkdir(parents=True)
             self.laps = []
+        self._time = lap.samples[-1].session_time if lap.samples else self._time
         file = self.path / f"lap_{lap.number:03d}.csv"
         names = TelemetrySample.field_names()
         with file.open("w", newline="", encoding="utf-8") as fh:
@@ -80,7 +100,9 @@ class SessionRecorder:
             "car_id": self.info.car_id,
             "track_id": self.info.track_id,
             "track_config": self.info.track_config,
+            "track_name": self.info.track_name,
             "sector_starts": self.info.sector_starts,
+            "build": self.info.build,
             "started": self.started.isoformat(timespec="seconds"),
             "best_lap": min(valid) if valid else None,
             "setups": self.setups,
@@ -97,20 +119,23 @@ class BackgroundRecorder:
     """
 
     def __init__(self, recorder: SessionRecorder) -> None:
-        self.path = recorder.path
         self._recorder = recorder
         self._jobs: queue.Queue[Callable[[], None] | None] = queue.Queue()
         self._closed = False
         self._thread = threading.Thread(target=self._run, name="recorder", daemon=True)
         self._thread.start()
 
+    @property
+    def path(self) -> Path:
+        return self._recorder.path
+
     def save_setups(self, setups: list[dict], tyres: list[dict]) -> None:
         setups, tyres = copy.deepcopy((setups, tyres))  # die Session ändert ihre Listen weiter
         self._jobs.put(lambda: self._recorder.save_setups(setups, tyres))
 
-    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None) -> None:
+    def save_lap(self, lap: Lap, extra: dict | None = None, saved: Callable[[], None] | None = None, session_type: str | None = None) -> None:
         """Wie SessionRecorder.save_lap; saved läuft im Thread der Aufzeichnung."""
-        self._jobs.put(lambda: self._recorder.save_lap(lap, extra, saved))
+        self._jobs.put(lambda: self._recorder.save_lap(lap, extra, saved, session_type))
 
     def close(self, timeout: float = 10.0) -> bool:
         """Alles Ausstehende noch speichern; False, wenn das in der Zeit nicht gelungen ist."""
@@ -149,9 +174,14 @@ def read_session(folder: Path) -> dict:
     return meta
 
 
-def lap_entry(meta: dict, file: str) -> dict | None:
-    """Eintrag zu einer Datei. Zählt iRacing nach einem Wechsel der Session neu, überschreibt die spätere Runde die frühere."""
+def lap_entry(meta: dict, file: str | None) -> dict | None:
+    """Eintrag zu einer Datei. In älteren Aufzeichnungen kann eine spätere Runde eine frühere mit gleicher Nummer überschrieben haben."""
     return next((l for l in reversed(meta.get("laps", [])) if l.get("file") == file), None)
+
+
+def is_overwritten(meta: dict, lap: dict) -> bool:
+    """Ob die Datei dieses Eintrags inzwischen eine andere Runde enthält; dann sind von ihm nur Zeit und Status bekannt."""
+    return lap.get("file") is not None and lap_entry(meta, lap["file"]) is not lap
 
 
 def load_lap(file: Path) -> Lap:
@@ -178,8 +208,12 @@ def load_lap(file: Path) -> Lap:
                     on_pit_road=row["on_pit_road"] == "True",
                     fuel_level=_opt(row.get("fuel_level"), float),
                     incidents=_opt(row.get("incidents"), int),
-                    off_track={"True": True, "False": False}.get(row.get("off_track")),
+                    off_track={"True": True, "False": False}.get(row.get("off_track") or ""),
                     incident_report=_opt(row.get("incident_report"), int),
+                    yaw_rate=_opt(row.get("yaw_rate"), float),
+                    velocity_x=_opt(row.get("velocity_x"), float),
+                    velocity_y=_opt(row.get("velocity_y"), float),
+                    abs_active={"True": True, "False": False}.get(row.get("abs_active") or ""),
                     session_time_remain=_opt(row.get("session_time_remain"), float),
                     session_laps_remain=_opt(row.get("session_laps_remain"), int),
                 )

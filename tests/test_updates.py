@@ -3,6 +3,7 @@
 import threading
 import time
 import urllib.error
+from email.message import Message
 
 import pytest
 
@@ -20,11 +21,17 @@ DATE = "2026-12-27T08:00:00Z"
 COMMIT = {"sha": "abcdef0123456", "commit": {"message": "Neu\n\nmehr", "committer": {"date": DATE}}}
 
 
-def github(ahead=0, behind=0, tags=("0.3.0",), since_tag=170, code=None):
+def release(tag, **kw):
+    return {"tag_name": tag, "draft": False, "prerelease": False, "assets": [], **kw}
+
+
+def github(ahead=0, behind=0, tags=("0.3.0",), since_tag=170, code=None, releases=None):
     """GitHub-Antworten; ahead und behind = main gegenüber der laufenden Version."""
     def ask(path):
         if path.startswith("/tags"):
             return [{"name": n} for n in tags]
+        if path.startswith("/releases"):
+            return [release(n) for n in tags] if releases is None else releases
         if path.startswith("/commits"):
             return [COMMIT]
         if path.startswith("/compare/ec94329...main?"):
@@ -61,6 +68,24 @@ def test_says_what_is_new():
     assert found["url"] == "https://github.com/hthiery/myRaceEngineer/compare/ec94329...main"
     assert check(DEV, github(since_tag=0))["main"]["version"] == "0.3.0"  # main steht genau auf dem Tag
     assert check(DEV, github(tags=()))["main"]["version"] == "abcdef0"
+
+
+def test_only_published_releases_count():
+    drafts = [release("0.5.0", draft=True), release("0.4.0", prerelease=True), release("0.3.0")]
+    found = check("0.3.0", github(tags=("0.3.0", "0.5.0"), releases=drafts))
+    assert (found["state"], found["release"]) == ("current", "0.3.0")
+    assert check("0.3.0", github(tags=("0.3.0", "0.5.0"), releases=[]))["release"] is None
+
+
+def test_setup_file_is_offered_only_with_a_checksum():
+    asset = {"name": "myRaceEngineer-Setup-0.4.0.exe", "size": 25, "digest": "sha256:" + "a" * 64, "browser_download_url": "https://example.com/x.exe"}
+
+    def offered(**kw):
+        assets = [{"name": "notes.txt", "size": 1, "digest": None}, {**asset, **kw}]
+        return check("0.3.0", github(tags=("0.3.0", "0.4.0"), releases=[release("0.4.0", assets=assets)]))["setup"]
+    assert offered() == {"name": asset["name"], "size": 25, "sha256": "a" * 64,
+                         "url": "https://github.com/hthiery/myRaceEngineer/releases/download/0.4.0/myRaceEngineer-Setup-0.4.0.exe"}
+    assert offered(digest=None) is offered(name="../boese.exe") is offered(size=0) is None
 
 
 @pytest.mark.parametrize("ahead", [0, 3])
@@ -109,7 +134,33 @@ def test_button_works_while_switched_off():
 
 
 def test_error_without_an_earlier_answer():
-    assert settled(Updates(DEV, lambda: True, offline))["state"] == "error"
+    found = settled(Updates(DEV, lambda: True, offline))
+    assert found["state"] == "error" and found["failed"] == {"reason": "offline", "until": None}
+
+
+@pytest.mark.parametrize(("code", "headers", "failed"), [
+    (403, {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1798806659"}, {"reason": "limit", "until": 1798806659}),
+    (429, {"X-RateLimit-Remaining": "0"}, {"reason": "limit", "until": None}),
+    (403, {"X-RateLimit-Remaining": "12"}, {"reason": "offline", "until": None}),
+    (500, {}, {"reason": "offline", "until": None}),
+])
+def test_tells_the_hourly_limit_from_no_connection(monkeypatch, code, headers, failed):
+    monkeypatch.setattr("myraceengineer.updates.ASK_AGAIN_S", 0.0)
+    answer = [github(2)]
+    up = Updates(DEV, lambda: True, lambda path: answer[0](path))
+    assert settled(up)["failed"] is None
+    fields = Message()
+    for name, value in headers.items():
+        fields[name] = value
+
+    def refused(path):
+        raise urllib.error.HTTPError(path, code, "nein", fields, None)
+
+    answer[0] = refused
+    found = settled(up, now=True)
+    assert found["state"] == "outdated" and found["failed"] == failed  # was schon bekannt war, gilt weiter
+    answer[0] = github(0)
+    assert settled(up, now=True)["failed"] is None
 
 
 def test_api(tmp_path):
@@ -118,12 +169,13 @@ def test_api(tmp_path):
         assert server.version == DEV
         settled(server.updates)
         assert server.handle_api("GET", "/api/update", {}, None)["state"] == "outdated"
-        assert server.handle_api("POST", "/api/update", {}, {})["version"] == DEV
+        asked = server.handle_api("POST", "/api/update", {}, {})
+        assert asked["version"] == DEV and asked["installed"] is False
     finally:
         server.httpd.server_close()
     server = DashboardServer(tmp_path, port=0)
     try:
-        assert server.handle_api("GET", "/api/update", {}, None) == {"state": "off", "busy": False}
+        assert server.handle_api("GET", "/api/update", {}, None) == {"state": "off", "busy": False, "installed": False}
     finally:
         server.httpd.server_close()
 

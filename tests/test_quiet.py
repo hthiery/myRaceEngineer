@@ -109,7 +109,7 @@ def test_button_state_and_new_session(tmp_path):
         rt.demo.start(None)
         assert running()["quiet"] is False
         assert rt.press_button("quiet") == "Funkstille." and rt.snapshot()["quiet"] is True
-        rt.store.update({"mode": {"active": "training"}})
+        rt.controller.set_session_type("Practice")
         assert rt.snapshot()["quiet"] is True  # ein Moduswechsel beendet sie nicht
         rt.demo.stop()
         rt.demo.start(None)

@@ -1,0 +1,17 @@
+{
+  // JavaScript der Oberfläche: wahrscheinliche Fehler, kein Stil. Aufruf ohne Angaben: oxlint
+  "env": { "browser": true, "es2024": true },
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-undef": "error",  // Tippfehler in Namen fallen sonst erst im Browser auf
+    "no-unused-vars": ["error", { "args": "none", "ignoreRestSiblings": true }],  // { weg, ...rest } lässt weg absichtlich aus
+    "eqeqeq": ["error", "always", { "null": "ignore" }],  // == null meint auch undefined
+    "no-redeclare": "error",
+    "no-fallthrough": "error",
+    "no-self-compare": "error",
+    "no-constant-condition": "error",
+    "no-unmodified-loop-condition": "error",
+    "array-callback-return": "error",
+    "no-var": "error"
+  }
+}

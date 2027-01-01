@@ -79,6 +79,14 @@ def test_only_on_track(make_source):
     assert [round(s.session_time * HZ) for s in source.samples()] == list(range(51, 101))
 
 
+def test_empty_first_sample_after_getting_in_is_skipped(make_source, monkeypatch):
+    """Direkt nach dem Einsteigen meldet iRacing einmal Runde 0 auf der Ziellinie."""
+    source, sdk, _ = make_source(20)
+    values = type(sdk).__getitem__
+    monkeypatch.setattr(type(sdk), "__getitem__", lambda self, key: {"Lap": 0 if self.tick == 5 else 90, "LapDistPct": 0.0 if self.tick == 5 else 0.98}.get(key, values(self, key)))
+    assert [round(s.session_time * HZ) for s in source.samples()] == [t for t in range(1, 21) if t != 5]
+
+
 def test_idle_once_a_second_while_not_in_the_car(make_source):
     source, _, clock = make_source(300, on_track=lambda tick: tick > 180)
     calls = []
@@ -151,17 +159,19 @@ def test_pit_info(make_source):
     values = {"DriverInfo": {"DriverCarFuelMaxLtr": 120.0, "DriverCarMaxFuelPct": 0.5, "DriverPitTrkPct": 0.98},
               "WeekendInfo": {"TrackPitSpeedLimit": "72.42 kph"}, "EngineWarnings": 0x11, "PlayerTrackSurface": 2,
               "PlayerCarInPitStall": True, "PitstopActive": True, "PitRepairLeft": 12.5, "PitOptRepairLeft": 0.0,
-              "PitSvFlags": 0x1F, "PitSvFuel": 42.0}
+              "PitSvFlags": 0x1F, "PitSvFuel": 42.0, "PitSvTireCompound": 1, "WeatherDeclaredWet": False, "FastRepairAvailable": 1}
+    values["DriverInfo"]["DriverTires"] = [{"TireIndex": 0, "TireCompoundType": "Hard"}, {"TireIndex": 1, "TireCompoundType": "Wet"}]
     type(sdk).__getitem__, original = lambda self, key: values.get(key), type(sdk).__getitem__
     try:
         info = source.pit_info()
         assert info["limit"] == pytest.approx(20.117, abs=0.01) and info["tank"] == 60 and info["repair"] == 12.5
         assert info["stall_pct"] == 0.98 and info["work"] == 0x1F and info["fuel_add"] == 42.0
+        assert info["compounds"] == ["dry", "wet"] and info["compound"] == "wet" and info["wet_allowed"] is False and info["fast_repairs"] == 1
         assert info["limiter"] and info["approaching"] and info["in_stall"] and info["service"]
         values.clear()  # Auto ohne diese Werte
         assert source.pit_info() == {"limit": None, "limiter": None, "approaching": False, "in_stall": False,
                                      "service": False, "tank": None, "stall_pct": None, "work": None, "fuel_add": None,
-                                     "repair": None, "repair_opt": None}
+                                     "repair": None, "repair_opt": None, "compounds": [], "compound": None, "wet_allowed": None, "fast_repairs": None}
     finally:
         type(sdk).__getitem__ = original
 

@@ -105,7 +105,7 @@ class BrakeCue:
         self._next = self._tone
         render = getattr(speaker, "render_file", None)
         self._spoken = kind == "voice" and render is not None
-        if self._spoken:
+        if self._spoken and render is not None:
             render(WORD[lang], self._word)  # im Hintergrund; bis dahin Töne
         threading.Thread(target=self._run, name="brake-cue", daemon=True).start()
 

@@ -13,7 +13,7 @@ from myraceengineer.callouts.base import (
     PRIO_START,
     Announcer,
 )
-from myraceengineer.events import DamageEvent, HalfTime, ProgressEvent, RaceSummary, Remaining, SessionKind, StartEvent
+from myraceengineer.events import DamageEvent, HalfTime, ProgressEvent, RaceSummary, Remaining, SessionKind, SessionTimeLeft, StartEvent
 from myraceengineer.phrases import speak_lap_time
 
 SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
@@ -84,14 +84,19 @@ class RaceCallouts(Announcer):
         return " ".join(parts)
 
     def on_start(self, events: list[StartEvent]) -> None:
-        """Restzeit bis zum Start, "mach dich bereit" und das Safety-Car, siehe start.StartWatcher."""
+        """Restzeit bis zum Start, "mach dich bereit" und das Safety-Car, siehe watchers/start.py."""
         if "start" in self.callouts:
             for e in events:
                 key = f"start_{e.kind}" + ("_formation" if e.kind == "seconds" and not e.standing else "")
-                self._say(self._t[key].format(n=e.seconds), PRIO_START, "start", ttl=5)
+                self._say(self._t[key].format(n=e.seconds, kmh=e.kmh), PRIO_START, "start", ttl=5)
 
     def on_session_end(self, kind: SessionKind) -> None:
         """Training, Qualifying oder Rennen ist vorbei, siehe session_end.SessionEndWatcher."""
         told, self._finish_told = self._finish_told and kind == "race", False
         if "session" in self.callouts and not told:
             self._say(self._t[f"se_{kind}"], PRIO_LAP, "session", ttl=20)
+
+    def on_time_left(self, e: SessionTimeLeft) -> None:
+        """Training oder Qualifying ist bald vorbei, siehe session_end.TimeLeftWatcher."""
+        if "session" in self.callouts:
+            self._say(self._t[f"se_left_{e.kind}"].format(n=e.minutes), PRIO_LAP, "session", ttl=20)

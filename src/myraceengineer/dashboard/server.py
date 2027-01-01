@@ -22,12 +22,19 @@ from myraceengineer.dashboard.api import ApiError
 from myraceengineer.demo import DemoRunner
 from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.housekeeping import Housekeeping
 from myraceengineer.listening import Listener
 from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
+from myraceengineer.update_install import SetupInstaller
 from myraceengineer.updates import Updates
 from myraceengineer.version import short, version
 from myraceengineer.voice.meter import MicrophoneMeter
+from myraceengineer.setup_advice import SetupAdvisor
+from myraceengineer.trackmap import TrackMap
+from myraceengineer.setupfiles import SetupFiles
+from myraceengineer.setupsync import SetupSync
+from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.webserver import WebServer
 
 STATIC_FILES = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/style.css": "style.css",
@@ -65,7 +72,11 @@ class DashboardServer:
         discord: DiscordLink | None = None,
         team: TeamLink | None = None,
         updates: Updates | None = None,
+        update_install: SetupInstaller | None = None,
         listener: Listener | None = None,
+        piper: PiperInstaller | None = None,
+        setup_sync: SetupSync | None = None,
+        housekeeping: Housekeeping | None = None,
     ) -> None:
         self.store = SessionStore(data_dir)
         self.live_snapshot = live_snapshot
@@ -74,7 +85,16 @@ class DashboardServer:
         self._stopping = threading.Event()
         self.settings = settings
         self.updates = updates
+        self.update_install = update_install
         self.listener = listener
+        self.piper = piper
+        self.setup_sync = setup_sync
+        self.housekeeping = housekeeping
+        self.setup_files = SetupFiles()
+        self.advisor = SetupAdvisor(self.store, lambda car: settings.get()["setups"]["stops"].get(car, {}) if settings is not None else {})
+        self.advisor_lock = threading.Lock()
+        cache = garage61.cache_dir if garage61 is not None else None
+        self.track_map = TrackMap(self.store, cache_dir=cache.parent / "fahrbahnen" if cache is not None else None)
         self.meter = MicrophoneMeter()
         self.version = updates.version if updates is not None else version()
         self.garage61 = garage61
@@ -134,8 +154,8 @@ class DashboardServer:
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def handle_api(self, method: str, path: str, query: dict, body: object = None) -> object:
-        return api.handle(self, method, path, query, body)
+    def handle_api(self, method: str, path: str, query: dict, body: object = None, local: bool = False) -> object:
+        return api.handle(self, method, path, query, body, local)
 
     def live_state(self) -> dict:
         if self.live_snapshot is None:
@@ -281,8 +301,9 @@ class DashboardServer:
                 self._send_json(status, {"error": error})
 
             def _api(self, method: str, url, body: object = None) -> None:
+                local = self.client_address[0] == self.connection.getsockname()[0]  # auch über die eigene Netzwerkadresse
                 try:
-                    payload = server.handle_api(method, url.path, parse_qs(url.query), body)
+                    payload = server.handle_api(method, url.path, parse_qs(url.query), body, local)
                     self._send_json(HTTPStatus.OK, payload)
                 except ApiError as exc:
                     self._send_json(exc.status, {"error": str(exc)})

@@ -15,7 +15,7 @@ from myraceengineer.voice.speaker import Speaker
 QUIET_KINDS = frozenset({"spotter", "flags", "damage", "pit", "rejoin", "team"})
 
 # Nur im Augenblick wahr: "Links!" darf später niemand wiederholen
-FLEETING = frozenset({"spotter", "rejoin"})
+FLEETING = frozenset({"spotter", "rejoin", "corner_name"})
 
 PRIO_DISCORD = 0
 PRIO_FRIENDS = 1

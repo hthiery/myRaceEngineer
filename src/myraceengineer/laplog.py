@@ -22,7 +22,7 @@ class LapLog:
             data = json.loads(self.path.read_text(encoding="utf-8"))
             saved = data["state"]
             good = data["event"] == event and isinstance(saved["session"], int) and isinstance(saved["time"], (int, float)) and all(
-                set(x) == set(FIELDS) and all(isinstance(x[k], kind) for k, kind in FIELDS.items()) for x in saved["laps"])
+                set(x) - {"approx"} == set(FIELDS) and x.get("approx", True) is True and all(isinstance(x[k], kind) for k, kind in FIELDS.items()) for x in saved["laps"])
         except (OSError, ValueError, KeyError, TypeError):
             return None
         return saved if good else None

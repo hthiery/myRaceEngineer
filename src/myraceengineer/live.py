@@ -4,27 +4,29 @@ from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import replace
 
-from myraceengineer import friends
+from myraceengineer import friends, pitorders
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.engineer import RaceEngineer
-from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary
+from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary, Side
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap, LapDetector, ReferenceLap, sector_cuts
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
-from myraceengineer.setups import SetupLog
+from myraceengineer.setups import LoadedSetup, SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import SMALL_TALK, Dialog, Heard
+from myraceengineer.understanding import SMALL_TALK, Dialog, Heard, understand
+from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
 from myraceengineer.watchers.flags import FlagWatcher
-from myraceengineer.watchers.start import StartWatcher
+from myraceengineer.watchers.start import PaceCarWatcher, StartWatcher
 from myraceengineer.watchers.friendwatch import FriendWatcher, gap_to
 from myraceengineer.watchers.fuel import FuelTracker, time_to_empty
-from myraceengineer.watchers.gaps import CarState, Gap, GapTracker, Traffic, best_lap_ranking
+from myraceengineer.watchers.gaps import SLOW, CarState, Gap, GapTracker, SlowFilter, Traffic, best_lap_ranking
 from myraceengineer.watchers.hazard import HazardWatcher
 from myraceengineer.watchers.pit import PitWatcher
 from myraceengineer.watchers.pitstop import PitStop
@@ -59,6 +61,7 @@ class LiveSession:
         self.detector = LapDetector()
         self.recorder = recorder
         self.info = info
+        self.deviations: list[dict[str, str]] = []  # was iRacing anders liefert als erwartet, siehe telemetry/expected.py
         # Grenzen der Strecke; kennt die Quelle keine, zählt die Anzahl gleich langer Abschnitte
         self.sectors = sector_cuts((info.sector_starts if info else None) or sectors)
         self.engineer = engineer
@@ -69,7 +72,8 @@ class LiveSession:
         self.external_info: dict | None = None
         self.last_lap: Lap | None = None
         self.alltime: dict | None = None  # Allzeit-Bestzeit mit diesem Auto auf dieser Strecke
-        self.find_alltime = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
+        self.on_clean_lap: Callable[[], None] | None = None  # eine saubere Runde ist gespeichert; für den Setup-Assistenten
+        self.find_alltime: Callable[[], dict | None] | None = None  # liest (und speichert) sie; ohne bleibt die Anzeige weg
         self.delta: float | None = None
         self.delta_best: float | None = None  # zur eigenen schnellsten Runde dieser Session
         self.laps: list[dict] = []
@@ -77,7 +81,17 @@ class LiveSession:
         self.phrases: dict[str, dict[str, list[str]]] = {}  # Sprache -> eigene Wendungen, siehe listen.phrases
         self.fuel = FuelTracker()
         self.gaps = GapTracker()
+        self._slow_filter = SlowFilter()
         self.pit = PitWatcher()
+        self.pit_orders = False  # darf der Fahrer den Boxenstopp bestellen? Setzt der LiveController
+        self.order_tyres: Callable[[pitorders.Order], bool] | None = None  # Befehl an die Quelle, setzt feed()
+        self.order_fuel: Callable[[int], bool] | None = None  # ebenso, in Litern
+        self.order_extra: Callable[[str, bool], bool] | None = None  # ebenso: Scheibe oder Schnellreparatur an oder ab
+        self._extra_order = pitorders.ExtraCheck()
+        self._order, self._fuel_order = pitorders.OrderCheck(), pitorders.FuelCheck()
+        self._to_finish: pitorders.Fuel | None = None  # bis zum Ziel bestellt: bei der Einfahrt wird nachgerechnet
+        self._reach = ""  # reicht die Bestellung bis zum Ziel? Siehe pitorders.to_finish(); leer = nicht gefragt
+        self._in_lane = False
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
@@ -86,6 +100,7 @@ class LiveSession:
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
         self.damage, self.progress = DamageWatcher(), ProgressWatcher()
         self.start = StartWatcher()
+        self.pace_car = PaceCarWatcher()
         self.stints = StintWatcher()
         self.stint_log: StintLog | None = None  # merkt sich gefahrene Stints über einen Neustart der App, setzt Runtime
         self.teammate = TeammateWatcher()
@@ -96,12 +111,14 @@ class LiveSession:
         self._green_at: float | None = None  # Sitzungszeit, für den Stintplan in Rennen nach Runden
         self.watch_cfg = {k: DEFAULTS[k] for k in ("spotter", "flags", "damage", "progress", "start")} | {"stints": {**DEFAULTS["stints"], "me": ""}}  # setzt der LiveController
         self.friend_watch = FriendWatcher()
+        self.ahead_off = AheadOffWatcher()
         self.friends: list[dict] = []  # zu wem es Ansagen gibt, setzt der LiveController
         self.known_friends: list[dict] = []  # die ganze Liste, für Fragen nach ihnen
         self._field: dict[int, CarState] = {}  # alle Autos auf der Strecke oder an der Box
         self._race_places: dict[int, int] = {}  # Auto -> zuletzt bekannter Platz im Rennen; bleibt, wenn jemand aussteigt
         self.nicknames: dict[str, str] = {}  # für den Stintplan, auch von Freunden ohne Ansagen; siehe friends.nicknames()
         self._remain: tuple[float | None, int | None] = None, None  # Rest der Session vor dem ersten Messpunkt
+        self.session_type: str | None = None  # wie iRacing sie nennt, für die Aufzeichnung; setzt der LiveController
         self.race: bool | None = None  # laut Sessionart, setzt der LiveController
         self.alone = False  # Einzel-Qualifying, setzt der LiveController
         self._timing: dict | None = None  # zuletzt von briefing_info(), auch wenn ein anderer fährt
@@ -109,6 +126,7 @@ class LiveSession:
         self._race_total: tuple[float | None, int | None] = (None, None)  # Dauer in s, Runden
         self._ranking_due: float | None = None  # Sitzungszeit, ab der die Wertung angesagt wird
         self.setups = SetupLog()
+        self.loaded_setup = LoadedSetup()  # für die Setup-Seite, auch bevor jemand fährt
         self.rivals = RivalTracker()
         self._valid_traces: dict[int, LapTrace] = {}
         self._delta_trace: list[tuple[float, float]] = []
@@ -186,7 +204,7 @@ class LiveSession:
         self._delta_trace = []
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
-            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap))
+            self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap), session_type=self.session_type)
         used = self.fuel.on_lap(lap)
         sectors = None
         if lap.valid:
@@ -206,10 +224,10 @@ class LiveSession:
             }
         )
         previous_best = self.best
-        if lap.valid and (self.best is None or lap.lap_time < self.best.lap_time):
+        if lap.valid and lap.lap_time is not None and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
         if self.engineer is not None:
-            alltime = self.external.lap_time if self._external_source() == "alltime" else None
+            alltime = self.external.lap_time if self.external is not None and self._external_source() == "alltime" else None
             corner_ref = self.reference if self.external is not None else None
             if corner_ref is self.best and previous_best is not None:
                 corner_ref = previous_best  # nicht mit sich selbst vergleichen
@@ -222,6 +240,8 @@ class LiveSession:
         """Die Runde liegt auf der Festplatte; läuft im Thread der Aufzeichnung, meist ohne Sperre."""
         if lap.valid and (self.alltime is None or lap.lap_time < self.alltime["lap_time"]):
             self.update_alltime(new=True)
+        if lap.valid and self.on_clean_lap is not None:
+            self.on_clean_lap()
 
     def update_alltime(self, new: bool = False) -> None:
         """Allzeit-Bestzeit lesen und sichern; ein Fehler dabei darf die Fahrt nicht stören."""
@@ -255,8 +275,8 @@ class LiveSession:
                 if not self.progress.finished:  # im Ziel kommt die Zusammenfassung
                     self.engineer.on_gaps(self.gaps.status(), line=events.line, close_behind=events.close_behind,
                                           close_ahead=self._with_nickname(events.close_ahead, cars))
-                    self.engineer.on_traffic(self._with_nicknames(events.traffic, cars))
-                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in))
+                    self.engineer.on_traffic(self._with_nicknames(self._thin_out(events.traffic), cars))
+                    self._watch_friends(cars, player_idx, lap_time, self._neighbour_pits(events.pit_in), self._watch_ahead_off(near, lap_time))
                 self._announce_ranking(events.line)
 
     def _check_rejoin(self, cars: list[CarState], player_idx: int, lap_time: float | None) -> None:
@@ -283,6 +303,13 @@ class LiveSession:
         friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name}) if car is not None else None
         return replace(gap, nickname=friends.short_name(friend, gap.name)) if gap is not None and friend else gap
 
+    def _thin_out(self, traffic: list[tuple[str, Traffic]]) -> list[tuple[str, Traffic]]:
+        """Nach einem Unfall fährt das halbe Feld vorbei; angesagt wird dann nur das erste Auto."""
+        s, near = self._last, self.gaps.traffic()
+        if s is None:
+            return traffic
+        return self._slow_filter.update(s.session_time, s.speed < SLOW and not s.on_pit_road, traffic, bool(near and near["behind"]))
+
     def _with_nicknames(self, traffic: list[tuple[str, Traffic]], cars: list[CarState]) -> list[tuple[str, Traffic]]:
         """Freunde heißen in der Ansage so, wie sie in der Freundesliste stehen."""
         result = []
@@ -292,17 +319,30 @@ class LiveSession:
             result.append((side, replace(t, nickname=friends.short_name(friend, car.name)) if friend else t))
         return result
 
-    def _neighbour_pits(self, pit_in: list[tuple[str, CarState]]) -> set[int]:
+    def _neighbour_pits(self, pit_in: list[tuple[Side, CarState]]) -> set[int]:
         """Vorder- oder Hintermann fährt an die Box; liefert die Autos, die damit angesagt sind."""
         events = []
         for side, car in pit_in:
             friend = friends.find(self.friends, {"user_id": car.user_id, "name": car.name})
             events.append(NeighbourPit(side, car.name, friends.short_name(friend, car.name) if friend else ""))
-        return {car.idx for _, car in pit_in} if events and self.engineer.on_neighbour_pit(events) else set()
+        return {car.idx for _, car in pit_in} if events and self.engineer is not None and self.engineer.on_neighbour_pit(events) else set()
 
-    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int]) -> None:
-        """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist."""
-        if self._last is None:
+    def _watch_ahead_off(self, cars: list[CarState], lap_time: float | None) -> int | None:
+        """Vordermann neben der Strecke; liefert ihn, solange diese Ansage für ihn zuständig ist."""
+        s, me, ref = self._last, self._own_car, self.reference
+        if s is None or me is None or self.engineer is None:
+            return None
+        fighting = self.gaps.race and not me.on_pit_road and not self.gaps.opening(me)
+        car = self.ahead_off.update(s.session_time, self.gaps.ahead if fighting else None, cars, lap_time,
+                                    ref.time_at if ref else None, ref.lap_time if ref else None)
+        if car is not None:
+            friend = friends.find(self.known_friends, {"user_id": car.user_id, "name": car.name})  # auch Freunde ohne eigene Ansagen
+            self.engineer.on_ahead_off(friends.short_name(friend, car.name) if friend else "")
+        return self.ahead_off.watching if "gaps" in self.engineer.callouts else None
+
+    def _watch_friends(self, cars: list[CarState], player_idx: int, lap_time: float | None, told: set[int], off: int | None = None) -> None:
+        """told: Autos, deren Fahrt an die Box schon als Vorder- oder Hintermann angesagt ist; off: ebenso neben der Strecke."""
+        if self._last is None or self.engineer is None:
             return
         race = self.gaps.race if self.race is None else self.race
         events = self.friend_watch.update(self._last.session_time, self.friends, cars, player_idx, lap_time, race)
@@ -310,7 +350,7 @@ class LiveSession:
             timed = [r for r in self.rivals.rows() if r.get("best") and (r["me"] or r["same_class"])]
             places = {r["idx"]: i for i, r in enumerate(timed, start=1)}
             events = [replace(e, position=places.get(e.idx, 0)) if isinstance(e, FriendLap) else e for e in events]
-        self.engineer.on_friends([e for e in events if e.kind != "pit_in" or e.idx not in told])
+        self.engineer.on_friends([e for e in events if not (e.kind == "pit_in" and e.idx in told or e.kind == "off" and e.idx == off)])
 
     def update_pit(self, info: dict | None) -> None:
         """Boxengasse und Boxenstrategie, einige Male pro Sekunde."""
@@ -325,6 +365,15 @@ class LiveSession:
             self.stop.update(s.session_time, s.lap, s.on_pit_road, s.fuel_level, info, lane.get("remaining"))
             if self.engineer is not None:
                 self.engineer.on_pit(events)
+                if (result := self._order.update(time.monotonic(), info.get("work"), info.get("compound"))) is not None:
+                    self.engineer.on_tyre_order(*result, info)
+                if (done := self._fuel_order.update(time.monotonic(), info, s.fuel_level)) is not None:
+                    self.engineer.on_fuel_order(done, info, self._reach)
+                for done, kind in self._extra_order.update(time.monotonic(), info):
+                    self.engineer.on_extra_order(done, kind, info)
+                if s.on_pit_road and not self._in_lane:
+                    self._recheck_fuel(s, info)
+            self._in_lane = s.on_pit_road
 
     def update_track(self, info: dict | None) -> None:
         """Spotter, Flaggen, Motorwarnungen und Rennverlauf; mehrmals pro Sekunde."""
@@ -363,7 +412,7 @@ class LiveSession:
 
     def _hazard(self) -> dict | None:
         s = self._last
-        return self.hazards.ahead(s.lap_dist_pct) if self.watch_cfg["flags"]["distance"] and not s.on_pit_road else None
+        return self.hazards.ahead(s.lap_dist_pct) if s is not None and self.watch_cfg["flags"]["distance"] and not s.on_pit_road else None
 
     def _flag_alert(self) -> dict | None:
         """Wichtigste Flagge mit dem, was dazu bekannt ist: Entfernung (m) oder das Auto hinter dir."""
@@ -387,13 +436,13 @@ class LiveSession:
         if line:
             self._ranking_due = None if self.gaps.race else now + RANKING_DELAY_S
         elif self._ranking_due is not None and now >= self._ranking_due:
-            if self.engineer.on_ranking(best_lap_ranking(self.rivals.rows())):
+            if self.engineer is not None and self.engineer.on_ranking(best_lap_ranking(self.rivals.rows())):
                 self._ranking_due = None
 
     def update_car_state(self, info: dict | None) -> None:
         """Bremsbalance, ABS, TC und Streckentemperatur für die laufende Runde, dazu der Ablauf vor dem Start."""
         with self._lock:
-            events = self.start.update(info, self.watch_cfg["start"])
+            events = self.pace_car.update(info, self._length, self.watch_cfg["start"]) + self.start.update(info, self.watch_cfg["start"])
             if self.engineer is not None:
                 self.engineer.on_start(events)
             self.setups.on_car_state(info)
@@ -429,11 +478,11 @@ class LiveSession:
                 cfg = {**cfg, "enabled": False}
             event = next(iter(info.get("event_ids") or ()), None)  # die SubSessionID: nur dieses eine Rennen
             log = self.stint_log if event is not None and self.stints.override is None else None
-            if fresh and log is not None and (saved := log.get(event)) is not None:
+            if fresh and log is not None and event is not None and (saved := log.get(event)) is not None:
                 self.stints.recall(saved, t)
             events = self.stints.update(cfg, t, total, lap_time, info.get("car_in_pits", False), driving,
                                         info.get("car_driver") or "", running, tank_s, left)
-            if log is not None and (memory := self.stints.memory()) is not None:
+            if log is not None and event is not None and (memory := self.stints.memory()) is not None:
                 log.put(event, memory)
             for row in self.stints.view["rows"] if self.stints.view else ():
                 row["nickname"] = friends.nickname(self.nicknames, row["driver"])
@@ -486,20 +535,101 @@ class LiveSession:
     def update_setup(self, info: dict | None, tyres: dict | None = None) -> None:
         """Geladenes Setup und (in der Box) Reifenwerte; gespeichert wird nur bei Änderungen."""
         with self._lock:
+            self.loaded_setup.update(info, on_track=self._last is not None and not self._last.on_pit_road)
             changed = self.setups.on_setup(info)
             changed = self.setups.on_tyres(tyres) or changed
             if changed and self.recorder is not None:
                 self.recorder.save_setups(self.setups.setups, self.setups.tyres)
+
+    def see_setup(self, info: dict | None) -> None:
+        """Geladenes Setup, solange man nicht im Auto sitzt: nur zum Anzeigen, aufgezeichnet wird erst beim Fahren."""
+        with self._lock:
+            self.loaded_setup.update(info)
+
+    def current_setup(self) -> dict | None:
+        with self._lock:
+            return self.loaded_setup.view()
 
     def ask_next_corner(self) -> str:
         """Ansage für die nächste Kurve auf Knopfdruck."""
         with self._lock:
             return self.engineer.ask_next_corner() if self.engineer is not None else ""
 
+    def toggle_corner_names(self) -> str:
+        """Auf Knopfdruck: Kurvennamen ansagen, an oder aus."""
+        with self._lock:
+            return self.engineer.toggle_corner_names() if self.engineer is not None else ""
+
     def toggle_quiet(self) -> str:
         """Auf Knopfdruck: Funkstille an oder aus."""
         with self._lock:
             return self.engineer.toggle_quiet() if self.engineer is not None else ""
+
+    def request_tyres(self, order: pitorders.Order) -> str:
+        """Auf Knopfdruck: diese Reifen für den nächsten Stopp bestellen; ob es geklappt hat, sagt kurz darauf die Ansage."""
+        with self._lock:
+            return self._request_service((order,), self.engineer) if self.engineer is not None else ""
+
+    def _request_service(self, wanted: pitorders.Orders | str, engineer: RaceEngineer) -> str:
+        """Beim nächsten Stopp Reifen wechseln, tanken, reparieren, Scheibe putzen; geht ein Teil nicht, wird nichts bestellt."""
+        if not self.pit_orders:
+            return engineer.reply("order_off")
+        if self.order_tyres is None or self.order_fuel is None or self.order_extra is None or self.last_seen is None or time.monotonic() - self.last_seen > DRIVING_S:
+            return engineer.reply("order_not_driving")
+        info = self._pit_info or {}
+        if wanted == pitorders.ASK:
+            return engineer.answer_tyres(info)
+        if wanted == pitorders.ASK_FUEL:
+            return engineer.answer_refuel(info)
+        if wanted == pitorders.ASK_ALL:
+            return engineer.answer_service(info)
+        if isinstance(wanted, str):
+            return engineer.reply({pitorders.UNCLEAR_FUEL: "refuel_unclear", pitorders.UNCLEAR_ALL: "service_unclear"}.get(wanted, "order_unclear"))
+        tyres = next((o for o in wanted if isinstance(o, pitorders.Order)), None)
+        fuel = next((o for o in wanted if isinstance(o, pitorders.Fuel)), None)
+        if tyres is not None and tyres.compound and tyres.compound not in info.get("compounds", ()):
+            return engineer.reply(f"order_no_{tyres.compound}")
+        extras = [o for o in wanted if isinstance(o, pitorders.Extra)]
+        if info.get("fast_repairs") == 0 and any(e.kind == "fast_repair" and e.on for e in extras):
+            return engineer.reply("fast_repair_gone")
+        reach = ""
+        if fuel is not None and fuel.finish:
+            s = self._last
+            if (found := pitorders.to_finish(self.fuel.status(s), info.get("tank"), 1.0 - s.lap_dist_pct if s else 0.0)) is None:
+                return engineer.reply("refuel_no_usage" if self.fuel.per_lap is None or self.fuel.lap_time is None else "refuel_no_end")
+            fuel, reach = found
+        elif fuel is not None and (fuel := pitorders.amount(fuel, info.get("tank"))) is None:
+            return engineer.reply("ans_no_data")
+        if tyres is not None:
+            if not self.order_tyres(tyres):
+                return engineer.reply("order_not_driving")
+            self._order.expect(tyres, time.monotonic())
+        if fuel is not None:
+            if not self.order_fuel(fuel.litres):
+                return engineer.reply("order_not_driving")
+            self._fuel_order.expect(fuel, time.monotonic())
+            self._to_finish, self._reach = fuel if fuel.finish else None, reach
+        for extra in extras:
+            if not self.order_extra(extra.kind, extra.on):
+                return engineer.reply("order_not_driving")
+            self._extra_order.expect(extra, time.monotonic())
+        return engineer.order_sent(tyres is not None, fuel is not None, bool(extras))
+
+    def _recheck_fuel(self, s: TelemetrySample, info: dict) -> None:
+        """In der Boxeneinfahrt: Hat sich der Bedarf bis zum Ziel seit der Bestellung geändert? Eine Änderung von Hand bleibt stehen."""
+        before, self._to_finish = self._to_finish, None
+        add = pitorders.ordered_fuel(info)
+        if before is None or not self.pit_orders or self.order_fuel is None or add is None or abs(add - before.litres) > 1:
+            return
+        if (found := pitorders.to_finish(self.fuel.status(s), info.get("tank"), 0.0)) is None:
+            return
+        fuel, reach = found
+        reach = "short" if reach == "later" else reach  # jetzt ist der Stopp
+        if fuel == before and reach == "ok" or not self.order_fuel(fuel.litres):
+            return
+        if abs(fuel.litres - before.litres) > 1 or reach != "ok":  # ein Liter ist keine Ansage wert
+            self._fuel_order.expect(fuel, time.monotonic())
+            self._reach = reach
 
     def ask_neighbour(self, which: str) -> str:
         """Auf Knopfdruck: wer in der Wertung vor ("ahead") oder hinter mir ("behind") ist."""
@@ -514,6 +644,9 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
+            order = pitorders.parse_all(text, engineer.lang)
+            if isinstance(order, tuple) or order in (pitorders.ASK, pitorders.ASK_FUEL, pitorders.ASK_ALL) or order and understand(text, engineer.lang).intents[:1] not in (("weather",), ("fuel",), ("damage",)):  # "Brauche ich Regenreifen?", "Muss ich tanken?", "Ist die Scheibe kaputt?"
+                return Heard("sure", ("pit",), 1.0), self._request_service(order, engineer)
             heard = self.dialog.hear(text, engineer.lang, time.monotonic(), self.phrases.get(engineer.lang),
                                      friends.call_names(self.known_friends))
             if heard.kind == "ask":
@@ -682,6 +815,7 @@ class LiveSession:
             return {
                 "connected": s is not None,
                 "track": info.track if info else None,
+                "track_config": info.track_config if info else None,
                 "car": info.car if info else None,
                 "session_id": self.recorder.path.name if self.recorder else None,
                 "lap": s.lap if s else None,
@@ -717,7 +851,11 @@ class LiveSession:
 
 
 def press(session: LiveSession, action: str) -> str:
-    """Knopf am Lenkrad: "corner", "ahead", "behind" oder "quiet"."""
+    """Knopf am Lenkrad: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+    if action in ("tyres", "no_tyres"):
+        return session.request_tyres(pitorders.Order(pitorders.ALL if action == "tyres" else pitorders.NONE))
     if action == "quiet":
         return session.toggle_quiet()
+    if action == "corner_name":
+        return session.toggle_corner_names()
     return session.ask_next_corner() if action == "corner" else session.ask_neighbour(action)

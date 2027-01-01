@@ -42,6 +42,33 @@
     .dev-words .is-missing { text-decoration: line-through; }
     .dev-words .is-own { border-color: var(--accent); }
     .dev-words button { margin-left: 4px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    #corners-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }
+    #corners-list .btn { display: flex; justify-content: space-between; gap: 12px; width: 100%; }
+    #corners-list small { font-weight: 400; opacity: 0.75; }
+    .dev .btn.is-now { outline: 3px solid var(--hue-blue); outline-offset: -3px; }
+    @media (min-width: 1100px) { #dev-panel-tyres { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+    #tyres-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 2px 6px; margin: 0; padding: 0; list-style: none; }
+    #tyres-list .btn { position: relative; width: 100%; min-height: 0; padding: 1px 30px 1px 9px; font-size: 13px; line-height: 1.25; text-align: left; }
+    #tyres-list .btn[aria-pressed=true] { outline: 3px solid var(--hue-blue); outline-offset: -3px; }
+    #tyres-list small { display: block; font-weight: 400; opacity: 0.75; }
+    #tyres-list b { position: absolute; right: 8px; top: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%; color: #fff; line-height: 22px; text-align: center; }
+    #tyres-list b:empty, #tyres-mark:empty { display: none; }
+    :is(#tyres-list b, #tyres-mark).is-good { background: #1a7f37; }
+    :is(#tyres-list b, #tyres-mark).is-bad { background: #c62828; }
+    #tyres-task { margin: 8px 0; font-size: 22px; font-weight: 700; }
+    #tyres-talk { min-height: 46px; touch-action: none; user-select: none; }
+    .tyres-result { display: flex; gap: 14px; align-items: center; min-height: 78px; margin: 8px 0; }
+    .tyres-result p { margin: 2px 0; }
+    #tyres-mark { flex: none; width: 56px; height: 56px; border-radius: 50%; color: #fff; font-size: 34px; font-weight: 700; line-height: 56px; text-align: center; }
+    #tyres-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 230px)); gap: 6px; margin: 0 0 6px; }
+    #tyres-state { flex: 1 1 150px; margin: 0; }
+    .tyres-head { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 6px; }
+    .tyres-head h3 { margin: 0; }
+    .tyres-head .btn { min-height: 0; padding: 3px 12px; }
+    .tyres-head .check { margin: 0; }
+    #tyres-more { display: grid; grid-template-columns: 5fr 4fr 4fr; gap: 6px; }
+    :is(#tyres-menu, #tyres-more) > div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; border: 2px solid var(--grid); border-radius: 8px; font-size: 14px; }
+    :is(#tyres-menu, #tyres-more) > .is-on { border-color: #1a7f37; font-weight: 700; }
     #persons-step { margin: 12px 0 0; }
     /* Vorlesen und eigene Worte unterscheiden sich in Farbe, Rahmen, Beschriftung und Schrift, nie nur in der Farbe */
     #persons-task { --kind: #1f6feb; margin: 12px 0; padding: 14px 18px; border: 3px solid var(--kind); border-radius: 12px; }
@@ -76,9 +103,11 @@
     <a id="dev-dashboard" class="link" target="_blank" rel="noopener">Dashboard öffnen</a>
   </header>
   <main>
-    <div class="tabs settings-tabs dev-tabs" role="tablist" aria-label="Bereiche">
+    <div class="tabs dev-tabs" role="tablist" aria-label="Bereiche">
       <button type="button" class="tab" role="tab" id="dev-tab-callouts" aria-controls="dev-panel-callouts" data-tab="callouts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-callouts"></use></svg>Ansagen</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-corners" aria-controls="dev-panel-corners" data-tab="corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-corners"></use></svg>Kurvennamen</button>
       <button type="button" class="tab" role="tab" id="dev-tab-speech" aria-controls="dev-panel-speech" data-tab="speech"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-voice"></use></svg>Spracheingabe</button>
+      <button type="button" class="tab" role="tab" id="dev-tab-tyres" aria-controls="dev-panel-tyres" data-tab="tyres"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tyres"></use></svg>Boxenstopp</button>
       <button type="button" class="tab" role="tab" id="dev-tab-persons" aria-controls="dev-panel-persons" data-tab="persons"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg>Personentest</button>
       <button type="button" class="tab" role="tab" id="dev-tab-alerts" aria-controls="dev-panel-alerts" data-tab="alerts"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-band"></use></svg>Warnband</button>
       <button type="button" class="tab" role="tab" id="dev-tab-demo" aria-controls="dev-panel-demo" data-tab="demo"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-play"></use></svg>Demo &amp; Fehler</button>
@@ -110,6 +139,20 @@
       </div></div>
     </section>
     </div>
+    <div class="dev" role="tabpanel" id="dev-panel-corners" aria-labelledby="dev-tab-corners" hidden>
+    <section class="wide">
+      <h2>Kurvennamen anhören</h2>
+      <p class="muted small">Gesprochen mit deiner Stimme, wie vor der Kurve im Rennen. Ein Klick auf einen Namen spricht nur ihn.</p>
+      <div class="row">
+        <select id="corners-track" aria-label="Strecke"></select>
+        <button type="button" class="btn" id="corners-title">Name der Strecke</button>
+        <button type="button" class="btn" id="corners-all">Alle nacheinander</button>
+        <button type="button" class="btn" id="corners-stop" disabled>Stopp</button>
+      </div>
+      <p class="muted small" id="corners-state" role="status"></p>
+      <ol id="corners-list"></ol>
+    </section>
+    </div>
     <div class="dev" role="tabpanel" id="dev-panel-speech" aria-labelledby="dev-tab-speech" hidden>
     <section class="wide">
       <h2>Eigene Wörter ergänzen</h2>
@@ -127,6 +170,24 @@
       <h2>Was er versteht</h2>
       <p class="muted small" id="dev-speech-hint"></p>
       <table class="dev-values dev-speech"><thead><tr><th scope="col">Eingabe</th><th scope="col">Reagiert auf</th><th scope="col">Eigene</th></tr></thead><tbody id="dev-speech"></tbody></table>
+    </section>
+    </div>
+    <div class="dev" role="tabpanel" id="dev-panel-tyres" aria-labelledby="dev-tab-tyres" hidden>
+    <section>
+      <h2>Boxenstopp per Sprache bestellen</h2>
+      <p class="muted small">Wie im Rennen, bestellt wird aber nur in diesem Boxenmenü, nie in iRacing.</p>
+      <p id="tyres-task"></p>
+      <div class="row"><button type="button" class="btn" id="tyres-talk">Halten und sprechen (Leertaste)</button><p class="muted small" id="tyres-state" role="status"></p></div>
+      <div class="tyres-result"><span id="tyres-mark" aria-hidden="true"></span><div role="status"><p id="tyres-heard"></p><p id="tyres-what"></p><p id="tyres-answer"></p></div></div>
+      <form class="row" id="tyres-form"><input type="text" maxlength="200" required aria-label="Satz eintippen" placeholder="Oder Satz eintippen"><button class="btn">Prüfen</button></form>
+      <div class="tyres-head"><h3>Boxenmenü: <span id="tyres-compound"></span></h3><label class="check"><input type="checkbox" id="tyres-wets"> <span>Regenreifen</span></label><button type="button" class="btn" id="tyres-reset">Menü leeren</button></div>
+      <div id="tyres-menu"><div id="tyres-lf">vorne links<span></span></div><div id="tyres-rf">vorne rechts<span></span></div><div id="tyres-lr">hinten links<span></span></div><div id="tyres-rr">hinten rechts<span></span></div></div>
+      <div id="tyres-more"><div id="tyres-fuel">Tanken<span></span></div><div id="tyres-tearoff">Scheibe<span></span></div><div id="tyres-fast_repair">Reparatur<span></span></div></div>
+    </section>
+    <section>
+      <h2>Beispielsätze</h2>
+      <p class="muted small">Der umrandete Satz ist dran, danach kommt der nächste. <b id="tyres-score"></b></p>
+      <ol id="tyres-list"></ol>
     </section>
     </div>
     <div class="dev" role="tabpanel" id="dev-panel-persons" aria-labelledby="dev-tab-persons" hidden>
@@ -182,7 +243,7 @@
       <div class="row"><select id="dev-scenario" aria-label="Ablauf der Demo">
         <option value="race">Ganzes Rennen</option><option value="pit">Boxenstopp</option><option value="pit_exit">Boxenausfahrt</option><option value="crash">Kollision am Start</option>
         <option value="rain">Regen</option><option value="traffic">Überrundung</option><option value="penalty">Strafe</option>
-        <option value="battle">Zweikampf (Spotter)</option><option value="flags">Flaggen</option><option value="damage">Schäden</option><option value="finish">Zieleinlauf</option><option value="qualifying_end">Ende des Qualifyings</option><option value="fuel">Sprit knapp</option><option value="stints">Fahrerwechsel</option></select>
+        <option value="battle">Zweikampf (Spotter)</option><option value="ahead_off">Vordermann von der Strecke</option><option value="flags">Flaggen</option><option value="safety_car">Safety-Car</option><option value="damage">Schäden</option><option value="finish">Zieleinlauf</option><option value="qualifying_end">Ende des Qualifyings</option><option value="fuel">Sprit knapp</option><option value="stints">Fahrerwechsel</option></select>
         <button type="button" class="btn" id="dev-demo"></button></div>
       <h3>Ereignisse</h3>
       <div class="row" id="dev-simulate"></div>
@@ -229,5 +290,7 @@
   </main>
   <script type="module" src="/dev.js"></script>
   <script type="module" src="/dev-persons.js"></script>
+  <script type="module" src="/dev-corners.js"></script>
+  <script type="module" src="/dev-tyres.js"></script>
 </body>
 </html>

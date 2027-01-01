@@ -1,0 +1,45 @@
+name: Windows-Installer
+
+# Bei jedem Tag: Setup-Datei bauen, probeweise installieren und an einen Release-Entwurf hängen. Veröffentlicht wird von Hand.
+on:
+  push:
+    tags: ["[0-9]*.[0-9]*.[0-9]*", "v[0-9]*.[0-9]*.[0-9]*"]
+    branches: ["**"]
+    paths: ["installer/**", ".github/workflows/installer.yml", "pyproject.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest  # Inno Setup 6 ist dort schon installiert
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # die Version kommt aus dem letzten Git-Tag
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python -X utf8 installer/build.py
+      - run: python -X utf8 installer/check.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: myRaceEngineer-Setup
+          path: installer/dist/*.exe
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: myRaceEngineer-Setup
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes *.exe
+        env:
+          GH_TOKEN: ${{ github.token }}

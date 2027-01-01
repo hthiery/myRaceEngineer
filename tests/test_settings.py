@@ -43,6 +43,7 @@ def test_validate_defaults_and_partial():
     {"engineer": {"brake_lead": 5}},
     {"engineer": {"brake_feedback": "ja"}},
     {"engineer": {"gear_feedback": 1}},
+    {"engineer": {"corner_names": "an"}},
     {"garage61": {"drivers": "team"}},
     {"garage61": {"team": "../x"}},
     {"garage61": {"lap_id": "abc"}},
@@ -254,19 +255,17 @@ def test_fixed_lap_and_reset():
 from myraceengineer.settings import effective_mode  # noqa: E402
 
 
-@pytest.mark.parametrize("active,session,expected", [
-    ("auto", "Race", "race"),
-    ("auto", "Practice", "training"),
-    ("auto", "Lone Qualify", "qualifying"),
-    ("auto", "Open Qualify", "qualifying"),
-    ("qualifying", "Race", "qualifying"),
-    ("auto", None, "training"),
-    ("race", "Practice", "race"),
-    ("training", "Race", "training"),
-    ("coaching", "Practice", "coaching"),
+@pytest.mark.parametrize("session, without, with_coaching", [
+    ("Race", "race", "race"),
+    ("Heat Race", "race", "race"),
+    ("Lone Qualify", "qualifying", "qualifying"),
+    ("Open Qualify", "qualifying", "qualifying"),
+    ("Practice", "training", "coaching"),
+    ("Offline Testing", "training", "coaching"),
+    (None, "training", "coaching"),
 ])
-def test_effective_mode(active, session, expected):
-    assert effective_mode(active, session) == expected
+def test_effective_mode(session, without, with_coaching):
+    assert effective_mode(session) == without and effective_mode(session, coaching=True) == with_coaching
 
 
 def test_mode_validation():
@@ -275,7 +274,7 @@ def test_mode_validation():
     assert validate({"callouts": {"training": ["laps", "corners"]}})["callouts"]["training"] == ["laps"]
     assert validate({"callouts": {"race": ["fuel", "corners"]}})["callouts"]["race"] == ["fuel"]  # nur noch auf Knopfdruck
     assert validate({"callouts": {"coaching": ["fuel", "corners"]}})["callouts"]["coaching"] == ["fuel"]
-    for bad in ({"mode": {"active": "quatsch"}}, {"callouts": {"coaching": ["quatsch"]}}, {"callouts": {"qualifying": "laps"}}, {"callouts": {"quatsch": []}}):
+    for bad in ({"mode": {"coaching": "quatsch"}}, {"mode": {"active": "race"}}, {"callouts": {"coaching": ["quatsch"]}}, {"callouts": {"qualifying": "laps"}}, {"callouts": {"quatsch": []}}):
         with pytest.raises(SettingsError):
             validate(bad)
 
@@ -319,7 +318,7 @@ def test_qualifying_has_its_own_callouts_and_starts_with_those_from_practice(tmp
     store = SettingsStore(path)
     assert callouts_for("qualifying", store.get()) == ["laps", "gaps", "asetek", "session", "team"]  # galt dort bisher
     store.update({"callouts": {"qualifying": ["laps", "corners"]}})
-    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session", "team"]
+    assert callouts_for("qualifying", store.get()) == ["laps"] and callouts_for("training", store.get()) == ["laps", "gaps", "asetek", "session", "team", "setup"]
     assert callouts_for("qualifying", SettingsStore(path).get()) == ["laps"]
 
 
@@ -348,7 +347,7 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl = LiveController(store, live, engineer, info,
                          lambda v: CallbackSpeaker(lambda text, prio: spoken.append(text)))
     ctl.start()
-    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"}
+    assert ctl.mode == "training" and engineer.callouts == {"sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"}
 
     # Fremde Referenz (wie eine geladene Garage61-Runde) gilt nur im Training
     src = SimulatedSource(laps=1, realtime=False, seed=2)
@@ -359,26 +358,31 @@ def test_controller_switches_mode_on_session_change(tmp_path):
     ctl._apply_external()
     assert live.external is not None
 
-    ctl.set_session_type("Race")
+    store.update({"mode": {"coaching": True}})
+    assert ctl.mode == "coaching"
+    ctl.set_session_type("Race")  # Coaching ist an, gilt im Rennen aber nicht
     assert ctl.mode == "race" and engineer.callouts == {"laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
                                                          "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start", "stints", "team"}
     assert live.external is None
     assert spoken[-1].startswith("Rennmodus")
-    assert ctl.status()["mode"] == "race"
+    assert ctl.status()["mode"] == "race" and ctl.status()["coaching"] is True
+    n = len(spoken)
+    store.update({"mode": {"coaching": False}})  # im Rennen umgeschaltet: wirkt erst danach
+    assert ctl.mode == "race" and len(spoken) == n
 
-    store.update({"mode": {"active": "training"}})  # manuell zurück
+    ctl.set_session_type("Practice")
     assert ctl.mode == "training" and live.external is not None
     assert spoken[-1].startswith("Trainingsmodus")
 
-    store.update({"mode": {"active": "coaching"}})  # Tipps zur Referenz gibt es nur hier
-    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"} and live.external is not None
+    store.update({"mode": {"coaching": True}})  # Tipps zur Referenz gibt es nur hier
+    assert engineer.callouts == {"laps", "corners", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"} and live.external is not None
     assert spoken[-1].startswith("Coaching")
     engineer.pending_tips = [[0.5, "Kurve 1", 1, False, None]]
-    store.update({"mode": {"active": "training"}})
+    store.update({"mode": {"coaching": False}})
     assert engineer.pending_tips == [] and "corners" not in engineer.callouts
 
     n = len(spoken)
-    ctl.set_session_type("Practice")  # manueller Modus bleibt, keine neue Ansage
+    ctl.set_session_type("Offline Testing")  # bleibt Training, keine neue Ansage
     assert ctl.mode == "training" and len(spoken) == n
 
 
@@ -418,3 +422,11 @@ def test_sectors_of_the_track_win_over_the_setting(tmp_path):
 
 def test_every_section_is_checked():
     assert settings_module._CHECKS.keys() == DEFAULTS.keys()
+
+
+def test_stops_of_the_setup_assistant_are_checked():
+    stops = {"GT3": {"front_spring-": "140 N/mm", "rear_ride-": ""}, "GT4": {}}
+    assert validate({"setups": {"stops": stops}})["setups"]["stops"] == {"GT3": stops["GT3"]}
+    for bad in ([], {"": {"tc+": "3"}}, {"GT3": []}, {"GT3": {"tc": "3"}}, {"GT3": {"": "3"}}, {"GT3": {"turbo+": "3"}}, {"GT3": {"tc+": 3}}, {"GT3": {"tc+": "x" * 41}}):
+        with pytest.raises(SettingsError):
+            validate({"setups": {"stops": bad}})

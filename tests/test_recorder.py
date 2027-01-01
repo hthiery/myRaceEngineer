@@ -1,6 +1,7 @@
 import json
 import shutil
 import threading
+from dataclasses import replace
 from datetime import datetime
 from itertools import islice
 
@@ -140,3 +141,22 @@ def test_runtime_saves_everything_at_the_end(tmp_path, monkeypatch, finish):
         assert len(_meta(rec)["laps"]) == 2
     finally:
         rt.close()
+
+
+def _lap(number, start, end=None):
+    samples = [s for s in islice(SimulatedSource(realtime=False, seed=1).samples(), 3)]
+    return Lap(number=number, samples=[replace(s, session_time=t, lap=number) for s, t in zip(samples, (start, start + 1, end or start + 90))])
+
+
+def test_every_session_gets_its_own_folder(tmp_path):
+    """Training, Qualifying und Rennen zählen die Runden je von vorn; früher überschrieb die spätere die frühere."""
+    rec = BackgroundRecorder(SessionRecorder(tmp_path, replace(SimulatedSource().session_info(), session_type="Practice")))
+    first = rec.path
+    for number, start, kind in ((0, 10, "Practice"), (1, 100, "Practice"), (2, 200, "Practice"), (1, 50, "Lone Qualify"),
+                                (2, 150, "Lone Qualify"), (3, 250, "Race"), (4, 350, "Race"), (1, 20, None)):
+        rec.save_lap(_lap(number, start), session_type=kind)
+    assert rec.close() and rec.path != first
+    metas = [json.loads((d / "session.json").read_text(encoding="utf-8")) for d in sorted(tmp_path.iterdir())]
+    assert [(m["session_type"], [x["number"] for x in m["laps"]]) for m in metas] == [
+        ("Practice", [0, 1, 2]), ("Lone Qualify", [1, 2]), ("Race", [3, 4]), ("Race", [1])]
+    assert sum(len(list(d.glob("lap_*.csv"))) for d in tmp_path.iterdir()) == 8

@@ -5,9 +5,10 @@ from __future__ import annotations
 import threading
 import time
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.buttons import ACTIONS, make_watcher
@@ -20,24 +21,35 @@ from myraceengineer.events import DiscordEvent
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import call_names, find_discord, short_name
 from myraceengineer.garage61 import Garage61Service
+from myraceengineer.housekeeping import Housekeeping
+from myraceengineer.iracing_check import driving
 from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
+from myraceengineer import pitorders
 from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.persontest import PersonTest
 from myraceengineer.settings import SettingsStore
+from myraceengineer.setupsync import SetupSync
 from myraceengineer.stintlog import StintLog
 from myraceengineer.teamlink import TeamLink
+from myraceengineer.telemetry.expected import describe
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.understanding import SMALL_TALK, Heard, understand
 from myraceengineer.voice import list_voices
+from myraceengineer.update_install import SetupInstaller
 from myraceengineer.updates import Updates
 from myraceengineer.version import version
+from myraceengineer.voice.piper_install import PiperInstaller
 from myraceengineer.voice.speaker import NullSpeaker
 from myraceengineer.watchers.stints import planned_clock
+
+if TYPE_CHECKING:
+    from myraceengineer.dashboard import DashboardServer
+    from myraceengineer.watchdog import Health
 
 MESSAGE_S = 3600.0  # so lange steht eine Nachricht aus dem Team ohne Session auf der Startseite
 
@@ -53,7 +65,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
 
     def test(text: str | None = None, upset: bool = False, queue: bool = False, mood: str = "") -> bool:
         v = store.get()["voice"]
-        tone = {"upset": upset, **({"mood": mood} if mood else {})}
+        tone: dict[str, Any] = {"upset": upset, **({"mood": mood} if mood else {})}
         speaker = current_speaker()
         live = speaker is not None and not isinstance(speaker, NullSpeaker)
         if (live and not queue and getattr(speaker, "busy", False)) or not playing.acquire(blocking=False):
@@ -83,7 +95,7 @@ def voice_tester(store: SettingsStore, factory: SpeakerFactory, current_speaker=
         threading.Thread(target=run, name="voice-test", daemon=True).start()
         return True
 
-    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))
+    test.on_air = lambda: any(getattr(s, "on_air", False) for s in list(own))  # type: ignore[attr-defined]
     return test
 
 
@@ -100,14 +112,14 @@ class Runtime:
         self.data_dir, self.voices_dir, self.record = Path(data_dir), Path(voices_dir), record
         self.log = Path(log) if log else store.path.parent / "app.log" if store.path else None
         self.demo = DemoRunner(store, factory, sessions=SessionStore(self.data_dir))
-        self.server = None
+        self.server: DashboardServer | None = None
         self.dev = DevTools(self)
         self.dev_server: DevServer | None = None
         self._dev_lock = threading.Lock()
         self.info: SessionInfo | None = None
         self.recorder: BackgroundRecorder | None = None
         self._live: tuple[LiveSession, LiveController] | None = None
-        self.health = None  # watchdog.Health, wenn ein Wächter läuft
+        self.health: Health | None = None  # wenn ein Wächter läuft
         self.restarted: str | None = None  # Neustart nach "crash" oder "hang"
         self.notice: str | None = None  # Hinweis darauf, noch nicht gesprochen
         self._notice_lock = threading.Lock()
@@ -118,11 +130,20 @@ class Runtime:
         self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
         self._update_said = False
+        self.update_install = SetupInstaller(self.voices_dir.with_name("updates"), self._no_restart, self._unsaved_laps, self._port)
         self.listener = Listener(store, speech_dir or self.voices_dir.with_name("speech"), self._on_spoken, on_talk=self.discord.talk)
+        self.on_voices: Callable[[], None] = lambda: None  # es gibt eine neue Stimme; setzt die App
+        self.piper = PiperInstaller(self.voices_dir, self._on_new_voice)
+        self.setups = SetupSync(store, self.voices_dir.with_name("setupsync"), self._driving)
+        self.housekeeping = Housekeeping(store, self.data_dir, announce=self._announce_storage)
         self.persons = PersonTest(store, self.listener, self.voices_dir.with_name("speechtests"))
         self.buttons = make_watcher(self._bindings, self.press_button, self.release_button)
         if self.buttons is not None:
             self.buttons.start()
+
+    def _port(self) -> int:
+        assert self.server is not None  # installiert wird nur über das Dashboard
+        return self.server.port
 
     # --- Nach Fehlern ----------------------------------------------------------------
 
@@ -139,6 +160,13 @@ class Runtime:
             return
         self._update_said = self.voice_test(TEXT[settings["voice"]["lang"]]["update"]) is not False  # sonst nach der nächsten Prüfung
 
+    def _announce_storage(self, limit_gb: int) -> bool:
+        """Zu viele Aufzeichnungen: einmal nach dem Start ansagen. False, wenn gerade etwas anderes gesprochen wird."""
+        settings = self.store.get()
+        if self.restarted or self.current is not None or not (settings["voice"]["enabled"] and settings["app"]["storage_voice"]):
+            return True
+        return self.voice_test(TEXT[settings["voice"]["lang"]]["storage"].format(n=limit_gb)) is not False
+
     def take_notice(self) -> str | None:
         """Den Hinweis genau einmal herausgeben."""
         with self._notice_lock:
@@ -154,6 +182,28 @@ class Runtime:
         self._revived = time.monotonic()
         print("Die Sprachausgabe ist ausgefallen und startet neu")
         threading.Thread(target=controller.restart_voice, name="voice-restart", daemon=True).start()
+
+    def _on_new_voice(self) -> None:
+        """Frisch installiert: überall anbieten und, wenn die Wahl darauf fällt, sofort damit sprechen."""
+        if self.server is not None:
+            self.server.voices_cache = None
+        self.on_voices()
+        controller = self.controller
+        if controller is not None and not self.store.get()["voice"]["name"]:  # sonst ist eine andere Stimme gewählt
+            controller.restart_voice()
+
+    def _driving(self) -> bool:
+        live = self._live
+        return live is not None and driving(live[0])
+
+    def _no_restart(self) -> str:
+        """Warum die App jetzt nicht neu starten soll."""
+        return "driving" if self._driving() else "demo" if self.demo.running else ""
+
+    def _unsaved_laps(self) -> int:
+        """Mitgeschriebene Runden anderer Fahrer liegen nur im Speicher, bis man sie speichert."""
+        live = self._live
+        return sum(1 for r in live[0].rivals.rows() if r["recorded"] and not r["saved_id"]) if live is not None else 0
 
     # --- Zustand ---------------------------------------------------------------------
 
@@ -240,12 +290,12 @@ class Runtime:
         else:
             voice = settings["voice"]
             heard = understand(text, voice["lang"], settings["listen"]["phrases"][voice["lang"]], call_names(settings["friends"]["list"]))
-            answer = "" if trial else self._answer_idle(heard, settings)
+            answer = "" if trial else self._answer_idle(heard, settings, text)
             if answer and voice["enabled"]:
                 self.voice_test(answer)
         return {"kind": heard.kind, "intents": list(heard.intents), "answer": answer}
 
-    def _answer_idle(self, heard: Heard, settings: dict) -> str:
+    def _answer_idle(self, heard: Heard, settings: dict, text: str = "") -> str:
         """Antwort ohne Session: Uhrzeit, geplanter Rennstart und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""
         lang, plan = settings["voice"]["lang"], settings["stints"]
         if heard.kind not in ("sure", "ask"):
@@ -258,7 +308,7 @@ class Runtime:
             return speak_start(planned, lang)
         if intent in SMALL_TALK:
             return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
-        return TEXT[lang]["hear_not_yet" if intent == "pit" else "ans_no_session"]
+        return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse_all(text, lang) is None else "ans_no_session"]
 
     def _ask_corner(self) -> str | None:
         controller = self.controller
@@ -270,7 +320,7 @@ class Runtime:
 
     # --- Dashboard -------------------------------------------------------------------
 
-    def open_dashboard(self, host: str, port: int):
+    def open_dashboard(self, host: str, port: int) -> DashboardServer:
         """Dashboard starten; bis zur Verbindung zeigt die Live-Ansicht "Warte auf Telemetrie"."""
         from myraceengineer.dashboard import DashboardServer
 
@@ -278,13 +328,14 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, listener=self.listener, live_fast=self.fast_snapshot, live_access=lambda: self._live,
+            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
         self.store.subscribe(self._on_settings)
         self._sync_dev(self.store.get()["app"]["developer"])
         self.updates.status()  # gleich beim Start nachsehen, falls eingeschaltet
+        self.housekeeping.start()
         return self.server
 
     def _on_settings(self, old: dict, new: dict) -> None:
@@ -319,6 +370,11 @@ class Runtime:
         # kann über die Einstellungen jederzeit eingeschaltet werden.
         engineer = make_engineer(settings, info)
         session = LiveSession(self.recorder, info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+        session.deviations = source.deviations() if hasattr(source, "deviations") else []
+        if info.build:
+            print(f"iRacing {info.build}")
+        if session.deviations:
+            print(f"iRacing liefert anders als erwartet: {describe(session.deviations)}")
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
         session.stint_log = StintLog(self.data_dir) if self.record else None
         session.lap_log = LapLog(self.data_dir) if self.record else None
@@ -335,6 +391,7 @@ class Runtime:
         return self._live
 
     def feed(self, source) -> Iterator[tuple[TelemetrySample, Lap | None]]:
+        assert self._live is not None  # erst begin()
         return feed(source, *self._live)
 
     def end(self) -> None:
@@ -359,8 +416,13 @@ class Runtime:
         self.demo.block()
         self.close_dashboard()
         self._sync_dev(False)
+        self.dev.corner_test.close()
         self.discord.close()
         self.listener.close()
+        self.piper.close()
+        self.update_install.close()
+        self.setups.close()
+        self.housekeeping.close()
         self.team.close()
         live, self._live = self._live, None
         if live is not None:

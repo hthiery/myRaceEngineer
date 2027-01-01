@@ -28,6 +28,10 @@ class TelemetrySample:
     session_laps_remain: int | None = None  # Runden bis Session-Ende (None = unbegrenzt/unbekannt)
     off_track: bool | None = None  # neben der Strecke (None = unbekannt)
     incident_report: int | None = None  # Meldung nach irsdk_IncidentFlags, 0 = keine (None = unbekannt)
+    yaw_rate: float | None = None  # rad/s, positiv = Drehung nach links
+    velocity_x: float | None = None  # m/s in Richtung der Fahrzeugnase
+    velocity_y: float | None = None  # m/s nach links; viel davon heißt, das Auto rutscht
+    abs_active: bool | None = None  # das ABS regelt gerade
 
     @classmethod
     def field_names(cls) -> list[str]:
@@ -50,4 +54,6 @@ class SessionInfo:
     car_id: int | None = None  # iRacing CarID
     track_id: int | None = None  # iRacing TrackID
     track_config: str | None = None  # Streckenvariante, z. B. "Road Course"
+    track_name: str | None = None  # Kennung der Streckenvariante bei iRacing, z. B. "monza full"
     sector_starts: tuple[float, ...] | None = None  # innere Sektorgrenzen der Strecke, Anteil der Runde
+    build: str | None = None  # Version von iRacing, z. B. "2026.12.16.02"

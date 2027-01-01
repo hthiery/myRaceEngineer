@@ -16,11 +16,13 @@ import math
 import random
 import threading
 from collections.abc import Callable
+from typing import Any, cast
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.controller import LiveController, SpeakerFactory
 from myraceengineer.feed import feed, make_engineer
 from myraceengineer.friends import nicknames
+from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
 from myraceengineer.settings import SettingsStore
@@ -29,7 +31,7 @@ from myraceengineer.telemetry.simulated import FUEL_PER_LAP, RACE_EVENTS, SCENAR
 
 # Etwa 10 Minuten Rennen; der Sprit reicht absichtlich nicht ganz, damit die Warnungen kommen;
 # der Schauer zeigt die Ansagen zu Wetter und Reifen.
-RACE = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
+RACE: dict[str, Any] = {"laps": 7, "race_seconds": 600.0, "fuel": 16.0, "opponents": 9, "incident_rate": 0.3, "session_type": "Race",
         "rain": True, "traffic": True, "pit_stops": True, "events": RACE_EVENTS}
 
 
@@ -49,10 +51,11 @@ class _PracticeHistory:
         source = practice() if practice is not None else SimulatedSource(laps=2, realtime=False)
         self._session = LiveSession(info=source.session_info())
         self._best: Lap | None = None
+        fastest = float("inf")
         for s in source.samples():
             lap = self._session.process(s)
-            if lap is not None and lap.valid and (self._best is None or lap.lap_time < self._best.lap_time):
-                self._best = lap
+            if lap is not None and lap.valid and lap.lap_time is not None and lap.lap_time < fastest:
+                self._best, fastest = lap, lap.lap_time
 
     def seed(self, live: LiveSession) -> None:
         """Fliegender Start mitten im Rennen: Verbrauch und Rundenzeit sind schon gemessen."""
@@ -67,6 +70,7 @@ class _PracticeHistory:
         return {"session": "demo", "number": best.number, "lap_time": best.lap_time} if best else None
 
     def load_lap(self, session_id: str, number: int) -> Lap:
+        assert self._best is not None  # nur nach personal_best() gefragt
         return self._best
 
 
@@ -97,7 +101,6 @@ def example_session(settings: dict) -> LiveSession:
     session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=make_engineer(settings, info))
     session.stints.override = demo_stints(source, session, settings, EXAMPLE_LAPS + 2)
     session.nicknames = nicknames(settings["friends"]["list"])
-    source.rivals = session.rivals
     session.race = True
     last = float("-inf")
     try:
@@ -201,7 +204,7 @@ class DemoRunner:
             return None
         session, raw = run.live[0], run.source.briefing_info()
         level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
-        fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap else None, "laps_to_go": None, "to_add": None}
+        fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap and level is not None else None, "laps_to_go": None, "to_add": None}
         return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "stop": session.stop.view, "age": 0}
 
     def fast_snapshot(self) -> dict:
@@ -230,7 +233,8 @@ class DemoRunner:
             run.stop.set()
             if run.source is not None:
                 run.source.stopping = True  # fährt der Teamkollege, kommen keine Messpunkte
-            run.thread.join(timeout=10)
+            if run.thread is not None:
+                run.thread.join(timeout=10)
 
     def skip(self, seconds: float) -> None:
         """Vor- oder (negativ) zurückspulen; mehrmals schnell nacheinander zählt zusammen."""
@@ -276,7 +280,7 @@ class DemoRunner:
 
     def _make_source(self, run: _Run) -> SimulatedSource:
         scenario = SCENARIOS.get(run.scenario)
-        if run.track is not None:
+        if run.track is not None and self._sessions is not None:
             return ReplaySource.from_store(self._sessions, run.track, scenario=scenario, seed=run.seed)
         if scenario is not None:
             return SimulatedSource(**scenario.source_args(SIM_LAP_TIME, FUEL_PER_LAP), seed=run.seed)
@@ -302,7 +306,7 @@ class DemoRunner:
             if scenario is not None and scenario.stint_change:
                 session.stints.override = demo_stints(source, session, settings, scenario.stint_change)
             controller = LiveController(self.store, session, engineer, info, self.speaker_factory,
-                                        _NoGarage61(), history=history)
+                                        cast(Garage61Service, _NoGarage61()), history=history)
             controller.start()
             controller.announce_preset()
             run.show(session, controller)

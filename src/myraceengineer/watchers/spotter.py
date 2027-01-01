@@ -18,9 +18,9 @@ class Spotter:
 
     def update(self, now: float, code: int | None, active: bool, cfg: dict) -> list[str]:
         """active: fahrend und nicht in der Boxengasse. Liefert die Ansage, z. B. "left", "clear" oder "still_left"."""
-        side = _SIDES.get(code) if active else None
+        side = _SIDES.get(code) if active and code is not None else None
         if now < self._since:  # neue Session
-            self.__init__()
+            Spotter.__init__(self)
         if side != self.side:
             self.side, self._since = side, now
         if not active:

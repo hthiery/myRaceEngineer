@@ -9,11 +9,13 @@ from bisect import bisect_left
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
-from myraceengineer.recorder import lap_entry, load_lap, read_session
+from myraceengineer.recorder import is_overwritten, lap_entry, load_lap, read_session
 from myraceengineer.tracks import official_numbers
 
 DEFAULT_SECTORS = 3
@@ -45,7 +47,7 @@ class LapTrace:
 
     @classmethod
     def from_lap(cls, lap: Lap, allow_incidents: bool = False) -> LapTrace:
-        if not (lap.valid or (allow_incidents and lap.complete and not lap.pit)):
+        if lap.lap_time is None or not (lap.valid or (allow_incidents and lap.complete and not lap.pit)):
             raise ValueError("Nur vollständige, gültige Runden lassen sich auswerten")
         samples = _monotonic_samples(lap)
         start = lap.start_time if lap.start_time is not None else samples[0].session_time
@@ -182,7 +184,7 @@ def detect_corners(
             elif v < peak - min_drop_kmh:
                 seeking_min = True
                 low_idx = i
-    found = [(grid[i], speed[i], None) for i in apexes]
+    found: list[tuple[float, float, tuple[float, float] | None]] = [(grid[i], speed[i], None) for i in apexes]
     for a, b in fast_corners(trace, [grid[i] for i in apexes]):
         found.append(((a + b) / 2, _min_speed(trace, a, b), (a, b)))
     if not found:
@@ -226,14 +228,17 @@ def _corner_speed(trace: LapTrace, c: Corner) -> float:
     return sum(trace.channel_at("speed_kmh", a + (b - a) * i / 40) for i in range(41)) / 41
 
 
+BRAKE_HELD = 2.0  # %, darunter ist die Bremse gelöst; beim Einlenken bleibt oft nur ein Rest Druck
+
+
 def brake_point(
     pct: list[float], brake: list[float], start: float, apex: float, threshold: float = 10.0
 ) -> float | None:
     """Beginn der Bremszone vor dem Scheitel (brake in Prozent).
 
     Vom Scheitel rückwärts bis zum letzten Bremsdruck ≥ threshold %, dann weiter zurück,
-    solange noch mindestens halb so fest gebremst wird. So zählt nur die Bremszone dieser
-    Kurve, nicht ein früheres Bremsen im selben Abschnitt.
+    solange der Fuß auf der Bremse bleibt, auch über den Anfang des Abschnitts hinaus. So zählt
+    nur die Bremszone dieser Kurve, nicht ein früheres Bremsen im selben Abschnitt.
     """
     i = bisect_left(pct, apex)
     i = min(i, len(pct) - 1)
@@ -241,9 +246,12 @@ def brake_point(
         i -= 1
     if i < 0 or pct[i] < start:
         return None
-    while i > 0 and pct[i - 1] >= start and brake[i - 1] >= threshold / 2:
+    first = i
+    while i > 0 and brake[i - 1] >= BRAKE_HELD:
         i -= 1
-    return pct[i]
+        if brake[i] >= threshold / 2:
+            first = i
+    return pct[first]
 
 
 EXIT_LAT_ACCEL = 4.0  # m/s², darunter ist das Auto praktisch wieder geradeaus
@@ -349,7 +357,8 @@ class _Recent:
     """Die zuletzt benutzten Ergebnisse, höchstens `size` Stück; aus mehreren Threads benutzbar."""
 
     def __init__(self, size: int) -> None:
-        self._size, self._items, self._lock = size, OrderedDict(), threading.Lock()
+        self._size, self._lock = size, threading.Lock()
+        self._items: OrderedDict[tuple, Any] = OrderedDict()
 
     def get(self, key: tuple, make: Callable[[], object]):
         with self._lock:
@@ -411,7 +420,8 @@ class SessionStore:
         Zuordnung über die iRacing-IDs, wenn beide Seiten sie haben, sonst über die Namen
         (und die Streckenvariante).
         """
-        best = None
+        best: dict | None = None
+        lap: dict
         for s in self.list_sessions():
             if s["id"] == exclude:
                 continue
@@ -420,7 +430,7 @@ class SessionStore:
                 continue
             for lap in other.get("laps", []):
                 if (lap.get("valid") and (best is None or lap["lap_time"] < best["lap_time"])
-                        and lap_entry(other, lap.get("file")) is lap):  # sonst ist die Datei schon überschrieben
+                        and not is_overwritten(other, lap)):
                     best = {"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"],
                             "started": other.get("started")}
         saved = self._saved_best(meta)
@@ -508,8 +518,14 @@ class SessionStore:
     def _trace(self, file: Path, state: tuple) -> LapTrace:
         return self._traces.get(state, lambda: LapTrace.from_lap(load_lap(file)))
 
+    def _sector_times(self, file: Path, state: tuple, cuts: tuple[float, ...]) -> Sequence[float]:
+        return self._trace(file, state).sector_times(cuts)
+
     def session_detail(self, session_id: str, sectors: int | None = None) -> dict:
-        """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet."""
+        """sectors: Anzahl gleich langer Abschnitte; None = Sektoren der Strecke, soweit aufgezeichnet.
+
+        Runden, deren Datei eine spätere überschrieben hat, bekommen "overwritten" und keine Sektorzeiten.
+        """
         d = self.session_dir(session_id)
         meta = read_session(d)
         cuts = sector_cuts(sectors or meta.get("sector_starts") or DEFAULT_SECTORS)
@@ -517,11 +533,12 @@ class SessionStore:
         for entry in meta.get("laps", []):
             row = dict(entry)
             row["sectors"] = None
-            if entry.get("valid"):
+            if is_overwritten(meta, entry):
+                row["overwritten"] = True
+            elif entry.get("valid"):
                 file = _lap_file(d, entry["number"])
                 state = _lap_state(file, entry)
-                row["sectors"] = list(self._sectors.get(
-                    (state, tuple(cuts)), lambda file=file, state=state: self._trace(file, state).sector_times(cuts)))
+                row["sectors"] = list(self._sectors.get((state, tuple(cuts)), partial(self._sector_times, file, state, cuts)))
             laps.append(row)
         return {"id": session_id, **{k: v for k, v in meta.items() if k != "laps"}, **sector_summary(laps, cuts)}
 
@@ -581,6 +598,10 @@ def sector_summary(laps: list[dict], sectors: int | Sequence[float] = DEFAULT_SE
         for i, t in enumerate(lap.get("sectors") or []):
             if best[i] is None or t < best[i]:
                 best[i] = t
-    theoretical = sum(best) if laps and all(b is not None for b in best) else None
+    known = [b for b in best if b is not None]
+    theoretical = sum(known) if laps and len(known) == len(best) else None
+    lost = [l["lap_time"] for l in laps if l.get("overwritten") and l.get("valid")]
+    if theoretical is not None and lost and min(lost) < theoretical:
+        theoretical = None  # von der schnellsten Runde fehlen die Sektorzeiten
     return {"sector_count": len(best), "sector_cuts": list(cuts), "laps": laps, "best_sectors": best, "theoretical_best": theoretical,
             "stats": lap_stats(laps, theoretical)}

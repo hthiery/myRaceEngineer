@@ -13,6 +13,7 @@ class WebServer(ThreadingHTTPServer):
     SO_REUSEADDR erlaubt unter Linux nur den schnellen Neustart. Unter Windows lässt es zwei Programme denselben Port
     öffnen, und Anfragen landen beim falschen; für den Neustart ist es dort nicht nötig.
     """
+    request_queue_size = 64  # beim Laden öffnet die Seite viele Verbindungen zugleich; mehr als die üblichen 5 lehnt Windows sonst ab
     allow_reuse_address = os.name != "nt"
     daemon_threads = True
 

@@ -1,7 +1,7 @@
 """Sprechprozess für Piper-Stimmen: liest Ansagen von stdin und spielt sie ab.
 
 Läuft getrennt von der App, damit die Berechnung die Telemetrie nicht bremst und ein Abbruch sofort
-verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TEMPO LAUTSTÄRKE FUNK(0/1)
+verstummt. Aufruf: python -m myraceengineer.voice.piper_worker MODELL SPRACHE TEMPO LAUTSTÄRKE FUNK(0/1) [ORDNER MIT PIPER]
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import sys
 import wave
 from dataclasses import dataclass
 
+from myraceengineer.voice.cornerspeech import with_sounds
 from myraceengineer.voice.cue import play_wav
 
 THREADS = 2  # iRacing braucht die übrigen Kerne; mehr macht kurze Sätze kaum schneller
@@ -49,11 +50,12 @@ def split_tone(line: str) -> tuple[str, str]:
 
 # Aussprache: Schreibweisen, die Piper und eSpeak NG im Deutschen falsch lesen
 _SPOKEN_DE = [
-    (r"(?<![\d,.])1 (?=Zehntel\b|Meter\b|Liter\b|Incident\b)", "ein "),
+    (r"(?<![\d,.])1 (?=Zehntel\b|Meter\b|Liter\b|Gigabyte\b|Incident\b)", "ein "),
     (r"(?<![\d,.])1 (?=Runde\b|Sekunde\b|Minute\b)", "eine "),
     (r"\bIncident(?=s?\b)", "Inzident"),
     (r"\bCoaching\b", "Koutsching"),
     (r"\bSession(?=s?\b)", "Seschen"),  # sonst „Sesjoon“
+    (r"\bSetup(?=s?\b)", "ßettapp"),  # sonst „Seetuhp“; ß, weil ein S am Anfang weich klingt
     (r"\bQualifying(?=s?\b)", "Quollifeiing"),  # sonst „Qualifüing“
     (r"\bWheelbase\b", "Wielbejs"),  # sonst „Weelbase“
     (r"\bPreset(?=s?\b)", "Prieset"),
@@ -64,6 +66,8 @@ _SPOKEN_DE = [
     (r"\bBremsbalance\b", "Brems-Balangs"),
     (r"\bABS\b", "A-B-S"),
     (r"(?i)\bIngo(?=s?\b)", "Inggo"),  # sonst ohne hörbares g
+    (r"\bFahrzeug vor dir\b", "Fahrzeug, vor dir,"),  # sonst geht das „vor“ hinter dem „g“ unter
+    (r"\bvor dir\b", "fohr dir"),  # sonst kurz und unbetont: „vorr“
 ]
 
 
@@ -72,7 +76,7 @@ def spoken(text: str, lang: str) -> str:
     if lang == "de":
         for pattern, replacement in _SPOKEN_DE:
             text = re.sub(pattern, replacement, text)
-    return text
+    return with_sounds(text, lang)
 
 
 def length_scale(rate: int) -> float:
@@ -139,6 +143,8 @@ def play(data: bytes) -> None:
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) > 5 and argv[5]:
+        sys.path.insert(0, argv[5])
     import numpy as np
     import onnxruntime
     from piper_tts import PiperVoice

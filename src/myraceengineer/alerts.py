@@ -33,7 +33,7 @@ class IncidentAlert:
         if limit is None or rules != self._rules or now < self._now - 1.0:  # andere Session oder Regel
             self._before = self._alert = None
         before, self._before, self._rules, self._now = self._before, limit, rules, now
-        if limit is None or before is None:
+        if limit is None or before is None or rules is None:
             return
         count = limit["count"]
         if rules["dq"] and before["count"] < rules["dq"] <= count:
@@ -67,7 +67,7 @@ def choose(cfg: dict, mode: str, incident: dict | None, traffic: dict | None, we
     if traffic and traffic["behind"]:
         found[_SITUATION[traffic["behind"]["kind"]]] = {**traffic["behind"], "level": "blue"}
     left, goal = (fuel or {}).get("laps_left"), (fuel or {}).get("laps_to_go")
-    if (fuel or {}).get("box"):
+    if fuel and fuel.get("box"):
         found["fuel"] = {"kind": "box", "level": "yellow", **fuel["box"]}
     elif left is not None and left < cfg["fuel_laps"] and (left < goal if goal is not None else mode != "race"):
         # ohne Ziel (Testfahrt ohne Zeitlimit) zählt nur die Reichweite; im Rennen ist es dann noch unbekannt

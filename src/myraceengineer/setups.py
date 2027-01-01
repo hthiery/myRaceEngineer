@@ -12,6 +12,7 @@ import hashlib
 import json
 import math
 import re
+import time
 
 from myraceengineer.analysis import SessionStore, _same_combo, lap_stats
 from myraceengineer.recorder import read_session
@@ -19,6 +20,8 @@ from myraceengineer.telemetry.models import TelemetrySample
 
 WHEELS = {"LF": "LeftFront", "RF": "RightFront", "LR": "LeftRear", "RR": "RightRear"}
 MIN_LAPS = 3  # so viele gültige Runden je Setup braucht ein belastbarer Vergleich
+
+WET = 3  # irsdk_TrackWetness: ab "sehr leicht nass" fährt sich das Auto anders
 
 _MEASURED = re.compile(r"^(LastHotPressure|LastTemps\w*|TreadRemaining|UpdateCount)$")
 # Folge anderer Werte, Sprit oder ohne Einfluss aufs Fahren: kein eigenes Setup
@@ -67,7 +70,7 @@ def garage_tyres(setup: dict | None) -> dict | None:
         tread = _numbers(wheel.get("TreadRemaining"))
         if len(temps) != 3 or len(tread) != 3:
             return None
-        if temps_key.endswith("IMO"):  # rechte Räder: innen zuerst
+        if temps_key is not None and temps_key.endswith("IMO"):  # rechte Räder: innen zuerst
             temps, tread = temps[::-1], tread[::-1]
         tyres[short] = {"temps": temps, "tread": tread, "hot_pressure": _pressure(wheel.get("LastHotPressure"))}
     return tyres if _used(tyres) else None
@@ -103,6 +106,32 @@ def _used(tyres: dict) -> bool:
     return any(t < 99.95 for w in tyres.values() for t in w["tread"])
 
 
+class LoadedSetup:
+    """Das gerade in iRacing geladene Setup, auch in der Garage, und der Stand, gegen den Änderungen zählen."""
+
+    def __init__(self) -> None:
+        self.info: dict | None = None
+        self.base: dict | None = None  # zuletzt gefahren, vor der ersten Fahrt der erste gesehene Stand
+        self.driven = False
+        self.changed_at: float | None = None  # time.time() der letzten Änderung
+
+    def update(self, info: dict | None, on_track: bool = False) -> None:
+        if not info or not info.get("values"):  # iRacing lädt noch
+            return
+        entry = {"name": info.get("name"), "fixed": bool(info.get("fixed")), "modified": bool(info.get("modified")), "values": info["values"]}
+        if self.info is not None and self.info["values"] != entry["values"]:
+            self.changed_at = time.time()
+        self.info = entry
+        if on_track or self.base is None:
+            self.base = entry
+        self.driven = self.driven or on_track
+
+    def view(self) -> dict | None:
+        if self.info is None or self.base is None:
+            return None
+        return {**self.info, "base": self.base["values"], "driven": self.driven, "changed_at": self.changed_at}
+
+
 class SetupLog:
     """Merkt sich für die Aufzeichnung, mit welchem Setup gefahren wird, und die Reifen nach jedem Stint."""
 
@@ -129,7 +158,8 @@ class SetupLog:
     def on_car_state(self, info: dict | None) -> None:
         """Verstellbares im Auto und Streckentemperatur (aus briefing_info)."""
         if info:
-            self.in_car = {k: info.get(k) for k in ("brake_bias", "tc", "abs", "track_temp")}
+            wetness = info.get("wetness")
+            self.in_car = {**{k: info.get(k) for k in ("brake_bias", "tc", "abs", "track_temp")}, "wet": wetness >= WET if wetness else None}
 
     def on_setup(self, info: dict | None) -> bool:
         """True, wenn sich etwas geändert hat, das gespeichert werden muss."""
@@ -173,7 +203,7 @@ class SetupLog:
         if self.current is None:
             return
         self.tyres.append({"setup": self.current, "laps": self._laps,
-                           "track_temp": self.in_car.get("track_temp"), "wheels": tyres})
+                           "track_temp": self.in_car.get("track_temp"), "wet": self.in_car.get("wet"), "wheels": tyres})
         self._driven, self._laps = False, 0
 
 
@@ -206,6 +236,15 @@ def overview(store: SessionStore, session_id: str | None = None) -> dict:
         "selected": selected["id"] if selected else None,
         "setups": _group([m for m in metas if _same_combo(m, selected)]) if selected else [],
     }
+
+
+def newest_session(store: SessionStore, combo: dict) -> str | None:
+    """Neueste Session mit Setup für dieses Auto auf dieser Strecke."""
+    for s in store.list_sessions():
+        meta = read_session(store.base_dir / s["id"])
+        if meta.get("setups") and _same_combo(meta, combo):
+            return str(s["id"])
+    return None
 
 
 def _group(metas: list[dict]) -> list[dict]:
@@ -258,7 +297,7 @@ def compare_setups(a: dict, b: dict) -> dict:
              "changed": a["values"].get(k) != b["values"].get(k)} for k in keys]
     both = a["median"] is not None and b["median"] is not None
     median = b["median"] - a["median"] if both else None
-    if not both or min(a["laps"], b["laps"]) < MIN_LAPS:
+    if median is None or min(a["laps"], b["laps"]) < MIN_LAPS:
         verdict = "few"
     else:
         spread = 2 * math.sqrt((a["consistency"] or 0) ** 2 / a["laps"] + (b["consistency"] or 0) ** 2 / b["laps"])

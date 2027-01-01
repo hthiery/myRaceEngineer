@@ -142,9 +142,11 @@ def test_rival_as_reference_is_not_stored(tmp_path):
     ctl.use_rival(1)
     ref = session.snapshot()["reference"]
     assert ref["source"] == "rival" and ref["driver"] == "Ana" and ref["lap_time"] == session.external.lap_time
-    ctl.store.update({"mode": {"active": "race"}})  # im Rennen zählt die eigene Bestzeit
+    ctl.set_session_type("Race")  # im Rennen zählt die eigene Bestzeit
     assert session.external is None
-    ctl.store.update({"mode": {"active": "coaching"}})
+    ctl.store.update({"mode": {"coaching": True}})
+    assert session.external is None  # wirkt im Rennen nicht
+    ctl.set_session_type("Practice")
     assert session.external is not None
     assert "Ana" not in "".join(p.read_text(encoding="utf-8") for p in tmp_path.rglob("*") if p.is_file())
     assert [p for p in tmp_path.rglob("*") if p not in before and p.name != "settings.json"] == []

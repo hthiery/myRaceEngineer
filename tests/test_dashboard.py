@@ -3,10 +3,12 @@ import re
 import socket
 import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
 from myraceengineer.dashboard import DashboardServer, api
+from myraceengineer.webserver import WebServer
 
 
 @pytest.fixture
@@ -198,3 +200,11 @@ def test_an_unexpected_error_still_gets_an_answer(tmp_path, monkeypatch, capsys)
         assert exc.value.status == 500 and "broken" in capsys.readouterr().err
     finally:
         srv.httpd.server_close()
+
+
+def test_many_connections_at_once_are_not_refused():
+    """Wie beim Laden der Seite: Der Server kommt noch nicht dazu, sie anzunehmen."""
+    with WebServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as srv:
+        waiting = [socket.create_connection(srv.server_address[:2], timeout=5) for _ in range(40)]
+        for s in waiting:
+            s.close()

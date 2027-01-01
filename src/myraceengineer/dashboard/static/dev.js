@@ -3,43 +3,45 @@ const $ = (id) => document.getElementById(id);
 
 const ALERTS = { penalty: "Strafe", dq: "Disqualifikation", leader: "Führender kommt", lapping: "Du wirst überrundet",
   faster_class: "Schnellere Klasse", wrong_dry: "Falsche Reifen (nass)", wrong_wet: "Falsche Reifen (trocken)", fuel: "Sprit knapp", box: "Box diese Runde", limit: "Kurz vor Strafgrenze",
-  flag_yellow: "Gelb", flag_debris: "Trümmer", flag_blue: "Blau", flag_green: "Grün", flag_white: "Letzte Runde", flag_checkered: "Zielflagge",
+  flag_yellow: "Gelb", flag_debris: "Schmutz", flag_blue: "Blau", flag_green: "Grün", flag_white: "Letzte Runde", flag_checkered: "Zielflagge",
   flag_red: "Rot", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Schwarz (Disqualifikation)",
   car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" };
 const CALLOUTS = {
   "Runden und Kurven": { sector: "Sektor", lap: "Neue Bestzeit", corner: "Kurven-Tipp", gear: "Falscher Gang" },
   "Spotter": { spot_left: "Links", spot_right: "Rechts", spot_both: "Drei nebeneinander", spot_left2: "Zwei links", spot_still_left: "Immer noch links", spot_clear: "Frei" },
-  "Flaggen": { flag_green: "Grün, los", flag_yellow: "Gelb", flag_yellow_at: "Gelb mit Entfernung", flag_hazard: "Gefahrenstelle", flag_clear: "Strecke frei", flag_blue: "Blau", flag_white: "Letzte Runde", flag_checkered: "Zielflagge", flag_red: "Rot", flag_debris: "Trümmer", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Disqualifikation" },
+  "Flaggen": { flag_green: "Grün, los", flag_yellow: "Gelb", flag_yellow_at: "Gelb mit Entfernung", flag_hazard: "Gefahrenstelle", flag_clear: "Strecke frei", flag_blue: "Blau", flag_white: "Letzte Runde", flag_checkered: "Zielflagge", flag_red: "Rot", flag_debris: "Schmutz", flag_black: "Schwarz", flag_furled: "Verwarnung", flag_repair: "Reparaturflagge", flag_dq: "Disqualifikation" },
   "Schäden und Motor": { car_repair: "Schaden", car_repair_opt: "Leichter Schaden", car_water: "Wasser zu heiß", car_oil: "Öl zu heiß", car_oil_pressure: "Öldruck", car_fuel_pressure: "Benzindruck" },
   "Rennverlauf": { prog_minutes: "Restzeit", prog_laps: "Restrunden", prog_half: "Halbzeit", prog_gained: "Platz gewonnen", prog_lost: "Plätze verloren", prog_summary: "Im Ziel" },
+  "Setup-Assistent": { su_tip: "Vorschlag", su_better: "Hat geholfen", su_same: "Nichts gebracht", su_worse: "Schlechter", su_mixed: "Teils geholfen", su_unclear: "Unklar" },
   "Team": { tm_box: "Box diese Runde", tm_push: "Tempo machen" },
   "Stintplan": { st_plan: "Plan", st_soon: "Bald an die Box", st_box: "Diese Runde", st_late: "Überfällig", st_stop: "Pflichtstopp", st_heads_up: "Du bist bald dran", st_ready: "Mach dich bereit" },
-  "Ende der Session": { se_training: "Training beendet", se_qualifying: "Qualifying beendet", se_race: "Rennen beendet" },
+  "Session-Dauer": { se_left_training: "Noch 10 Minuten Training", se_left_qualifying: "Noch 5 Minuten Qualifying", se_training: "Training beendet", se_qualifying: "Qualifying beendet", se_race: "Rennen beendet" },
   "Asetek": { as_mismatch: "Falsches Preset", as_needed: "Preset nicht bestätigt" },
   "Discord": { dc_joined: "Jemand kommt", dc_left: "Jemand geht" },
   "Freunde": { fr_best: "Bestzeiten beim Start", fr_here: "In der Session", fr_lap: "Runde", fr_lap_best: "Bestzeit", fr_pit_in: "An der Box", fr_pit_out: "Aus der Box", fr_off: "Neben der Strecke",
     fr_gone: "Weg", fr_back: "Wieder da", fr_up: "Platz gewonnen", fr_down: "Platz verloren" },
-  "Abstände und Verkehr": { gaps: "Abstände", close_ahead: "Vordermann eingeholt", close_behind: "Hinten dran", pit_in_ahead: "Vordermann an die Box", pit_in_behind: "Hintermann an die Box", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
+  "Abstände und Verkehr": { gaps: "Abstände", close_ahead: "Vordermann eingeholt", close_behind: "Hinten dran", pit_in_ahead: "Vordermann an die Box", ahead_off: "Vordermann von der Strecke", pit_in_behind: "Hintermann an die Box", leader: "Führender kommt", lapping: "Du wirst überrundet", faster_class: "Schnellere Klasse", lapped: "Überrundeter voraus", slower_class: "Langsamere Klasse" },
   "Boxenstopp und Sprit": { fuel: "Sprit", pit_window: "Boxenfenster", pit_next: "Nächste Runde Box", pit_box: "Box diese Runde", pit_box_again: "Box: Erinnerung", pit_entry_mark: "Einfahrt in 500 Metern", pit_approach: "Boxengasse voraus", pit_speeding: "Boxengasse zu schnell", pit_stall: "Meter bis zum Platz", pit_stall_mark: "Noch 50 Meter", pit_repair: "Reparatur", pit_service: "Standzeit", pit_soon: "Gleich fertig", pit_soon_optional: "Gleich fertig, Rest freiwillig", pit_go: "Stopp fertig", pit_exit: "Nach dem Stopp", pit_limiter_off: "Limiter noch an", pit_limiter_late: "Limiter zu spät aus" },
   "Boxenausfahrt": { rejoin_clear: "Frei", rejoin_again: "Jetzt frei", rejoin_car: "Auto kommt", rejoin_beside: "Auto daneben", rejoin_rival: "Hinter dir platziert", rejoin_lapping: "Überrundet dich", rejoin_lapped: "Überrundeter", rejoin_class: "Schnellere Klasse", rejoin_class_slow: "Langsamere Klasse" },
   "Incidents und Strafen": { incident: "Incident", limit: "Kurz vor Strafe", penalty: "Strafe" },
   "Kontakte": { contact_hit_dry: "Getroffen (trocken)", contact_hit_strong: "Getroffen (deftig)", contact_again_strong: "Schon wieder der (deftig)", contact_own_dry: "Selbst schuld (trocken)", contact_own_strong: "Selbst schuld (deftig)" },
-  "Rennstart": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
+  "Rennstart und Safety-Car": { start_seconds: "Noch 60 Sekunden", start_ready: "Mach dich bereit", start_formation: "Einführungsrunde", start_pace_out: "Safety-Car auf der Strecke", start_pace_speed: "Tempo des Safety-Cars", start_pace_car: "Safety-Car in die Box", start_soon: "Gleich Grün" },
   "Start und Wetter": { briefing: "Start-Briefing", wrong_dry: "Reifen falsch (nass)", wrong_wet: "Reifen falsch (trocken)", rain_start: "Regen beginnt", rain_stop: "Regen endet" },
 };
-const BUTTONS = { corner: "Nächste Kurve", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus" };
+const BUTTONS = { corner: "Nächste Kurve", corner_name: "Kurvennamen an/aus", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus", tyres: "Vier Reifen bestellen", no_tyres: "Reifen abbestellen" };
 export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", start: "Rennstart", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
   stint: "Fahrerwechsel", damage: "Schäden", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", name: "Name", food: "Essen", everything: "Antwort auf alles", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
+  ["pace_car", "out", "Safety-Car kommt"], ["pace_car", "in", "Safety-Car in die Box"],
   ["damage", "repair", "Schaden"], ["damage", "water", "Wasser zu heiß"], ["damage", "oil_pressure", "Öldruck fällt"], ["damage", "none", "Auto wieder in Ordnung"],
   ["pit", null, "Am Rundenende zur Box"],
   ["weather", "wet", "Regen, nasse Strecke"], ["weather", "dry", "Trocken"], ["weather", null, "Wetter wie geplant"],
   ["contact", "behind", "Von hinten getroffen"], ["contact", "ahead", "Selbst aufgefahren"],
   ["car", "leader", "Führender von hinten"], ["car", "faster_class", "Schnellere Klasse von hinten"],
   ["car", "rejoin", "Gegner bei der nächsten Boxenausfahrt"],
-  ["car", "catch", "Vordermann einholen"], ["car", "pit_ahead", "Vordermann an die Box"], ["car", "pit_behind", "Hintermann an die Box"]];
+  ["car", "catch", "Vordermann einholen"], ["car", "off_ahead", "Vordermann von der Strecke"], ["car", "pit_ahead", "Vordermann an die Box"], ["car", "pit_behind", "Hintermann an die Box"]];
 // Beispiel und Antwort für die Übersicht der Spracheingaben
 const EXAMPLES = {
   fuel: ["Reicht der Sprit?", "Rest im Tank und ob er reicht"], position: ["Auf welchem Platz bin ich?", "deine Position"],
@@ -49,7 +51,7 @@ const EXAMPLES = {
   corner: ["Tipp für die nächste Kurve", "der Tipp, wie auf Knopfdruck"], stint: ["Wann ist Fahrerwechsel?", "nächster Stopp und Fahrer aus dem Stintplan"],
   damage: ["Was ist kaputt?", "Schäden, Motorwarnungen und Reparaturzeit"], repeat: ["Wie bitte?", "die letzte Ansage noch einmal"],
   incidents: ["Wie viele Zwischenfälle haben wir?", "Incidents und wie viele bis zur nächsten Strafe fehlen"], weather: ["Regnet es?", "Regen, Strecke, Temperatur und Reifen"],
-  name: ["Wie heißt du?", "sein Name aus Einstellungen → Ansagen → Stimme"],
+  name: ["Wie heißt du?", "sein Name aus Einstellungen → Profil & Stimme"],
   food: ["Was hast du gegessen?", "Currywurst"], everything: ["Was ist die Antwort auf alles?", "42"],
   quiet_on: ["Funkstille bitte", "ab jetzt nur noch Wichtiges"], quiet_off: ["Du darfst wieder reden", "beendet die Funkstille"],
   pit: ["Vier neue Reifen bitte", "geht noch nicht, das sagt er auch"],
@@ -62,7 +64,7 @@ const ALERT_ICONS = { leader: "lapped", lapping: "lapped", wrong_dry: "tyres", w
   car_water: "heat", car_oil: "heat", car_oil_pressure: "engine", car_fuel_pressure: "engine" };
 const GROUP_ICONS = { "Runden und Kurven": "laps", "Abstände und Verkehr": "gaps", "Boxenstopp und Sprit": "line-pit", "Boxenausfahrt": "line-pit", "Incidents und Strafen": "line-incidents",
   "Kontakte": "contact", "Start und Wetter": "line-weather",
-  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Stintplan": "laps", "Team": "friends", "Ende der Session": "checkered", "Rennstart": "flag", "Discord": "discord", "Freunde": "friends" };
+  "Spotter": "spotter", "Flaggen": "line-flags", "Schäden und Motor": "line-damage", "Rennverlauf": "progress", "Stintplan": "laps", "Team": "friends", "Setup-Assistent": "setup", "Session-Dauer": "checkered", "Rennstart": "flag", "Discord": "discord", "Freunde": "friends" };
 const SIM_ICONS = { incidents: "limit", fuel: "fuel", pit: "box", contact: "contact", beside: "spotter", flag: "flag", damage: "damage", storage: "delete" };
 
 let demoRunning = false;

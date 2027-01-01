@@ -27,15 +27,21 @@ def test_version_9_moves_all_callouts_into_one_section(tmp_path, capsys):
     path = write(tmp_path, V9)
     before = path.read_bytes()
     data = SettingsStore(path).get()
-    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session", "team"], "qualifying": ["laps", "asetek", "session", "team"], "race": ["fuel", "pit", "asetek", "session", "start", "stints", "team"],
-                                "coaching": ["asetek", "session", "team"]}
-    assert data["mode"] == {"active": "race"} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
+    assert data["callouts"] == {"training": ["laps", "gaps", "asetek", "session", "team", "setup"], "qualifying": ["laps", "asetek", "session", "team"], "race": ["fuel", "pit", "asetek", "session", "start", "stints", "team"],
+                                "coaching": ["asetek", "session", "team", "setup"]}
+    assert data["mode"] == {"coaching": False} and data["voice"]["driver"] == "Ada" and data["garage61"]["token"] == "geheim-1234"
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert list(saved)[0] == "version" and saved.pop("version") == VERSION and saved == data  # gleich umgestellt gespeichert
     assert (tmp_path / "settings.v9.json").read_bytes() == before
     assert "von Version 9 auf" in capsys.readouterr().out
     assert SettingsStore(path).get() == data and names(tmp_path) == ["settings.json", "settings.v9.json"]  # nur einmal
     assert "Einstellungen" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("before, coaching", [("coaching", True), ("auto", False), ("race", False), (None, False), (7, False)])
+def test_only_coaching_is_left_of_the_mode(tmp_path, before, coaching):
+    path = write(tmp_path, {"version": 18, "mode": {} if before is None else {"active": before}})
+    assert SettingsStore(path).get()["mode"] == {"coaching": coaching}
 
 
 @pytest.mark.parametrize("version", range(VERSION))
@@ -145,12 +151,12 @@ def test_preset_callout_becomes_a_choice_per_mode():
     old = {"version": 10, "asetek": {"enabled": True}, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "asetek", "session", "team"] and new["race"] == ["asetek", "session", "start", "stints", "team"] and "asetek" in new["coaching"]
+    assert new["training"] == ["laps", "asetek", "session", "team", "setup"] and new["race"] == ["asetek", "session", "start", "stints", "team"] and "asetek" in new["coaching"]
     off = {"version": 10, "asetek": {"announce": False}, "callouts": {"training": ["laps"]}}
     migrate(off)
     assert "announce" not in off["asetek"]
     new = validate(off)["callouts"]
-    assert new["training"] == ["laps", "session", "team"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
+    assert new["training"] == ["laps", "session", "team", "setup"] and not any("asetek" in kinds for kinds in new.values()) and "pit" in new["race"]
 
 
 def test_band_switches_become_a_choice_per_mode():
@@ -168,7 +174,7 @@ def test_session_end_is_on_for_everyone():
     old = {"version": 12, "callouts": {"training": ["laps"], "race": []}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["laps", "session", "team"] and new["race"] == ["session", "start", "stints", "team"] and "session" in new["qualifying"]
+    assert new["training"] == ["laps", "session", "team", "setup"] and new["race"] == ["session", "start", "stints", "team"] and "session" in new["qualifying"]
 
 
 def test_race_start_is_on_in_races_only():
@@ -189,4 +195,10 @@ def test_team_messages_are_on_for_everyone():
     old = {"version": 15, "callouts": {"training": [], "race": ["laps"]}}
     migrate(old)
     new = validate(old)["callouts"]
-    assert new["training"] == ["team"] and new["race"] == ["laps", "team"] and all("team" in kinds for kinds in new.values())
+    assert new["training"] == ["team", "setup"] and new["race"] == ["laps", "team"] and all("team" in kinds for kinds in new.values())
+
+
+def test_setup_assistant_speaks_in_practice_and_coaching():
+    old = {"version": 17, "callouts": {"training": ["laps"], "qualifying": ["laps"], "race": ["laps"], "coaching": []}}
+    migrate(old)
+    assert {mode for mode, kinds in validate(old)["callouts"].items() if "setup" in kinds} == {"training", "coaching"}

@@ -15,7 +15,7 @@ from myraceengineer.imports import ImportStore
 from myraceengineer.live import LiveSession
 from myraceengineer.voice import list_voices, make_speaker
 from myraceengineer.runtime import Runtime, voice_tester
-from myraceengineer.settings import CALLOUT_KINDS, MODE_NAMES, MODES, SettingsError, SettingsStore
+from myraceengineer.settings import CALLOUT_KINDS, MODE_NAMES, SettingsError, SettingsStore
 from myraceengineer.telemetry.source import TelemetrySource
 
 __all__ = ["LiveSession", "main"]
@@ -75,8 +75,8 @@ def _load_settings(args: argparse.Namespace) -> SettingsStore:
         overrides["callouts"] = {"training": sorted(_parse_callouts(args.callouts))}
     if getattr(args, "sectors", None) is not None:
         overrides["engineer"]["sectors"] = args.sectors
-    if getattr(args, "mode", None) is not None:
-        overrides["mode"] = {"active": args.mode}
+    if getattr(args, "coaching", None) is not None:
+        overrides["mode"]["coaching"] = args.coaching
     overrides = {k: v for k, v in overrides.items() if v}
     if overrides:
         try:
@@ -118,9 +118,10 @@ def run_live(args: argparse.Namespace) -> int:
     source = _make_source(args)
     try:
         if args.dashboard:
-            _print_dashboard_urls(runtime.open_dashboard(args.host, args.port))
+            server = runtime.open_dashboard(args.host, args.port)
+            _print_dashboard_urls(server)
             if not args.no_browser:
-                webbrowser.open(runtime.server.url + "#live")
+                webbrowser.open(server.url + "#live")
         print("Warte auf iRacing …" if not args.sim else "Starte Simulator …", flush=True)
         while not source.connect():
             time.sleep(1.0)
@@ -137,15 +138,14 @@ def run_live(args: argparse.Namespace) -> int:
 
 
 def _print_session(runtime: Runtime, controller: LiveController, speaker_kind: str) -> None:
-    info, settings = runtime.info, runtime.store.get()
+    info, settings = controller.info, runtime.store.get()
     print(f"Verbunden: {info.track} | {info.car} | {info.session_type or ''}")
     if runtime.recorder:
         print(f"Aufzeichnung nach: {runtime.recorder.path}")
     if settings["voice"]["enabled"]:
         callouts = ",".join(c for c in CALLOUT_KINDS if c in controller.engineer.callouts)
         print(f"Sprachansagen: {getattr(controller.speaker, 'voice_name', None) or speaker_kind} ({callouts})")
-    auto = " (automatisch nach Sessionart)" if settings["mode"]["active"] == "auto" else ""
-    print(f"Modus: {MODE_NAMES[controller.mode]}{auto}")
+    print(f"Modus: {MODE_NAMES[controller.mode]}")
     if settings["garage61"]["reference"] == "garage61":
         print("Garage61-Referenz wird geladen …")
 
@@ -296,8 +296,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     live.add_argument("--config", default=None, help=_CONFIG_HELP)
     live.add_argument(
-        "--mode", choices=MODES, default=None,
-        help="Training (Zeiten), Qualifying, Rennen (wenige Ansagen) oder Coaching (Kurven-Tipps zur Referenz); auto = nach iRacing-Sessionart",
+        "--coaching", action=argparse.BooleanOptionalAction, default=None,
+        help="im Training Kurven-Tipps zur Referenz (Standard: Einstellungen); Qualifying und Rennen richten sich nach der Sessionart",
     )
     _add_voice_options(live, defaults=False)
     live.set_defaults(func=run_live)

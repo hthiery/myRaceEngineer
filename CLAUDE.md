@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks callouts (German/English) and serves a browser dashboard. The only required runtime dependencies are `pyirsdk` and `paho-mqtt` (team connection); the web server is Python's stdlib and the front end is plain JS without a build step.
+myRaceEngineer is a race engineer for iRacing: it reads live telemetry, speaks callouts (German/English) and serves a browser dashboard. The only required runtime dependencies are `pyirsdk`, `paho-mqtt` (team connection) and `vosk` (voice input, only on platforms with a ready-made package); the web server is Python's stdlib and the front end is plain JS without a build step.
 
 ## Commands
 
@@ -11,7 +11,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 .venv/bin/python -m pytest                                   # all tests, 6 workers by default (pytest-xdist); -n 0 runs them serially
 .venv/bin/python -m pytest tests/test_pit.py                 # one file
 .venv/bin/python -m pytest tests/test_demo.py -k "scenarios and battle"
-.venv/bin/ruff check && .venv/bin/mypy                       # linter and type check
+.venv/bin/ruff check && .venv/bin/mypy && .venv/bin/oxlint   # linter, type check, JavaScript linter (no Node.js needed)
 .venv/bin/python -m pytest --cov                             # with coverage, least covered files first
 
 .venv/bin/mre app --no-browser          # full application (dashboard :8765, developer page :8766 if app.developer is on)
@@ -20,7 +20,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"   # Python >= 3.11; ex
 python -m build                         # wheel; the version comes from the last git tag (setuptools-scm)
 ```
 
-Ruff and mypy must pass; CI runs both. Modules listed under `[[tool.mypy.overrides]]` in `pyproject.toml` are not type-checked yet: remove a module there once it is clean, never add one. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
+Ruff, mypy and oxlint must pass; CI runs all three. oxlint checks the JavaScript, its rules are in `.oxlintrc.json`. mypy checks every module under `src`; do not exempt any in `pyproject.toml`. The iRacing connection works on Windows only; on Linux use the simulator or the demo in the live view.
 
 ## Conventions
 
@@ -44,7 +44,7 @@ Ruff and mypy must pass; CI runs both. Modules listed under `[[tool.mypy.overrid
 
 **Session state and watchers.** `LiveSession` (`live.py`) holds the state under one lock and owns small, independent watchers in `watchers/` (`gaps.py`, `pit.py`, `spotter.py`, `flags.py`, `hazard.py`, `damage.py`, `progress.py`, `fuel.py`, `contact.py`, ...). A watcher takes session time and raw values and returns events (frozen dataclasses from `events.py`; flags, spotter and weather return plain names); it neither speaks nor reads the settings store. `LiveSession` hands the events to `RaceEngineer.on_*()` (`engineer.py`; it handles laps, sectors and the settings; all other topics live in `callouts/` as base classes of `RaceEngineer`, with speaking and priorities in `callouts/base.py`), which checks whether that callout kind is enabled, words it and queues it with a priority. `voice/speaker.py` speaks from a background thread and drops stale messages, so telemetry is never blocked.
 
-**Control.** `LiveController` (`controller.py`) connects the `SettingsStore` to the running session: it applies changes immediately, picks the mode (training, coaching, race; by hand or from the session type) and builds the warning band through `alerts.choose()`. `Runtime` (`runtime.py`) holds what outlives a session and is shared by the tray app (`app.py`) and `mre live`. `watchdog.py` runs the app as a child process and restarts it after a crash or hang, so expect two processes. `demo.py` runs the same pipeline with a simulated source, without recording.
+**Control.** `LiveController` (`controller.py`) connects the `SettingsStore` to the running session: it applies changes immediately, picks the mode (qualifying and race from the session type, otherwise training, or coaching if it is switched on) and builds the warning band through `alerts.choose()`. `Runtime` (`runtime.py`) holds what outlives a session and is shared by the tray app (`app.py`) and `mre live`. `watchdog.py` runs the app as a child process and restarts it after a crash or hang, so expect two processes. `demo.py` runs the same pipeline with a simulated source, without recording.
 
 **Folders** (`folders.py`): `resolve()` is the only place that decides where settings, recordings, voices, cache and log live: `data/` in the current directory or the source checkout (on Linux only if that folder exists), otherwise `%LOCALAPPDATA%\myRaceEngineer` on Windows and the XDG folders on Linux. It also moves data from the old `~/myRaceEngineer/data`. Take paths from there; on Linux they are not next to each other.
 
@@ -66,4 +66,4 @@ Tests check that these places stay in step:
 - Icons: `icons.svg` must contain exactly the icons in use, no more and no fewer (Phosphor, MIT).
 - Demo scenario: `SCENARIOS`, the `demo.sc_<id>` strings in both languages, an `<option>` in `dev.html`, and `EXPECTED` in `tests/test_demo.py`.
 
-The live view and every settings tab are meant to fit on one screen without scrolling, down to 1366×768.
+The live view and every settings page are meant to fit on one screen without scrolling, down to 1366×768.

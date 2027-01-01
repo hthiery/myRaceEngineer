@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from myraceengineer.callouts.base import PRIO_DISCORD, PRIO_FRIENDS, Announcer
 from myraceengineer.discord import sayable_name
 from myraceengineer.events import DiscordEvent, FriendEvent, FriendLap
@@ -40,7 +42,7 @@ class FriendCallouts(Announcer):
             text += " " + t["own_best_too"].format(time=speak_lap_time(own, self.lang))
         self._say(text, PRIO_FRIENDS, "friends", ttl=30)
 
-    def on_friends(self, events: list[FriendEvent | FriendLap]) -> None:
+    def on_friends(self, events: Sequence[FriendEvent | FriendLap]) -> None:
         """Was bei Freunden auf der Strecke passiert, siehe friendwatch.FriendWatcher."""
         if "friends" not in self.callouts or not events:
             return

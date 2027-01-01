@@ -6,7 +6,12 @@ API:
   GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
   GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
   GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
+  GET  /api/setups/current                        In iRacing geladenes Setup, auch in der Garage, mit dem Stand der letzten Fahrt
   GET  /api/setups/compare?session=<id>&a=<id>&b=<id>   Unterschiede von Setup b gegenüber a
+  GET  /api/setup-advice[?session=<id>&setup=<id>&against=<id>]   Setup-Assistent: Fahrverhalten je Kurve, Vorschläge und Vergleich
+  GET  /api/map[?known=<key>]                     Streckenkarte: letzte Runde und Referenz als Linien, Vergleich je Kurve;
+                                                  "live": Hier wird gerade gefahren; mit dem
+                                                  "key" der letzten Antwort nur {"same": true}, solange sich nichts geändert hat
   GET  /api/live                                  Live-Zustand (nur mit `mre live --dashboard`)
   GET  /api/live/stream                           Live-Zustand als Datenstrom (Server-Sent Events)
   GET  /api/rivals                                Fahrer der laufenden Session mit Zeiten
@@ -18,7 +23,10 @@ API:
   POST /api/stints/preview                        Stintplan zu diesen Eingaben, ohne zu speichern: wie "stints" in den Einstellungen
   POST /api/stints/export                         Diese Eingaben als Datei zum Weitergeben
   POST /api/stints/import                         Datei eines Teammitglieds prüfen: {"text"}; liefert den Plan, ohne zu speichern
-  GET  /api/voices                                Installierte Windows-Stimmen
+  GET  /api/about                                 Version, Urheber und Lizenz der App und aller fremden Teile
+  GET  /api/about/license?part=<Name>             Lizenztext dazu; leer, wenn er nicht auf dem Rechner liegt
+  GET  /api/voices                                Installierte Stimmen
+  GET  /api/piper                                 Natürliche Stimme: installiert, Größe, Fortschritt; POST {"lang": "de"|"en"} installiert sie
   POST /api/voice-test                            Testansage mit den aktuellen Einstellungen, text oder callout (Ansageart); busy, solange noch eine läuft
   POST /api/briefing                              Start-Briefing nochmal ansagen (nur Live)
   POST /api/demo                                  Simulationsdemo: {"action": "start"|"stop"|"skip", "track": ID, "scenario": Ablauf, "seconds": vor/zurück} (nur Live)
@@ -29,10 +37,19 @@ API:
   GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
+  POST /api/update/install                        Neue Version laden, installieren und neu starten (nur mit dem Windows-Installer)
+  GET  /api/storage                               Datenmenge der Aufzeichnungen. POST {} löscht die ältesten Sessions bis zur eingestellten Grenze
   GET  /api/discord                               Verbindung zum lokalen Discord-Client; POST verbindet neu
+  POST /api/setup-advice/stop                     {"car", "step", "value"}: Dieser Hebel geht nicht weiter; value null nimmt es zurück
+  GET  /api/setup-files                           Alle Setup-Dateien von iRacing mit Anbieter, Auto, Strecke, Saison und doppelten
+  GET  /api/setup-sync                            Abgleich des Setup-Ordners: Zustand, zuletzt Kopiertes
+  POST /api/setup-sync                            Jetzt abgleichen; {"refill": true} füllt einen leeren Ordner wieder
+  POST /api/setup-sync/preview                    Auf welche Setups passt der Filter {"only": [Muster], "skip": [Muster]}? Kopiert nichts
+  POST /api/pick-folder                           Ordner im Fenster von Windows aussuchen: {"title", "folder": Start}; {"folder": null} = abgebrochen.
+                                                  Nur vom Rechner aus, auf dem die App läuft
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
-  POST /api/button                                Abfrage auslösen: {"action": "corner"|"ahead"|"behind"|"quiet"}
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"ahead"|"behind"|"quiet"|"tyres"|"no_tyres"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
   GET  /api/microphone                            Mikrofontest: Pegel 0 bis 100 und ob etwas ankommt
@@ -58,7 +75,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import asetek, friends, iracing_check, stintfile, teams
+from myraceengineer import about, asetek, folderpick, friends, iracing_check, stintfile, teams, updates
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -68,10 +85,12 @@ from myraceengineer.listening import Listener
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
-from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, validate
-from myraceengineer.setups import compare_setups, overview
+from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, setup_patterns, validate
+from myraceengineer.setups import compare_setups, newest_session, overview
+from myraceengineer.setupsync import iracing_setups
 from myraceengineer.understanding import INTENTS
 from myraceengineer.voice.microphone import microphones
+from myraceengineer.voice.piper_install import VOICES, PiperInstaller
 from myraceengineer.watchers.stints import PLAN_KEYS, Stint, applies, moves, plan, replan, same, table
 
 if TYPE_CHECKING:
@@ -124,6 +143,7 @@ class Request:
     query: dict = field(default_factory=dict)
     body: object = None
     args: tuple[str, ...] = ()  # was in der Adresse an der Stelle von * steht
+    local: bool = False  # kommt vom selben Rechner
 
     def get(self, name: str, default: Any = None) -> Any:
         """Feld aus dem JSON-Objekt; default auch, wenn etwas anderes geschickt wurde."""
@@ -164,7 +184,7 @@ def _find(method: str, parts: list[str]) -> tuple[Handler, tuple[str, ...]] | No
     return None
 
 
-def handle(srv: DashboardServer, method: str, path: str, query: dict, body: object = None) -> object:
+def handle(srv: DashboardServer, method: str, path: str, query: dict, body: object = None, local: bool = False) -> object:
     """Anfrage beantworten; was schiefgeht, wird zum ApiError mit dem passenden Status."""
     parts = [p for p in path.split("/") if p][1:]  # ohne "api"
     found = _find(method, parts)
@@ -174,7 +194,7 @@ def handle(srv: DashboardServer, method: str, path: str, query: dict, body: obje
         raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
     handler, args = found
     try:
-        return handler(srv, Request(query, body, args))
+        return handler(srv, Request(query, body, args, local))
     except DemoUnavailable as exc:
         raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
     except SettingsError as exc:
@@ -258,13 +278,41 @@ def _setups(srv: DashboardServer, req: Request) -> object:
     return overview(srv.store, req.query.get("session", [None])[0])
 
 
+@route("GET", "setups/current")
+def _setups_current(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    setup = access[0].current_setup() if access else None
+    if access is None or setup is None:
+        return {"setup": None}
+    info = access[0].info
+    combo = {k: getattr(info, k, None) for k in ("car", "track", "track_config", "car_id", "track_id")}
+    # Die Suche nach passenden Aufzeichnungen liest viele Dateien, deshalb nur auf Wunsch
+    session = newest_session(srv.store, combo) if req.query.get("find", [""])[0] else None
+    return {"setup": setup, **combo, "session": session}
+
+
 @route("GET", "setups/compare")
 def _setups_compare(srv: DashboardServer, req: Request) -> object:
     found = {s["id"]: s for s in overview(srv.store, _str_param(req.query, "session"))["setups"]}
     return compare_setups(found[_str_param(req.query, "a")], found[_str_param(req.query, "b")])
 
 
+@route("GET", "setup-advice")
+def _setup_advice(srv: DashboardServer, req: Request) -> object:
+    with srv.advisor_lock:  # liest viele Runden; zwei Seiten zugleich sollen das nicht doppelt tun
+        return srv.advisor.report(*(req.query.get(k, [None])[0] for k in ("session", "setup", "against")))
+
+
 # --- Live und Fahrer der Session --------------------------------------------------
+
+
+@route("GET", "map")
+def _map(srv: DashboardServer, req: Request) -> object:
+    access = _access(srv)
+    settings = srv.settings.get()["garage61"] if srv.settings else {}
+    now = srv.live_state()  # auch die Demo
+    where = (now.get("track"), now.get("track_config"), now.get("car")) if now.get("connected") else None
+    return srv.track_map.report(srv.garage61, settings, access[0] if access else None, req.query.get("known", [""])[0], where)
 
 
 @route("GET", "live")
@@ -398,16 +446,54 @@ def _stints_import(srv: DashboardServer, req: Request) -> object:
     return {"stints": stints, "me": in_plan(stints, settings)}
 
 
+def _with_install(srv: DashboardServer, found: dict) -> dict:
+    """Dazu, wie man aktualisiert: installed, und install, wenn es auf Klick geht."""
+    found = {**found, "installed": updates.installed()}
+    setup, installer = found.pop("setup", None), srv.update_install
+    if installer is not None and found["installed"]:
+        if setup:
+            found["install"] = installer.status(setup)
+        elif found["state"] == "current":
+            installer.tidy()
+    return found
+
+
 @route("GET", "update")
 def _update(srv: DashboardServer, req: Request) -> object:
-    return srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
+    found = srv.updates.status() if srv.updates is not None else {"state": "off", "busy": False}
+    return _with_install(srv, found)
 
 
 @route("POST", "update")
 def _update_now(srv: DashboardServer, req: Request) -> object:
     if srv.updates is None:
         raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
-    return srv.updates.status(now=True)
+    return _with_install(srv, srv.updates.status(now=True))
+
+
+@route("POST", "update/install")
+def _update_install(srv: DashboardServer, req: Request) -> object:
+    found = srv.updates.status() if srv.updates is not None else {}
+    setup = found.get("setup")
+    if srv.update_install is None or not setup or not updates.installed():
+        raise ApiError(HTTPStatus.CONFLICT, "Hier gibt es nichts, was sich auf Klick installieren lässt")
+    srv.update_install.start(setup)
+    return _with_install(srv, found)
+
+
+@route("GET", "storage")
+def _storage(srv: DashboardServer, req: Request) -> object:
+    if srv.housekeeping is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    return srv.housekeeping.status()
+
+
+@route("POST", "storage")
+def _storage_tidy(srv: DashboardServer, req: Request) -> object:
+    if srv.housekeeping is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Unbekannter API-Pfad")
+    srv.housekeeping.tidy()
+    return srv.housekeeping.status()
 
 
 @route("GET", "discord")
@@ -424,6 +510,60 @@ def _discord_reconnect(srv: DashboardServer, req: Request) -> object:
         raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
     srv.discord.reconnect()
     return {"ok": True}
+
+
+@route("GET", "setup-files")
+def _setup_files(srv: DashboardServer, req: Request) -> object:
+    try:
+        return srv.setup_files.overview(srv.setup_sync.own_folder() if srv.setup_sync is not None else iracing_setups())
+    except OSError as exc:
+        raise ApiError(HTTPStatus.INTERNAL_SERVER_ERROR, f"Setup-Ordner nicht lesbar: {exc.strerror or exc}") from exc
+
+
+@route("GET", "setup-sync")
+def _setup_sync(srv: DashboardServer, req: Request) -> object:
+    if srv.setup_sync is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    return {**srv.setup_sync.status(), "pick": req.local and folderpick.available()}
+
+
+@route("POST", "setup-advice/stop")
+def _setup_stop(srv: DashboardServer, req: Request) -> object:
+    settings, (car, step, value) = _settings(srv), (req.get(k, None) for k in ("car", "step", "value"))
+    if not isinstance(car, str) or not isinstance(step, str) or not car or not step:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "car und step erwartet")
+    stops = settings.get()["setups"]["stops"]
+    own = {k: v for k, v in stops.get(car, {}).items() if k != step}
+    return {"stops": settings.update({"setups": {"stops": {**stops, car: own if value is None else {**own, step: value}}}})["setups"]["stops"].get(car, {})}
+
+
+@route("POST", "setup-sync")
+def _setup_sync_now(srv: DashboardServer, req: Request) -> object:
+    refill = req.get("refill", False)
+    if not isinstance(refill, bool):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "refill muss true oder false sein")
+    if srv.setup_sync is not None:
+        srv.setup_sync.sync_now(refill)
+    return _setup_sync(srv, req)
+
+
+@route("POST", "setup-sync/preview")
+def _setup_sync_preview(srv: DashboardServer, req: Request) -> object:
+    if srv.setup_sync is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Nur im Live-Modus verfügbar")
+    return srv.setup_sync.preview(setup_patterns(req.get("only", [])), setup_patterns(req.get("skip", [])))
+
+
+@route("POST", "pick-folder")
+def _pick_folder(srv: DashboardServer, req: Request) -> object:
+    """Das Fenster geht auf diesem Rechner auf; vom Handy aus sähe es niemand. Antwortet erst, wenn es zu ist."""
+    if not req.local or not folderpick.available():
+        raise ApiError(HTTPStatus.FORBIDDEN, "Nur auf dem Windows-Rechner, auf dem die App läuft")
+    texts = req.texts("title", "folder")
+    try:
+        return {"folder": folderpick.pick(texts["title"], texts["folder"])}
+    except folderpick.PickerBusy as exc:
+        raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
 
 
 @route("GET", "team")
@@ -454,6 +594,39 @@ def _asetek_loaded(srv: DashboardServer, req: Request) -> object:
 
 
 # --- Ansagen, Knöpfe und Demo -----------------------------------------------------
+
+
+def _piper_installer(srv: DashboardServer) -> PiperInstaller:
+    if srv.piper is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Installieren der Stimme nicht verfügbar")
+    return srv.piper
+
+
+@route("GET", "piper")
+def _piper(srv: DashboardServer, req: Request) -> object:
+    return _piper_installer(srv).status()
+
+
+@route("POST", "piper")
+def _piper_install(srv: DashboardServer, req: Request) -> object:
+    installer, lang = _piper_installer(srv), str(req.get("lang"))
+    if lang not in VOICES:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "lang muss de oder en sein")
+    installer.start(lang)
+    return installer.status()
+
+
+@route("GET", "about")
+def _about(srv: DashboardServer, req: Request) -> object:
+    return {**about.overview(srv.piper.folder if srv.piper else None), "version": srv.version}
+
+
+@route("GET", "about/license")
+def _about_license(srv: DashboardServer, req: Request) -> object:
+    text = about.text(_str_param(req.query, "part"), srv.piper.folder if srv.piper else None)
+    if text is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "Diesen Teil gibt es nicht")
+    return {"text": text}
 
 
 @route("GET", "voices")

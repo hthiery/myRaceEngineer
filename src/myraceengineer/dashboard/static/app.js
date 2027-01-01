@@ -82,6 +82,8 @@ async function getJSON(url, options = {}) {
 // Kurz weg (Neustart nach einem Fehler): alles bleibt stehen, auch Eingaben; nur ein Banner sagt Bescheid.
 let appDown = false, downSince = 0, downTimer = null;
 const DOWN_LONG = 90000;  // ms, danach läuft sie wohl wirklich nicht
+const UPDATE_LONG = 240000;  // ms, so lange darf ein Update dauern
+const update = { from: "", last: null };  // from: Version, die gerade ersetzt wird
 
 function showDown(title, hint) {
   document.getElementById("app-down").hidden = !title;
@@ -99,6 +101,11 @@ function setAppDown(down) {
     downSince = Date.now();
     const known = performance.now() > 10000 || !!live.last?.available;  // sonst war die App nie da
     const off = () => showDown(t("down.title"), t("down.hint"));
+    if (update.from) {  // das Setup ersetzt gerade die App
+      showDown(t("update.step_install"), t("update.stepHint"));
+      downTimer = setTimeout(() => showDown(t("update.lost"), t("update.lostHint")), UPDATE_LONG);
+      return;
+    }
     if (!known) return off();
     showDown(t("down.lostTitle"), t("down.lostHint"));
     downTimer = setTimeout(off, DOWN_LONG);
@@ -108,6 +115,7 @@ function setAppDown(down) {
   // iRacing braucht nach dem Neustart einen Moment; so lange nicht auf „Warte auf Telemetrie“ springen
   if (live.last?.connected && !live.last.demo?.running) live.holdUntil = Date.now() + 20000;
   showDown(t("down.backTitle"), t("down.backHint").replace("{n}", seconds));
+  if (update.from) afterUpdate();
   getJSON("/api/live").then((s) => {
     if (s.restarted && !appDown) setText("down-title", t("down.backError"));
   }).catch(() => {});
@@ -732,7 +740,11 @@ function alertText(a) {
   }
 }
 
+/** Lässt sich die Runde auswerten? In alten Aufzeichnungen kann eine spätere Runde ihre Datei überschrieben haben. */
+const hasTrace = (lap) => lap.valid && !lap.overwritten;
+
 function statusText(lap) {
+  if (lap.valid && lap.overwritten) return t("status.overwritten");
   if (lap.valid) return t("status.valid");
   if (lap.incidents > 0) return t("status.incident").replace("{n}", lap.incidents);
   if (lap.pit) return t("status.pit");
@@ -759,7 +771,7 @@ function renderLapTable(container, data, opts = {}) {
           el("input", {
             type: "radio", name: `pick-${key}`, class: `pick-${key}`, value: lap.number,
             "aria-label": `${key.toUpperCase()} ${t("table.lap")} ${lap.number}`,
-            disabled: !lap.valid, checked: lap.number === sel,
+            disabled: !hasTrace(lap), checked: hasTrace(lap) && lap.number === sel,
             onchange: () => onPick?.(key, lap.number),
           }),
         ]));
@@ -837,7 +849,7 @@ async function loadSession(id) {
   select.options[0].disabled = !detail.sector_starts;
   select.value = wanted || (detail.sector_starts ? "" : String(detail.sector_count));
   analysis.detail = detail;
-  const valid = detail.laps.filter((l) => l.valid);
+  const valid = detail.laps.filter(hasTrace);
   const keep = (n) => valid.some((l) => l.number === n);
   const switched = analysis.g61Session !== id;  // Rundennummern gelten nur in ihrer Session
   if (switched || !keep(analysis.a) || !keep(analysis.b) || analysis.a === analysis.b) {
@@ -1162,8 +1174,11 @@ function showLive(s) {
   renderTalk(s.listen);
   renderQuiet(s);
   if (joined) loadRivals();
-  if (!s.mode && modeUI.setting === "auto" && modeUI.effective) { modeUI.effective = null; renderMode(); }
-  if (s.mode) { modeUI.effective = s.mode; if (s.mode_setting) modeUI.setting = s.mode_setting; renderMode(); }
+  if (s.mode || modeUI.effective) {
+    modeUI.effective = s.mode || null;
+    if (s.mode) modeUI.coaching = s.coaching ?? s.mode_setting === "coaching";
+    renderMode();
+  }
   renderLive();
 }
 
@@ -1308,23 +1323,26 @@ function renderTeam(s) {
   renderTeamCar(w);
   setText("team-laps-title", [t("team.laps"), w.best ? `★ ${fmtTime(w.best)}` : ""].filter(Boolean).join(" · "));
   // Ein älterer Server kennt den Fahrer der Runde nicht: dort sind es nur die des jetzigen
+  const timed = w.laps.filter((l) => !l.approx);
   const bests = {};  // schnellste Runde je Fahrer
-  for (const l of w.laps) bests[l.driver] = Math.min(l.time, bests[l.driver] ?? Infinity);
+  for (const l of timed) bests[l.driver] = Math.min(l.time, bests[l.driver] ?? Infinity);
   renderRows("team-laps", w.laps.map((l) => [l.time === w.best ? "is-best" : "", String(l.lap), calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver),
-    `${l.time === w.best ? "★ " : ""}${fmtTime(l.time)}`, pictureOf(s, l.driver ?? w.driver) ?? "", fmtDelta(l.time - bests[l.driver], 2)]), t("team.noLaps"));
+    `${l.time === w.best ? "★ " : ""}${lapTime(l)}`, pictureOf(s, l.driver ?? w.driver) ?? "", l.approx ? "" : fmtDelta(l.time - bests[l.driver], 2)]), t("team.noLaps"));
   renderTrend(w);
   renderCallouts("team-callouts", s.callouts || []);
 }
 
+const lapTime = (l) => (l.approx ? `~${fmtStand(l.time)}` : fmtTime(l.time));  // ungefähr: von iRacing nicht gewertet
 const lapDriver = (w, l) => calledName(l) || (l.me ? t("best.me") : w.nickname || w.driver);  // ein älterer Server kennt den Fahrer der Runde nicht
 const TREND_FLOOR = 14;  // % der Höhe: so hoch ist der Balken der schnellsten Runde, jeder andere ist um seinen Rückstand höher
 const TREND_SLOT = 5;  // px, schmaler werden die Balken nicht; dann fallen die ältesten Runden weg
 /** Rundenverlauf als Balken, älteste links, je Stint beschriftet. Boxenstopps und Ausritte ragen über die Skala und sind dort unterbrochen. */
 function renderTrend(w) {
   const card = document.getElementById("team-trend"), bars = document.getElementById("team-trend-bars");
-  card.hidden = !w.laps.length;
+  const timed = w.laps.filter((l) => !l.approx);
+  card.hidden = !timed.length;
   if (card.hidden) return;
-  const best = w.laps.reduce((a, b) => (b.time <= a.time ? b : a)), room = Math.max(20, Math.floor((bars.clientWidth || 750) / TREND_SLOT));
+  const best = timed.reduce((a, b) => (b.time <= a.time ? b : a)), room = Math.max(20, Math.floor((bars.clientWidth || 750) / TREND_SLOT));
   const laps = w.laps.slice(0, room).reverse();
   const key = JSON.stringify([getLang(), laps, best]);
   if (bars.dataset.key === key) return;
@@ -1347,7 +1365,7 @@ function renderTrend(w) {
       slot.style.gridColumn = i + 1;
       slot.firstChild.style.height = `${TREND_FLOOR + (100 - TREND_FLOOR) * Math.min(1, behind[i] / top)}%`;
       slot.addEventListener("pointermove", (e) => showTooltip([el("div", { class: "tt-head", text: `${t("live.lap")} ${l.lap} · ${lapDriver(w, l)}` }),
-        el("div", { class: "tt-row" }, [el("b", { class: "num", text: fmtTime(l.time) }), el("span", { class: "num", text: l.time === best.time ? "★" : fmtDelta(behind[i]) })])], e));
+        el("div", { class: "tt-row" }, [el("b", { class: "num", text: lapTime(l) }), el("span", { class: "num", text: l.approx ? "" : l.time === best.time ? "★" : fmtDelta(behind[i]) })])], e));
       return slot;
     }),
     ...stints.map((x) => {
@@ -1823,11 +1841,9 @@ const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress", "briefing", "
 function field(name) { return form.elements.namedItem(name); }
 
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
-const integrationTabs = [...document.querySelectorAll("[data-integration-tab]")];
-const teamTabs = [...document.querySelectorAll("[data-team-tab]")];
-const calloutTabs = [...document.querySelectorAll("[data-callout-tab]")];
-const SUB_TABS = { callouts: calloutTabs, integrations: integrationTabs, team: teamTabs };  // Reiter mit eigenen Unterreitern
-const tabName = (tab) => tab.dataset.settingsTab ?? tab.dataset.calloutTab ?? tab.dataset.integrationTab ?? tab.dataset.teamTab;
+const tabName = (tab) => tab.dataset.settingsTab;
+const TEAM_PAGES = ["members", "stints", "connection"];  // gelten für das oben gewählte Team
+const SERVICE_PAGES = ["iracing", "garage61", "discord", "asetek", "setups"];
 
 function selectTab(tabs, tab) {
   for (const x of tabs) {
@@ -1838,43 +1854,52 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
-const MOVED_TABS = { reference: "garage61", alerts: "dashboard" };  // alte Adressen
+const MOVED_TABS = { reference: "garage61", alerts: "dashboard", voice: "profile", developer: "about", callouts: "kinds", team: "members", integrations: "iracing" };  // alte Adressen
 
-/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen
- *  und ungespeicherte Eingaben gingen verloren. */
-function showSettingsTab(name, focus = false) {
-  name = MOVED_TABS[name] ?? name;
-  const [group] = Object.entries(SUB_TABS).find(([, tabs]) => tabs.some((x) => tabName(x) === name)) ?? [];
-  const wanted = group && SUB_TABS[group].find((x) => tabName(x) === name);
-  for (const tabs of Object.values(SUB_TABS)) selectTab(tabs, (tabs.includes(wanted) && wanted) || selectedTab(tabs) || tabs[0]);
-  const usable = settingsTabs.filter((tab) => !tab.hidden);
-  const tab = usable.find((x) => tabName(x) === (group ?? name)) || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
+function showPageTitle() {
+  const tab = selectedTab(settingsTabs);
+  if (tab) setText("set-title", tab.textContent.trim());
+}
+/** Seite zeigen; ohne gültigen Namen bleibt die bisherige. Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen. */
+function showSettingsTab(wanted, focus = false) {
+  const usable = settingsTabs.filter((tab) => !tab.hidden), find = (x) => usable.find((tab) => tabName(tab) === x);
+  const tab = find(MOVED_TABS[wanted] ?? wanted) || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0], name = tabName(tab);
   selectTab(settingsTabs, tab);
-  if (tabName(tab) === "team") showTeam();
-  const inside = SUB_TABS[tabName(tab)];
-  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tabName(inside ? selectedTab(inside) : tab)}`);
-  if (inside === integrationTabs) loadIracing();
-  if (tabName(tab) === "buttons") pollTalk(true);
-  if (focus) (wanted || tab).focus();
+  showPageTitle();
+  for (const tip of document.querySelectorAll("[data-page-tip]")) tip.hidden = tip.dataset.pageTip !== name;
+  document.getElementById("team-top").hidden = !TEAM_PAGES.includes(name);
+  if (TEAM_PAGES.includes(name)) showTeam();
+  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${name}`);
+  if (SERVICE_PAGES.includes(name)) loadIracing();
+  if (name === "buttons") pollTalk(true);
+  if (name === "about") loadAbout();
+  tab.scrollIntoView({ block: "nearest", inline: "nearest" });  // am Handy ist das Menü eine Zeile zum Wischen
+  if (focus) tab.focus();
 }
-for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
-    tab.addEventListener("keydown", (e) => {
-      const usable = tabs.filter((x) => !x.hidden);
-      const i = usable.indexOf(tab);
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
-      if (next === undefined) return;
-      e.preventDefault();
-      showSettingsTab(tabName(usable[next % usable.length]), true);
-    });
-  }
+for (const tab of settingsTabs) {
+  tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
+  tab.addEventListener("keydown", (e) => {
+    const usable = settingsTabs.filter((x) => !x.hidden), i = usable.indexOf(tab), before = i - 1 + usable.length;
+    const next = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: before, ArrowLeft: before, Home: 0, End: usable.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showSettingsTab(tabName(usable[next % usable.length]), true);
+  });
 }
 
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.activeElement.closest?.(".tip")?.firstElementChild.blur(); });
+/** Esc: erst schließen oder abbrechen, was offen ist, sonst in den Einstellungen wie „Zurück“. */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.repeat || e.isComposing) return;
+  const tip = document.activeElement.closest?.(".tip");
+  if (tip) tip.firstElementChild.blur();
+  else if (keyUI.learning) sendJSON("/api/button/learn", "POST", { cancel: true }).catch(() => {});
+  else if (location.hash.startsWith("#settings") && !document.querySelector("dialog[open]")
+    && !(CSS.supports("selector(:open)") && document.querySelector("select:open"))) document.getElementById("settings-back").click();
+});
 
 async function loadSettings(tab) {
   let data;
+  await saveNow();  // eine Änderung von eben soll nicht wieder verschwinden
   try {
     data = await getJSON("/api/settings");
   } catch {
@@ -1890,10 +1915,44 @@ async function loadSettings(tab) {
     if (st?.ok) settingsUI.teams = st.teams || [];
   }
   document.getElementById("set-unavailable").hidden = true;
+  await saveNow();  // während des Ladens umgestellt
   form.hidden = false;
   fillSettings();
   showSettingsTab(tab);
 }
+
+// Urheber und Lizenzen
+const aboutBox = document.getElementById("about-box");
+
+async function loadAbout() {
+  const data = settingsUI.about ??= await getJSON("/api/about").catch(() => null);
+  if (!data) return;  // älterer Server
+  document.getElementById("about-name").textContent = `${data.name} ${data.version}`;
+  document.getElementById("about-copyright").textContent = data.copyright;
+  const own = document.getElementById("about-own");
+  own.textContent = data.license;
+  own.onclick = () => showLicense({ ...data, holder: data.copyright });
+  for (const [id, optional] of [["about-parts", false], ["about-optional", true]]) {
+    document.getElementById(id).replaceChildren(...data.parts.filter((p) => p.optional === optional).map((p) => el("li", {}, [
+      el("button", { type: "button", class: "link", text: `${p.name} ${p.version}`.trim(), onclick: () => showLicense({ ...p, holder: `© ${p.holder}` }) }),
+      el("span", { class: "small", text: p.license }),
+      el("span", { class: "small muted", text: `© ${p.holder}`, title: p.holder }),
+    ])));
+  }
+}
+
+async function showLicense(part) {
+  document.getElementById("about-title").textContent = `${part.name}: ${part.license}`;
+  document.getElementById("about-holder").textContent = part.holder;
+  const link = document.getElementById("about-link"), text = document.getElementById("about-text");
+  link.href = link.textContent = part.url;
+  text.textContent = "";
+  aboutBox.showModal();
+  const { text: found } = await getJSON(`/api/about/license?part=${encodeURIComponent(part.name)}`).catch(() => ({ text: "" }));
+  if (link.textContent === part.url) text.textContent = found || t("about.noText");
+  text.scrollTop = 0;
+}
+document.getElementById("about-close").addEventListener("click", () => aboutBox.close());
 
 function fillVoiceOptions(current) {
   const sel = document.getElementById("set-voice-name");
@@ -1907,8 +1966,64 @@ function fillVoiceOptions(current) {
   sel.value = current || "";
 }
 
+// Natürliche Stimme auf Klick installieren; gefragt wird nur, solange die Karte offen ist und eine Stimme fehlt oder gerade kommt
+const piper = { status: null, missing: false, lang: "", done: "" };
+
+async function loadPiper() {
+  if (piper.asking || piper.missing || !panelShown("set-voice")) return;
+  const lang = field("voice.lang").value;
+  if (piper.status && piper.lang === lang && !piper.status.step && piper.status.voices[lang].installed) return;
+  piper.asking = true;
+  try {
+    await takePiper(await getJSON("/api/piper"));
+  } catch {
+    piper.missing = !piper.status;  // älterer Server ohne diese Adresse
+  } finally {
+    piper.asking = false;
+  }
+}
+setInterval(loadPiper, 1000);
+
+async function takePiper(status) {
+  const before = piper.status;
+  piper.status = status;
+  piper.lang = field("voice.lang").value;
+  if (before?.step && !status.step && !status.error) {
+    settingsUI.voices = await getJSON("/api/voices").catch(() => settingsUI.voices);
+    piper.done = piper.wanted;
+    fillVoiceOptions(document.getElementById("set-voice-name").value);
+  }
+  renderPiper();
+}
+
+function renderPiper() {
+  const s = piper.status, lang = field("voice.lang").value, voice = s?.voices[lang];
+  if (!voice) return;
+  document.getElementById("voice-install").hidden = voice.installed && !s.step;
+  const button = document.getElementById("voice-install-start"), progress = document.getElementById("voice-install-progress");
+  button.textContent = t("set.piperInstall").replace("{name}", voice.label).replace("{mb}", voice.size_mb);
+  button.disabled = Boolean(s.step || s.obstacle);
+  progress.hidden = !s.step;
+  if (s.progress == null) progress.removeAttribute("value");  // ohne Wert läuft der Balken nur hin und her
+  else progress.value = s.progress;
+  const text = s.step ? t(`set.piper_${s.step}`) : s.error ? t("set.piperError").replace("{e}", () => s.error)
+    : voice.installed ? (piper.done === lang ? t("set.piperDone") : "") : s.obstacle ? t(`set.piperNo_${s.obstacle}`) : "";
+  setText("voice-install-state", text);
+  document.getElementById("voice-install-state").hidden = !text;
+}
+document.getElementById("voice-install-start").addEventListener("click", async () => {
+  const lang = piper.wanted = field("voice.lang").value;
+  piper.done = "";
+  try {
+    await takePiper(await sendJSON("/api/piper", "POST", { lang }));
+  } catch (err) {
+    showError(err);
+  }
+});
+field("voice.lang").addEventListener("change", () => { renderPiper(); loadPiper(); });
+
 function fillSettings() {
-  const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data;
+  const { settings: st, live: isLive, path, voice_test: canTest } = settingsUI.data, kept = openFields();
   document.getElementById("set-offline").hidden = isLive;
   loadDemoTracks();
   field("voice.enabled").checked = st.voice.enabled;
@@ -1964,6 +2079,10 @@ function fillSettings() {
   field("engineer.brake_feedback").checked = st.engineer.brake_feedback !== false;
   field("engineer.gear_feedback").checked = !!st.engineer.gear_feedback;
   field("engineer.gear_feedback").disabled = !("gear_feedback" in st.engineer);  // älterer Server
+  field("engineer.corner_names").checked = !!st.engineer.corner_names;
+  field("engineer.pit_orders").checked = !!st.engineer.pit_orders;
+  field("engineer.pit_orders").disabled = !("pit_orders" in st.engineer);
+  field("engineer.corner_names").disabled = !("corner_names" in st.engineer);
   document.getElementById("set-tab-buttons").hidden = !settingsUI.data.buttons;
   renderButtons();
   document.getElementById("set-ask-hint").textContent = buttonHint();
@@ -1988,11 +2107,11 @@ function fillSettings() {
   for (const input of document.querySelectorAll("input[value=start], [data-callout=start]")) input.disabled = !settingsUI.data.callout_kinds?.includes("start");
   const knowsEnd = !!settingsUI.data.callout_kinds?.includes("session");  // ein älterer Server würde die Auswahl ablehnen
   for (const input of document.querySelectorAll("input[value=session], [data-callout=session]")) input.disabled = !knowsEnd;
+  if (!settingsUI.data.callout_kinds?.includes("setup")) for (const input of document.querySelectorAll("input[value=setup], [data-callout=setup]")) input.disabled = true;  // ebenso
   if (!calloutsOf(st).qualifying) for (const input of form.querySelectorAll('input[name="callouts.qualifying"]')) input.disabled = true;  // älterer Server
   const perMode = st.asetek && !("announce" in st.asetek);  // bei einem älteren Server gilt noch ein Schalter für alle Modi
   for (const input of document.querySelectorAll("input[value=asetek]")) input.disabled = !perMode;
   if (!perMode) document.querySelector("[data-callout=asetek]").disabled = true;
-  for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
   fillMasters(st.engineer.muted);
   const dc = st.discord;  // ein älterer Server kennt es noch nicht
   for (const input of document.querySelectorAll("#set-panel-discord :is(input, button), input[value=discord]")) input.disabled = !dc;
@@ -2015,6 +2134,7 @@ function fillSettings() {
   loadTeams(st);
   fillFriends(st.friends);
   fillAsetek(st.asetek);
+  fillSetupSync(st.setups);
   viewTeam(viewed);
   for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
   field("app.developer").checked = !!st.app.developer;
@@ -2022,15 +2142,28 @@ function fillSettings() {
   field("app.update_voice").checked = !!st.app.update_voice;
   field("app.update_voice").closest("label").hidden = !("update_voice" in st.app);
   updateVoiceUsable();
+  document.getElementById("set-tab-data").hidden = !("storage_gb" in st.app);
+  field("app.storage_gb").value = st.app.storage_gb ?? 0;
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).checked = !!st.app[key];
+  storageUsable();
+  loadStorage();
+  document.getElementById("set-tab-about").hidden = false;
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
-  const devLink = document.getElementById("set-dev-link");
-  devLink.parentElement.hidden = !settingsUI.data.dev_url;
-  devLink.href = devLink.textContent = settingsUI.data.dev_url || "";
+  showDependents();
+  showPageTitle();
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   const { version } = settingsUI.data;  // fehlt bei einem älteren Server
   document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
   updateOutputs();
+  startSaving(kept);
+}
+/** Was sich auch ohne neues Füllen nach den gespeicherten Werten richtet. */
+function showDependents() {
+  const { settings: st, dev_url: url } = settingsUI.data, devLink = document.getElementById("set-dev-link");
+  for (const link of document.querySelectorAll("[data-integration-off]")) link.hidden = !!st[link.dataset.integrationOff]?.enabled;
+  devLink.parentElement.hidden = !url;
+  devLink.href = devLink.textContent = url || "";
 }
 
 /** Wer in iRacing angemeldet ist. Leere Felder füllt die App selbst, Abweichungen übernimmt nur der Knopf. */
@@ -2051,6 +2184,7 @@ document.getElementById("pf-take").addEventListener("click", () => {
   field("profile.name").value = user.name || field("profile.name").value;
   field("profile.iracing_id").value = user.id;
   showProfile();
+  autosave();
 });
 /** Plan ins Formular; er gehört immer zum gezeigten Team. */
 function fillStints(st) {
@@ -2073,6 +2207,10 @@ function sharedStints(stints = collectStints()) {
 /** Ungespeicherte Änderungen am Plan dieses Teams? Was nie im Formular stand, ist unverändert. */
 const stintsDirty = (team) => !!team && team.loaded !== null && sharedStints(team === viewed ? collectStints() : team.draft) !== team.loaded;
 
+const wholePlan = (team) => { const { for_team, ...plan } = team === viewed ? collectStints() : team.draft; return JSON.stringify(plan); };
+/** Steht irgendetwas im Formular, das noch nicht gespeichert ist, auch der eigene Schalter und das Boxenfenster? */
+const planOpen = (team) => !!team && team.full !== null && wholePlan(team) !== team.full;
+
 /** Stintplan im Team: Kommt ein neuer, steht er gleich im Formular; Ungespeichertes bleibt, bis du dich entscheidest. */
 let teamLink = null;
 /** Mit diesem Team ist die App verbunden: das aktive, wie es gespeichert ist. */
@@ -2083,7 +2221,7 @@ async function takeTeamPlan(force = false) {
   if (!data || !team || data.settings.teams.active !== team.saved || !force && stintsDirty(team)) return;
   const old = team.plan, own = team === viewed ? collectStints() : team.draft;
   settingsUI.data.settings.stints = team.plan = data.settings.stints;
-  team.draft = team.loaded = null;
+  team.draft = team.loaded = team.full = null;
   if (team !== viewed) return;
   viewed = null;
   viewTeam(team);
@@ -2099,6 +2237,7 @@ function showTeamPlan() {
     on && plan?.kept ? t("sp.kept").replace("{file}", plan.kept) : ""].filter(Boolean).join(" "));
   const box = document.getElementById("sp-newer");
   box.hidden = !newer || !stintsDirty(viewed);
+  showOpen();
   if (!box.hidden) setText("sp-newer-text", t("sp.newer").replace("{who}", () => plan.by || t("sp.someone")));
 }
 function syncTeamPlan(d) {
@@ -2267,6 +2406,7 @@ let stintTimer, stintRequest;
 /** Der Server rechnet: so zeigt die Vorschau genau den Plan, der im Rennen gilt. */
 async function previewStints() {
   const request = stintRequest = {}, note = document.getElementById("sp-note");
+  showOpen();
   let data, problem = "";
   try { data = await sendJSON("/api/stints/preview", "POST", collectStints()); } catch (err) { problem = String(err.message || err); }
   if (request !== stintRequest) return;
@@ -2330,8 +2470,8 @@ document.getElementById("sp-auto").addEventListener("click", () => {
   previewStints();
   document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
 });
-for (const link of document.querySelectorAll("#set-panel-team a[href^='#settings/']")) link.addEventListener("click", (e) => {
-  e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
+for (const link of document.querySelectorAll("#settings-form a[href^='#settings/']")) link.addEventListener("click", (e) => {
+  e.preventDefault();  // nur die Seite wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
   showSettingsTab(link.hash.split("/")[1]);
 });
 function showShared(text, error = false) {
@@ -2363,7 +2503,7 @@ document.getElementById("sp-file").addEventListener("change", async (e) => {
     if (file.size > MAX_PLAN_BYTES) throw new Error("zu groß");
     const { stints, me } = await sendJSON("/api/stints/import", "POST", { text: await file.text() });
     fillStints(stints);
-    viewed.loaded = "";  // noch nicht gespeichert
+    viewed.loaded = viewed.full = "";  // noch nicht gespeichert
     showTeamPlan();
     previewStints();
     showShared(`${t("sp.imported")}${me ? "" : ` ${t("sp.importedNotYou")}`}`);
@@ -2415,7 +2555,7 @@ function fillTeams(current) {
   document.getElementById("set-team-wrap").hidden = field("garage61.drivers").value !== "team";
 }
 
-// Freundesliste: gespeichert wird wie alles andere erst mit „Speichern“
+// Freundesliste: gespeichert wird jede Änderung sofort, ein neuer Eintrag mit dem Namen oder der ID
 /** Ein älterer Server kennt die Ansagen zu Freunden noch nicht und würde sie ablehnen. */
 const friendCallouts = () => calloutsVersion() >= 7;
 /** Ein älterer Server hat die Ansagen in "voice" und "mode" statt in "callouts". */
@@ -2468,6 +2608,7 @@ function friendRow(friend = {}) {
     row.remove();
     renderFriendsEmpty();
     document.getElementById("fr-add").focus();
+    autosave();
   };
   const row = el("tr", { class: "friend-row" }, [
     el("td", {}, nickname),
@@ -2550,13 +2691,13 @@ async function loadG61Drivers() {
   }
 }
 
-/** Teams: angelegt, umbenannt und gelöscht wird hier im Speicher, gespeichert mit „Speichern“.
+/** Teams: Anlegen, Umbenennen, Löschen und die Mitglieder werden sofort gespeichert, der Stintplan mit seinem Knopf.
  *  Je Team: name, saved = gespeicherter Name ("" = übernimmt den Plan aus der Zeit ohne Team, null = neu), plan = gespeicherter Stintplan,
- *  draft = Formular, während ein anderes Team gezeigt wird, loaded = der Plan, wie er ins Formular kam. Mitglieder stehen in row.teams der Freundesliste. */
+ *  draft = Formular, während ein anderes Team gezeigt wird, loaded = der Plan, wie er ins Formular kam, full = dasselbe mit den eigenen Einstellungen. Mitglieder stehen in row.teams der Freundesliste. */
 const MAX_TEAMS = 20;
 const EMPTY_PLAN = { enabled: false, name: "", drivers: [], stint_by: "time", stint_minutes: 60, change_minutes: [], rows: [], stops: 0, window_laps: 2, event_id: 0, start_time: "", race_minutes: 0, changed: 0 };
 let teams = [], activeTeam = null, viewed = null;
-const newTeam = (name, saved, plan) => ({ name, saved, plan: plan ?? EMPTY_PLAN, draft: null, loaded: null });
+const newTeam = (name, saved, plan) => ({ name, saved, plan: plan ?? EMPTY_PLAN, draft: null, loaded: null, full: null });
 const sameTeam = (a, b) => a.toLowerCase() === b.toLowerCase();
 const cleanTeam = (name) => name.trim().replace(/\s+/g, " ");
 const friendRows = () => [...document.querySelectorAll(".friend-row")];
@@ -2573,9 +2714,11 @@ const teamSlug = (name) => name.toLowerCase().replace(/ä/g, "ae").replace(/ö/g
 
 function loadTeams(st) {
   const shown = viewed?.name, known = !!st.teams;  // ein älterer Server kennt noch keine Pläne je Team
+  const open = teams.filter(planOpen).map((x) => ({ name: x.name, draft: x === viewed ? collectStints() : x.draft, loaded: x.loaded, full: x.full }));
   teams = known ? st.friends.teams.map((name) => newTeam(name, name, name === st.teams.active ? st.stints : st.teams.plans[name])) : [];
   activeTeam = teams.find((x) => x.name === st.teams?.active) ?? teams[0] ?? null;
   viewed = teams.find((x) => x.name === shown) ?? activeTeam;
+  for (const { name, ...draft } of open) Object.assign(teams.find((x) => x.name === name) ?? {}, draft);  // Ungespeichertes am Plan bleibt
 }
 /** Ein Team zeigen; was beim bisherigen im Formular steht, bleibt gemerkt. */
 function viewTeam(team) {
@@ -2584,11 +2727,12 @@ function viewTeam(team) {
   if (team) {
     fillStints({ ...team.plan, ...team.draft });
     team.loaded ??= sharedStints();
+    team.full ??= wholePlan(team);
     previewStints();
   } else fillStints(EMPTY_PLAN);  // leere Pflichtfelder ließen den Browser gar nichts speichern
   showTeam();
 }
-/** Alles am Reiter „Team“, was von Teams und Freunden abhängt. */
+/** Alles auf den Seiten zum Team, was von Teams und Freunden abhängt. */
 function showTeam() {
   const known = !!settingsUI.data?.settings.teams, pick = document.getElementById("tm-pick"), hide = (id, on) => { document.getElementById(id).hidden = on; };
   hide("tm-old", known);
@@ -2598,7 +2742,7 @@ function showTeam() {
   hide("tm-activate", !viewed || viewed === activeTeam);
   hide("tm-active", !viewed || viewed !== activeTeam);
   setText("tm-active", activeTeam === linkedTeam() ? t("tm.isActive") : t("tm.afterSave"));
-  hide("tm-first", !known || !!viewed || tabName(selectedTab(teamTabs) ?? teamTabs[0]) !== "stints");  // beim ersten Laden ist noch keiner gewählt
+  hide("tm-first", !known || !!viewed || document.getElementById("set-tab-stints").getAttribute("aria-selected") !== "true");
   document.getElementById("set-panel-stints").classList.toggle("is-empty", !viewed);
   document.getElementById("tm-name").value = viewed?.name ?? "";
   hide("tm-edit", !viewed);
@@ -2620,6 +2764,7 @@ document.getElementById("tm-pick").addEventListener("change", (e) => { viewTeam(
 document.getElementById("tm-activate").addEventListener("click", () => {
   activeTeam = viewed;
   showTeam();
+  autosave();
   document.getElementById("tm-pick").focus();  // der Knopf verschwindet gleich
 });
 document.getElementById("tm-name").addEventListener("change", (e) => {
@@ -2636,6 +2781,7 @@ document.getElementById("tm-remove").addEventListener("click", async () => {
   for (const row of friendRows()) { row.teams.delete(team); showFriendTeams(row); }
   viewTeam(activeTeam);
   document.getElementById("tm-new").focus();
+  autosave();
 });
 function addTeam() {
   const input = document.getElementById("tm-new"), name = cleanTeam(input.value), { teams: saved, stints } = settingsUI.data.settings;
@@ -2645,6 +2791,7 @@ function addTeam() {
     teams.push(team);
     activeTeam ??= team;
     viewTeam(team);
+    autosave();
   }
   input.value = "";
   input.focus();
@@ -2652,7 +2799,7 @@ function addTeam() {
 document.getElementById("tm-add").addEventListener("click", addTeam);
 for (const id of ["tm-new", "tm-name"]) document.getElementById(id).addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
-  e.preventDefault();  // sonst würde gespeichert
+  e.preventDefault();
   if (id === "tm-new") addTeam(); else e.target.blur();
 });
 /** Fürs Speichern: Unverändertes nicht mitschicken, vielleicht hat das Team inzwischen einen neueren Plan. */
@@ -2755,6 +2902,9 @@ function collectSettings() {
         brake_feedback: field("engineer.brake_feedback").checked,
       } : {}),
       ...("gear_feedback" in settingsUI.data.settings.engineer ? { gear_feedback: field("engineer.gear_feedback").checked } : {}),
+      // nur wenn hier geändert: der Knopf am Lenkrad kann es inzwischen umgeschaltet haben
+      ...(field("engineer.pit_orders").checked !== !!settingsUI.data.settings.engineer.pit_orders ? { pit_orders: field("engineer.pit_orders").checked } : {}),
+      ...(field("engineer.corner_names").checked !== !!settingsUI.data.settings.engineer.corner_names ? { corner_names: field("engineer.corner_names").checked } : {}),
     },
     ...("alerts" in settingsUI.data.settings ? { alerts: Object.fromEntries(Object.entries(settingsUI.data.settings.alerts).map(([key, old]) => [key,
       Array.isArray(old) ? [...form.querySelectorAll(`input[name="alerts.${key}"]:checked`)].map((cb) => cb.value)
@@ -2771,7 +2921,8 @@ function collectSettings() {
       }))])),
     ...("developer" in settingsUI.data.settings.app ? { app: { developer: field("app.developer").checked,
       ...("update_check" in settingsUI.data.settings.app ? { update_check: field("app.update_check").checked } : {}),
-      ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}) } } : {}),
+      ...("update_voice" in settingsUI.data.settings.app ? { update_voice: field("app.update_voice").checked } : {}),
+      ...("storage_gb" in settingsUI.data.settings.app ? { storage_gb: Number(field("app.storage_gb").value), storage_notice: field("app.storage_notice").checked, storage_voice: field("app.storage_voice").checked, storage_cleanup: field("app.storage_cleanup").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
       drivers: field("garage61.drivers").value,
@@ -2782,6 +2933,7 @@ function collectSettings() {
   if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
+  if (settingsUI.data.settings.setups) payload.setups = { enabled: field("setups.enabled").checked, folder: field("setups.folder").value.trim(), iracing: field("setups.iracing").value.trim(), ...setupFilter() };
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   if (settingsUI.data.settings.teams) {
     payload.friends.teams = teams.map((x) => x.name);
@@ -2804,19 +2956,267 @@ function collectSettings() {
 
 function setMessage(text, error = false) {
   const msg = document.getElementById("set-message");
-  msg.textContent = text;
+  msg.textContent = msg.title = text;
   msg.className = error ? "error-text" : "muted";
+  offerUndo(null);
 }
 
-async function saveSettings(payload) {
+/* Jede Änderung wird sofort gespeichert: Schalter und Listen beim Umstellen, Regler beim Loslassen, Textfelder beim Verlassen.
+   Geschickt wird nur, was sich geändert hat. Ausnahmen mit eigenem Knopf: was erst vollständig einen Sinn ergibt. */
+const OWN_BUTTON = {  // Seite -> Felder, die sein Knopf speichert
+  garage61: ["garage61.token"],
+  discord: ["discord.enabled", "discord.client_id", "discord.client_secret"],
+  setups: ["setups.enabled", "setups.folder", "setups.iracing", "ss-only", "ss-skip"],
+  connection: ["team.host", "team.port", "team.user", "team.password"],
+};
+const SAVE_BUTTON = { garage61: "set-g61-check", discord: "dc-connect", setups: "ss-now", connection: "tl-connect" };
+const ownField = (name) => document.getElementById(name) ?? field(name);
+const ownValue = (name) => { const input = ownField(name); return input.type === "checkbox" ? input.checked : input.value; };
+const saving = { base: null, own: {}, timer: 0, queue: Promise.resolve(), refused: new Map(), undo: null, undoTimer: 0 };
+
+/** Ungespeichertes in den Feldern mit eigenem Knopf: Name -> Wert. */
+const openFields = () => Object.fromEntries(Object.keys(saving.own).filter((name) => ownValue(name) !== saving.own[name]).map((name) => [name, ownValue(name)]));
+/** Diese Felder gelten ab jetzt als gespeichert. */
+const ownSaved = (tab) => { for (const name of OWN_BUTTON[tab]) saving.own[name] = ownValue(name); };
+
+/** Nach dem Füllen: Das ist der gespeicherte Stand. kept: Eingaben, die noch auf ihren Knopf warten. */
+function startSaving(kept) {
+  saving.base = autoValues();
+  saving.refused.clear();
+  for (const input of form.querySelectorAll("[aria-invalid]")) input.removeAttribute("aria-invalid");
+  Object.keys(OWN_BUTTON).forEach(ownSaved);
+  for (const [name, value] of Object.entries(kept)) { const input = ownField(name); if (input.type === "checkbox") input.checked = value; else input.value = value; }
+  showOpen();
+}
+
+/** Alles, was von selbst gespeichert wird. */
+function autoValues() {
+  const values = collectSettings(), { engineer } = settingsUI.data.settings;
+  for (const key of ["team", "setups"]) delete values[key];
+  delete values.garage61.token;
+  if (values.discord) values.discord = { display: values.discord.display };
+  for (const key of ["pit_orders", "corner_names"]) if (key in engineer) values.engineer[key] = field(`engineer.${key}`).checked;
+  if ("lang" in display) values.display = { lang: field("display.lang").value, theme: field("display.theme").value };
+  if (values.friends) values.friends.list = values.friends.list.filter((f) => f.iracing_name || f.iracing_id);  // der Rest ist noch nicht fertig
+  if (values.teams) values.teams = { active: values.teams.active };
+  return values;
+}
+const inputsOf = (path) => [...form.querySelectorAll(`[name="${path}"]`)];
+/** Ein gespeicherter Freund, dem gerade Name und ID fehlen: lieber nichts speichern als ihn löschen. */
+const friendLost = () => friendRows().some((row) => (row.before.iracing_name || row.before.iracing_id) && !friendName(row) && !friendInput(row, "id").value.trim());
+const friendUnfinished = () => friendRows().some((row) => !friendName(row) && !friendInput(row, "id").value.trim() && friendInput(row, "nickname").value.trim());
+
+function autosave(delay = 200) {
+  clearTimeout(saving.timer);
+  saving.timer = setTimeout(saveNow, delay);
+}
+/** Liefert false, wenn etwas nicht gespeichert werden konnte. */
+function saveNow() {
+  clearTimeout(saving.timer);
+  return saving.queue = saving.queue.then(saveChanges);
+}
+const ROSTER = new Set(["friends", "teams"]);  // gehören zusammen: In der Freundesliste stehen die Namen der Teams
+function changedValues() {
+  const now = autoValues(), changes = [];
+  for (const [section, values] of Object.entries(now)) for (const [key, value] of Object.entries(values)) {
+    const path = `${section}.${key}`, old = saving.base[section]?.[key], json = JSON.stringify(value);
+    if (json !== JSON.stringify(old)) changes.push({ section, key, path, value, old, json });
+    else { saving.refused.delete(path); inputsOf(path).forEach((input) => input.removeAttribute("aria-invalid")); }
+  }
+  return changes;
+}
+function changesPayload(changes) {
+  const payload = {};
+  for (const { section, key, value } of changes) (payload[section] ??= {})[key] = value;
+  if (payload.friends || payload.teams) {
+    payload.friends = { list: autoValues().friends.list, ...(settingsUI.data.settings.teams ? { teams: teams.map((x) => x.name) } : {}), ...payload.friends };
+    if (settingsUI.data.settings.teams) payload.teams = { active: activeTeam?.name ?? "", was: Object.fromEntries(teams.map((x) => [x.name, x.saved])) };
+  }
+  return payload;
+}
+function markRefused({ path, json }) {
+  saving.refused.set(path, json);
+  inputsOf(path).forEach((input) => input.setAttribute("aria-invalid", "true"));
+}
+async function saveChanges() {
+  if (!saving.base) return true;
+  const changes = changedValues(), done = [];
+  let problem = "";
+  const good = changes.filter((change) => {
+    const wrong = inputsOf(change.path).find((input) => !input.validity.valid);
+    if (wrong) problem = t("set.invalid").replace("{field}", () => (wrong.closest("label")?.querySelector("span")?.textContent ?? "").trim()).replace("{why}", () => wrong.validationMessage);
+    else if (ROSTER.has(change.section) && friendLost()) problem = t("set.friendLost");
+    if (wrong) markRefused(change);
+    return !wrong && !(ROSTER.has(change.section) && friendLost()) && saving.refused.get(change.path) !== change.json;
+  });
+  const send = async (group) => {
+    const roster = group.some((x) => ROSTER.has(x.section)), sent = roster ? teams.map((x) => [x, x.name]) : [];
+    settingsUI.data = await sendJSON("/api/settings", "PUT", changesPayload(group));
+    for (const { section, key, path, value } of group) {
+      (saving.base[section] ??= {})[key] = value;
+      saving.refused.delete(path);
+      inputsOf(path).forEach((input) => input.removeAttribute("aria-invalid"));
+    }
+    if (roster) rosterSaved(sent);
+    done.push(...group);
+  };
+  if (good.length) {
+    try {
+      await send(good);
+    } catch (err) {
+      problem = String(err.message || err);
+      if (err.status >= 400 && err.status < 500) {  // ein falscher Wert soll die anderen nicht aufhalten
+        const groups = [...good.filter((x) => !ROSTER.has(x.section)).map((x) => [x]), good.filter((x) => ROSTER.has(x.section))].filter((x) => x.length);
+        for (const group of groups) await send(group).catch((why) => { problem = String(why.message || why); group.forEach(markRefused); });
+      } else problem = t("set.noAnswer");
+    }
+  }
+  if (done.length) showSavedChanges(done);
+  if (problem) setMessage(problem, true);
+  else if (done.length) {
+    setMessage(friendUnfinished() ? t("set.friendOpen") : settingsUI.data.live ? t("set.savedLive") : t("set.saved"));
+    offerUndo(done);
+  } else if (friendUnfinished()) setMessage(t("set.friendOpen"));
+  else if (!good.length && document.getElementById("set-message").dataset.typing) setMessage("");  // doch nichts geändert
+  delete document.getElementById("set-message").dataset.typing;
+  return !problem;
+}
+/** sent: [Team, Name beim Senden] */
+function rosterSaved(sent) {
+  const { stints, teams: saved } = settingsUI.data.settings;
+  for (const row of friendRows()) if (friendName(row) || friendInput(row, "id").value.trim()) row.before = { ...row.before, iracing_name: friendName(row), iracing_id: Number(friendInput(row, "id").value) };
+  if (!saved) return;
+  for (const [team, name] of sent) {
+    const fresh = !team.saved;
+    team.saved = name;
+    if (fresh || !planOpen(team)) team.plan = (name === saved.active ? stints : saved.plans[name]) ?? team.plan;
+  }
+  showTeam();
+}
+/** Folgen auf dieser Seite, ohne das Formular neu zu füllen. */
+function showSavedChanges(changes) {
+  const has = (...names) => changes.some((x) => names.includes(x.section)), shown = Object.fromEntries(changes.filter((x) => x.section === "display").map((x) => [x.key, x.value]));
+  showDependents();
+  Object.assign(display, shown);
+  if ("theme" in shown) applyTheme(display.theme);
+  if ("lang" in shown) setLang(display.lang);  // füllt auch die Einstellungen neu
+  else if (has("garage61", "discord", "asetek", "friends", "teams")) markIntegrations();
+  if (has("app")) { loadStorage(); checkUpdate(); }
+  if (has("asetek")) loadAsetek();
+}
+
+const UNDO_MS = 20000;
+function offerUndo(changes) {
+  const button = document.getElementById("set-undo");
+  clearTimeout(saving.undoTimer);
+  const teamsChanged = changes?.some((x) => x.section === "teams" || x.path === "friends.teams");  // der Plan eines gelöschten Teams ist weg
+  saving.undo = changes && !teamsChanged ? changes : null;
+  button.hidden = !saving.undo;
+  if (saving.undo) saving.undoTimer = setTimeout(() => offerUndo(null), UNDO_MS);
+}
+document.getElementById("set-undo").addEventListener("click", async () => {
+  const last = saving.undo;
+  offerUndo(null);
+  if (!last) return;
+  await (saving.queue = saving.queue.then(async () => {
+    try {
+      const back = last.map((x) => ({ ...x, value: x.old }));
+      settingsUI.data = await sendJSON("/api/settings", "PUT", changesPayload(back));
+      showSavedChanges(back);
+      fillSettings();
+      setMessage(t("set.undone"));
+    } catch (err) {
+      setMessage(String(err.message || err), true);
+    }
+    return true;
+  }));
+  selectedTab(settingsTabs)?.focus();  // der Knopf ist verschwunden
+});
+
+/** Was noch auf seinen Knopf wartet: [Seite, Text]. */
+function openDrafts() {
+  const names = Object.keys(openFields());
+  const found = Object.entries(OWN_BUTTON).filter(([, fields]) => fields.some((name) => names.includes(name))).map(([tab]) => [tab, t(`set.open_${tab}`)]);
+  const team = teams.find(planOpen);
+  return team ? [...found, ["stints", t("set.open_stints").replace("{team}", () => team.name)]] : found;
+}
+function showOpen() {
+  if (!saving.base) return;
+  const open = openDrafts(), note = document.getElementById("set-open"), tabs = new Set(open.map(([tab]) => tab));
+  note.hidden = !open.length;
+  if (open.length) {
+    setText("set-open", open[0][1]);
+    note.title = open.map(([, text]) => text).join("\n");
+    note.dataset.tab = open[0][0];
+  }
+  for (const tab of settingsTabs) tab.classList.toggle("is-open", tabs.has(tabName(tab)));
+  const gear = document.getElementById("settings-open");
+  gear.classList.toggle("is-open", !!open.length);
+  gear.title = [t("nav.settings"), ...open.map(([, text]) => text)].join("\n");
+  for (const [tab, id] of Object.entries(SAVE_BUTTON)) document.getElementById(id).classList.toggle("btn-call", tabs.has(tab));
+  for (const id of ["sp-save", "sp-discard"]) document.getElementById(id).disabled = !planOpen(viewed);
+  document.getElementById("sp-save").classList.toggle("btn-call", planOpen(viewed));
+}
+document.getElementById("set-open").addEventListener("click", (e) => {
+  const { tab } = e.currentTarget.dataset;
+  if (tab === "stints" && !planOpen(viewed)) viewTeam(teams.find(planOpen));
+  showSettingsTab(tab, true);
+});
+window.addEventListener("beforeunload", (e) => {
+  if (!saving.leaving && settingsUI.loaded && openDrafts().length) e.preventDefault();
+});
+
+/** Seite zu, während noch etwas aussteht: im Hintergrund hinterherschicken. */
+window.addEventListener("pagehide", () => {
+  if (!saving.base) return;
+  const changes = changedValues().filter((x) => inputsOf(x.path).every((input) => input.validity.valid) && saving.refused.get(x.path) !== x.json && !(ROSTER.has(x.section) && friendLost()));
+  if (changes.length) fetch("/api/settings", { method: "PUT", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(changesPayload(changes)) }).catch(() => {});
+});
+
+/** Alle Felder einer Karte gültig? Sonst zeigt der Browser, welches nicht. */
+const panelValid = (id) => [...document.querySelectorAll(`#${id} :is(input, select)`)].every((input) => input.reportValidity());
+/** Ein Schalter ohne den Rest seiner Karte: aus geht immer, an nur, wenn schon alles gespeichert ist. */
+for (const [tab, needed] of [["discord", "client_id"], ["setups", "folder"]]) field(`${tab}.enabled`).addEventListener("change", async (e) => {
+  const value = e.target.checked, name = `${tab}.enabled`, others = Object.keys(openFields()).some((x) => x !== name && OWN_BUTTON[tab].includes(x));
+  if (value && (others || !settingsUI.data.settings[tab][needed])) return;
+  await saveNow();
+  try {
+    settingsUI.data = await sendJSON("/api/settings", "PUT", { [tab]: { enabled: value } });
+    saving.own[name] = value;
+    showDependents();
+    markIntegrations();
+    setMessage(t("set.saved"));
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+  showOpen();
+  if (tab === "discord") loadDiscord(); else loadSetupSync();
+});
+document.getElementById("sp-save").addEventListener("click", async () => {
+  if (!panelValid("set-panel-stints")) return;
+  await saveNow();  // das Team selbst könnte neu sein
+  const team = viewed, { for_team, ...plan } = collectStints();
+  const saved = await saveSettings({ teams: { plans: { [team.name]: stintsDirty(team) ? plan : { enabled: plan.enabled, window_laps: plan.window_laps } } } },
+    () => { team.draft = team.loaded = team.full = null; });
+  if (saved) document.getElementById("set-tab-stints").focus();
+});
+document.getElementById("sp-discard").addEventListener("click", () => {
+  const team = viewed;
+  team.draft = team.loaded = team.full = null;
+  viewTeam(team);
+  showShared("");
+  document.getElementById("set-tab-stints").focus();
+});
+
+/** Für die Karten mit eigenem Knopf. done: läuft nach dem Speichern und vor dem neuen Füllen. */
+async function saveSettings(payload, done) {
   if (!await mayReplacePlan(payload)) return false;
+  await saveNow();
   try {
     settingsUI.data = await sendJSON("/api/settings", "PUT", payload);
-    Object.assign(display, payload.display);
-    if (payload.display && "theme" in payload.display) applyTheme(display.theme);
-    if (payload.display?.lang) setLang(display.lang);  // füllt auch die Einstellungen neu
-    else fillSettings();
-    modeUI.setting = settingsUI.data.settings.mode.active;
+    done?.();
+    fillSettings();
+    readMode(settingsUI.data.settings);
     renderMode();
     markIntegrations();
     showShared("");
@@ -2852,7 +3252,7 @@ async function checkG61() {
   box.replaceChildren(...lines.map((l) => el("div", { text: l })));
 }
 
-// Stand der Verbindung, solange der Reiter offen ist
+// Stand der Verbindung, solange die Seite offen ist
 async function loadDiscord() {
   const box = document.getElementById("dc-status");
   if (!settingsUI.data?.settings.discord) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
@@ -2937,11 +3337,22 @@ function renderStage() {
     return li;
   }));
 }
+/** Was iRacing seit einem Update anders liefert: kurz in der Live-Ansicht, einzeln in den Einstellungen. */
+function renderDeviations(list = []) {
+  const note = document.getElementById("live-deviations"), box = document.getElementById("ir-deviations");
+  note.hidden = box.hidden = !list.length;
+  if (!list.length) return;
+  const text = (d) => t(`ir.dev_${d.problem}`).replace("{name}", d.name).replace("{unit}", d.unit || "–").replace("{expected}", d.expected || "–");
+  const shown = list.slice(0, 8).map(text).join(", ") + (list.length > 8 ? ` … (+${list.length - 8})` : "");
+  setText("live-deviations-text", t("ir.devLive").replace("{n}", list.length));
+  setText("ir-deviations", `${t("ir.devTitle")} ${shown}. ${t("ir.devHelp")}`);
+}
 async function loadIracing() {
   const c = await getJSON("/api/iracing").catch(() => null);
   const state = c?.state || "restart";  // Anwendung antwortet nicht oder ist älter als diese Seite
   const connected = state === "driving" || state === "garage";
-  const text = [connected ? `${t("ir.ok")} ${[c.track, c.car].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
+  renderDeviations(c?.deviations);
+  const text = [connected ? `${t("ir.ok")} ${[c.track, c.car, c.build && `iRacing ${c.build}`].filter(Boolean).join(", ")}.` : "", t(`ir.${state}`)].filter(Boolean).join(" ");
   for (const box of document.querySelectorAll("[data-ir-status]")) {
     box.className = `notice ${connected ? "notice-ok" : ["service", "library"].includes(state) ? "notice-error" : ""}`;
     if (box.textContent !== text) box.textContent = text;
@@ -3010,7 +3421,7 @@ function carRow(car = "", preset = "") {
   const input = (label, attrs) => el("input", { type: "text", autocomplete: "off", spellcheck: "false", "aria-label": t(label), placeholder: t(label), ...attrs });
   const row = el("div", { class: "as-car" }, [
     input("as.car", { value: car, maxlength: 80, list: "as-car-names" }), input("as.preset", { value: preset, maxlength: 40, list: "as-names" }),
-    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${car}`, onclick: () => row.remove() })]);
+    el("button", { type: "button", class: "btn btn-delete", text: "×", title: t("fr.remove"), "aria-label": `${t("fr.remove")}: ${car}`, onclick: () => { row.remove(); autosave(); } })]);
   return row;
 }
 document.getElementById("as-add").addEventListener("click", () => {
@@ -3036,12 +3447,78 @@ function collectAsetek() {
     cars: Object.fromEntries([...document.querySelectorAll(".as-car")].map((row) => [...row.querySelectorAll("input")].map((x) => x.value.trim()))
       .filter(([car, preset]) => car && preset)) };
 }
+/** Abgleich des Setup-Ordners */
+function fillSetupSync(s) {
+  for (const input of document.querySelectorAll("#set-panel-setups :is(input, button.btn)")) input.disabled = !s;  // ältere App läuft noch
+  field("setups.enabled").checked = !!s?.enabled;
+  field("setups.folder").value = s?.folder ?? "";
+  field("setups.iracing").value = s?.iracing ?? "";
+  for (const key of ["only", "skip"]) document.getElementById(`ss-${key}`).value = (s?.[key] ?? []).join("; ");
+  if (s) previewSetups();
+  loadSetupSync();
+}
+const setupFilter = () => Object.fromEntries(["only", "skip"].map((key) => [key, document.getElementById(`ss-${key}`).value.split(";").map((x) => x.trim()).filter(Boolean)]));
+let previewTimer, previewAsked = 0;
+/** Auf wie viele Setups der Filter passt, auch schon vor dem Speichern. */
+async function previewSetups() {
+  const asked = ++previewAsked, p = await sendJSON("/api/setup-sync/preview", "POST", setupFilter()).catch(() => null);
+  if (asked !== previewAsked) return;  // inzwischen weitergetippt
+  setText("ss-preview", p?.total ? [t("ss.preview").replace("{n}", p.count).replace("{all}", p.total), p.count && p.count < p.total ? `${t("ss.examples")} ${p.examples.join(", ")}` : ""].filter(Boolean).join(" ") : "");
+  setClass("ss-preview", p?.total && !p.count ? "small error-text" : "small");
+}
+for (const id of ["ss-only", "ss-skip"]) document.getElementById(id).addEventListener("input", () => { clearTimeout(previewTimer); previewTimer = setTimeout(previewSetups, 400); });
+async function loadSetupSync() {
+  renderSetupSync(await getJSON("/api/setup-sync").catch(() => null));
+}
+function renderSetupSync(s) {
+  const failed = s?.state === "ok" && s.failed_count ? `${t("ss.failed").replace("{n}", s.failed_count)} ${s.failed.map((f) => `${f.name} (${f.error})`).join(", ")}` : "";
+  const text = !s ? t("dc.restart") : s.progress && s.state !== "off" ? t("ss.busy").replace("{i}", s.progress[0]).replace("{n}", s.progress[1])
+    : [t(`ss.${s.state}`).replace("{n}", s.count).replace("{all}", s.total).replace("{t}", () => (s.last ? new Date(s.last * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" }) : "–")), s.error, failed].filter(Boolean).join(" ");
+  const level = !s || s.state === "off" ? "off" : failed || ["missing", "empty", "nested", "no_iracing", "error"].includes(s.state) ? "bad" : s.state === "unset" ? "wait" : "ok";
+  markIntegration("setups", level, text);
+  document.getElementById("ss-status").className = `notice ${level === "bad" ? "notice-error" : s?.state === "ok" ? "notice-ok" : ""}`;
+  setText("ss-status", text);
+  field("setups.iracing").placeholder = s?.found ?? "";
+  document.getElementById("ss-refill").hidden = s?.state !== "empty";
+  for (const button of document.querySelectorAll("[data-pick]")) button.hidden = !s?.pick;  // nur am Rechner der App
+  const news = s && s.state !== "off" ? s.news : [], list = document.getElementById("ss-news"), key = JSON.stringify([news, getLang()]);
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
+  list.replaceChildren(...news.map((n) => el("li", { text: `${new Date(n.time * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" })} · ${n.folder ? `${n.folder}/` : ""}${n.name} ${t(n.to === "own" ? "ss.toOwn" : "ss.toShared")}${n.conflict ? ` ${t("ss.conflict")}` : ""}` })));
+}
+/** Das Fenster gehört Windows und nicht dem Browser: Nur so kommt der ganze Pfad an. */
+for (const button of document.querySelectorAll("[data-pick]")) button.addEventListener("click", async () => {
+  const input = field(`setups.${button.dataset.pick}`);
+  button.disabled = true;
+  try {
+    const { folder } = await sendJSON("/api/pick-folder", "POST", { title: t(`ss.pick_${button.dataset.pick}`), folder: input.value.trim() || (button.dataset.pick === "iracing" ? input.placeholder : "") });
+    if (folder) {
+      input.value = folder;
+      input.dispatchEvent(new Event("input", { bubbles: true }));  // wie getippt
+    }
+  } catch (err) {
+    setMessage(String(err.message || err), true);
+  }
+  button.disabled = false;
+  button.focus();
+});
+document.getElementById("ss-now").addEventListener("click", async () => {
+  if (!panelValid("set-panel-setups") || !(await saveSettings({ setups: collectSettings().setups }, () => ownSaved("setups")))) return;
+  await sendJSON("/api/setup-sync", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
+  loadSetupSync();
+});
+document.getElementById("ss-refill").addEventListener("click", async () => {
+  await sendJSON("/api/setup-sync", "POST", { refill: true }).catch((err) => setMessage(String(err.message || err), true));
+  loadSetupSync();
+});
+setInterval(() => { if (panelShown("set-panel-setups")) loadSetupSync(); }, 1500);
+
 const liveShown = () => !document.hidden && document.getElementById("view-live").offsetParent;
 setInterval(() => { if (panelShown("set-panel-iracing") || liveShown()) loadIracing(); }, 2000);
 
 /** Symbole in der Titelleiste. level: ok = verbunden, wait = es fehlt noch etwas, bad = Fehler, off = ausgeschaltet. */
 function markIntegration(name, level, text) {
-  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", team: t("tl.title") }[name];
+  const link = document.querySelector(`[data-integration="${name}"]`), title = { garage61: "Garage61", discord: "Discord", asetek: "Asetek", setups: t("ss.title"), team: t("tl.title") }[name];
   link.dataset.level = level;
   link.title = `${title}: ${text}`;
   link.setAttribute("aria-label", link.title);
@@ -3062,16 +3539,50 @@ function markIntegrations() {
   markG61();
   markDiscord();
   loadAsetek();
+  loadSetupSync();
   loadTeamLink();
 }
 setInterval(() => { if (!document.hidden && !appDown) markDiscord(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadTeamLink(); }, 3000);
 setInterval(() => { if (!document.hidden && !appDown) loadAsetek(); }, 5000);
+setInterval(() => { if (!document.hidden && !appDown) loadSetupSync(); }, 10000);
 setInterval(() => { if (!document.hidden && !appDown) markG61(); }, 60000);
 
 /** Ohne die Prüfung gibt es nichts anzusagen. */
 function updateVoiceUsable() { field("app.update_voice").disabled = !field("app.update_check").checked; }
 field("app.update_check").addEventListener("change", updateVoiceUsable);
+
+/** Ohne Grenze gibt es nichts zu melden und nichts aufzuräumen. */
+function storageUsable() {
+  for (const key of ["storage_notice", "storage_voice", "storage_cleanup"]) field(`app.${key}`).disabled = !(Number(field("app.storage_gb").value) > 0);
+}
+field("app.storage_gb").addEventListener("input", storageUsable);
+
+const fmtBytes = (n) => (n < 1e9 ? `${fmtNumber(n / 1e6)} MB` : `${fmtNumber(n / 1e9, 1)} GB`);
+let storage = null;
+/** Datenmenge der Aufzeichnungen; ein älterer Server kennt die Adresse nicht. */
+async function loadStorage(request = getJSON("/api/storage")) {
+  const s = storage = await request.catch(() => null);
+  const old = s?.removable, fill = (key, n, bytes) => sfText(key, { n, size: fmtBytes(bytes), limit: s.limit_gb, days: s.keep_days });
+  for (const id of ["app-storage", "live-storage"]) document.getElementById(id).hidden = !(s?.over && s.notice);
+  document.getElementById("store-tidy").hidden = !old?.count;
+  if (!s) return;
+  setText("store-state", !s.limit_gb ? t("store.off") : !s.over ? fill("store.ok", 0, 0) : old.count ? fill("store.over", old.count, old.bytes) : fill("store.overYoung", 0, 0));
+  setClass("store-state", s.over ? "error-text" : s.limit_gb ? "good-text" : "");
+  setText("live-storage-text", fill("store.live", 0, s.bytes));
+  setText("store-size", fmtBytes(s.bytes));
+  setText("store-sessions", String(s.sessions));
+  setText("store-removed", s.removed ? fill("store.removed", s.removed.count, s.removed.bytes) : "");
+}
+document.getElementById("store-tidy").addEventListener("click", async () => {
+  const { count, bytes, until } = storage.removable;
+  const text = sfText("store.confirm", { n: count, size: fmtBytes(bytes), day: new Date(`${until}T12:00`).toLocaleDateString(getLang(), { dateStyle: "medium" }) });
+  if (!await askConfirm(text, t("store.confirmOk"))) return;
+  try {
+    await loadStorage(Promise.resolve(await sendJSON("/api/storage", "POST", {})));
+  } catch (err) { showError(err); }
+});
+setInterval(() => { if (!document.hidden && !appDown) loadStorage(); }, 30 * 60000);
 
 /** Läuft die neueste Version? Der Server fragt GitHub höchstens alle paar Stunden. */
 let updateTimer;
@@ -3079,7 +3590,9 @@ async function checkUpdate(now = false) {
   clearTimeout(updateTimer);
   const up = await (now ? sendJSON("/api/update", "POST", {}) : getJSON("/api/update")).catch(() => null);
   clearTimeout(updateTimer);
-  if (up?.busy) updateTimer = setTimeout(checkUpdate, 1000);
+  if (up?.busy || up?.install?.step) updateTimer = setTimeout(checkUpdate, 1000);
+  if (up) update.last = up;
+  renderInstall(up);
   const badge = document.getElementById("app-update"), link = document.getElementById("update-link");
   const outdated = up?.state === "outdated";
   const text = !up || up.busy && !outdated ? t("update.busy")
@@ -3091,9 +3604,18 @@ async function checkUpdate(now = false) {
   setText("live-update-text", text);
   setText("update-state", text);
   setClass("update-state", outdated ? "error-text" : up?.state === "current" ? "good-text" : "");
+  const failed = !up || up.busy ? null : up.failed ?? (up.state === "error" ? { reason: "offline" } : null);
+  document.getElementById("update-failed").hidden = !failed;
+  document.getElementById("update-state").hidden = !!failed && up.state === "error";  // dasselbe steht schon im Kasten
+  if (failed) {
+    const until = failed.until ? new Date(failed.until * 1000).toLocaleTimeString(getLang(), { timeStyle: "short" }) : "";
+    setText("update-failed-title", t(failed.reason === "limit" ? "update.limit" : "update.error"));
+    setText("update-failed-text", failed.reason !== "limit" ? t("update.errorHint") : `${t("update.limitHint")} ${until ? t("update.limitUntil").replace("{time}", until) : ""}`.trim());
+  }
   link.hidden = !outdated;
   if (outdated) link.href = up.url;
   const day = (when) => (when ? new Date(when).toLocaleString(getLang(), { dateStyle: "medium", timeStyle: "short" }) : "");
+  setText("update-how", up ? t(up.install ? "update.howClick" : up.installed ? "update.howInstaller" : "update.howGit") : "");
   setText("update-mine", up?.version ?? "–");
   setText("update-mine-date", day(up?.date));
   setText("update-main", up?.main?.version ?? "–");
@@ -3103,24 +3625,67 @@ async function checkUpdate(now = false) {
   setText("update-checked", up?.checked ? day(up.checked * 1000) : t("update.never"));
 }
 setInterval(() => { if (!document.hidden && !appDown) checkUpdate(); }, 30 * 60000);
+setInterval(() => { if (!appDown && update.last?.install && !update.last.install.step && panelShown("set-panel-updates")) checkUpdate(); }, 3000);  // ob gerade jemand fährt
+
+/** Installieren auf Klick; install fehlt, wenn die App nicht mit dem Windows-Installer eingerichtet ist oder nichts Neues da ist. */
+function renderInstall(up) {
+  const s = up?.install, button = document.getElementById("update-install"), progress = document.getElementById("update-progress");
+  if (!s) {
+    if (up) { button.hidden = progress.hidden = true; setText("update-install-state", ""); }  // ohne Antwort bleibt der letzte Stand stehen
+    return;
+  }
+  if (s.step === "install") update.from ||= up.version;
+  else if (s.error) update.from = "";
+  button.hidden = false;
+  button.textContent = t("update.install").replace("{v}", up.latest).replace("{mb}", s.size_mb);
+  button.disabled = Boolean(s.step || s.blocked);
+  progress.hidden = !s.step;
+  if (s.progress == null) progress.removeAttribute("value");
+  else progress.value = s.progress;
+  setText("update-install-state", s.step ? t(`update.step_${s.step}`) : s.error ? t(`update.err_${s.error}`) : s.blocked ? t(`update.block_${s.blocked}`) : "");
+  setClass("update-install-state", s.error && !s.step ? "error-text" : "muted");
+}
+document.getElementById("update-install").addEventListener("click", async () => {
+  const { latest, version, install } = update.last, n = install.unsaved;
+  const laps = n ? `\n\n${t(n === 1 ? "update.confirmLap" : "update.confirmLaps").replace("{n}", n)}` : "";
+  if (!await askConfirm(t("update.confirm").replace("{v}", latest) + laps, t("update.confirmOk"))) return;
+  update.from = version;
+  try {
+    const up = await sendJSON("/api/update/install", "POST", {});
+    if (!up.install?.step) update.from = "";
+    await checkUpdate();
+  } catch (err) {
+    update.from = "";
+    showError(err);
+  }
+});
+/** Nach dem Neustart: Eine neue Version bringt eine neue Seite mit. */
+async function afterUpdate() {
+  const before = update.from;
+  update.from = "";
+  const up = await getJSON("/api/update").catch(() => null);
+  saving.leaving = !!up && up.version !== before;  // vor dem Update wurde schon gefragt
+  if (saving.leaving) location.reload();
+  else checkUpdate();
+}
 document.getElementById("update-now").addEventListener("click", () => checkUpdate(true));
-document.getElementById("app-update").addEventListener("click", (e) => {
+for (const [id, tab] of [["app-update", "updates"], ["app-storage", "data"]]) document.getElementById(id).addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
   e.preventDefault();  // Eingaben bleiben erhalten
-  showSettingsTab("updates");
+  showSettingsTab(tab);
 });
 for (const link of document.querySelectorAll("[data-integration]")) link.addEventListener("click", (e) => {
   if (!location.hash.startsWith("#settings") || form.hidden) return;
-  e.preventDefault();  // sonst würden die Einstellungen neu geladen und Eingaben gingen verloren
+  e.preventDefault();  // sonst würden die Einstellungen neu geladen
   showSettingsTab(link.hash.split("/")[1]);
 });
 document.getElementById("dc-connect").addEventListener("click", async () => {
   field("discord.enabled").checked = true;
-  if (!form.reportValidity() || !(await saveSettings(collectSettings()))) return;
+  if (!panelValid("set-panel-discord") || !(await saveSettings({ discord: collectSettings().discord }, () => ownSaved("discord")))) return;
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
 });
-/** Der Schalter wirkt sofort, mit dem, was in der Karte steht; Ungespeichertes in anderen Reitern bleibt stehen. */
+/** Der Schalter wirkt sofort, mit dem, was in der Karte steht; Ungespeichertes auf anderen Seiten bleibt stehen. */
 field("team.enabled").addEventListener("change", async (e) => {
   const box = e.target, on = box.checked;
   box.disabled = true;
@@ -3131,6 +3696,7 @@ field("team.enabled").addEventListener("change", async (e) => {
       field("team.password").value = "";
       field("team.password").placeholder = t("dc.secretSet");
     }
+    ownSaved("connection");
     document.getElementById("tl-clear").hidden = !settings.team.host && !settings.team.password_set;
     setMessage(t("set.saved"));
   } catch (err) {
@@ -3143,24 +3709,31 @@ field("team.enabled").addEventListener("change", async (e) => {
 });
 document.getElementById("tl-connect").addEventListener("click", async () => {
   field("team.enabled").checked = true;
-  if (form.reportValidity() && await saveSettings(collectSettings())) loadTeamLink();
+  if (panelValid("set-panel-connection") && await saveSettings({ team: collectSettings().team }, () => ownSaved("connection"))) loadTeamLink();
 });
 document.getElementById("tl-clear").addEventListener("click", async () => {
-  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } });
+  if (await askConfirm(t("tl.confirmClear"), t("ask.clear"))) saveSettings({ team: { enabled: false, host: "", user: "", password: "" } }, () => ownSaved("connection"));
 });
 document.getElementById("dc-clear").addEventListener("click", async () => {
-  if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } });
+  if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } }, () => ownSaved("discord"));
 });
 
-// Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe Speichern ohne Wirkung und Meldung
-form.addEventListener("invalid", () => {
-  const { calloutPanel, integrationPanel, teamPanel, settingsPanel } = form.querySelector("input:invalid").closest("[data-callout-panel], [data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
-  showSettingsTab(calloutPanel || integrationPanel || teamPanel || settingsPanel);
+// Ungültige Eingabe in einer verdeckten Seite: diese zeigen, sonst bliebe der Knopf ohne Wirkung und Meldung
+form.addEventListener("invalid", (e) => {
+  showSettingsTab(e.target.closest("[data-settings-panel]").dataset.settingsPanel);
 }, true);
-form.addEventListener("submit", (e) => { e.preventDefault(); saveSettings(collectSettings()); });
+form.addEventListener("submit", (e) => { e.preventDefault(); saveNow(); });
+form.addEventListener("change", (e) => {
+  if (!Object.values(OWN_BUTTON).flat().includes(e.target.name || e.target.id) && !e.target.closest("#set-panel-stints")) autosave();
+  showOpen();
+});
 form.addEventListener("input", (e) => {
   if (e.target.type === "range") updateOutputs();
-  setMessage("");
+  const own = Object.values(OWN_BUTTON).flat().includes(e.target.name || e.target.id) || e.target.closest("#set-panel-stints") || e.target.id === "tm-new";
+  const typing = !own && e.target.matches("textarea, input:not([type=checkbox], [type=range])");
+  setMessage(typing ? t("set.typing") : "");
+  document.getElementById("set-message").dataset.typing = typing ? "1" : "";
+  showOpen();
 });
 field("voice.lang").addEventListener("change", () => fillVoiceOptions(""));
 field("garage61.drivers").addEventListener("change", () => fillTeams(field("garage61.team").value));
@@ -3245,7 +3818,7 @@ document.getElementById("live-ask-btn").addEventListener("click", async () => {
   }
 });
 const BUTTON_ROWS = [...document.querySelectorAll("#set-panel-buttons [data-button]")];
-const BUTTON_SETTINGS = { corner: "ask_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", talk: "talk_button" };
+const BUTTON_SETTINGS = { corner: "ask_button", corner_name: "corner_name_button", ahead: "ahead_button", behind: "behind_button", quiet: "quiet_button", tyres: "tyres_button", no_tyres: "no_tyres_button", talk: "talk_button" };
 const buttonHint = () => t(settingsUI.data.button_keys === false ? "ask.buttonHintJoy" : "ask.buttonHint");
 
 function renderButtons() {
@@ -3529,6 +4102,11 @@ function waitForKey(ms) {
   let stop;
   const promise = new Promise((resolve) => {
     const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();  // sonst ist das Anlernen schon vorbei und Esc verlässt auch noch die Einstellungen
+        stop();
+        return;
+      }
       const binding = keyBinding(e);
       if (!binding || e.repeat) return;
       e.preventDefault();
@@ -3553,7 +4131,10 @@ async function learnButton(action) {
   try {
     const noWheel = new Promise(() => {}); // kein Lenkrad: weiter auf die Taste warten
     const first = await Promise.race([key.promise, wheel.catch((err) => (err.status === 422 ? noWheel : Promise.reject(err)))]);
-    if (first === null) throw new Error(t("ask.nothing"));
+    if (first === null) {
+      sendJSON("/api/button/learn", "POST", { cancel: true }).catch(() => {});
+      throw new Error(t("ask.nothing"));
+    }
     if (typeof first !== "string") return first;
     await sendJSON("/api/button/learn", "POST", { cancel: true });
     await wheel.catch(() => {});
@@ -3607,7 +4188,7 @@ document.getElementById("live-briefing-repeat").addEventListener("click", async 
   }
 });
 document.getElementById("set-voice-test").addEventListener("click", async () => {
-  if (!(await saveSettings(collectSettings()))) return;
+  if (!(await saveNow())) return;
   try {
     const { busy } = await sendJSON("/api/voice-test", "POST", {});
     if (busy) setMessage(t("set.voiceBusy"));
@@ -3655,65 +4236,58 @@ document.getElementById("set-contact-play").addEventListener("click", async () =
   }
 });
 document.getElementById("set-g61-check").addEventListener("click", async () => {
-  if (field("garage61.token").value.trim() && !(await saveSettings(collectSettings()))) return;
+  const token = field("garage61.token").value.trim();
+  if (token && !(await saveSettings({ garage61: { token } }, () => ownSaved("garage61")))) return;
   checkG61();
 });
 document.getElementById("set-g61-clear").addEventListener("click", async () => {
   if (!await askConfirm(t("set.g61ConfirmClear"), t("imp.delete"))) return;
-  await saveSettings({ garage61: { token: "", reference: "own" } });
+  await saveSettings({ garage61: { token: "", reference: "own" } }, () => ownSaved("garage61"));
   document.getElementById("set-g61-status").hidden = true;
 });
 
-// ---------- Modus: Auswahl (Auto / Training / Quali / Rennen), daneben Coaching zum Ein- und Ausschalten ----
+// ---------- Modus: folgt der Session in iRacing; von Hand nur das Coaching im Training ----
 
-const modeUI = { setting: null, effective: null, last: "auto" };  // last: gilt wieder, wenn Coaching ausgeht
-const modeSwitch = document.getElementById("mode-switch");
-const modeSelect = document.getElementById("mode-select");
+const modeUI = { coaching: null, effective: null, older: false };  // older: Server, der noch eine Auswahl erwartet
 const modeCoaching = document.getElementById("mode-coaching");
 
+function readMode({ mode }) {
+  modeUI.older = !("coaching" in mode);
+  modeUI.coaching = mode.coaching ?? mode.active === "coaching";
+}
 function renderMode() {
-  if (!modeUI.setting) return;
-  modeSwitch.hidden = false;
-  const coaching = modeUI.setting === "coaching";
-  if (!coaching) modeUI.last = modeUI.setting;
+  if (modeUI.coaching === null) return;
+  const { coaching, effective } = modeUI, resting = coaching && ["qualifying", "race"].includes(effective);
+  document.getElementById("mode-switch").hidden = false;
+  document.getElementById("mode-now").hidden = !effective;
+  if (effective) setText("mode-now", t(`mode.${effective === "coaching" ? "training" : effective}`));
   modeCoaching.setAttribute("aria-pressed", coaching);
-  modeSelect.classList.toggle("is-on", !coaching);
-  const label = (option, text) => { if (option.textContent !== text) option.textContent = text; };  // sonst flackert die offene Liste
-  label(modeSelect.querySelector("[value=auto]"), modeUI.setting === "auto" && modeUI.effective
-    ? t("mode.autoIs").replace("{mode}", t(`mode.${modeUI.effective}`)) : t("mode.auto"));
-  // Im Coaching ist ein versteckter Eintrag gewählt: so lässt sich auch die vorige Auswahl anklicken
-  label(modeSelect.options[0], t(`mode.${modeUI.last}`));
-  const value = coaching ? "" : modeUI.setting;
-  if (modeSelect.value !== value) modeSelect.value = value;
+  modeCoaching.classList.toggle("is-resting", resting);
+  modeCoaching.title = t(resting ? "mode.resting" : "mode.title");
 }
 
 async function loadMode() {
   const data = await getJSON("/api/settings").catch(() => null);
   useKeys(data);
   if (!data) return;
-  modeUI.setting = data.settings.mode.active;
-  modeSelect.querySelector("[value=qualifying]").hidden = !calloutsOf(data.settings).qualifying;  // älterer Server
+  readMode(data.settings);
   renderMode();
 }
-
-async function saveMode(mode) {
+modeCoaching.addEventListener("click", async () => {
+  const on = !modeUI.coaching;
   try {
-    const data = await sendJSON("/api/settings", "PUT", { mode: { active: mode } });
-    modeUI.setting = data.settings.mode.active;
-    // Bei "Auto" kennt nur die Live-Session den tatsächlichen Modus; bis dahin nur "Auto" anzeigen
-    modeUI.effective = modeUI.setting === "auto" ? null : modeUI.setting;
-    if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: ungespeicherte Eingaben blieben sonst nicht stehen
+    const data = await sendJSON("/api/settings", "PUT", { mode: modeUI.older ? { active: on ? "coaching" : "auto" } : { coaching: on } });
+    readMode(data.settings);
+    if (settingsUI.loaded) settingsUI.data = data;  // nicht neu füllen: Da tippt vielleicht gerade jemand
   } catch (err) {
     console.error(err);
   }
-  renderMode();  // auch nach einem Fehler: dann gilt wieder der alte Modus
-}
-modeSelect.addEventListener("change", () => saveMode(modeSelect.value));
-modeCoaching.addEventListener("click", () => saveMode(modeUI.setting === "coaching" ? modeUI.last : "coaching"));
+  renderMode();
+});
 
 // ---------- Setup-Ansicht ------------------------------------------------------------
 
-const setupUI = { data: null, a: null, b: null, cmp: null };
+const setupUI = { data: null, a: null, b: null, cmp: null, now: null, nowKey: null, nowText: "", base: "", session: null, plan: null, planText: "" };
 
 // "Chassis.LeftFront.SpringRate" → "Vorne links" / "Federrate"; Unbekanntes bleibt lesbar auf Englisch
 function setupLabel(word) {
@@ -3819,8 +4393,108 @@ function renderSetups() {
       el("td", { text: fmtNumber(c.abs) }), el("td", { text: fmtNumber(c.tc) }), el("td", { text: c.laps }),
       el("td", { class: "time", text: fmtTime(c.best) }), el("td", { text: fmtTime(c.median) }),
     ]))) : el("p", { class: "muted", text: t("setup.noLaps") }));
-  renderSetupValues(chosen.values);
+  document.getElementById("setup-values").replaceChildren(setupValues("detail", chosen.values));
 }
+
+const PLAN_MS = 20_000;  // so oft nach neuen Vorschlägen zum geladenen Setup fragen
+async function loadPlan() {
+  setupUI.planAt = Date.now();
+  if (!setupUI.session) return;
+  try {
+    const { tips = [], state } = await getJSON(`/api/setup-advice?session=${encodeURIComponent(setupUI.session)}`);
+    setupUI.plan = tips.some((x) => x.parts) ? { tips, state } : null;
+  } catch {
+    setupUI.plan = null;  // ältere App läuft noch
+  }
+}
+
+const setupNumber = (text) => parseFloat(String(text).replace(",", "."));
+
+/** Wie steht das geladene Setup zu diesem Vorschlag? open, done, more (weiter als vorgeschlagen), wrong (andere Richtung), partly (nur eine Seite) */
+function tipState(tip, values) {
+  const moves = (tip.parts ?? []).map(({ key, from, to }) => {
+    const now = setupNumber(values[key]), old = setupNumber(from);
+    if (from == null || isNaN(now) || isNaN(old)) return "open";
+    const way = (now - old) * (tip.way === "+" ? 1 : -1);
+    if (Math.abs(way) < (key.endsWith("RideHeight") ? 1 : 0.001)) return "open";  // Fahrhöhe: bis 1 mm macht der Sprit aus
+    return way < 0 ? "wrong" : to != null && way > Math.abs(to - old) + 0.001 ? "more" : "done";
+  });
+  if (!moves.length || moves.every((m) => m === "open")) return "open";
+  return ["wrong", "more"].find((m) => moves.includes(m)) ?? (moves.includes("open") ? "partly" : "done");
+}
+const tipNote = (tip, part, state) => tip.lever.endsWith("_camber") && ["open", "partly"].includes(state) ? t(`sa.now.camber${tip.way}`) : sfText(`sa.now.${state === "partly" ? "open" : state}${part.to == null && ["open", "partly", "done"].includes(state) ? (state === "done" ? "Way" : tip.way === "+" ? "Up" : "Down") : ""}`,
+  { from: part.from ?? "", to: part.to ?? "" });
+
+/** Vorschläge am geladenen Setup: Schlüssel -> { state, note }. */
+function planMarks(values, tips = setupUI.plan?.tips ?? []) {
+  const marks = {};
+  for (const tip of tips) {
+    const all = tipState(tip, values);
+    for (const part of tip.parts ?? []) {
+      const state = all === "partly" ? tipState({ ...tip, parts: [part] }, values) : all;
+      marks[part.key] = { state, note: tipNote(tip, part, state) };
+    }
+  }
+  return marks;
+}
+
+// Das in iRacing geladene Setup, auch in der Garage; fragt jede Sekunde nach, solange die Seite offen ist
+async function loadSetupNow() {
+  if (document.hidden || document.getElementById("view-setup").hidden || setupUI.asking) return;
+  setupUI.asking = true;
+  try {
+    let now = await getJSON("/api/setups/current");
+    const key = now.setup ? [now.car, now.track, now.track_config].join("|") : null;
+    if (key && key !== setupUI.nowKey) {  // neues Auto oder neue Strecke: passende Aufzeichnungen dazu zeigen
+      now = await getJSON("/api/setups/current?find=1");
+      setupUI.base = "";
+      Object.assign(setupUI, { session: now.session, plan: null, planAt: 0 });
+      if (now.session && now.session !== setupUI.data?.selected) await loadSetups(now.session);
+    }
+    setupUI.nowKey = key;
+    setupUI.now = now.setup ? now : null;
+    if (key && Date.now() - (setupUI.planAt ?? 0) > PLAN_MS) await loadPlan();
+    const text = JSON.stringify([now, setupUI.plan]);
+    if (text !== setupUI.nowText) {
+      renderSetupNow();
+      if (advice.data) renderAdvice();
+    }
+    setupUI.nowText = text;
+  } catch {  // Server beendet oder noch ohne diese Adresse
+    setupUI.now = setupUI.nowKey = null;
+    setupUI.nowText = "";
+    renderSetupNow();
+  } finally {
+    setupUI.asking = false;
+  }
+}
+setInterval(loadSetupNow, 1000);
+
+function renderSetupNow() {
+  const { now, data } = setupUI;
+  document.getElementById("setup-now").hidden = !now;
+  if (!now) return;
+  const { setup } = now;
+  document.getElementById("setup-now-title").textContent = `${t("setup.now")}: ${setupTitle(setup)}`;
+  setText("setup-now-combo", [now.car, now.track, now.track_config].filter(Boolean).join(" · "));
+  const combo = data?.combos.find((c) => c.id === data.selected);
+  const others = combo?.car === now.car ? data.setups : [];
+  const base = others.find((s) => s.id === setupUI.base);
+  const place = combo && combo.track !== now.track ? ` · ${combo.track}` : "";
+  document.getElementById("setup-now-base").replaceChildren(
+    el("option", { value: "", selected: !base, text: t(setup.driven ? "setup.nowDriven" : "setup.nowFirst") }),
+    ...others.map((s) => el("option", { value: s.id, selected: s === base,
+      text: `${setupTitle(s)}${place}${s.best ? ` · ${fmtTime(s.best)}` : ""}` })));
+  const before = base ? base.values : setup.base;
+  const count = Object.keys(setup.values).filter((k) => k in before && before[k] !== setup.values[k]).length;
+  setText("setup-now-state", (count ? t("setup.nowCount").replace("{n}", count) : t("setup.nowSame"))
+    + (setup.changed_at ? ` ${t("setup.nowChanged").replace("{t}", new Date(setup.changed_at * 1000).toLocaleTimeString(getLang()))}` : ""));
+  const steps = setupUI.plan?.tips ?? [];
+  document.getElementById("setup-now-plan").hidden = !steps.length;
+  setText("setup-now-plan", t(steps.some((x) => tipState(x, setup.values) === "done") ? "sa.planDone" : "sa.planOpen"));
+  document.getElementById("setup-now-values").replaceChildren(setupValues("now", setup.values, before, planMarks(setup.values)));
+}
+document.getElementById("setup-now-base").addEventListener("change", (e) => { setupUI.base = e.target.value; renderSetupNow(); });
 
 function renderSetupCompare() {
   const cmp = setupUI.cmp;
@@ -3865,41 +4539,953 @@ function renderSetupTyres(tyres) {
     })));
 }
 
-function renderSetupValues(values) {
-  const groups = new Map();
+// Ergeben sich aus den übrigen Werten; die Garage zeigt sie ohne Eingabefeld
+const SETUP_RESULTS = /^(CornerWeight|FWtdist|FrontWeight|NoseWeight|CrossWeight|FrontSplitterHeight|FrontDownforce|NetToeIn)$/;
+const setupTab = {};  // zuletzt gewählter Reiter je Karte
+const setupPage = (key) => key.split(".")[0];
+
+/**
+ * Setup-Blatt mit den Reitern der iRacing-Garage: in der Mitte das Auto von oben, daneben die Räder, ganz außen
+ * Bedienung und Getriebe sowie Front und Heck. Beide Seiten sind gespiegelt: Werte zum Auto hin, Namen außen.
+ * before: Werte, von denen Abweichungen markiert werden; marks: Vorschläge dazu; card: merkt sich den Reiter.
+ */
+function setupValues(card, values, before = {}, marks = {}) {
+  const pages = new Map();  // Reiter -> Abschnitt -> Werte
   for (const [key, value] of Object.entries(values)) {
-    const { group, name } = setupName(key);
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push([name, value]);
+    const page = setupPage(key), section = key.split(".").slice(1, -1).join(".") || page;
+    if (!pages.has(page)) pages.set(page, new Map());
+    if (!pages.get(page).has(section)) pages.get(page).set(section, []);
+    pages.get(page).get(section).push({ key, value, old: key in before && before[key] !== value ? before[key] : null, mark: marks[key] });
   }
-  document.getElementById("setup-values").replaceChildren(el("div", { class: "setup-groups" },
-    [...groups].map(([group, rows]) => el("section", {}, [
-      el("h4", { text: group }),
-      el("dl", {}, rows.flatMap(([name, value]) => [el("dt", { text: name }), el("dd", { text: value })])),
-    ]))));
+  const names = [...pages.keys()];
+  const everything = [...pages.values()].flatMap((x) => [...x.values()].flat());
+  const has = (page, what) => [...pages.get(page).values()].flat().some(what);
+  // Von selbst der Reiter, auf dem es etwas zu tun oder zu sehen gibt
+  const shown = names.includes(setupTab[card]) ? setupTab[card]
+    : names.find((p) => has(p, (r) => r.mark)) ?? names.find((p) => has(p, (r) => r.old != null && !SETUP_RESULTS.test(r.key.split(".").pop()))) ?? names[0];
+  const panels = names.map((page) => el("div", { class: "garage", role: "tabpanel", "aria-label": setupLabel(page), hidden: page !== shown }, garagePage(pages.get(page), garageCar(everything))));
+  const tabs = names.map((page, i) => el("button", {
+    type: "button", class: "garage-tab", role: "tab", "aria-selected": String(page === shown), tabIndex: page === shown ? 0 : -1, "data-garage": page,
+    onclick: () => pick(i),
+    onkeydown: (e) => {
+      const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + names.length, Home: 0, End: names.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      pick(next % names.length);
+      tabs[next % names.length].focus();
+    },
+  }, [setupLabel(page), has(page, (r) => r.mark) && el("span", { class: "garage-dot", title: t("setup.hasTips"), role: "img", "aria-label": t("setup.hasTips") })].filter(Boolean)));
+  function pick(chosen) {
+    setupTab[card] = names[chosen];
+    tabs.forEach((x, n) => { x.setAttribute("aria-selected", n === chosen); x.tabIndex = n === chosen ? 0 : -1; panels[n].hidden = n !== chosen; });
+  }
+  return el("div", { class: "setup-sheet" }, [el("div", { class: "garage-tabs", role: "tablist" }, tabs), el("div", { class: "garage-stack" }, panels)]);
 }
 
-document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value));
+/** Spiegelt einen Teil der Zeichnung auf die rechte Seite. */
+const bothSides = (svg) => `${svg}<g transform="matrix(-1 0 0 1 200 0)">${svg}</g>`;
+const slats = (x1, x2, y, n, step) => Array.from({ length: n }, (_, i) => `M${x1} ${y + i * step}H${x2}`).join("");
+
+const CAR_UNDER = `<path class="car-carbon" d="M16 26 Q100 -8 184 26 L190 58 L10 58 Z M15 140 H185 V300 H15 Z M34 392 H166 L160 412 H40 Z"/>`;
+const CAR_BODY = `
+  <path class="car-body" d="M100 9 C134 9 160 15 173 29 C186 43 192 62 192 92 L192 126 C192 146 178 152 175 170 L173 246 C173 268 195 272 195 300 L195 360 C195 380 189 394 180 401 L20 401 C11 394 5 380 5 360 L5 300 C5 272 27 268 27 246 L25 170 C22 152 8 146 8 126 L8 92 C8 62 14 43 27 29 C40 15 66 9 100 9 Z"/>
+  <path class="car-stripe" d="M84 10 L95 9 V402 H84 Z M105 9 L116 10 V402 H105 Z"/>
+  <path class="car-shade" d="M58 22 Q50 80 54 150 L46 160 Q38 80 50 24 Z M142 22 Q150 80 146 150 L154 160 Q162 80 150 24 Z M27 246 L48 262 L54 388 H46 L40 272 Z M173 246 L152 262 L146 388 H154 L160 272 Z"/>
+  <path class="car-carbon" d="M66 13 Q100 8 134 13 L128 25 Q100 20 72 25 Z"/>
+  ${bothSides(`
+    <path class="car-carbon" d="M60 66 L93 60 L93 96 L64 104 Z M29 252 L48 264 L46 292 L34 284 Z M11 164 L26 168 L26 178 L10 176 Z M13 52 L4 60 L4 65 L12 62 Z"/>
+    <path class="car-slat" d="M62 76 L92 70 M63 86 L92 80 M64 96 L92 90"/>
+    <path class="car-lamp" d="M27 40 Q36 26 56 22 L50 33 Q38 38 33 52 Z"/>
+    <path class="car-glass" d="M48 166 L58 194 L58 246 L46 262 Q42 214 48 166 Z"/>`)}
+  <path class="car-glass" d="M50 158 Q100 128 150 158 L139 190 Q100 178 61 190 Z"/>
+  <path class="car-shine" d="M66 156 Q80 147 96 145 L84 181 Q74 182 68 185 Z"/>
+  <path class="car-carbon" d="M86 198 Q100 190 114 198 L110 222 H90 Z M62 262 Q100 252 138 262 L132 372 H68 Z"/>
+  <path class="car-slat" d="${slats(70, 130, 276, 8, 11)}"/>
+  <text x="100" y="243" class="car-name">mRE</text>`;
+const CAR_WING = `
+  <path class="car-strut" d="M80 376 V404 M120 376 V404"/>
+  <path class="car-carbon" d="M12 398 Q100 392 188 398 V416 Q100 411 12 416 Z M7 388 H13 V424 H7 Z M187 388 H193 V424 H187 Z"/>
+  <path class="car-stripe" d="M14 412 Q100 407 186 412 V415 Q100 410 14 415 Z"/>`;
+
+/** GT3 von oben, Nase oben, auf jedem Reiter gleich. Räder und Achsen leuchten, wo es Vorschläge gibt. */
+function garageCar(rows) {
+  const state = (test) => {
+    const states = rows.filter((r) => r.mark && test(r.key.split(".").slice(1, -1).join("."))).map((r) => r.mark.state);
+    const found = states.find((x) => x !== "done") ?? states[0];
+    return found ? ` plan-${found}` : "";
+  };
+  const tyre = (name, x, y, w, h) => `<g class="garage-tyre${state((s) => s === name)}" data-wheel="${name}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>
+    <path d="${slats(x + 4, x + w - 4, y + 9, Math.floor((h - 10) / 8), 8)}"/></g>`;
+  const axle = (end, y) => `<path class="garage-axle${state((s) => s.startsWith(end))}" data-axle="${end}" d="M46 ${y}H154"/>`;
+  const car = el("div", { class: "garage-car" });
+  car.innerHTML = `<svg viewBox="0 0 200 426" aria-hidden="true">${CAR_UNDER}${CAR_BODY}
+    ${tyre("LeftFront", 12, 74, 27, 60)}${tyre("RightFront", 161, 74, 27, 60)}${tyre("LeftRear", 9, 304, 31, 64)}${tyre("RightRear", 160, 304, 31, 64)}
+    ${axle("Front", 116)}${axle("Rear", 384)}${CAR_WING}</svg>`;
+  return car;
+}
+
+function garagePage(sections, car) {
+  const box = ([section, rows]) => el("section", { "data-section": section }, [
+    el("h4", { text: section.split(".").map(setupLabel).join(" · ") }),
+    el("dl", {}, rows.map(({ key, value, old, mark }) => {
+      const name = key.split(".").pop(), result = SETUP_RESULTS.test(name);
+      const instead = old != null ? t("setup.insteadOf").replace("{v}", old) : "";
+      const before = !mark && !result && old != null;  // bei Folgewerten genügt die Farbe
+      return el("div", { class: `garage-row${mark ? ` plan-${mark.state}` : old != null ? " changed" : ""}` }, [
+        el("dt", { text: setupLabel(name).replace(/brems(?=zylinder)|satz(?=schein)/g, "$&\u00ad"), title: setupLabel(name) }),  // trennbar, wo es eng wird
+        before && el("dd", { class: "garage-before", text: old, title: instead }),
+        el("dd", { class: result ? "garage-result" : "garage-value", text: value, title: instead || false }),
+        mark && el("dd", { class: "garage-note", text: mark.note })].filter(Boolean));
+    })),
+  ]);
+  const all = [...sections];
+  const one = (name) => all.filter(([s]) => s === name).map(box);
+  const rest = all.filter(([s]) => !/^(Left|Right)(Front|Rear)$/.test(s));
+  const front = rest.filter(([s]) => s.startsWith("Front")), rear = rest.filter(([s]) => s.startsWith("Rear"));
+  const column = (area, top, bottom = []) => el("div", { class: `garage-${area}` }, [el("div", {}, top), el("div", {}, bottom)]);
+  // Auf dem Reifen-Reiter ist rechts außen frei: dorthin der Aero-Rechner, damit beide Seiten etwas haben
+  const aero = front.length || rear.length ? [] : rest.filter(([s]) => s.startsWith("Aero"));
+  const controls = rest.filter((x) => ![...front, ...rear, ...aero].includes(x)).map(box);
+  if (rest.length === all.length) {  // ohne Räder (Dämpfer): direkt ans Auto, erste Hälfte (Druckstufe) links, zweite (Zugstufe) rechts
+    const half = (side) => ([section, rows]) => {
+      const middle = Math.ceil(rows.length / 2);
+      return box([section, side ? rows.slice(middle) : rows.slice(0, middle)]);
+    };
+    const both = (side) => [front, rear].map((x) => x.filter(([, rows]) => !side || rows.length > 1).map(half(side)));
+    return [column("controls", controls), column("left", ...both(0)), car, column("right", ...both(1)), column("ends", aero.map(box))];
+  }
+  return [
+    column("controls", controls),
+    column("left", one("LeftFront"), one("LeftRear")), car, column("right", one("RightFront"), one("RightRear")),
+    column("ends", [...front, ...aero].map(box), rear.map(box)),
+  ];
+}
+
+document.getElementById("setup-combo").addEventListener("change", (e) => loadSetups(e.target.value).then(renderSetupNow));
+
+// ---------- Setup-Dateien: alle .sto im Ordner von iRacing -----------------------------
+
+const SF_ROWS = 200;  // so viele Zeilen auf einmal, mehr auf Klick
+const SF_KEYS = ["provider", "car", "track", "season"];
+// Innerhalb einer Zeile genügt ein Label (Quali oder Sprint), zwischen den Zeilen müssen alle passen (Quali und Wet)
+const SF_LABELS = [["quali", "sprint", "race", "endurance"], ["wet", "hybrid"], ["safe", "esport"], ["hdf", "mdf", "ldf"], ["lfm"], ["alternative"]];
+// So schreiben es die Anbieter, siehe LABELS in setupfiles.py
+const SF_CODES = {
+  "Coach Dave": { quali: "Q01, WQ01", sprint: "S01, WS01", endurance: "E01, WE01", wet: "WQ01, WS01, WE01", safe: "SAFE", hdf: "HDF", mdf: "MDF", ldf: "LDF", alternative: "Q02, S02, E02" },
+  "GO Setups": { quali: "Q", race: "R", endurance: "Endu", wet: "WET", hybrid: "Hybrid", safe: "S, Safe", esport: "E, Esport", lfm: "LFM", alternative: "ALT, Alternative, BIS" },
+  "HYMO": { quali: "eQ, sQ", race: "eR, sR", endurance: "end", wet: "Wet", safe: "sQ, sR, Safe", esport: "eQ, eR", hdf: "HDF", mdf: "MDF", ldf: "LDF" },
+  "Grid-and-Go": { quali: "Q", race: "R", safe: "Safe" },
+};
+const setupTabs = [...document.querySelectorAll("[data-setup-tab]")];
+const setupFiles = { data: null, error: "", sort: "changed", down: true, group: null, rows: SF_ROWS, labels: new Set() };
+
+function showSetupTab(name, focus = false) {
+  const tab = setupTabs.find((x) => x.dataset.setupTab === name) ?? selectedTab(setupTabs) ?? setupTabs[0];
+  for (const x of setupTabs) {
+    x.setAttribute("aria-selected", x === tab);
+    x.tabIndex = x === tab ? 0 : -1;
+    document.getElementById(x.getAttribute("aria-controls")).hidden = x !== tab;
+  }
+  if (location.hash.startsWith("#setup")) history.replaceState(null, "", tab.dataset.setupTab === "files" ? "#setup/files" : tab.dataset.setupTab === "assistant" ? "#setup/assistant" : "#setup");
+  if (tab.dataset.setupTab === "files") loadSetupFiles();
+  if (tab.dataset.setupTab === "assistant") loadAdvice();
+  if (focus) tab.focus();
+}
+for (const [i, tab] of setupTabs.entries()) {
+  tab.addEventListener("click", () => showSetupTab(tab.dataset.setupTab));
+  tab.addEventListener("keydown", (e) => {
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + setupTabs.length, Home: 0, End: setupTabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showSetupTab(setupTabs[next % setupTabs.length].dataset.setupTab, true);
+  });
+}
+
+// ---------- Setup-Assistent -----------------------------------------------------------
+
+const advice = { data: null, error: "", request: null };
+const saField = (key) => document.getElementById(`sa-${key}`);
+
+/** Ohne Angaben wählt der Server: neueste Session, zuletzt gefahrenes Setup, verglichen mit dem davor. */
+async function loadAdvice(wanted = {}) {
+  const request = advice.request = {};
+  if (!advice.data) saField("state").textContent = t("sa.loading");
+  try {
+    const query = new URLSearchParams(Object.entries(wanted).filter(([, v]) => v != null));
+    const data = await getJSON(`/api/setup-advice${query.size ? `?${query}` : ""}`);
+    if (request !== advice.request) return;  // inzwischen anders gewählt
+    Object.assign(advice, { data, error: "" });
+  } catch (err) {
+    if (request !== advice.request) return;
+    Object.assign(advice, { data: null, error: err.status === 404 ? "old" : String(err.message || err) });  // ältere App läuft noch
+  }
+  renderAdvice();
+}
+saField("combo").addEventListener("change", (e) => loadAdvice({ session: e.target.value }));
+saField("setup").addEventListener("change", (e) => loadAdvice({ session: advice.data.id, setup: e.target.value }));
+saField("against").addEventListener("change", (e) => loadAdvice({ session: advice.data.id, setup: advice.data.setup, against: e.target.value }));
+
+const saCorners = (numbers) => (numbers.length ? t(numbers.length > 1 ? "sa.corners" : "sa.corner").replace("{n}", numbers.join(", ")) : t("sa.track"));
+const saWhere = (f) => sfText("sa.where", { kind: t(`sa.${f.kind}`), phase: t(`sa.at.${f.phase}`), speed: t(`sa.${f.speed}`) });
+
+function renderAdvice() {
+  const d = advice.data;
+  const ok = d?.state === "ok";
+  const pick = (key, options, value) => {
+    saField(key).replaceChildren(...options.map(([v, text]) => el("option", { value: v, text, selected: v === value })));
+    saField(key).closest("label").hidden = !options.length;
+  };
+  const named = (list) => list.map((s) => [s.id, `${setupTitle(s)}${s.wet ? ` · ${t("sa.wet")}` : ""} · ${sfText("sa.laps", { n: s.laps })}`]);
+  const setups = d?.setups ?? [];
+  const here = (d?.track ?? "") && [d.car, d.track, d.track_config].filter(Boolean).join(" · ");
+  const combos = (setupUI.data?.combos ?? []).map((c) => [c.id, [c.car, c.track, c.track_config].filter(Boolean).join(" · ")]);
+  const at = combos.find(([, text]) => text === here);
+  pick("combo", here && !at ? [[d.id, here], ...combos] : combos, at ? at[0] : d?.id);
+  pick("setup", named(setups), d?.setup);
+  const others = setups.filter((s) => s.id !== d.setup && s.laps >= d.min_laps && !!s.wet === !!d.wet);  // nass gegen trocken sagt nichts
+  pick("against", others.length ? [["none", t("sa.nothing")], ...named(others)] : [], d?.against ?? "none");
+
+  const notes = ok ? [
+    sfText("sa.basis", { n: d.laps }),
+    !d.yaw && t("sa.oldLaps"),
+    d.wet && t("sa.wetOnly"),
+    d.fixed && t("sa.fixed"),
+    d.rules && t(`sa.rules.${d.rules}`),
+  ] : [d ? sfText(`sa.${d.state}`, { n: d.laps, min: d.min_laps }) : advice.error === "old" ? t("sf.old") : advice.error || t("sa.loading")];
+  saField("state").textContent = notes.filter(Boolean).join(" ");
+  saField("state").className = ok ? "muted" : "notice";
+  saField("tips").replaceChildren(...(ok || d?.tips?.length ? [saTips(d)] : []));
+  saField("content").replaceChildren(...(ok ? [
+    saSheet(d),
+    el("div", { class: "sa-more" }, [saFindings(d), d.compare && saCompare(d), saTable(d), d.slides.length && saSlides(d)].filter(Boolean)),
+  ] : d?.values || d?.tips?.length ? [saSheet(d)] : []).filter((x) => x && (x.id || x.childElementCount)));
+}
+
+function saCard(title, children) {
+  return el("div", { class: "card" }, [el("h2", { text: t(title) }), ...children.filter(Boolean)]);
+}
+
+/** Wo der Wert in der Garage steht. */
+function saPlace(parts) {
+  const { group, name } = setupName(parts[0].key);
+  return el("p", { text: sfText("sa.place", { place: [setupLabel(setupPage(parts[0].key)), group, name].filter(Boolean).join(" · ") }) + (parts.length > 1 ? ` ${t("sa.bothSides")}` : "") });
+}
+
+/** Das in iRacing geladene Setup, wenn es zu dieser Auswertung gehört: selbes Auto, selbe Strecke und kein älteres Setup gewählt. */
+function saLoaded(d) {
+  const { now } = setupUI;
+  const same = now && now.car === d.car && now.track === d.track && (now.track_config || "") === (d.track_config || "");
+  return same && d.setup === d.setups[0]?.id ? now.setup : null;
+}
+
+/** Das Setup-Blatt mit den Vorschlägen: live aus iRacing, sonst so, wie es gefahren wurde. */
+function saSheet(d) {
+  const loaded = saLoaded(d);
+  const values = loaded?.values ?? d.values;
+  if (!values) return null;  // ältere App läuft noch
+  const tips = d.tips ?? [];
+  const card = saCard(`${loaded ? "sa.sheetNow" : "sa.sheetDriven"}${tips.length ? "" : "Only"}`, [
+    tips.length && el("p", { text: t(!loaded ? "sa.planDriven" : tips.some((x) => tipState(x, values) === "done") ? "sa.planDone" : "sa.planOpen") }),
+    setupValues("advice", values, loaded?.base ?? {}, planMarks(values, tips)),
+  ]);
+  card.id = "sa-sheet";
+  return card;
+}
+
+/** Steht der Vorschlag schon so in iRacing? Nur für das Auto und die Strecke, die gerade geladen sind. */
+function saLive(d, tip) {
+  const now = saLoaded(d);
+  if (!now) return null;
+  const state = tipState(tip, now.values);
+  return state === "open" ? null : el("p", {}, [el("span", { class: `plan-${state}`, text: t(`sa.live.${state}`) })]);
+}
+
+/** Warum die Reifen einen anderen Sturz oder Druck nahelegen. */
+function saTyres({ tyres, way }) {
+  const key = tyres.middle != null ? (way === "-" ? "sa.tyresMiddle" : "sa.tyresEdges") : way === "+" ? "sa.tyresIn" : "sa.tyresOut";
+  return sfText(key, { axle: t(`sa.${tyres.axle}`), n: fmtNumber(Math.abs(tyres.middle ?? tyres.inside)) });
+}
+
+/** Meldet, dass iRacing einen Wert nicht weiter verstellen lässt; value null nimmt es zurück. */
+async function saStop(d, tip, value, button) {
+  button.disabled = true;
+  try {
+    await sendJSON("/api/setup-advice/stop", "POST", { car: d.car, step: tip.lever + tip.way, value });
+    await loadAdvice({ session: d.id, setup: d.setups[0]?.id === d.setup ? null : d.setup, against: saField("against").closest("label").hidden ? null : saField("against").value });
+    loadPlan();
+  } catch (err) {
+    button.disabled = false;
+    button.after(el("span", { class: "notice", text: ` ${err.message || err}` }));
+  }
+}
+function saStopButton(text, d, tip, value) {
+  const button = el("button", { type: "button", class: "text-btn", text: t(text), title: t(`${text}Hint`) });
+  button.addEventListener("click", () => saStop(d, tip, value, button));
+  return button;
+}
+/** Was am Anschlag steht und deshalb nicht vorgeschlagen wird. */
+const saStops = (d) => (d.stops ?? []).map((x) => el("p", { class: "sa-stop" }, [
+  el("span", { class: "muted", text: `${sfText("sa.atStop", { step: t(`sa.do.${x.lever}${x.way}`) })}${x.value ? ` (${x.value})` : ""} ` }), saStopButton("sa.unstop", d, x, null)]));
+
+function saTips(d) {
+  if (!d.tips.length) return saCard("sa.tips", [el("p", { text: t(d.findings.length ? "sa.noLever" : "sa.fine") }), ...saStops(d)]);
+  return saCard("sa.tips", [
+    el("ol", { class: "sa-list" }, d.tips.map((tip) => el("li", { "data-lever": tip.lever + tip.way }, [
+      el("b", { text: t(`sa.do.${tip.lever}${tip.way}`) }),
+      tip.value && el("span", { class: "muted", text: ` ${tip.parts?.[0]?.to != null ? `${tip.parts[0].from} → ${tip.parts[0].to}` : sfText("sa.now", { v: tip.value })}` }),
+      tip.parts?.length && saPlace(tip.parts),
+      saLive(d, tip),
+      el("p", { text: tip.abs != null ? sfText("sa.absWhy", { n: fmtNumber(tip.abs * 100) }) : tip.tyres ? saTyres(tip) : sfText("sa.because", { why: tip.findings.map((n) => `${saWhere(d.findings[n])} (${saCorners(d.findings[n].corners)})`).join("; ") }) + (tip.findings.every((n) => d.findings[n].sure === "low") ? ` ${t("sa.sure.low")}` : "") }),
+      tip.findings.some((n) => d.findings[n].tried) && el("p", { text: t("sa.nextStep") }),
+      el("p", { class: "muted", text: sfText("sa.side", { side: t(`sa.side.${tip.lever}${tip.way}`) }) }),
+      d.stops && saStopButton("sa.stop", d, tip, tip.value && (saLoaded(d)?.values[tip.parts?.[0]?.key] ?? tip.value)),  // ein älterer Server kennt das nicht
+    ].filter(Boolean)))),
+    ...saStops(d),
+    el("p", { class: "muted", text: t("sa.oneStep") }),
+    d.state === "few" && el("p", { class: "muted", text: t("sa.before") }),
+  ]);
+}
+
+function saFindings(d) {
+  if (!d.findings.length && !d.abs_much) return null;
+  return saCard("sa.findings", [el("ul", { class: "sa-list" }, [
+    ...d.findings.map((f) => el("li", {}, [
+      el("b", { text: saWhere(f) }), ` · ${saCorners(f.corners)}`,
+      el("p", { class: "muted", text: [f.slides > 0 && sfText("sa.slid", { n: f.slides }), t(f.style ? "sa.style" : `sa.sure.${f.sure}`)].filter(Boolean).join(" ") }),
+      f.tried && el("p", { text: sfText("sa.tried", { steps: f.tried.map((s) => t(`sa.do.${s}`)).join(", ") }) }),
+    ])),
+    d.abs_much && el("li", { text: sfText("sa.abs", { n: fmtNumber(d.abs * 100) }) }),
+  ].filter(Boolean))]);
+}
+
+function saTable(d) {
+  const cell = (p) => el("td", { class: `sa-${p.state}`, title: sfText("sa.ratio", { n: (p.ratio > 0 ? "+" : "") + fmtNumber(p.ratio * 100) }), text: t(`sa.${p.state}`) });
+  return saCard("sa.perCorner", [
+    simpleTable([t("sa.cornerHead"), "km/h", t("sa.entry"), t("sa.mid"), t("sa.exit")], d.corners.map((c) => el("tr", {}, [
+      el("td", { text: c.number }), el("td", { text: c.kmh }), cell(c.phases.entry), cell(c.phases.mid), cell(c.phases.exit)]))),
+    el("p", { class: "muted", text: t("sa.how") }),
+  ]);
+}
+
+function saSlides(d) {
+  return saCard("sa.slides", [
+    simpleTable([t("sa.lapHead"), t("sa.cornerHead"), "km/h", t("sa.what"), t("sa.pedals")], d.slides.map((s) => el("tr", {}, [
+      el("td", { text: s.lap }), el("td", { text: s.corner ?? "—" }), el("td", { text: s.kmh }), el("td", { text: s.spin ? t("sa.spin") : sfText("sa.slide", { n: s.angle }) }),
+      el("td", { text: sfText("sa.pedalsAt", { gas: fmtNumber(s.throttle * 100), brake: fmtNumber(s.brake * 100) }) })]))),
+    el("p", { class: "muted", text: t("sa.slidesHint") }),
+  ]);
+}
+
+const saChange = (key) => { const { group, name } = setupName(key); return group ? `${name} (${group})` : name; };
+
+function saCompare(d) {
+  const { rows, median_diff: diff, temps, fuel, fair, laps, changed = [] } = d.compare;  // ein älterer Server schickt nur die ersten drei
+  const side = (i) => [temps[i] != null && `${fmtNumber(temps[i])} °C`, fuel?.[i] != null && `${fmtNumber(fuel[i])} l`].filter(Boolean).join(", ") || "–";
+  const other = d.setups.find((s) => s.id === d.against);
+  return saCard("sa.compare", [
+    el("p", { class: "muted", text: sfText("sa.comparedTo", { name: setupTitle(other) }) }),
+    rows.length ? el("ul", { class: "sa-list" }, rows.map((r) => el("li", { "data-state": r.state }, [
+      `${saWhere(r)} · ${saCorners(r.corners)}: `, el("b", { class: { better: "delta-faster", worse: "delta-slower" }[r.state] ?? "", text: t(`sa.${r.state}`) })])))
+      : el("p", { text: t("sa.noRows") }),
+    el("p", { text: sfText("sa.typical", { d: fmtDelta(diff) }) }),
+    fair === false && el("p", { class: "notice", text: sfText("sa.unfair", { a: side(0), b: side(1) }) }),
+    fair && el("p", { class: "muted", text: sfText("sa.alike", { a: laps[0], b: laps[1] }) }),
+    changed.length > 1 && el("p", { class: "notice", text: sfText("sa.many", { n: changed.length, list: changed.slice(0, 4).map(saChange).join("; ") + (changed.length > 4 ? " …" : "") }) }),
+    fair === undefined && temps.every((x) => x != null) && Math.abs(temps[0] - temps[1]) >= 5
+      && el("p", { class: "muted", text: sfText("sa.temps", { a: fmtNumber(temps[0]), b: fmtNumber(temps[1]) }) }),
+  ].filter(Boolean));
+}
+
+async function loadSetupFiles() {
+  try {
+    setupFiles.data = await getJSON("/api/setup-files");
+    setupFiles.error = "";
+  } catch (err) {
+    setupFiles.data = null;
+    setupFiles.error = err.status === 404 ? t("sf.old") : String(err.message || err);  // ältere App läuft noch
+  }
+  renderSetupFiles();
+}
+
+const sfField = (key) => document.getElementById(`sf-${key}`);
+const sfChoice = (key) => (sfField(key).options.length ? sfField(key).value : "*");  // vor dem ersten Laden ist die Auswahl leer
+const sfText = (key, values) => t(key).replace(/\{(\w+)\}/g, (_, name) => values[name]);
+const sfEmpty = (key) => t(key === "provider" ? "sf.other" : "sf.unknown");
+
+/** Passt die Datei zu allen Filtern? `but` lässt einen aus: So zeigt jede Auswahl, was mit den übrigen Filtern noch möglich ist. */
+function sfFits(f, words, but) {
+  if (setupFiles.group !== null) return f.same === setupFiles.group;
+  if (sfField("double").checked && f.same == null) return false;
+  if (SF_KEYS.some((key) => key !== but && sfChoice(key) !== "*" && sfChoice(key) !== f[key])) return false;
+  if (SF_LABELS.some((row) => row.some((x) => setupFiles.labels.has(x)) && !row.some((x) => setupFiles.labels.has(x) && f.labels.includes(x)))) return false;
+  const text = [f.name, ...f.labels.map((x) => t(`sf.l.${x}`)), f.folder, f.provider, f.car, f.track, f.season].join(" ").toLowerCase();
+  return words.every((w) => text.includes(w));
+}
+
+function renderSetupFiles() {
+  const { data, sort, down } = setupFiles, table = document.getElementById("sf-table"), files = data?.files ?? [];
+  document.getElementById("sf-filters").hidden = document.getElementById("sf-labels").hidden = !files.length;
+  if (!files.length) {
+    setText("sf-count", !data ? setupFiles.error : sfText(data.found ? "sf.empty" : "sf.missing", { folder: data.folder }));
+    table.replaceChildren();
+    return;
+  }
+  const words = sfField("search").value.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const key of SF_KEYS) {
+    const select = sfField(key), counts = new Map(), before = sfChoice(key);
+    for (const f of files) if (sfFits(f, words, key)) counts.set(f[key], (counts.get(f[key]) ?? 0) + 1);
+    if (before !== "*" && !counts.has(before)) counts.set(before, 0);  // die eigene Wahl bleibt stehen
+    const names = [...counts.keys()].sort((a, b) => !a - !b || (key === "season" ? b.localeCompare(a) : a.localeCompare(b, getLang())));
+    select.replaceChildren(el("option", { value: "*", text: t("sf.all") }),
+      ...names.map((name) => el("option", { value: name, text: `${name || sfEmpty(key)} (${counts.get(name)})` })));
+    select.value = before;
+  }
+  const used = new Set(files.flatMap((f) => f.labels)), focused = document.activeElement?.dataset?.sfLabel;
+  document.getElementById("sf-labels").replaceChildren(...SF_LABELS.map((row) => row.filter((x) => used.has(x))).filter((row) => row.length).map((row) =>
+    el("span", {}, row.map((x) => el("button", { type: "button", class: "sf-label", "data-sf-label": x, "aria-pressed": String(setupFiles.labels.has(x)), "aria-description": t(`sf.x.${x}`), text: t(`sf.l.${x}`), onclick: () => {
+      if (!setupFiles.labels.delete(x)) setupFiles.labels.add(x);
+      Object.assign(setupFiles, { group: null, rows: SF_ROWS });
+      renderSetupFiles();
+      table.scrollTop = 0;
+    } })))));
+  if (focused) document.querySelector(`[data-sf-label="${focused}"]`)?.focus();
+  const copies = new Map();
+  for (const f of files) if (f.same != null) copies.set(f.same, [...(copies.get(f.same) ?? []), f]);
+  const compare = (a, b) => sort === "changed" ? a.changed - b.changed : a[sort].localeCompare(b[sort], getLang(), { numeric: true });
+  const found = files.filter((f) => sfFits(f, words));
+  const together = sfField("double").checked && setupFiles.group === null;  // gleiche stehen untereinander
+  found.sort((a, b) => (together ? a.same - b.same : 0) || (sort !== "changed" && !a[sort] - !b[sort]) || (down ? -1 : 1) * compare(a, b) || a.name.localeCompare(b.name));
+  const extra = files.filter((f) => f.same != null).length - copies.size;
+  setText("sf-count", [sfText("sf.count", { n: found.length, total: files.length, folder: data.folder }), extra ? sfText("sf.copies", { n: extra }) : "", setupFiles.group !== null ? t("sf.sameShown") : ""].filter(Boolean).join(" · "));
+  sfField("reset").disabled = setupFiles.group === null && !words.length && !sfField("double").checked && !setupFiles.labels.size && SF_KEYS.every((key) => sfChoice(key) === "*");
+  if (!found.length) { table.replaceChildren(el("p", { class: "muted", text: t("sf.none") })); return; }
+  const head = ["name", "kind", ...SF_KEYS, "changed"].map((key) => key === "kind" ? el("th", { class: "lapno", text: t("sf.kind") }) : el("th", { class: "lapno", "aria-sort": sort === key ? (down ? "descending" : "ascending") : null }, [
+    el("button", { type: "button", "data-sf-sort": key, text: t(`sf.${key}`), onclick: () => {
+      setupFiles.down = sort === key ? !down : key === "changed" || key === "season";  // Neues zuerst
+      setupFiles.sort = key;
+      renderSetupFiles();
+      document.querySelector(`[data-sf-sort="${key}"]`).focus();
+    } })]));
+  const path = (f) => `${f.folder}/${f.name}`, more = found.length - setupFiles.rows;
+  const rows = found.slice(0, setupFiles.rows).map((f, i, all) => el("tr", { class: together && i && all[i - 1].same !== f.same ? "sf-next" : "" }, [
+    el("td", { class: "lapno sf-name" }, [
+      el("div", {}, [el("span", { text: f.name, title: f.name }), f.same == null ? null : el("button", {
+        type: "button", class: "sf-same", text: sfText("sf.same", { n: copies.get(f.same).length }), title: [t("sf.sameHint"), ...copies.get(f.same).map(path)].join("\n"),
+        onclick: () => { setupFiles.group = f.same; setupFiles.rows = SF_ROWS; renderSetupFiles(); },
+      })]),
+      el("small", { text: f.folder, title: f.folder }),
+    ]),
+    el("td", { class: "lapno sf-kinds" }, f.labels.map((x) => el("span", { class: "sf-label", "data-sf-label": x, "data-provider": f.provider, text: t(`sf.l.${x}`) }))),
+    el("td", { class: "lapno" }, [el("div", { text: f.provider || "—" }), f.group ? el("small", { text: `Garage61: ${f.group}` }) : null]),
+    ...["car", "track", "season"].map((key) => el("td", { class: "lapno", text: f[key] || "—" })),
+    el("td", { class: "lapno", text: new Date(f.changed).toLocaleDateString(getLang()) }),
+  ]));
+  table.replaceChildren(el("table", {}, [el("thead", {}, el("tr", {}, head)), el("tbody", {}, rows)]),
+    more > 0 ? el("button", { type: "button", class: "btn btn-small", text: sfText("sf.more", { n: Math.min(more, SF_ROWS) }), onclick: () => { setupFiles.rows += SF_ROWS; renderSetupFiles(); } }) : "");
+}
+
+/** Was ein Label heißt; in der Liste mit dem Kürzel dieses Anbieters, über der Liste mit allen. */
+function sfExplain(label) {
+  const x = label.dataset.sfLabel, own = label.dataset.provider;
+  const codes = Object.entries(SF_CODES).filter(([name, all]) => all[x] && (own === undefined || own === name));
+  return [t(`sf.x.${x}`), ...codes.map(([provider, all]) => sfText("sf.codes", { provider, codes: all[x] }))];
+}
+const sfTip = document.getElementById("sf-tip");
+function showSfTip(label) {
+  sfTip.hidden = !label;
+  if (!label) return;
+  sfTip.replaceChildren(...sfExplain(label).map((text) => el("div", { text })));
+  const at = label.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = sfTip;
+  sfTip.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
+  sfTip.style.top = `${at.bottom + 6 + h > innerHeight ? at.top - h - 6 : at.bottom + 6}px`;  // unten kein Platz: darüber
+}
+const sfLabelAt = (e) => e.target.closest?.("#setup-panel-files [data-sf-label]") ?? null;
+document.addEventListener("pointerover", (e) => { if (!sfTip.hidden || sfLabelAt(e)) showSfTip(sfLabelAt(e)); });
+document.getElementById("sf-labels").addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible")) showSfTip(sfLabelAt(e)); });
+document.getElementById("sf-labels").addEventListener("focusout", () => showSfTip(null));
+document.getElementById("sf-table").addEventListener("scroll", () => showSfTip(null));
+window.addEventListener("hashchange", () => showSfTip(null));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") showSfTip(null); });
+
+document.getElementById("sf-filters").addEventListener("input", () => {
+  setupFiles.group = null;
+  setupFiles.rows = SF_ROWS;
+  renderSetupFiles();
+  document.getElementById("sf-table").scrollTop = 0;
+});
+sfField("reset").addEventListener("click", () => {
+  Object.assign(setupFiles, { group: null, rows: SF_ROWS, labels: new Set() });
+  sfField("search").value = "";
+  sfField("double").checked = false;
+  for (const key of SF_KEYS) sfField(key).value = "*";
+  renderSetupFiles();
+  sfField("search").focus();
+});
+
+// ---------- Streckenkarte -----------------------------------------------------------
+// Linien in Metern, die ganze Strecke mit Norden oben, eine einzelne Kurve so gedreht, dass du von unten hineinfährst.
+// Vergrößert wird über die viewBox; Strichbreiten bleiben gleich.
+
+const MAP_POLL_MS = 10_000;
+const map = { data: null, view: null, angle: 0, svg: null, corner: null, timer: null, session: null };
+const mapField = (name) => document.getElementById(`map-${name}`);
+const mapShown = () => !document.getElementById("view-map").hidden;
+
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  return node;
+}
+
+async function loadMap() {
+  clearTimeout(map.timer);
+  try {
+    const known = map.data?.key ? `?known=${encodeURIComponent(map.data.key)}` : "";
+    const data = await getJSON(`/api/map${known}`);
+    if (!data.same) {
+      map.data = data;
+      if (map.session !== data.session) Object.assign(map, { session: data.session, view: null, corner: null, angle: 0 });
+      if (mapShown()) renderMap();
+    }
+  } catch (err) {
+    if (!map.data) { mapField("empty").hidden = false; mapField("empty").textContent = String(err.message || err); }
+  }
+  clearTimeout(map.timer);
+  if (mapShown() && !document.hidden) map.timer = setTimeout(loadMap, map.data?.surface_loading ? 1500 : MAP_POLL_MS);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && mapShown()) loadMap(); });
+
+function mapRefName(ref) {
+  if (ref.source === "own") return t("map.refOwn").replace("{n}", ref.number);
+  return ref.source === "alltime" ? t("map.refAlltime") : ref.driver || "Garage61";
+}
+
+/** Wert mit Richtung in Worten; unter der Grenze gilt er als gleich. */
+function mapSide(value, limit, digits, plus, minus) {
+  if (value == null) return "—";
+  return Math.abs(value) < limit ? t("map.same") : t(value > 0 ? plus : minus).replace("{m}", fmtNumber(Math.abs(value), digits));
+}
+
+function renderMap() {
+  const d = map.data;
+  navi.path = null;
+  showNavi();
+  const ok = d?.state === "ok";
+  mapField("content").hidden = !ok;
+  mapField("empty").hidden = ok;
+  if (!ok) { mapField("empty").textContent = t(d ? "map.empty" : "map.loading"); return; }
+  const ref = d.reference;
+  mapField("track").textContent = [d.track, d.car].filter(Boolean).join(" · ");
+  const lapName = `${t("map.lap").replace("{n}", d.lap.number)} · ${fmtTime(d.lap.lap_time)}`;
+  mapField("legend").replaceChildren(...[
+    ref && ["--series-1", `${t("map.ref").replace("{who}", mapRefName(ref))} · ${fmtTime(ref.lap_time)}`],
+    ["--series-2", ref ? `${lapName} (${fmtDelta(d.lap.lap_time - ref.lap_time)})` : lapName],
+  ].filter(Boolean).map(([color, text]) => el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch", style: `background:var(${color})` }), text])),
+  el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-wide" }), t("map.brakes")]),
+  ...(d.surface?.kerbs?.length ? [el("span", { class: "legend-item" }, [el("span", { class: "legend-swatch map-kerb-swatch" }), t("map.kerb")])] : []));
+  mapField("notes").replaceChildren(...[
+    d.reference_error,
+    d.lap.line ? null : t("map.noLine"),
+    d.surface_loading && !d.surface ? t("map.roadLoading") : null,
+    ref ? (ref.line ? null : t("map.noRefLine")) : t("map.noRef"),
+  ].filter(Boolean).map((text) => el("p", { class: "notice", text })));
+  mapField("corners").replaceChildren(...(d.corners.length ? [el("table", {}, [
+    el("thead", {}, el("tr", {}, ["corner", "time", "brake", "enter", "apex", "exit"].map((k) => el("th", { text: t(`map.${k}`) })))),
+    el("tbody", {}, d.corners.map((c, i) => el("tr", { class: map.corner === i ? "is-now" : "", onclick: () => showMapCorner(i) }, [
+      el("td", {}, el("button", { type: "button", class: "text-btn", "aria-pressed": String(map.corner === i), text: `${c.number}${c.name ? ` ${c.name}` : ""}` })),
+      el("td", { class: `num ${c.time > 0.05 ? "is-slower" : c.time < -0.05 ? "is-faster" : ""}`, text: fmtDelta(Math.abs(c.time) < 0.005 ? 0 : c.time, 2) }),
+      el("td", { text: mapSide(c.brake_m, 3, 0, "map.later", "map.earlier") }),
+      ...[0, 1, 2].map((k) => el("td", { text: mapSide(c.outside?.[k], 0.3, 1, "map.outside", "map.inside") })),
+    ]))),
+  ])] : []));
+  const corner = d.corners[map.corner];
+  mapField("kerbs").textContent = !corner || !d.surface?.kerbs?.length ? "" : t("map.kerbs").replace("{n}", corner.number)
+    + (corner.kerbs?.map((k) => `${t(`map.kerb_${k.place}`)} ${t(k.hit == null ? "map.kerbShare" : k.hit ? "map.kerbHit" : "map.kerbMissed").replace("{p}", Math.round(k.share * 100))}`).join(" · ") || t("map.kerbNone"));
+  drawMap();
+}
+
+/** Linie in Bildschirmrichtung (y nach unten), gedreht um map.angle. */
+function mapTurned(line) {
+  const [c, s] = [Math.cos(map.angle), Math.sin(map.angle)];
+  return line && { ...line, x: line.x.map((x, i) => x * c + line.y[i] * s), y: line.x.map((x, i) => x * s - line.y[i] * c) };
+}
+const mapLines = () => [[map.data.reference?.line, "ref"], [map.data.lap.line, "own"]].filter(([line]) => line).map(([line, kind]) => [mapTurned(line), kind]);
+
+/** Punkt der Linie an diesem Rundenanteil und die Fahrtrichtung dort (Bogenmaß). */
+function mapSpot(line, pct) {
+  const n = line.pct.findIndex((p) => p >= pct), i = n < 0 ? line.x.length - 1 : n;
+  const a = Math.max(0, i - 3), b = Math.min(line.x.length - 1, i + 3);
+  return { x: line.x[i], y: line.y[i], heading: Math.atan2(line.y[b] - line.y[a], line.x[b] - line.x[a]) };
+}
+
+/** Randstein rot-weiß vom Rand der Fahrbahn nach außen; placeMap() gibt ihm die Breite. */
+function drawKerb(svg, surface, kerb) {
+  const sides = ["left", "right"].map((side) => mapTurned(surface[side]));
+  const [edge, other] = kerb.side === "left" ? sides : sides.toReversed();
+  const n = edge.x.length, points = [];
+  for (let k = 0; k <= (kerb.last - kerb.first + n) % n; k++) {
+    const i = (kerb.first + k) % n, [dx, dy] = [edge.x[i] - other.x[i], edge.y[i] - other.y[i]];
+    const out = kerb.width / 2 / (Math.hypot(dx, dy) || 1);
+    points.push(`${edge.x[i] + dx * out} ${edge.y[i] + dy * out}`);
+  }
+  for (const layer of ["rim", "white", "red"]) svg.append(svgEl("path", { d: `M${points.join("L")}`, class: `map-kerb is-${layer}`, "data-width": kerb.width }));
+}
+
+function drawMap() {
+  const d = map.data;
+  const lines = mapLines();
+  map.svg = null;
+  mapField("plot").replaceChildren();
+  if (!lines.length) return;
+  const svg = map.svg = svgEl("svg", { role: "img", "aria-label": t("map.title") });
+  const road = d.surface && ["left", "right"].map((side) => {
+    const edge = mapTurned(d.surface[side]);
+    return [...edge.x.map((x, i) => `${x} ${edge.y[i]}`), `${edge.x[0]} ${edge.y[0]}`];
+  });
+  if (road) {
+    svg.append(svgEl("path", { d: `M${road[0].join("L")}L${road[1].toReversed().join("L")}Z`, class: "map-road" }),
+      ...road.map((edge) => svgEl("path", { d: `M${edge.join("L")}`, class: "map-edge" })));
+  }
+  for (const kerb of d.surface?.kerbs ?? []) drawKerb(svg, d.surface, kerb);
+  for (const [line, kind] of lines) {
+    let path = "", brake = "";
+    line.x.forEach((x, i) => {
+      const at = `${x} ${line.y[i]}`;
+      path += `${i ? "L" : "M"}${at}`;
+      if (line.brake[i]) brake += `${i && line.brake[i - 1] ? "L" : "M"}${at}`;
+    });
+    svg.append(svgEl("path", { d: brake || "M0 0", class: `map-brake is-${kind}` }), svgEl("path", { d: path, class: `map-line is-${kind}` }));
+  }
+  const [line] = lines[0];
+  const start = mapSpot(line, 0), [nx, ny] = [-Math.sin(start.heading) * 9, Math.cos(start.heading) * 9];
+  svg.append(svgEl("path", { d: road ? `M${road[0][0]}L${road[1][0]}` : `M${start.x - nx} ${start.y - ny}L${start.x + nx} ${start.y + ny}`, class: "map-start" }));
+  // Pfeil in Fahrtrichtung neben der Strecke: am Start, bei einer vergrößerten Kurve an ihrem Anfang
+  const arrow = map.corner == null ? mapSpot(line, 0.01) : mapSpot(line, Math.max(0, d.corners[map.corner].from - 0.004));
+  svg.append(svgEl("path", { d: "M-9 -22H9M3 -28L9 -22L3 -16", class: "map-arrow", "data-x": arrow.x, "data-y": arrow.y, "data-turn": arrow.heading * 180 / Math.PI }));
+  // Kurvennummern außen neben der Linie: vom Mittelpunkt der Kurve weg
+  d.corners.forEach((c, i) => {
+    const { x, y } = mapSpot(line, c.apex), { x: x0, y: y0 } = mapSpot(line, c.from), { x: x1, y: y1 } = mapSpot(line, c.to);
+    const dx = x - (x0 + x1) / 2, dy = y - (y0 + y1) / 2, len = Math.hypot(dx, dy) || 1;
+    const label = svgEl("text", { class: "map-number", "data-x": x, "data-y": y, "data-dx": dx / len, "data-dy": dy / len });
+    label.textContent = c.number;
+    label.addEventListener("click", () => showMapCorner(i));
+    svg.append(label);
+  });
+  svg.append(svgEl("path", { class: "map-scale" }), svgEl("text", { class: "map-scale-text" }));
+  mapField("plot").append(svg);
+  if (!map.view) map.view = mapBounds(lines.map(([l]) => l), 0, 1);
+  placeMap();
+}
+
+/** Ausschnitt um alles zwischen diesen Rundenanteilen, mit etwas Rand: Mitte und Größe in Metern. */
+function mapBounds(lines, from, to) {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const line of lines) line.pct.forEach((p, i) => {
+    if (p < from || p > to) return;
+    x0 = Math.min(x0, line.x[i]); x1 = Math.max(x1, line.x[i]);
+    y0 = Math.min(y0, line.y[i]); y1 = Math.max(y1, line.y[i]);
+  });
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: (x1 - x0) * 1.15 + 10, h: (y1 - y0) * 1.15 + 10 };
+}
+
+/** Meter je Bildpunkt: Der Ausschnitt passt immer ganz hinein. */
+function mapScale() {
+  const box = mapField("plot").getBoundingClientRect();
+  return { box, m: Math.max(map.view.w / (box.width || 1), map.view.h / (box.height || 1)) };
+}
+
+function placeMap() {
+  if (!map.svg || !map.view) return;
+  const { box, m } = mapScale();
+  if (!box.width || !box.height) return;
+  const [w, h] = [box.width * m, box.height * m], [left, top] = [map.view.x - w / 2, map.view.y - h / 2];
+  map.svg.setAttribute("viewBox", `${left} ${top} ${w} ${h}`);
+  const room = (map.data.surface?.width ?? 0) * 0.8;  // neben der Fahrbahn
+  map.svg.querySelectorAll(".map-number").forEach((n) => {
+    n.setAttribute("x", Number(n.dataset.x) + Number(n.dataset.dx) * (20 * m + room));
+    n.setAttribute("y", Number(n.dataset.y) + Number(n.dataset.dy) * (20 * m + room));
+    n.setAttribute("font-size", 15 * m);
+  });
+  map.svg.querySelectorAll(".map-kerb").forEach((k) => {  // in echten Metern, aus der Ferne noch zu sehen
+    const width = Math.max(Number(k.dataset.width), 4 * m);
+    k.style.strokeWidth = k.classList.contains("is-rim") ? width + 2 * m : width;
+    if (k.classList.contains("is-red")) k.style.strokeDasharray = Math.max(2, 4 * m);
+  });
+  const arrow = map.svg.querySelector(".map-arrow"), away = map.data.surface ? map.data.surface.width / 2 : 0;
+  const turn = Number(arrow.dataset.turn), side = turn * Math.PI / 180;
+  arrow.setAttribute("transform", `translate(${Number(arrow.dataset.x) + Math.sin(side) * away} ${Number(arrow.dataset.y) - Math.cos(side) * away}) rotate(${turn}) scale(${m})`);
+  const metres = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].findLast((v) => v / m <= 140) ?? 1;
+  const [x, y] = [left + 12 * m, top + h - 12 * m];
+  map.svg.querySelector(".map-scale").setAttribute("d", `M${x} ${y - 6 * m}V${y}H${x + metres}V${y - 6 * m}`);
+  const text = map.svg.querySelector(".map-scale-text");
+  text.textContent = `${metres} m`;
+  for (const [k, v] of Object.entries({ x: x + 5 * m, y: y - 6 * m, "font-size": 13 * m })) text.setAttribute(k, v);
+}
+
+function showMapCorner(i) {
+  const c = map.data.corners[i];
+  navi.on = false;
+  map.corner = i;
+  map.angle = 0;
+  const [line] = mapLines()[0] ?? [];
+  if (line) {
+    map.angle = -Math.PI / 2 - mapSpot(line, Math.max(0, c.from - 0.004)).heading;
+    map.view = mapBounds(mapLines().map(([l]) => l), c.from - 0.008, c.to + 0.008);
+  }
+  renderMap();
+}
+function zoomMap(factor, at = null) {
+  if (naviReady() && navi.on) { navi.zoom = Math.min(Math.max(navi.zoom * factor, 0.4), 4); return; }
+  if (!map.svg) return;
+  const { box, m } = mapScale();
+  const next = Math.min(Math.max(m * factor, 0.01), 20) / m;
+  if (at) {  // die Stelle unter dem Mauszeiger bleibt, wo sie ist
+    map.view.x += (at.x - box.left - box.width / 2) * m * (1 - next);
+    map.view.y += (at.y - box.top - box.height / 2) * m * (1 - next);
+  }
+  map.view.w *= next; map.view.h *= next;
+  placeMap();
+}
+mapField("in").addEventListener("click", () => zoomMap(1 / 1.6));
+mapField("out").addEventListener("click", () => zoomMap(1.6));
+mapField("all").addEventListener("click", () => { navi.on = false; map.view = map.corner = null; map.angle = 0; if (map.data) renderMap(); });
+for (const id of ["plot", "navi"]) mapField(id).addEventListener("wheel", (e) => { e.preventDefault(); zoomMap(1.0015 ** e.deltaY, { x: e.clientX, y: e.clientY }); }, { passive: false });
+mapField("plot").addEventListener("pointerdown", (e) => {
+  if (!map.svg || e.target.matches(".map-number")) return;
+  let last = e;
+  const plot = mapField("plot"), { m } = mapScale();
+  plot.setPointerCapture(e.pointerId);
+  const move = (now) => { map.view.x -= (now.clientX - last.clientX) * m; map.view.y -= (now.clientY - last.clientY) * m; last = now; placeMap(); };
+  plot.addEventListener("pointermove", move);
+  for (const end of ["pointerup", "pointercancel"]) plot.addEventListener(end, () => plot.removeEventListener("pointermove", move), { once: true });
+});
+new ResizeObserver(placeMap).observe(mapField("plot"));
+
+// Mitfahren wie im Navi: dein Auto unten, die Strecke voraus, oben die nächste Kurve. Wo du quer zur Fahrbahn bist, sagt iRacing live nicht;
+// das Auto fährt deshalb auf der Linie der Referenz. Gezeichnet wird auf eine Leinwand, das ist beim Fahren viel billiger als SVG.
+const NAVI_MS = 1000 / 30;
+const NAVI_STOP_MS = 120_000;  // so lange nach dem letzten Meter bleibt die Karte beim Auto, etwa in der Box
+const navi = { on: true, zoom: 1, stream: null, live: {}, at: 0, moved: -Infinity, pct: null, ahead: 250, path: null, next: null, drawn: 0, frame: 0, place: null };
+
+/** Die Linie, auf der das Auto fährt, mit ihrer Länge in Metern. */
+function naviPath() {
+  const line = map.data?.reference?.line ?? map.data?.lap?.line;
+  if (!line || line.x.length < 10) return null;
+  let length = 0;
+  for (let i = 1; i < line.x.length; i++) length += Math.hypot(line.x[i] - line.x[i - 1], line.y[i] - line.y[i - 1]);
+  return { ...line, length };
+}
+function naviReady() {
+  const { connected, pct } = navi.live;
+  if (!map.data?.live || !connected || pct == null || pct < 0 || performance.now() - navi.moved > NAVI_STOP_MS) return false;
+  navi.path ??= naviPath();
+  return !!navi.path;
+}
+/** Punkt der Linie an diesem Rundenanteil, auch über Start und Ziel hinweg. */
+function naviPoint(pct) {
+  const { pct: at, x, y } = navi.path, p = ((pct % 1) + 1) % 1, n = at.length;
+  let low = 0, high = n;
+  while (low < high) { const mid = (low + high) >> 1; if (at[mid] <= p) low = mid + 1; else high = mid; }
+  const i = (low - 1 + n) % n, j = low % n, span = (at[j] - at[i] + 1) % 1, part = span ? ((p - at[i] + 1) % 1) / span : 0;
+  return { x: x[i] + (x[j] - x[i]) * part, y: y[i] + (y[j] - y[i]) * part };
+}
+
+function showNavi() {
+  const ready = naviReady(), shown = ready && navi.on, button = mapField("follow");
+  button.disabled = !ready;
+  button.setAttribute("aria-pressed", String(shown));
+  button.title = t(ready ? "map.followHint" : "map.followOff");
+  if (mapField("navi").hidden === shown) {
+    mapField("navi").hidden = !shown;
+    navi.pct = navi.next = null;
+  }
+  if (!shown) {
+    mapField("next").hidden = true;
+    cancelAnimationFrame(navi.frame);
+    navi.frame = 0;
+  } else navi.frame ||= requestAnimationFrame(drawNavi);
+}
+
+function onNaviData(data) {
+  Object.assign(navi.live, data);
+  navi.at = performance.now();
+  if (navi.live.speed_kmh > 5) navi.moved = navi.at;
+  const { connected, track, track_config: config } = navi.live, place = connected ? `${track}/${config}` : "";
+  if (place !== navi.place) { Object.assign(navi, { place, moved: navi.at }); loadMap(); }  // andere Strecke: dafür gibt es eine andere Karte
+  if (naviReady() === mapField("follow").disabled) showNavi();
+}
+function openNavi() {
+  if (navi.stream || document.hidden) return;
+  const stream = navi.stream = new EventSource("/api/live/stream");
+  stream.addEventListener("state", (e) => onNaviData(JSON.parse(e.data)));
+  stream.addEventListener("fast", (e) => { if (navi.live.connected) onNaviData(JSON.parse(e.data)); });
+  stream.addEventListener("error", () => {
+    navi.live.connected = false;
+    showNavi();
+    if (stream.readyState === EventSource.CLOSED && navi.stream === stream) { closeNavi(); setTimeout(() => { if (mapShown()) openNavi(); }, 2000); }
+  });
+}
+function closeNavi() {
+  navi.stream?.close();
+  Object.assign(navi, { stream: null, live: {}, place: null });
+  showNavi();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) closeNavi(); else if (mapShown()) openNavi(); });
+
+/** Nächste Kurve: die erste, deren Scheitel noch vor dir liegt; enter und apex in Metern. */
+function naviCorner(pct) {
+  const far = (to) => (((to - pct) % 1 + 1) % 1) * navi.path.length;
+  let best = null;
+  map.data.corners.forEach((c, i) => { if (!best || far(c.apex) < best.apex) best = { i, c, apex: far(c.apex) }; });
+  if (!best) return null;
+  const { from, apex, to } = best.c, [a, b, e] = [Math.min(from, apex - 0.005), apex, Math.max(to, apex + 0.005)].map(naviPoint);
+  return { ...best, enter: Math.max(0, best.apex - Math.max(0, apex - from) * navi.path.length),  // from liegt manchmal knapp hinter dem Scheitel
+    left: (b.x - a.x) * (e.y - b.y) - (b.y - a.y) * (e.x - b.x) > 0 };
+}
+function showNext(next) {
+  mapField("next").hidden = !next;
+  if (!next) return;
+  setText("map-next-turn", next.left ? "↰" : "↱");
+  setText("map-next-name", next.c.name ? `${next.c.number} ${next.c.name}` : t("map.turn").replace("{n}", next.c.number));
+  setText("map-next-far", next.enter < 10 ? t("map.now") : `${Math.round(next.enter / 10) * 10} m`);
+  if (navi.next === next.i) return;
+  navi.next = next.i;
+  [...mapField("corners").querySelectorAll("tbody tr")].forEach((row, i) => {
+    row.classList.toggle("is-now", i === next.i);
+    if (i === next.i) row.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function drawNavi(now) {
+  navi.frame = 0;
+  if (!mapShown() || !naviReady() || !navi.on) { showNavi(); return; }
+  navi.frame = requestAnimationFrame(drawNavi);
+  if (now - navi.drawn < NAVI_MS - 2) return;
+  const dt = Math.min(now - navi.drawn, 200);
+  navi.drawn = now;
+  // Zwischen zwei Meldungen mit dem letzten Tempo weiterfahren, Abweichungen sanft ausgleichen
+  const { length } = navi.path, speed = (navi.live.speed_kmh || 0) / 3.6;
+  const goal = navi.live.pct + speed / length * Math.min(Math.max(now - navi.at, 0), 400) / 1000;
+  const off = navi.pct == null ? 1 : ((goal - navi.pct) % 1 + 1.5) % 1 - 0.5;
+  navi.pct = Math.abs(off) * length > 150 ? goal : navi.pct + off * (1 - Math.exp(-dt / 90));
+  const next = naviCorner(navi.pct);
+  showNext(next);
+  const wanted = Math.min(Math.max(speed * 6, 160, (next?.apex ?? 0) + 50), 600) * navi.zoom;
+  navi.ahead += (wanted - navi.ahead) * (1 - Math.exp(-dt / 700));
+  paintNavi(next);
+}
+
+function paintNavi(next) {
+  const canvas = mapField("navi"), g = canvas.getContext("2d"), dpr = devicePixelRatio || 1;
+  const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.lineJoin = g.lineCap = "round";
+  const style = getComputedStyle(canvas), color = (name) => style.getPropertyValue(name).trim();
+  const me = naviPoint(navi.pct), near = 15 / navi.path.length, [back, front] = [naviPoint(navi.pct - near), naviPoint(navi.pct + near)];
+  const turn = Math.atan2(front.y - back.y, front.x - back.x), [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const foot = h * 0.82, scale = (foot - 100) / navi.ahead, reach = Math.hypot(w, h) / scale;
+  const spot = (x, y) => [w / 2 + ((x - me.x) * s - (y - me.y) * c) * scale, foot - ((x - me.x) * c + (y - me.y) * s) * scale];
+  const seen = (x, y) => Math.hypot(x - me.x, y - me.y) < reach;
+  /** Zusammenhängende Stücke einer Linie im Bild; closed: Ende und Anfang gehören zusammen. */
+  const pieces = (line, closed, use = () => true) => {
+    const found = [], n = line.x.length;
+    let piece = null;
+    for (let k = 0; k < n + (closed ? 1 : 0); k++) {
+      const i = k % n;
+      if (!seen(line.x[i], line.y[i]) || !use(i)) { piece = null; continue; }
+      if (!piece) found.push(piece = []);
+      piece.push(i);
+    }
+    return found;
+  };
+  const trace = (line, indexes) => indexes.forEach((i, k) => g[k ? "lineTo" : "moveTo"](...spot(line.x[i], line.y[i])));
+  const stroke = (line, closed, width, paint, use) => {
+    g.beginPath();
+    for (const piece of pieces(line, closed, use)) trace(line, piece);
+    g.lineWidth = width; g.strokeStyle = paint; g.stroke();
+  };
+  const road = map.data.surface;
+  if (road) {
+    g.fillStyle = color("--road");
+    for (const piece of pieces(road.left, true)) {
+      g.beginPath();
+      trace(road.left, piece);
+      for (const i of piece.toReversed()) g.lineTo(...spot(road.right.x[i], road.right.y[i]));
+      g.fill();
+    }
+    for (const side of [road.left, road.right]) stroke(side, true, 2, color("--road-edge"));
+    for (const kerb of road.kerbs ?? []) {
+      const n = road.left.x.length, inside = (i) => (i - kerb.first + n) % n <= (kerb.last - kerb.first + n) % n, width = Math.max(kerb.width * scale, 5);
+      g.lineCap = "butt";
+      stroke(road[kerb.side], true, width, "#fff", inside);
+      g.setLineDash([width * 1.4, width * 1.4]);
+      stroke(road[kerb.side], true, width, "#d01f2e", inside);
+      g.setLineDash([]);
+      g.lineCap = "round";
+    }
+  } else stroke(navi.path, true, Math.max(12 * scale, 14), color("--road"));
+  for (const [line, name] of [[map.data.reference?.line, "--series-1"], [map.data.lap.line, "--series-2"]]) {
+    if (!line) continue;
+    g.globalAlpha = 0.4;
+    stroke(line, false, 12, color(name), (i) => line.brake[i]);
+    g.globalAlpha = 1;
+    stroke(line, false, 3, color(name));
+  }
+  g.textAlign = "center"; g.textBaseline = "middle";
+  map.data.corners.forEach((corner, i) => {
+    const [apex, a, b] = [corner.apex, corner.from, corner.to].map(naviPoint);
+    if (!seen(apex.x, apex.y)) return;
+    const dx = apex.x - (a.x + b.x) / 2, dy = apex.y - (a.y + b.y) / 2, len = Math.hypot(dx, dy) || 1, out = (road?.width ?? 12) * 0.8 + 24 / scale;
+    const [x, y] = spot(apex.x + dx / len * out, apex.y + dy / len * out), now = next?.i === i;
+    g.beginPath(); g.arc(x, y, now ? 19 : 14, 0, 2 * Math.PI);
+    g.fillStyle = color(now ? "--me" : "--surface-1"); g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = color("--road-edge"); g.stroke();
+    g.font = `700 ${now ? 20 : 15}px ${style.fontFamily}`;
+    g.fillStyle = now ? "#14181d" : color("--text-primary");
+    g.fillText(corner.number, x, y + 1);
+  });
+  g.beginPath();
+  for (const [k, [x, y]] of [[0, -18], [13, 14], [0, 7], [-13, 14]].entries()) g[k ? "lineTo" : "moveTo"](w / 2 + x, foot + y);
+  g.closePath();
+  g.fillStyle = color("--me"); g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = "#14181d"; g.stroke();
+}
+mapField("follow").addEventListener("click", () => {
+  navi.on = !navi.on;
+  if (navi.on) Object.assign(map, { corner: null, view: null, angle: 0 });
+  renderMap();
+});
 
 // ---------- Navigation, Sprache, Theme ---------------------------------------------
 
 function route() {
   const [view, id] = location.hash.replace(/^#/, "").split("/");
-  const current = ["analysis", "setup", "settings"].includes(view) ? view : "live";
+  const current = ["map", "analysis", "setup", "settings"].includes(view) ? view : "live";
   document.querySelectorAll(".topbar [data-view]").forEach((tab) =>
     tab.setAttribute(tab.matches(".tab") ? "aria-selected" : "aria-pressed", tab.dataset.view === current));
   document.getElementById("view-live").hidden = current !== "live";
+  document.getElementById("view-map").hidden = current !== "map";
+  if (current !== "map") closeNavi();
   document.getElementById("view-analysis").hidden = current !== "analysis";
   document.getElementById("view-setup").hidden = current !== "setup";
   document.getElementById("view-settings").hidden = current !== "settings";
   if (current === "live") {
     startLive();
+  } else if (current === "map") {
+    stopLive();
+    renderMap();
+    loadMap();
+    openNavi();
   } else if (current === "settings") {
     stopLive();
     loadSettings(id);
   } else if (current === "setup") {
     stopLive();
-    loadSetups(setupUI.data?.selected);
+    showSetupTab(id);
+    loadSetups(setupUI.data?.selected).then(() => { renderSetupNow(); loadSetupNow(); });
   } else {
     stopLive();
     const wanted = id ? decodeURIComponent(id) : analysis.sessionId;
@@ -3926,7 +5512,10 @@ window.addEventListener("hashchange", (e) => {
   if (location.hash.startsWith("#settings") && !old.startsWith("#settings")) settingsFrom = old || "#live";
   route();
 });
-document.getElementById("settings-back").addEventListener("click", () => { location.hash = settingsFrom; });
+document.getElementById("settings-back").addEventListener("click", () => {
+  document.activeElement?.blur();  // mit Esc aus einem Textfeld: auch das speichern
+  location.hash = settingsFrom;
+});
 document.getElementById("session-select").addEventListener("change", (e) => {
   location.hash = `#analysis/${e.target.value}`;
 });
@@ -3949,8 +5538,12 @@ onLangChange(() => {
   if (settingsUI.loaded) fillSettings();
   markIntegrations();
   checkUpdate();
+  loadStorage();
   renderMode();
-  renderSetups();
+  renderSetups(); renderSetupNow();
+  if (setupFiles.data) renderSetupFiles();
+  if (map.data) renderMap();
+  if (advice.data || advice.error) renderAdvice();
   live.lapsKey = null;
   renderLive();
 });
@@ -4001,6 +5594,7 @@ applyStatic();
 adoptBrowserSettings();
 markIntegrations();
 checkUpdate();
+loadStorage();
 
 (async () => {
   loadMode();

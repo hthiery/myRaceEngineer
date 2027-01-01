@@ -6,9 +6,18 @@ Teil 1 ist für Menschen, Teil 2 für Claude Code. Am bequemsten: Claude Code au
 
 ## Teil 1: Für Menschen
 
+**Am einfachsten unter Windows: die Setup-Datei**
+
+Von der [Release-Seite](https://github.com/hthiery/myRaceEngineer/releases) `myRaceEngineer-Setup-<version>.exe` laden und ausführen. Python, Git und Administratorrechte sind nicht nötig. Weiter mit Schritt 4.
+
+- Die Datei ist nicht signiert. Zeigt Windows „Der Computer wurde durch Windows geschützt“: **Weitere Informationen → Trotzdem ausführen**.
+- **Aktualisieren:** Einstellungen → Updates → „… installieren“, oder die neue Setup-Datei von Hand ausführen. **Entfernen:** Windows-Einstellungen → Apps.
+- Einstellungen und Aufzeichnungen liegen in `%LOCALAPPDATA%\myRaceEngineer` und bleiben bei beidem erhalten. Wer vorher mit dem Quellcode gearbeitet hat, kopiert bei beendeter App den Inhalt von dessen Ordner `data` dorthin.
+
+Alles Weitere bis Schritt 3 gilt nur für die Installation aus dem Quellcode.
+
 **Voraussetzungen**
 - Windows-Rechner, auf dem iRacing läuft. Unter Linux gehen Dashboard, Demo und Analyse, aber keine Verbindung zu iRacing.
-- Zugriff auf das GitHub-Repo. Es ist privat: Der Besitzer lädt dich unter *Settings → Collaborators* ein.
 - Git und Python 3.11 oder neuer. Unter Windows in der PowerShell, danach ein neues Fenster öffnen:
 
 ```powershell
@@ -39,7 +48,9 @@ sudo apt install espeak-ng   # einfache Stimme
 
 **2. Natürliche Stimme (empfohlen)**
 
-Ohne diesen Schritt spricht die Windows-Stimme. Unter Linux `.venv/bin/python` und `~/.local/share/myraceengineer/voices` schreiben (`data/voices`, wenn es im Projekt schon ein `data/` gibt). Piper steht unter der GPL-3.0. Englisch: `en_US-ryan-medium`.
+Am einfachsten in der laufenden App: Einstellungen → Ansagen → Stimme → **Natürliche Stimme installieren**. Ohne sie spricht die Windows-Stimme.
+
+Von Hand geht es so. Unter Linux `.venv/bin/python` und `~/.local/share/myraceengineer/voices` schreiben (`data/voices`, wenn es im Projekt schon ein `data/` gibt). Piper steht unter der GPL-3.0. Englisch: `en_US-norman-medium`.
 
 ```powershell
 .venv\Scripts\python -m pip install -e ".[voice]"
@@ -70,7 +81,7 @@ Ohne iRacing: in der Live-Ansicht **Demo starten**. Mit iRacing verbindet sich d
 **Mit Windows starten:** `Win+R`, `shell:startup`, dort eine Verknüpfung auf `.venv\Scripts\myraceengineer.exe` ablegen.
 
 **Wenn etwas nicht geht**
-- *Repository not found:* Einladung fehlt oder du bist mit einem anderen GitHub-Konto angemeldet.
+- *Repository not found:* Adresse prüfen. Das Repo ist öffentlich, eine Anmeldung bei GitHub ist nicht nötig.
 - *Keine Stimme:* `.venv\Scripts\mre voices` zeigt, was gefunden wird, `.venv\Scripts\mre say Test` spricht.
 - *Alles andere:* Meldungen stehen in `data/app.log` (ohne Projektordner installiert: `%LOCALAPPDATA%\myRaceEngineer\app.log`; unter Linux ohne eigenes `data/`: `~/.local/state/myraceengineer/app.log`).
 
@@ -80,7 +91,7 @@ Führe die Schritte aus Teil 1 aus, passend zum Betriebssystem. Beachte:
 
 **Vorher prüfen**
 - Python ≥ 3.11 und Git vorhanden? Frage, bevor du Programme installierst (`winget`, `apt`).
-- Schlägt `git clone` mit „not found“ fehl, fehlt der Zugriff. Bitte den Benutzer, sich anzumelden; frage nicht nach Passwort oder Token.
+- Schlägt `git clone` mit „not found“ fehl, prüfe die Adresse. Das Repo ist öffentlich: Frage nicht nach Anmeldung, Passwort oder Token.
 - Nicht mit `--depth` klonen: Die Version kommt aus den Git-Tags.
 - Gibt es `data/` schon, enthält es Einstellungen und Aufzeichnungen des Benutzers. Nicht löschen oder überschreiben.
 

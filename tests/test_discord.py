@@ -386,7 +386,7 @@ def test_settings_names_and_api(tmp_path):
     (tmp_path / "old.json").write_text(json.dumps({"voice": {"callouts": ["laps"]}, "mode": {
         "coaching_callouts": [], "race_callouts": ["laps"], "callouts_version": 5}}))
     old = SettingsStore(tmp_path / "old.json").get()
-    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session", "team"]
+    assert old["callouts"]["training"] == ["laps", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"]
     assert old["callouts"]["race"] == ["laps", "friends", "rejoin", "asetek", "session", "start", "stints", "team"]
     assert [discord.sayable_name(n) for n in ("[TSR] Max Muster | 44", "xX_Eva_Xx", "🏁🏁", "O'Neil (Tim)")] == [
         "Max Muster", "xX Eva Xx", "", "O'Neil"]
@@ -401,12 +401,12 @@ def test_settings_names_and_api(tmp_path):
         store.update({"discord": {"display": False}})
         assert rt.snapshot()["discord"] is None
         rt._on_discord([DiscordEvent("joined", "Max")])  # ohne Session: keine Ansage, kein Fehler
-        store.update({"mode": {"active": "training"}})
+        store.update({"callouts": {"race": ["discord"]}})  # die Demo ist ein Rennen
         rt.demo.start(None)
         wait_for(lambda: rt.controller is not None and isinstance(rt.controller.speaker, CallbackSpeaker))
         rt._on_discord([DiscordEvent("joined", "Max"), DiscordEvent("joined", "🏁"), DiscordEvent("left", "Eva")])
         wait_for(lambda: "Max und Jemand sind im Sprachkanal." in said and "Eva hat den Sprachkanal verlassen." in said)
-        store.update({"mode": {"active": "race"}})  # im Rennen ab Werk aus
+        store.update({"callouts": {"race": ["laps"]}})
         said.clear()
         rt._on_discord([DiscordEvent("left", "Max")])
         assert not any("Max" in text for text in said)

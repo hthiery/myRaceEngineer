@@ -149,10 +149,10 @@ def test_every_checkbox_is_on_the_page():
 def test_slot_and_messages_follow_the_mode():
     src = SimulatedSource(realtime=False)
     store, info = SettingsStore(None), src.session_info()
-    store.update({"mode": {"active": "training"}, "alerts": {"training": [], "coaching": ["flags"]}})
+    store.update({"alerts": {"training": [], "coaching": ["flags"]}})
     eng = make_engineer(store.get(), info)
     ctl = LiveController(store, LiveSession(info=info, engineer=eng), eng, info, lambda v: CallbackSpeaker(lambda *a: None))
     ctl.start()
     assert ctl.status()["alert_slot"] is False
-    store.update({"mode": {"active": "coaching"}})
+    store.update({"mode": {"coaching": True}})
     assert ctl.status()["alert_slot"] is True

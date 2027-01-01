@@ -8,11 +8,15 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
+from typing import Any
 
+from myraceengineer.cornernames import SIMULATOR
+from myraceengineer.pitorders import Order
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.damage import WARNINGS
 from myraceengineer.watchers.flags import FLAGS
 from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.pitstop import EXTRAS, TYRES
 
 # Geschwindigkeitsprofil einer fiktiven Strecke: (Rundenanteil, Zielgeschwindigkeit km/h)
 _PROFILE: list[tuple[float, float]] = [
@@ -25,6 +29,8 @@ _PROFILE: list[tuple[float, float]] = [
 
 
 FUEL_PER_LAP = 2.6  # l, ungefährer Verbrauch auf der erfundenen Strecke
+OFF_S, OFF_LOSS_S = 5.0, 4.8  # so lange ist der Vordermann neben der Strecke, so viel verliert er dabei
+OFF_AHEAD_S, OFF_BEHIND_S = 7.5, 2.0  # erst wenn der Vordermann so weit weg und hinter dir so viel Platz ist
 CATCH_S, CATCH_GAP_S = 9.0, 0.6  # so lange dauert das Einholen des Vordermanns, so nah bist du danach
 BUMP_DELAY_S = 2.0  # so lange nach dem Auslösen kommt der Kontakt
 SIM_LAP_TIME = 88.0  # s, etwa so schnell sind die Gegner auf der erfundenen Strecke
@@ -52,12 +58,13 @@ BUMP_IDX = 60  # ausgelöste Autos zählen ab hier
 SIDES = {"left": 2, "right": 3, "both": 4}  # irsdk_CarLeftRight
 FLAG_S = 10.0  # so lange wird eine ausgelöste Flagge gezeigt
 SPIN_M, SPIN_S = 750.0, 1.5  # so weit vor dir steht bei Gelb ein Auto, so viel später kommt die Flagge
+PACE_KMH, PACE_LAUNCH_S, PACE_GREEN_S = 90.0, 6.0, 8.0  # Safety-Car: Tempo, s bis dahin, s von der Box bis Grün
 YELLOW_S = 16.0
 LAUNCH_S = 9.5  # so lange beschleunigen alle nach Grün aus dem Stand auf Renntempo
 LINE_GAP = 0.004  # so weit (in Runden) steht der Erste im Grid vor der Linie
 FINISH_EXTRA_S = 4.0  # so lange läuft die Demo nach der Zielflagge weiter
 _FLAG_BITS = {name: mask & -mask for name, mask, _ in FLAGS}
-ENGINE_BITS = {kind: mask for kind, mask, _, _ in WARNINGS}
+ENGINE_BITS: dict[str, int] = {kind: mask for kind, mask, _, _ in WARNINGS}
 
 
 def _stop(t: float, begin: float, lap_time: float) -> tuple[float, bool]:
@@ -83,6 +90,7 @@ class Scenario:
     pit_stops: bool = False
     traffic: bool = False
     spacing: float = 0.012  # Abstand der Gegner in Runden; größer = weniger Platzwechsel
+    alone: bool = False  # du startest mitten zwischen zwei Gegnern statt dicht an einem
     limiter_late: float = 0.0  # s nach der Boxenausfahrt, erst dann geht der Limiter aus
     session_type: str = "Race"
     stint_change: float = 0.0  # Runden nach dem Beginn ist ein Fahrerwechsel geplant, siehe demo.py
@@ -97,7 +105,7 @@ class Scenario:
         return {"laps": self.laps, "race_seconds": (self.race_laps - self.start_pct - 0.4) * lap_time,
                 "fuel": self.fuel_laps * per_lap, "start_pct": self.start_pct, "events": self.events,
                 "repair": self.repair, "limiter_late": self.limiter_late, "exits": self.exits, "pit_stops": self.pit_stops, "traffic": self.traffic, "grid": False,
-                "finish": self.finish, "spacing": self.spacing, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
+                "finish": self.finish, "spacing": self.spacing, "alone": self.alone, "race_before": self.race_laps * lap_time if self.start_pct else 0.0,
                 "opponents": 9, "session_type": self.session_type}
 
 
@@ -128,8 +136,13 @@ SCENARIOS = {
                        events=((6.0, "beside", "left"), (13.0, "beside", "clear"), (20.0, "beside", "right"),
                                (24.0, "beside", "both"), (28.0, "beside", "left"), (32.0, "beside", "clear"),
                                (42.0, "car", "catch"), (60.0, "car", "pit_ahead"), (72.0, "car", "pit_behind"))),
+    # dein Vordermann ist außer Sicht und kommt von der Strecke ab
+    "ahead_off": Scenario(laps=2, race_laps=10, fuel_laps=11.5, start_pct=0.7, spacing=0.2, alone=True, events=((40.0, "car", "off_ahead"),)),
     "flags": Scenario(laps=1, race_laps=10, fuel_laps=11.5, start_pct=0.05, spacing=0.045,
                       events=((6.0, "flag", "yellow"), (22.0, "flag", "blue"), (36.0, "flag", "debris"), (50.0, "flag", "black"))),
+    # nur, was das Safety-Car meldet: das Feld fährt in der Demo mit Renntempo weiter
+    "safety_car": Scenario(laps=1, race_laps=10, fuel_laps=11.5, start_pct=0.05, spacing=0.045,
+                           events=((6.0, "pace_car", "out"), (45.0, "pace_car", "in"))),
     "damage": Scenario(laps=2, race_laps=10, fuel_laps=11.5, start_pct=0.3, spacing=0.045, repair=20.0,
                        events=((5.0, "damage", "water"), (18.0, "damage", "none"), (22.0, "damage", "repair_opt"),
                                (34.0, "damage", "repair"), (36.0, "pit", None))),
@@ -210,6 +223,7 @@ class SimulatedSource:
         finish: bool = True,
         race_before: float = 0.0,
         spacing: float = 0.012,
+        alone: bool = False,
         exits: tuple[str, ...] = (),
         limiter_late: float = 0.0,
     ) -> None:
@@ -248,6 +262,7 @@ class SimulatedSource:
         self._race_before = race_before
         self._flag: tuple[int, float, float] = (0, 0.0, 0.0)  # ausgelöste Flagge (Bits, von, bis)
         self._spun: float | None = None  # Runde und Rundenanteil des Autos, das bei Gelb steht
+        self._safety_car: tuple[float, float] | None = None  # Safety-Car: seit wann auf der Strecke, ab wann auf dem Weg in die Box
         self._damage: str | None = None
         self._beside: str | None = None
         self._sent_in: dict[int, float] = {}  # per Ereignis an die Box geschickt: Gegner -> seine Fahrzeit dabei
@@ -274,7 +289,7 @@ class SimulatedSource:
         orng = random.Random(None if seed is None else seed + 2000)
         # (Startvorsprung in Runden, Rundenzeit s, Schwankungsphase)
         self._opponents = [
-            ((opponents // 2 - i) * spacing + (0.0003 if i % 2 else 0.0) + (0.0 if grid else 0.006),  # sonst steht einer neben dir
+            ((opponents // 2 - i) * spacing + (0.0003 if i % 2 else 0.0) + (0.0 if grid else spacing / 2 if alone else 0.006),  # sonst steht einer neben dir
              orng.uniform(86.5, 90.5), orng.uniform(0, 6.28), 0,
              OPPONENTS[i % len(OPPONENTS)])
             for i in range(opponents)
@@ -287,6 +302,13 @@ class SimulatedSource:
         self._state: tuple[float, int, float] = self._first  # Zeit, Runde, Position des Spielers
         self._fuel_now, self._speed = fuel, 0.0
         self._injected: deque[tuple[str, float]] = deque()  # von der Entwickler-Seite, siehe inject()
+        self._extras: set[str] = set()  # bestellt, siehe order_extra()
+        self._fast_repairs = 1
+        self._fuel_order: int | None = None  # l, siehe order_fuel(); None = so viel, wie bis zum Ziel fehlt
+        self._tyres: frozenset[str] | None = None  # bestellt, siehe order_tyres(); None = beim Tanken alle vier
+        self._compound = "dry"  # Mischung für den nächsten Stopp
+        self._off_wanted = False  # der Vordermann soll von der Strecke abkommen, sobald er außer Sicht ist
+        self._offs: dict[int, float] = {}  # Gegner -> Beginn seines Ausritts
         self._caught: dict[int, tuple[float, float]] = {}  # Gegner -> Beginn und Zeit, die er auf dich verliert
         self._bump: list | None = None  # [Zeitpunkt, Richtung (+1 = von hinten), Punkte schon gezählt]
         self._forced_weather: tuple[float, int] | None = None  # (Regen, Streckennässe)
@@ -306,11 +328,12 @@ class SimulatedSource:
             return since
         return since * since / (2 * LAUNCH_S) if since < LAUNCH_S else since - LAUNCH_S / 2
 
-    def inject(self, event: str, value: object) -> None:
+    def inject(self, event: str, value: Any) -> None:
         """Ereignis auslösen: "incidents" (Punkte), "fuel" (Runden), "weather" ("wet", "dry", None = wie geplant)
         "car" ("leader", "faster_class": ein Auto, das dich gleich von hinten überholt; "rejoin": beim nächsten Boxenstopp
-        kommt eins, wenn du hinausfährst, und ist hinter dir platziert; "catch": du holst den Vordermann ein; "pit_ahead", "pit_behind": Vorder- oder Hintermann fährt an die Box) oder
+        kommt eins, wenn du hinausfährst, und ist hinter dir platziert; "catch": du holst den Vordermann ein; "off_ahead": er kommt von der Strecke ab, sobald er außer Sicht ist; "pit_ahead", "pit_behind": Vorder- oder Hintermann fährt an die Box) oder
         "pit" (am Ende der Runde an die Box), "beside" ("left", "right", "both", "clear": wer neben dir fährt), "flag" (Name aus flags.FLAGS, für einige Sekunden),
+        "pace_car" ("out": Gelb, das Safety-Car kommt heraus, "in": es fährt in die Box, bald danach ist Grün),
         "damage" (Name aus damage.WARNINGS oder "none"), "contact" ("behind": gleich fährt dir jemand hinten drauf, "ahead": du fährst auf)."""
         number = isinstance(value, (int, float)) and not isinstance(value, bool)
         if event == "incidents" and number and value in (1, 2, 4) or event == "fuel" and number and 0 < value <= 100:
@@ -325,6 +348,8 @@ class SimulatedSource:
             self._rejoin_car = True
         elif event == "car" and value == "catch":
             self._catch()
+        elif event == "car" and value == "off_ahead":
+            self._off_wanted = True
         elif event == "car" and value in ("pit_ahead", "pit_behind"):
             self._send_in(-1 if value == "pit_ahead" else 1)
         elif event == "contact" and value in ("behind", "ahead"):
@@ -338,6 +363,11 @@ class SimulatedSource:
                 self._flag = _FLAG_BITS[value], t + SPIN_S, t + SPIN_S + YELLOW_S
             else:
                 self._flag = _FLAG_BITS[value], t, t + FLAG_S
+        elif event == "pace_car" and value == "out":
+            self._safety_car = self._state[0], math.inf
+        elif event == "pace_car" and value == "in":
+            if self._safety_car is not None:
+                self._safety_car = self._safety_car[0], min(self._safety_car[1], self._state[0])
         elif event == "damage" and (value in ENGINE_BITS or value == "none"):
             self._damage = None if value == "none" else str(value)
         else:
@@ -354,6 +384,10 @@ class SimulatedSource:
         if self._pit == "in" and pct >= PIT_STALL:
             self._pit = "stall"
             add = max(0.0, min(PIT_TANK, self._fuel_to_finish(t, 1.0) + self.fuel_per_lap) - fuel)
+            if self._fuel_order is not None:
+                add, self._fuel_order = min(self._fuel_order, PIT_TANK - fuel), None
+            if "fast_repair" in self._extras and self._repair and self._fast_repairs:
+                self._repair, self._fast_repairs = 0.0, self._fast_repairs - 1
             self._pit_until, self._pit_fuel = t + max(PIT_BASE_S, PIT_PUMP_S + add / PIT_FLOW + PIT_END_S, self._repair), add / PIT_FLOW
             self._pit_add, self._pit_pump_at, self._pit_at = add, t + PIT_PUMP_S, t
             self._repair_until, self._repair = t + self._repair, 0.0
@@ -365,6 +399,7 @@ class SimulatedSource:
             if self._damage in ("repair", "repair_opt"):
                 self._damage = None  # in der Box repariert
             self._pit = "out"
+            self._extras.clear()
             who = self._exits.popleft() if self._exits else "rival" if self._rejoin_car else "clear"
             self._rejoin_car = False
             if who != "clear" and len(self._opponents) < 25:
@@ -397,16 +432,34 @@ class SimulatedSource:
         return {"limit": PIT_LIMIT, "limiter": self._pit in ("in", "stall", "out") or self._state[0] < self._limiter_until,
                 "approaching": self._pit == "near", "in_stall": self._pit == "stall",
                 "service": self._pit == "stall" and self._state[0] < self._pit_until, "tank": PIT_TANK,
-                "work": self._pit_work(), "fuel_add": self._pit_add,
+                "work": self._pit_work() | sum(EXTRAS[k] for k in self._extras), "compounds": ["dry", "wet"], "compound": self._compound, "wet_allowed": True, "fast_repairs": self._fast_repairs, "fuel_add": self._pit_add if self._fuel_order is None else float(self._fuel_order),
                 "stall_pct": PIT_STALL, "entry_pct": PIT_IN, "exit_pct": PIT_OUT,
                 "repair": self._repair or max(0.0, self._repair_until - self._state[0]), "repair_opt": 0.0}
 
     def _pit_work(self) -> int:
         """irsdk_PitSvFlags: tanken und dabei die Reifen wechseln, einen nach dem anderen."""
+        wheels = frozenset(TYRES) if self._tyres is None else self._tyres
         if self._pit_fuel <= 0:
-            return 0
+            return (0x10 if self._fuel_order else 0) | (0 if self._tyres is None else sum(TYRES[k] for k in wheels))
         share = (self._state[0] - self._pit_at) / max(self._pit_until - self._pit_at, 0.1)
-        return 0x10 | sum(bit for i, bit in enumerate((0x1, 0x2, 0x8, 0x4)) if share < 0.08 + i * 0.22)
+        if share >= 0.9:
+            self._tyres = None if self._tyres is None else frozenset()  # gewechselt
+        return 0x10 | sum(TYRES[k] for i, k in enumerate(("lf", "rf", "rr", "lr")) if k in wheels and share < 0.08 + i * 0.22)
+
+    def order_tyres(self, order: Order) -> bool:
+        """Wie IRacingSource.order_tyres."""
+        self._tyres, self._compound = order.wheels, order.compound or self._compound
+        return True
+
+    def order_fuel(self, litres: int) -> bool:
+        """Wie IRacingSource.order_fuel."""
+        self._fuel_order = litres
+        return True
+
+    def order_extra(self, kind: str, on: bool) -> bool:
+        """Wie IRacingSource.order_extra."""
+        self._extras = self._extras | {kind} if on else self._extras - {kind}
+        return True
 
     def track_info(self) -> dict:
         """Wie IRacingSource.track_info."""
@@ -417,17 +470,19 @@ class SimulatedSource:
                 bits |= 0x20000000 if t < self._start_at - 2 else 0x40000000  # startReady, startSet
             elif self._start_at and t < self._start_at + 8:
                 bits |= 0x80000000 | 0x4  # startGo, green
-            if self._finish:
+            if self._finish and self._laps is not None:
                 bits |= 0x1 if lap > self._laps else 0x2 if lap == self._laps and self._laps > 1 else 0
         if self._flag[1] <= t < self._flag[2]:
             bits |= self._flag[0]
+        if self._safety_car is not None and t < self._safety_car[1] + PACE_GREEN_S:
+            bits |= 0x4000  # irsdk_caution
         hot = self._damage if self._damage in ("water", "oil") else None
-        return {"side": self._side(), "flags": bits, "engine": ENGINE_BITS.get(self._damage, 0),
+        return {"side": self._side(), "flags": bits, "engine": ENGINE_BITS.get(self._damage or "", 0),
                 "water": 124.0 if hot == "water" else 86.0, "oil": 142.0 if hot == "oil" else 98.0}
 
     def _side(self) -> int:
         """irsdk_CarLeftRight, nur ausgelöst: die erfundenen Gegner fahren durch dich hindurch."""
-        return SIDES.get(self._beside, 1)
+        return SIDES.get(self._beside or "", 1)
 
     def _spun_car(self, t: float) -> list[CarState]:
         """Das Auto, wegen dem Gelb gezeigt wird."""
@@ -447,7 +502,7 @@ class SimulatedSource:
             s = replace(s, incident_report=self._report[1])
         bump = self._bump
         since = s.session_time - bump[0] if bump is not None else -1.0
-        if not 0 <= since < 2:
+        if bump is None or not 0 <= since < 2:
             return s
         push = (2.0 if bump[1] > 0 else -5.0) * min(1.0, since / 0.1, (2 - since) / 1.5)  # m/s
         return replace(s, speed=max(0.0, s.speed + push), long_accel=push * 10 if since < 0.1 else s.long_accel,
@@ -473,7 +528,7 @@ class SimulatedSource:
             event, value = self._injected.popleft()
             if event == "incidents":
                 incidents += int(value)
-                self._report = (self._state[0] + 0.2, {1: 0x02, 2: 0x01, 4: 0x08}[value])
+                self._report = (self._state[0] + 0.2, {1: 0x02, 2: 0x01, 4: 0x08}[int(value)])
             else:
                 fuel = value * self.fuel_per_lap
         return incidents, fuel
@@ -506,6 +561,7 @@ class SimulatedSource:
             car="Simulator GT3",
             track_length_m=self.TRACK_LENGTH_M,
             session_type=self._session_type,
+            track_name=SIMULATOR,
         )
 
     def current_session_type(self) -> str:
@@ -552,6 +608,10 @@ class SimulatedSource:
                 rpm=rpm,
                 lat_accel=speed * speed * curvature / 160.0,  # bleibt unter der Schwelle für schnelle Kurven
                 long_accel=accel,
+                yaw_rate=math.copysign(speed * curvature / 160.0, steering),
+                velocity_x=speed,
+                velocity_y=0.0,
+                abs_active=brake > 0.9,
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 fuel_level=round(fuel, 4),
                 incidents=incidents,
@@ -641,9 +701,11 @@ class SimulatedSource:
             class_pos = [c for c in order if c[2] == class_id].index(car) + 1 if race else 0
             cars.append(CarState(idx=idx, number=str(idx if idx else 7), name=name,
                                  lap=int(p), pct=p % 1.0, position=pos, class_position=class_pos, class_id=class_id,
-                                 on_pit_road=idx in pits,
+                                 on_pit_road=idx in pits, off_track=self._is_off(idx),
                                  class_lap_time=(FAST_CLASS_LAP if class_id else SIM_LAP_TIME) * self._opponent_scale,
                                  **(self._rival_laps(idx, int(p)) if idx else self._car_laps())))
+        if self._off_wanted:
+            self._send_off(cars)
         return cars + self._bump_car(t, lap, pct) + self._beside_cars(lap, pct) + self._spun_car(t), 0
 
     def rename_nearby(self, names: list[str]) -> None:
@@ -668,16 +730,33 @@ class SimulatedSource:
 
     def _catch(self) -> None:
         """Dein Vordermann verliert in den nächsten Sekunden so viel Zeit, dass du dicht hinter ihm bist."""
+        rival = self._rival_ahead()
+        if rival is not None and rival.idx not in self._caught:
+            gap = (rival.progress - self._state[1] - self._state[2]) * self._opponents[rival.idx - 1][1] * self._opponent_scale
+            self._caught[rival.idx] = self._driven_time(self._state[0]), max(0.0, gap - CATCH_GAP_S)
+
+    def _rival_ahead(self) -> CarState | None:
         cars, _ = self.cars()
         me = next(c for c in cars if c.idx == 0)
-        rival = next((c for c in cars if c.class_id == me.class_id and 0 < c.class_position == me.class_position - 1), None)
-        if rival is not None and rival.idx <= len(self._opponents) and rival.idx not in self._caught:
-            gap = (rival.progress - me.progress) * self._opponents[rival.idx - 1][1] * self._opponent_scale
-            self._caught[rival.idx] = self._driven_time(self._state[0]), max(0.0, gap - CATCH_GAP_S)
+        return next((c for c in cars if c.class_id == me.class_id and 0 < c.class_position == me.class_position - 1 and c.idx <= len(self._opponents)), None)
+
+    def _send_off(self, cars: list[CarState]) -> None:
+        """Den Vordermann von der Strecke schicken; wechselt er mitten im Ausritt, wäre davon nichts zu hören."""
+        me = cars[0]
+        same = {c.class_position: c for c in cars if c.class_id == me.class_id}
+        ahead, behind = same.get(me.class_position - 1), same.get(me.class_position + 1)
+        lap_time = SIM_LAP_TIME * self._opponent_scale
+        if (ahead is not None and ahead.idx not in self._offs and OFF_AHEAD_S <= (ahead.progress - me.progress) * lap_time < lap_time / 2
+                and (behind is None or (me.progress - behind.progress) * lap_time >= OFF_BEHIND_S)):
+            self._off_wanted, self._offs[ahead.idx] = False, self._driven_time(self._state[0])
+
+    def _is_off(self, i: int) -> bool:
+        return i in self._offs and 0 <= self._driven_time(self._state[0]) - self._offs[i] < OFF_S
 
     def _after_catch(self, i: int, t: float) -> float:
         begin, loss = self._caught.get(i, (0.0, 0.0))
-        return t - loss * min(1.0, max(0.0, t - begin) / CATCH_S)
+        off = OFF_LOSS_S * min(1.0, max(0.0, t - self._offs.get(i, t)) / OFF_S)
+        return t - loss * min(1.0, max(0.0, t - begin) / CATCH_S) - off
 
     def _send_in(self, places: int) -> None:
         """Den Gegner so viele Plätze hinter dir (negativ: vor dir) an die Box schicken, falls es ihn gibt; jeden nur einmal."""
@@ -712,9 +791,10 @@ class SimulatedSource:
     def briefing_info(self) -> dict:
         """Wie IRacingSource.briefing_info; das Rennen beginnt in der Startaufstellung."""
         t = self._state[0]
+        pace, pace_pct = self._pace_car()
         race = "race" in self._session_type.lower()
         grid = class_grid = None
-        others = {"grid_ahead": None, "grid_behind": None}
+        others: dict[str, dict | None] = {"grid_ahead": None, "grid_behind": None}
         if race and self._opponents:
             cars, _ = self.cars() if t > 0 else self._grid_cars()
             grid, class_grid = next((c.position, c.class_position) for c in cars if c.idx == 0)
@@ -726,7 +806,7 @@ class SimulatedSource:
             "state": self._session_state(), "speed": self._speed, "on_pit_road": self._pit in ("in", "stall", "out"),
             "car_in_pits": self._pit in ("in", "stall", "out"), "car_driver": self.teammate if self._mate_lap is not None else None, "car_driver_id": None,
             "grid_remain": self._start_at - self.LIGHTS_SECONDS - t if self._session_state() == 1 else None,
-            "standing_start": True, "pace_car": None, "flags": self.track_info()["flags"],
+            "standing_start": True, "pace_car": pace, "pace_pct": pace_pct, "flags": self.track_info()["flags"],
             "grid_position": grid, "grid_class_position": class_grid,
             "field_size": len(self._opponents) + 1, "class_size": sum(o[3] == 0 for o in self._opponents) + 1,
             "fuel_level": round(self._fuel_now, 2), "tank": PIT_TANK,
@@ -742,17 +822,26 @@ class SimulatedSource:
             "incidents": {"team": None, "first": 6, "every": 4, "dq": None} if race and (self._incident_rate or not self._start_at) else None,
         }
 
+    def _pace_car(self) -> tuple[str | None, float | None]:
+        """Wo das Safety-Car ist ("track", "pits") und seine Position auf der Runde."""
+        if self._safety_car is None:
+            return None, None
+        since = self._state[0] - self._safety_car[0]
+        driven = PACE_KMH / 3.6 * (since * since / (2 * PACE_LAUNCH_S) if since < PACE_LAUNCH_S else since - PACE_LAUNCH_S / 2)
+        pct = (PIT_OUT + driven / (self.session_info().track_length_m or self.TRACK_LENGTH_M)) % 1.0
+        return "track" if self._state[0] < self._safety_car[1] else "pits", pct
+
     def _session_state(self) -> int:
         """Wie SessionState von iRacing: 1 = Startaufstellung, 2 = gleich kommt Grün, 4 = läuft, 5 = Zielflagge."""
         t, lap, _ = self._state
         if t < self._start_at:
             return 1 if t < self._start_at - self.LIGHTS_SECONDS else 2
         if "race" in self._session_type.lower():
-            return 5 if self._finish and lap > self._laps else 4
+            return 5 if self._finish and self._laps is not None and lap > self._laps else 4
         return 5 if self._time_up(t) else 4
 
     def _time_up(self, t: float) -> bool:
-        return bool(self._race_seconds) and self._race_time(t) >= self._race_seconds
+        return bool(self._race_seconds and self._race_time(t) >= self._race_seconds)
 
     # (ab Sekunde, Regen, Streckennässe nach irsdk_TrackWetness)
     RAIN = ((0.0, 0.0, 1), (120.0, 0.3, 1), (150.0, 0.4, 2), (170.0, 0.5, 3), (210.0, 0.5, 4), (260.0, 0.4, 5),
@@ -766,7 +855,7 @@ class SimulatedSource:
         return {"wetness": wetness, "rain": rain, "declared_wet": wetness >= 3, "tyre": "dry", "wets": True,
                 "on_pit_road": self._pit is not None}
 
-    def setup_info(self) -> dict:
+    def setup_info(self) -> dict | None:
         """Festes Beispiel-Setup, aufgebaut wie bei iRacing."""
         return {"name": "simulator.sto", "fixed": False, "modified": False, "tyres": None, "values": {
             "TiresAero.LeftFront.StartingPressure": "159 kPa", "TiresAero.RightFront.StartingPressure": "159 kPa",

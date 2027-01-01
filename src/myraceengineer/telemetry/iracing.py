@@ -6,11 +6,14 @@ import sys
 import time
 from collections.abc import Iterator
 
+from myraceengineer.pitorders import Order
 from myraceengineer.briefing import grid_neighbours
 from myraceengineer.penalties import parse_limit
 from myraceengineer.setups import WHEELS, flatten, garage_tyres
+from myraceengineer.telemetry.expected import deviations
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.gaps import CarState
+from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.start import grid_remain, until_race
 
 
@@ -29,7 +32,7 @@ class IRacingSource:
         self._ir = irsdk.IRSDK()
         self._last_tick: int | None = None
         self.stopping = False  # beendet samples(), auch in der Garage, wenn keine Messpunkte kommen
-        self.rivals = None  # RivalTracker; bekommt auch dann Daten, wenn man selbst in der Garage ist
+        self.rivals: RivalTracker | None = None  # bekommt auch dann Daten, wenn man selbst in der Garage ist
         self._rivals_due = 0.0
         self.idle = None  # Funktion; einmal pro Sekunde aufgerufen, solange man nicht im Auto sitzt
         self._idle_due = 0.0
@@ -66,8 +69,18 @@ class IRacingSource:
             car_id=_to_int(car_id),
             track_id=_to_int(weekend.get("TrackID")),
             track_config=weekend.get("TrackConfigName") or None,
+            track_name=weekend.get("TrackName") or None,
             sector_starts=_sector_starts(self._ir["SplitTimeInfo"]),
+            build=weekend.get("BuildVersion") or None,
         )
+
+    def deviations(self) -> list[dict[str, str]]:
+        """Was iRacing anders liefert, als die App es erwartet. Die Prüfung selbst darf die Verbindung nie verhindern."""
+        try:
+            return deviations(self._ir)
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            print(f"Daten von iRacing nicht prüfbar: {type(exc).__name__}: {exc}")
+            return []
 
     def current_session_type(self) -> str | None:
         """Art der laufenden Session ("Practice", "Qualify", "Race", …); ändert sich im Rennwochenende."""
@@ -91,8 +104,10 @@ class IRacingSource:
             fresh = tick != self._last_tick
             self._last_tick = tick
             if fresh and self.rivals is not None and int(tick) % 2 == 0:  # 30 pro Sekunde reichen
-                self._feed_rivals()
-            if fresh and ir["IsOnTrack"]:
+                self._feed_rivals(self.rivals)
+            # Der erste Messpunkt nach dem Einsteigen ist leer: Runde 0 auf der Ziellinie. Er sähe wie eine Zielüberfahrt aus
+            empty = not ir["Lap"] and not ir["LapDistPct"] and not ir["Speed"]
+            if fresh and ir["IsOnTrack"] and not empty:
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
                     lap=int(ir["Lap"]),
@@ -113,6 +128,10 @@ class IRacingSource:
                     session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
                     off_track=_off_track(ir["PlayerTrackSurface"]),
                     incident_report=_to_int(ir["PlayerIncidents"]),
+                    yaw_rate=_rounded(ir["YawRate"]),
+                    velocity_x=_rounded(ir["VelocityX"]),
+                    velocity_y=_rounded(ir["VelocityY"]),
+                    abs_active=None if (regulating := ir["BrakeABSactive"]) is None else bool(regulating),
                 )
             elif fresh and self.idle is not None and self.last_loop >= self._idle_due:
                 self._idle_due = self.last_loop + 1.0
@@ -166,15 +185,15 @@ class IRacingSource:
             ))
         return cars, int(player)
 
-    def _feed_rivals(self) -> None:
+    def _feed_rivals(self, rivals: RivalTracker) -> None:
         ir = self._ir
         now = float(ir["SessionTime"])
         if abs(now - self._rivals_due) >= 1.0:  # auch nach einem Sprung der Sitzungszeit
             self._rivals_due = now
-            self.rivals.set_drivers(self.standings())
+            rivals.set_drivers(self.standings())
         pcts, surfaces, last = ir["CarIdxLapDistPct"], ir["CarIdxTrackSurface"], ir["CarIdxLastLapTime"]
         if pcts and surfaces and last:
-            self.rivals.update(now, pcts, surfaces, last)
+            rivals.update(now, pcts, surfaces, last)
 
     def standings(self) -> list[dict]:
         """Alle Fahrer der Session mit Auto, iRating, Bestzeit und letzter Runde."""
@@ -182,7 +201,7 @@ class IRacingSource:
         info = ir["DriverInfo"] or {}
         player = info.get("DriverCarIdx")
         drivers = [d for d in info.get("Drivers", []) if not d.get("CarIsPaceCar") and not d.get("IsSpectator")]
-        me = next((d for d in drivers if d.get("CarIdx") == player), {})
+        me: dict = next((d for d in drivers if d.get("CarIdx") == player), {})
         num, sessions = ir["SessionNum"], (ir["SessionInfo"] or {}).get("Sessions", [])
         session = sessions[num] if num is not None and 0 <= num < len(sessions) else {}
         results = {r.get("CarIdx"): r for r in session.get("ResultsPositions") or []}
@@ -228,10 +247,10 @@ class IRacingSource:
         my_class = next((d.get("CarClassID") for d in drivers if d.get("CarIdx") == player), None)
 
         grid = grid_class = None
-        places = {}  # CarIdx -> Startplatz, für Vorder- und Hintermann
+        places: dict[int, int] = {}  # CarIdx -> Startplatz, für Vorder- und Hintermann
         for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
-            if _to_int(res.get("Position")) is not None:
-                places[res.get("CarIdx")] = _to_int(res.get("Position"))
+            if (place := _to_int(res.get("Position"))) is not None:
+                places[res.get("CarIdx")] = place
         for res in ((ir["QualifyResultsInfo"] or {}).get("Results") or []):
             if res.get("CarIdx") == player:
                 grid = _to_int(res.get("Position"))
@@ -282,7 +301,7 @@ class IRacingSource:
             "grid_remain": grid_remain(_to_int(ir["SessionState"]), _remaining(ir["SessionTimeRemain"], 1e6), _opt_float(ir["SessionTime"])),
             "standing_start": self._standing_start(),
             "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
-            "pace_car": self._pace_car(driver_info),
+            "pace_car": self._pace_car(driver_info), "pace_pct": self._pace_pct(driver_info),
         }
 
     def _car_in_pits(self, idx: int | None) -> bool | None:
@@ -297,11 +316,17 @@ class IRacingSource:
 
     def _pace_car(self, driver_info: dict) -> str | None:
         """Safety-Car: "track", "pits" (auch auf dem Weg hinein) oder None, wenn keins fährt."""
-        idx = next((d.get("CarIdx") for d in driver_info.get("Drivers", []) if d.get("CarIsPaceCar")), None)
+        idx = _pace_idx(driver_info)
         surface = _safe(lambda: self._ir["CarIdxTrackSurface"][idx]) if idx is not None else None
         if surface in (1, 2) or surface == 3 and _safe(lambda: self._ir["CarIdxOnPitRoad"][idx]):  # irsdk_TrkLoc
             return "pits"
         return "track" if surface == 3 else None
+
+    def _pace_pct(self, driver_info: dict) -> float | None:
+        """Position des Safety-Cars auf der Runde; None, solange es nicht zu sehen ist."""
+        idx = _pace_idx(driver_info)
+        pct = _opt_float(_safe(lambda: self._ir["CarIdxLapDistPct"][idx])) if idx is not None else None
+        return pct if pct is not None and pct >= 0 else None
 
     def track_info(self) -> dict | None:
         """Autos neben dir (irsdk_CarLeftRight), Flaggen, Motorwarnungen und Temperaturen (°C)."""
@@ -323,6 +348,7 @@ class IRacingSource:
             return None
         driver_info = ir["DriverInfo"] or {}
         warnings = _to_int(_safe(lambda: ir["EngineWarnings"]))
+        kinds, declared = _compounds(driver_info), _safe(lambda: ir["WeatherDeclaredWet"])
         return {
             "limit": _parse_speed((ir["WeekendInfo"] or {}).get("TrackPitSpeedLimit")),
             "limiter": None if warnings is None else bool(warnings & 0x10),
@@ -332,10 +358,54 @@ class IRacingSource:
             "stall_pct": _opt_float(driver_info.get("DriverPitTrkPct")),
             "tank": _tank(driver_info),
             "work": _to_int(_safe(lambda: ir["PitSvFlags"])),  # irsdk_PitSvFlags: was noch zu tun ist
+            "compounds": list(dict.fromkeys(kinds.values())),  # "dry", "wet": was es für das Auto gibt
+            "compound": kinds.get(_to_int(_safe(lambda: ir["PitSvTireCompound"]))),  # für den nächsten Stopp
+            "wet_allowed": None if declared is None else bool(declared),
             "fuel_add": _opt_float(_safe(lambda: ir["PitSvFuel"])),  # l, die getankt werden sollen
+            "fast_repairs": _to_int(_safe(lambda: ir["FastRepairAvailable"])),  # so viele Schnellreparaturen bleiben dir
             "repair": _opt_float(_safe(lambda: ir["PitRepairLeft"])),
             "repair_opt": _opt_float(_safe(lambda: ir["PitOptRepairLeft"])),
         }
+
+    def order_tyres(self, order: Order) -> bool:
+        """Im Boxenmenü genau diese Reifen anhaken, mit dem eingestellten Luftdruck. Wirkt nur, wenn du im Auto sitzt."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        if order.compound:
+            kinds = _compounds(self._ir["DriverInfo"] or {})
+            now = [_to_int(_safe(lambda name=name: self._ir[name])) for name in ("PitSvTireCompound", "PlayerTireCompound")]
+            index = next((i for i in (*now, *kinds) if kinds.get(i) == order.compound), None)  # bei mehreren trockenen die gewohnte
+            if index is None:
+                return False
+            self._ir.pit_command(modes.tc, index)
+        self._ir.pit_command(modes.clear_tires)
+        for wheel in ("lf", "rf", "lr", "rr"):
+            if wheel in order.wheels:
+                self._ir.pit_command(getattr(modes, wheel), 0)
+        return True
+
+    def order_fuel(self, litres: int) -> bool:
+        """Im Boxenmenü diese Menge zum Tanken einstellen; 0 = Häkchen weg, denn bei iRacing hieße 0 "die Menge von vorher"."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        if litres:
+            self._ir.pit_command(modes.fuel, litres)
+        else:
+            self._ir.pit_command(modes.clear_fuel)
+        return True
+
+    def order_extra(self, kind: str, on: bool) -> bool:
+        """Im Boxenmenü die Scheibe ("tearoff") oder die Schnellreparatur ("fast_repair") an- oder abwählen."""
+        if not self.connected:
+            return False
+        from irsdk import PitCommandMode as modes
+
+        self._ir.pit_command({("tearoff", True): modes.ws, ("tearoff", False): modes.clear_ws, ("fast_repair", True): modes.fr, ("fast_repair", False): modes.clear_fr}[kind, on])
+        return True
 
     def _incident_limits(self) -> dict:
         """Grenzen der Session. Bei Teamrennen zählen die Punkte des ganzen Teams."""
@@ -351,8 +421,7 @@ class IRacingSource:
     def _weather(self, driver_info: dict) -> dict:
         """Nässe, Regen und Reifen. PlayerTireCompound verweist auf DriverTires ("Hard", "Soft", "Wet" …)."""
         ir = self._ir
-        kinds = {t.get("TireIndex"): "wet" if "wet" in str(t.get("TireCompoundType")).lower() else "dry"
-                 for t in driver_info.get("DriverTires") or [] if t.get("TireCompoundType")}
+        kinds = _compounds(driver_info)
         declared = _safe(lambda: ir["WeatherDeclaredWet"])
         return {
             "wetness": _to_int(_safe(lambda: ir["TrackWetness"])),
@@ -389,9 +458,9 @@ class IRacingSource:
             return None
         tyres = {}
         for wheel in WHEELS:
-            temps = [_opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"])) for pos in "LMR"]  # noqa: B023 (sofort aufgerufen)
-            tread = [_opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"])) for pos in "LMR"]  # noqa: B023
-            if None in temps or None in tread:
+            temps = [t for pos in "LMR" if (t := _opt_float(_safe(lambda: ir[f"{wheel}tempC{pos}"]))) is not None]  # noqa: B023 (sofort aufgerufen)
+            tread = [t for pos in "LMR" if (t := _opt_float(_safe(lambda: ir[f"{wheel}wear{pos}"]))) is not None]  # noqa: B023
+            if len(temps) != 3 or len(tread) != 3:
                 return None
             if wheel[0] == "R":  # links am rechten Reifen ist innen
                 temps, tread = temps[::-1], tread[::-1]
@@ -401,6 +470,12 @@ class IRacingSource:
 
     def close(self) -> None:
         self._ir.shutdown()
+
+
+def _compounds(driver_info: dict) -> dict[int | None, str]:
+    """Reifenmischungen des Autos: Nummer -> "wet" oder "dry"."""
+    return {_to_int(t.get("TireIndex")): "wet" if "wet" in str(t.get("TireCompoundType")).lower() else "dry"
+            for t in driver_info.get("DriverTires") or [] if t.get("TireCompoundType")}
 
 
 def _off_track(surface) -> bool | None:
@@ -415,6 +490,11 @@ def _positive(value) -> float | None:
 
 def _lap_time(values, idx: int) -> float | None:
     return _positive(values[idx]) if idx < len(values) else None
+
+
+def _rounded(value) -> float | None:
+    """Vier Stellen reichen; die Dateien der Runden bleiben so kleiner."""
+    return None if value is None else round(float(value), 4)
 
 
 def _opt_float(value) -> float | None:
@@ -441,6 +521,10 @@ def _user(driver_info: dict) -> dict | None:
     if not user_id or user_id < 0:
         return None
     return {"id": user_id, "name": next((d.get("UserName") or "" for d in driver_info.get("Drivers", []) if d.get("UserID") == user_id), "")}
+
+
+def _pace_idx(driver_info: dict) -> int | None:
+    return next((d.get("CarIdx") for d in driver_info.get("Drivers") or [] if d.get("CarIsPaceCar")), None)
 
 
 def _tank(driver_info: dict) -> float | None:

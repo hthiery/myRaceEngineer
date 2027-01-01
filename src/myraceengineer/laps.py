@@ -11,6 +11,9 @@ from myraceengineer.telemetry.models import TelemetrySample
 # Eine Runde gilt als vollständig, wenn sie nahe der Ziellinie beginnt und endet.
 _START_TOLERANCE = 0.03
 _END_TOLERANCE = 0.97
+_AWAY_S = 3.0  # s ohne Messpunkt: du saßt nicht im Auto
+_STANDING = 0.5  # m/s: langsamer gilt als Stand
+_STANDING_S = 1.0  # s zwischen zwei Messpunkten im Stand
 
 
 @dataclass
@@ -21,6 +24,7 @@ class Lap:
     lap_time: float | None = None  # s, nur bei vollständigen Runden
     complete: bool = False
     pit: bool = False
+    line: list[tuple[float, float, float]] | None = None  # Rundenanteil, Breite, Länge; nur aus Dateien, live gibt iRacing es nicht her
 
     @property
     def incidents(self) -> int:
@@ -32,6 +36,13 @@ class Lap:
     def valid(self) -> bool:
         """Vollständig, ohne Boxengasse und ohne Incident (z. B. Abkürzen) – taugt als Referenz."""
         return self.complete and not self.pit and self.lap_time is not None and self.lap_time > 0 and self.incidents == 0
+
+
+def _same_stand(a: TelemetrySample, b: TelemetrySample) -> bool:
+    """Steht das Auto in beiden Messpunkten, ohne dass dazwischen etwas passiert ist?"""
+    return (a.speed < _STANDING and b.speed < _STANDING and abs(a.lap_dist_pct - b.lap_dist_pct) < 0.001
+            and (a.on_pit_road, a.off_track, a.incidents, a.incident_report)
+            == (b.on_pit_road, b.off_track, b.incidents, b.incident_report))
 
 
 def _crossing_time(prev: TelemetrySample, nxt: TelemetrySample) -> float:
@@ -60,11 +71,15 @@ class LapDetector:
         finished: Lap | None = None
         prev = self._prev
 
-        if self.current is None:
+        if self.current is None or prev is None:
             self._begin(s, start_time=s.session_time if s.lap_dist_pct < _START_TOLERANCE else None)
         elif s.session_time < prev.session_time:
             # Reset / neue Session: laufende Runde verwerfen. Zuerst prüfen: Der Sprung vom Rundenende in die
             # Box oder Startaufstellung sieht sonst wie eine Zielüberfahrt aus und ergibt eine negative Zeit.
+            self._begin(s, start_time=None)
+        elif prev.lap > 0 and s.session_time - prev.session_time > _AWAY_S and s.lap - prev.lap > (1 if self._crossed_line(prev, s) else 0):
+            # Ein Teamkollege ist inzwischen gefahren: Deine angefangene Runde endete beim Aussteigen, ihre Zeit ist unbekannt
+            finished = self.current
             self._begin(s, start_time=None)
         elif (not s.on_pit_road and prev.lap_dist_pct < _START_TOLERANCE and s.lap_dist_pct > _END_TOLERANCE
               and s.session_time - prev.session_time <= 1.0):  # kein Sprung
@@ -78,12 +93,25 @@ class LapDetector:
                 finished.complete = True
                 finished.lap_time = crossing - finished.start_time
             self._begin(s, start_time=crossing)
+        assert self.current is not None  # _begin() hat sie angelegt
 
         if not self._behind:
-            self.current.samples.append(s)
+            self._keep(s)
         self.current.pit |= s.on_pit_road
         self._prev = s
         return finished
+
+    def _keep(self, s: TelemetrySample) -> None:
+        """Messpunkt behalten, im Stand nur etwa einen pro Sekunde: Minuten in der Box füllten sonst Speicher und Festplatte.
+
+        Der letzte Messpunkt ist immer der neueste. Beginn und Ende des Stillstands bleiben deshalb genau.
+        """
+        samples = self.current.samples  # type: ignore[union-attr]
+        if (len(samples) >= 2 and 0 <= s.session_time - samples[-2].session_time < _STANDING_S
+                and _same_stand(samples[-2], samples[-1]) and _same_stand(samples[-1], s)):
+            samples[-1] = s
+        else:
+            samples.append(s)
 
     def elapsed(self, s: TelemetrySample) -> float | None:
         """Zeit seit Beginn der laufenden Runde (None, wenn Rundenstart unbekannt)."""

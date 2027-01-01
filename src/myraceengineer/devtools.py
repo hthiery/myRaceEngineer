@@ -22,18 +22,21 @@ from urllib.parse import parse_qs, urlparse
 from myraceengineer import devlog, storage
 from myraceengineer.alerts import MAX_SHOWN
 from myraceengineer.buttons import ACTIONS, HOLD
+from myraceengineer.cornertest import CornerTest
 from myraceengineer.demo import FULL_RACE, SCENARIOS, example_session
 from myraceengineer.live import LiveSession, press
 from myraceengineer.phrasebook import forget, learn
 from myraceengineer.samples import CALLOUTS, sample_text, sample_tone
 from myraceengineer.settings import DEFAULTS, SECRET_FIELDS, public_view
+from myraceengineer.tyretest import TyreTest
 from myraceengineer.understanding import INTENTS, Heard, words
 from myraceengineer.version import version
 from myraceengineer.webserver import WebServer
 
 HOST = "127.0.0.1"
 STARTED = time.time()
-STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
+STATIC = {"/": ("dev.html", "text/html"), "/dev.js": ("dev.js", "text/javascript"), "/dev-persons.js": ("dev-persons.js", "text/javascript"),
+          "/dev-corners.js": ("dev-corners.js", "text/javascript"), "/dev-tyres.js": ("dev-tyres.js", "text/javascript"), "/style.css": ("style.css", "text/css"),
           "/icons.svg": ("icons.svg", "image/svg+xml"), "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 _CAR = {"number": "9", "name": "Kai Sommer", "gap": 2.1}
 # Meldungen fürs Warnband, wie sie alerts.choose liefert, nach Vorrang
@@ -84,12 +87,26 @@ class DevTools:
         self._alerts: dict[str, float] = {}  # Testmeldungen: Art -> Ende
         self._example: LiveSession | None = None  # beantwortet Fragen und Knöpfe, solange nichts läuft
         self._example_lock = threading.Lock()
+        self.corner_test = CornerTest(runtime.store, runtime.factory, self._driven_track)
+        self._tyre_test: TyreTest | None = None
+
+    @property
+    def tyre_test(self) -> TyreTest:
+        """Erst auf Abruf: Die Spracheingabe entsteht nach dieser Seite."""
+        if self._tyre_test is None:
+            runtime = self.runtime
+            self._tyre_test = TyreTest(runtime.store, runtime.listener, lambda: runtime.current is not None, lambda: runtime.persons.running, runtime.voice_test)
+        return self._tyre_test
+
+    def _driven_track(self) -> str | None:
+        current = self.runtime.current
+        return current[1].info.track_name if current is not None else None
 
     # --- Einblick --------------------------------------------------------------------
 
     def overview(self) -> dict:
         rt = self.runtime
-        session, controller = rt.current or (None, None)
+        current = rt.current
         live = rt.snapshot()
         live.pop("delta_trace", None)
         demo = rt.demo.status()
@@ -104,12 +121,13 @@ class DevTools:
                 "Wächter": {None: "an" if rt.health else "aus", "crash": "an, Neustart nach Absturz", "hang": "an, Neustart nach Hänger"}[rt.restarted],
                 "Threads": ", ".join(sorted(t.name for t in threading.enumerate())),
             },
-            "source": ("demo" if demo["running"] else "iracing") if session is not None else None,
+            "source": ("demo" if demo["running"] else "iracing") if current is not None else None,
             "demo": demo, "session": None, "sample": None, "raw": None, "samples": None,
             "callouts": [], "log": list(devlog.LINES)[-200:],
             "live": live, "settings": settings_rows(rt.store.get()), "storage": storage.overview(rt),
         }
-        if session is not None:
+        if current is not None:
+            session, controller = current
             speaker = controller.speaker
             sample, engineer = session.last_sample, controller.engineer
             contact = engineer.last_contact
@@ -165,7 +183,7 @@ class DevTools:
             current[1].engineer.history.append({"time": time.time(), "kind": "info", "text": text})
         return {"ok": True, "text": text}
 
-    def simulate(self, event: str, value: object) -> dict:
+    def simulate(self, event: str | None, value: object) -> dict:
         """In die Telemetrie der Demo eingreifen; durchläuft danach die ganze Verarbeitung."""
         source = self.runtime.demo.source
         if source is None:
@@ -173,8 +191,8 @@ class DevTools:
         source.inject(event, value)
         return {"ok": True}
 
-    def button(self, action: str) -> dict:
-        if action not in ACTIONS or action in HOLD:
+    def button(self, action: str | None) -> dict:
+        if action is None or action not in ACTIONS or action in HOLD:
             raise DevError(f"Unbekannter Knopf: {action}")
         text = self.runtime.press_button(action)
         if text is not None:
@@ -187,6 +205,7 @@ class DevTools:
         with self._example_lock:
             if self._example is None:
                 self._example = example_session(self.runtime.store.get())
+            assert self._example.engineer is not None  # example_session() setzt ihn
             self._example.engineer.configure(lang=voice["lang"], varied=voice["varied"], driver=voice["driver"], engineer_name=voice["engineer_name"])
             text = ask(self._example)
         self.runtime.voice_test(text, queue=True)  # spricht sie gerade noch, steht die Antwort nur auf der Seite
@@ -252,6 +271,31 @@ class DevTools:
             raise DevError(f"Unbekannte Aktion: {action}")
         return {"ok": True}
 
+    def corners(self, action: object, body: dict) -> dict:
+        """Kurvennamen sprechen, siehe cornertest.py."""
+        if action == "play":
+            self.corner_test.play(body.get("track"), body.get("corner"))
+        elif action == "stop":
+            self.corner_test.stop()
+        else:
+            raise DevError(f"Unbekannte Aktion: {action}")
+        return {"ok": True}
+
+    def tyres(self, action: object, body: dict) -> dict:
+        """Reifenbestellung per Sprache testen, siehe tyretest.py."""
+        test = self.tyre_test
+        if action == "press":
+            test.press()
+        elif action == "release":
+            test.release()
+        elif action == "text":
+            test.text(body.get("text"))
+        elif action == "reset":
+            test.reset(body.get("wets") is not False)
+        else:
+            raise DevError(f"Unbekannte Aktion: {action}")
+        return {"ok": True}
+
     def demo(self, running: bool, scenario: object = FULL_RACE) -> dict:
         if running:
             if scenario != FULL_RACE and scenario not in list(SCENARIOS):
@@ -276,7 +320,7 @@ class DevTools:
         print(f"Gespeicherte Daten gelöscht: {kind}")
         return {"ok": True}
 
-    def fault(self, kind: str) -> dict:
+    def fault(self, kind: str | None) -> dict:
         """Fehler herbeiführen, um den Wächter zu testen."""
         if kind not in ("crash", "hang"):
             raise DevError(f"Unbekannter Fehler: {kind}")
@@ -311,6 +355,10 @@ class DevTools:
             return self.phrase(body.get("intent"), body.get("text"), body.get("remove") is True)
         if path == "/api/persons":
             return self.persons(body.get("action"), body)
+        if path == "/api/corners":
+            return self.corners(body.get("action"), body)
+        if path == "/api/tyres":
+            return self.tyres(body.get("action"), body)
         if path == "/api/hear":
             return self.hear(body.get("text"))
         if path == "/api/demo":
@@ -330,7 +378,7 @@ def version_cached() -> str:
 def _memory_mb() -> int | None:
     try:
         pages = int(Path("/proc/self/statm").read_text().split()[1])
-        return round(pages * os.sysconf("SC_PAGE_SIZE") / 1e6)
+        return round(pages * os.sysconf("SC_PAGE_SIZE") / 1e6)  # type: ignore[attr-defined]  # fehlt unter Windows
     except (OSError, ValueError, AttributeError):
         return None  # Windows
 
@@ -377,6 +425,19 @@ class DevServer:
                     return
                 if path == "/api/persons":
                     self._json(HTTPStatus.OK, tools.runtime.persons.status())
+                    return
+                if path == "/api/tyres":
+                    self._json(HTTPStatus.OK, tools.tyre_test.status())
+                    return
+                if path == "/api/corners/status":
+                    self._json(HTTPStatus.OK, tools.corner_test.status())
+                    return
+                if path == "/api/corners":
+                    track = parse_qs(urlparse(self.path).query).get("track")
+                    try:
+                        self._json(HTTPStatus.OK, tools.corner_test.corners(track[0]) if track else tools.corner_test.tracks())
+                    except ValueError as exc:
+                        self._json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
                     return
                 if path == "/api/persons/export":
                     try:

@@ -16,8 +16,7 @@ from pathlib import Path
 
 from myraceengineer import devlog, folders, watchdog
 from myraceengineer.runtime import Runtime
-from myraceengineer.settings import MODES
-from myraceengineer.tray import Item, make_tray
+from myraceengineer.tray import Item, WindowsTray, make_tray
 from myraceengineer.voice import list_voices
 
 LOG_MAX = 1_000_000  # Bytes, danach fängt das Protokoll neu an
@@ -31,7 +30,7 @@ _TEXT = {
         "waiting": "Wartet auf iRacing", "live": "Verbunden: {track}", "demo": "Demo läuft",
         "unavailable": "iRacing-Anbindung nicht verfügbar",
         "dashboard": "Dashboard öffnen", "settings": "Alle Einstellungen …",
-        "mode": "Modus", "m_auto": "Auto", "m_training": "Training", "m_qualifying": "Qualifying", "m_coaching": "Coaching", "m_race": "Rennen",
+        "coaching": "Coaching im Training",
         "voice": "Sprachansagen", "voice_menu": "Stimme", "voice_auto": "Automatisch", "radio": "Funkeffekt",
         "test": "Testansage", "volume": "Lautstärke", "lang": "Sprache der Ansagen",
         "demo_menu": "Demo starten", "demo_stop": "Demo stoppen", "invented": "Erfundene Strecke",
@@ -41,7 +40,7 @@ _TEXT = {
         "waiting": "Waiting for iRacing", "live": "Connected: {track}", "demo": "Demo running",
         "unavailable": "iRacing connection unavailable",
         "dashboard": "Open dashboard", "settings": "All settings …",
-        "mode": "Mode", "m_auto": "Auto", "m_training": "Practice", "m_qualifying": "Qualifying", "m_coaching": "Coaching", "m_race": "Race",
+        "coaching": "Coaching in practice",
         "voice": "Voice callouts", "voice_menu": "Voice", "voice_auto": "Automatic", "radio": "Radio effect",
         "test": "Test callout", "volume": "Volume", "lang": "Callout language",
         "demo_menu": "Start demo", "demo_stop": "Stop demo", "invented": "Made-up track",
@@ -55,7 +54,7 @@ class App:
         self.runtime, self.store = runtime, runtime.store
         self.make_source = make_source
         self.port = port
-        self.tray = None
+        self.tray: WindowsTray | None = None
         self._stop = threading.Event()
         self._source = None
         self._unavailable = False  # Telemetriequelle lässt sich nicht anlegen, z. B. ohne pyirsdk
@@ -73,6 +72,7 @@ class App:
         self.store.subscribe(self._on_settings)
         self._thread = threading.Thread(target=self._sessions, name="sessions", daemon=True)
         self._thread.start()
+        self.runtime.on_voices = self._load_voices
         threading.Thread(target=self._load_voices, name="voices", daemon=True).start()
         if self.runtime.notice is not None:
             threading.Thread(target=self._announce_restart, name="notice", daemon=True).start()
@@ -237,14 +237,13 @@ class App:
                       for d in demo.tracks()]
             demo_item = Item(t["demo_menu"], enabled=self.runtime.info is None,
                              children=[*tracks, Item(t["invented"], self._start_demo(None))])
-        urls = server.urls()[1:] if server is not None else []
+        urls: list[str] = server.urls()[1:] if server is not None else []
         return [
             Item(self.status()[1].split(" – ", 1)[1], enabled=False),
             Item(t["dashboard"], self.browse, default=True),
             Item(t["settings"], lambda: self.browse("settings")),
             Item(),
-            Item(t["mode"], children=[Item(t[f"m_{m}"], self._set("mode", "active", m), st["mode"]["active"] == m, radio=True)
-                                      for m in MODES]),
+            Item(t["coaching"], self._set("mode", "coaching", not st["mode"]["coaching"]), st["mode"]["coaching"]),
             Item(t["voice"], self._set("voice", "enabled", not v["enabled"]), v["enabled"]),
             Item(t["voice_menu"], children=[*voices, Item(), Item(t["radio"], self._set("voice", "radio", not v["radio"]), v["radio"]),
                                             Item(t["test"], self.runtime.voice_test)]),

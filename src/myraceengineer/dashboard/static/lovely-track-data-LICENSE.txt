@@ -1,0 +1,18 @@
+lovely-track-data
+© 2025 Lovely Sim Racing (https://lsr.gg)
+Source / Quelle: https://github.com/Lovely-Sim-Racing/lovely-track-data
+
+The corner names in corner_names.json are adapted from lovely-track-data and are licensed under
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0).
+The adapted file stays under the same licence.
+
+Full licence text: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Summary: https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Changes: only the iRacing tracks and only their corners were taken over, reduced to where a corner
+starts (share of the lap) and its name or number. Where the start was missing, a point shortly before
+the apex is used. Some umlauts and accents were restored, equal names in a row were merged, and tracks
+with fewer than three corners or without any name or number were left out.
+
+The data comes as is and without any warranty; see sections 5 and 6 of the licence.
+Corner names in the original: https://www.racingcircuits.info

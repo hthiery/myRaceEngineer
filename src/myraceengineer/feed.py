@@ -23,6 +23,7 @@ def make_engineer(settings: dict, info: SessionInfo) -> RaceEngineer:
         callouts=frozenset(callouts_for("training", settings)),
         track_length_m=info.track_length_m,
         track=info.track,
+        track_name=info.track_name,
         min_corner_loss=settings["engineer"]["min_corner_loss"],
         corner_timing=settings["engineer"]["corner_timing"],
         corner_tips=settings["engineer"]["corner_tips"],
@@ -41,10 +42,17 @@ def feed(source, session: LiveSession, controller: LiveController) -> Iterator[t
     tyre_fn = getattr(source, "tyre_info", None)
     pit_fn = getattr(source, "pit_info", None)
     track_fn = getattr(source, "track_info", None)
+    session.order_tyres, session.order_fuel = getattr(source, "order_tyres", None), getattr(source, "order_fuel", None)
+    session.order_extra = getattr(source, "order_extra", None)
     if hasattr(source, "rivals"):
         source.rivals = session.rivals
     if hasattr(source, "idle") and briefing_fn is not None:
-        source.idle = lambda: controller.on_garage(briefing_fn(), cars_fn() if cars_fn is not None else None)
+        def idle() -> None:
+            controller.on_garage(briefing_fn(), cars_fn() if cars_fn is not None else None)
+            if setup_fn is not None:
+                session.see_setup(setup_fn())
+
+        source.idle = idle
     last_session_check = time.monotonic()
     last_cars = last_briefing = last_setup = last_pit = last_track = -1e9
     last_sample = float("-inf")

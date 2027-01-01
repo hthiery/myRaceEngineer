@@ -85,7 +85,7 @@ def test_what_is_read_aloud_is_understood(lang):
 def test_run_is_logged_and_nothing_is_carried_out(make, tmp_path):
     rt = make("wie viel sprit", "blumenkohl", "", "auf welchem platz bin ich", "funkstille")
     rt.store.update({"listen": {"phrases": {"de": {"position": ["blumenkohl"]}, "en": {}}}})  # eigene Wörter zählen nicht mit
-    until(lambda: rt.listener.state() == "ready")
+    until(lambda: "blumenkohl" in (rt.listener._running or ((), (), ()))[2] and rt.listener.state() == "ready")  # startet dafür im Hintergrund neu
     rt.demo.start()
     until(lambda: rt.controller is not None)
     test = rt.persons
@@ -187,20 +187,26 @@ def test_recording_is_a_plain_wav(tmp_path):
 
 
 def test_worker_keeps_the_recording_only_when_asked(tmp_path):
+    blocks = []
+
     class Mic:
         def __init__(self):
             self.closed = threading.Event()
 
         def read(self):
-            return b"" if self.closed.wait(0.001) else array("h", [8000, -8000] * 160).tobytes()
+            if self.closed.wait(0.001):
+                return b""
+            blocks.append(1)
+            return array("h", [8000, -8000] * 160).tobytes()
 
         def close(self):
             self.closed.set()
 
     def commands():
         for stop in ("STOP", f"STOP {tmp_path / 'mein ton.wav'}"):
+            blocks.clear()
             yield "START\n"
-            time.sleep(0.05)
+            until(lambda: len(blocks) > 20)  # 0,4 s Ton; kürzer gilt als angetippt, und ein langsamer Rechner braucht dafür länger
             yield stop + "\n"
 
     out = []

@@ -44,6 +44,9 @@ class PitExit:
 
 # --- Boxenausfahrt (rejoin.py) ---------------------------------------------------------
 
+RejoinRole = Literal["rival", "lapping", "lapped", "class", "class_slow"]
+
+
 @dataclass(frozen=True, slots=True)
 class RejoinClear:
     kind: ClassVar[str] = "clear"
@@ -54,7 +57,7 @@ class RejoinClear:
 class RejoinCar:
     kind: ClassVar[str] = "car"
     gap: float  # s
-    role: Literal["rival", "lapping", "lapped", "class", "class_slow"] | None  # nur im Rennen
+    role: RejoinRole | None  # nur im Rennen
     name: str
     position: int | None
     more: int  # weitere Autos dahinter
@@ -112,10 +115,16 @@ SessionKind = Literal["training", "qualifying", "race"]
 class SessionEnd:
     kind: SessionKind
 
+
+@dataclass(frozen=True, slots=True)
+class SessionTimeLeft:
+    kind: SessionKind
+    minutes: int
+
 # --- Andere Fahrer (live.py, friendwatch.py, discord.py) -------------------------------
 
 FriendKind = Literal["here", "gone", "back", "pit_in", "pit_out", "off", "up", "down"]
-StartKind = Literal["seconds", "ready", "formation", "pace_car", "soon"]
+StartKind = Literal["seconds", "ready", "formation", "pace_car", "soon", "pace_out", "pace_speed"]  # "pace_car": es fährt in die Box
 # "plan" am Anfang; an den Fahrer: "soon", "box", "late"; an den Nächsten, der noch wartet: "heads_up", "ready"
 StintKind = Literal["plan", "soon", "box", "late", "heads_up", "ready"]
 DiscordKind = Literal["joined", "left", "speaking", "silent", "channel"]
@@ -123,10 +132,11 @@ DiscordKind = Literal["joined", "left", "speaking", "silent", "channel"]
 
 @dataclass(frozen=True, slots=True)
 class StartEvent:
-    """Vor dem Rennstart, siehe start.StartWatcher."""
+    """Vor dem Rennstart und zum Safety-Car, siehe watchers/start.py."""
     kind: StartKind
     seconds: int = 0  # nur bei "seconds"
     standing: bool = True  # stehender Start; sonst folgt die Einführungsrunde
+    kmh: int = 0  # nur bei "pace_speed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +176,15 @@ class FriendLap:
     position: int  # 0 = unbekannt
     gap: float | None  # s, positiv = vor dir
     laps: int  # ganze Runden Abstand
+
+
+SetupHelped = Literal["better", "worse", "same", "mixed", "unclear"]
+
+
+@dataclass(frozen=True, slots=True)
+class SetupNews:
+    helped: SetupHelped | None  # hat die letzte Änderung geholfen? None = keine Änderung zu beurteilen
+    tip: str | None  # nächster Schritt, wie in setup_advice: "front_arb-"
 
 
 @dataclass(frozen=True, slots=True)

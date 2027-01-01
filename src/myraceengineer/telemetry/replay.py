@@ -11,6 +11,7 @@ import time
 from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import replace
+from typing import Any
 
 from myraceengineer.analysis import SessionStore
 from myraceengineer.laps import Lap
@@ -50,6 +51,8 @@ class _Trace:
     """Eine Runde als Funktion der Zeit seit der Linie."""
 
     def __init__(self, lap: Lap) -> None:
+        if lap.lap_time is None:
+            raise ValueError("Zum Nachfahren braucht die Runde eine Zeit")
         start = lap.start_time if lap.start_time is not None else lap.samples[0].session_time
         self.lap_time = lap.lap_time
         first, last = lap.samples[0], lap.samples[-1]
@@ -78,7 +81,7 @@ class ReplaySource(SimulatedSource):
         self._per_lap = fuel_per_lap or FUEL_PER_LAP
         typical = sorted(t.lap_time for t in self._traces)[len(self._traces) // 2]
         race_laps = RACE_SECONDS / typical
-        args = dict(
+        args: dict[str, Any] = dict(
             laps=max_laps or int(race_laps) + 1,
             fuel=self._per_lap * (max(1.0, race_laps - FUEL_MISSING_LAPS) if race else (max_laps or 1) + 2),
             race_seconds=RACE_SECONDS if race else None, incident_rate=0.3 if race else 0.0,
@@ -98,6 +101,7 @@ class ReplaySource(SimulatedSource):
         meta = track["meta"]
         info = SessionInfo(track=meta["track"], car=meta.get("car") or "", track_length_m=meta["track_length_m"],
                            car_id=meta.get("car_id"), track_id=meta.get("track_id"), track_config=meta.get("track_config"),
+                           track_name=meta.get("track_name"),
                            sector_starts=meta.get("sector_starts"))
         laps = [lap for _, session, number in track["laps"] if (lap := store.load_lap(session, number)).samples]
         if not laps:
@@ -164,6 +168,7 @@ class ReplaySource(SimulatedSource):
                 on_pit_road=self._pit in ("in", "stall", "out"),
                 **{n: v[n] for n in _LINEAR if n != "speed"}, gear=a.gear, fuel_level=round(fuel, 4),
                 incidents=incidents, incident_report=report, off_track=off,
+                yaw_rate=a.yaw_rate, velocity_x=a.velocity_x, velocity_y=a.velocity_y, abs_active=a.abs_active,
                 session_time_remain=max(0.0, self._race_seconds - self._race_time(t)) if self._race_seconds else None,
             )))
             self._state, self._fuel_now, self._speed = (t, lap, pct), fuel, speed

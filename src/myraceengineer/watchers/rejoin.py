@@ -1,7 +1,8 @@
 """Boxenausfahrt: Ist die Strecke frei, oder kommt ein Auto, und fährt es im Rennen um deinen Platz?
 
 Verglichen wird, wann du und wann die anderen an der Ausfahrt seid. Wo sie liegt, ist bekannt, sobald du oder
-ein anderer einmal hinausgefahren ist (siehe pit.PitWatcher); vorher kommt die Ansage erst am Ende der Boxengasse.
+ein anderer einmal hinausgefahren ist (siehe pit.PitWatcher). Die Anzeige beginnt kurz davor, gesprochen wird erst,
+sobald du die Zone mit dem Tempolimit verlassen hast: Dann beschleunigst du und kannst dich einordnen.
 """
 
 from __future__ import annotations
@@ -9,11 +10,12 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from myraceengineer.events import RejoinCar, RejoinClear
+from myraceengineer.events import RejoinCar, RejoinClear, RejoinRole
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.watchers.gaps import CLASS_DIFF, CarState
 
-CALL_S = 6.0  # s vor der Ausfahrt kommt die Ansage
+SHOW_S = 6.0  # s vor der Ausfahrt beginnt die Anzeige
+MERGE_S = 2.0  # s nach der Zone mit dem Tempolimit gilt es mindestens, auch ohne Ausfahrtsspur
 WINDOW_S = 5.0  # s: wer höchstens so lange nach dir an der Ausfahrt ist, holt dich beim Beschleunigen ein
 KEEP_S = 1.0  # s: ein angesagtes Auto gilt so viel länger als nah, damit die Lage nicht flackert
 BESIDE_S = 0.7  # s: so knapp vor dir ist noch neben dir
@@ -23,7 +25,7 @@ STEADY = 2  # Meldungen in Folge: Runde und Position springen an der Linie nicht
 SPEED_SPAN_S = 1.0  # s, über die das Tempo der anderen gemessen wird
 
 
-def role(me: CarState, car: CarState, here: float) -> str:
+def role(me: CarState, car: CarState, here: float) -> RejoinRole:
     """Wer da von hinten kommt: "class", "lapping" (eine Runde vor dir), "lapped" oder "rival" (hinter dir platziert).
 
     here: wo du auf die Strecke kommst (Rundenanteil).
@@ -44,7 +46,7 @@ class RejoinWatcher:
         self._said: int | str | None = None  # idx des zuletzt angesagten Autos oder "clear"
         self._seen: tuple[object, int] = (None, 0)  # Lage und wie oft in Folge
         self._track: dict[int, list[tuple[float, float]]] = {}  # letzte Positionen, für das Tempo
-        self._last = -math.inf
+        self._last = self._inside = -math.inf  # letzte Meldung; zuletzt in der Zone mit dem Tempolimit
 
     def update(self, s: TelemetrySample, info: dict, cars: list[CarState], player_idx: int, lap_time: float | None,
                exit_pct: float | None, race: bool, time_at: Callable[[float], float] | None = None) -> list[RejoinClear | RejoinCar]:
@@ -54,21 +56,23 @@ class RejoinWatcher:
         """
         now = s.session_time
         if now < self._last:  # neue Session
-            self.__init__()
+            RejoinWatcher.__init__(self)
         self._last = now
         crawling = self._crawling(now, cars)
         me = next((c for c in cars if c.idx == player_idx), None)
         lap_time = lap_time or (me.class_lap_time if me else 0.0)
-        if s.on_pit_road and not self._active:
-            self._active, self.told = True, set()
-        elif not s.on_pit_road and not info.get("approaching"):  # auf der Ausfahrtsspur gilt es weiter
+        if s.on_pit_road:
+            self._inside = now
+            if not self._active:
+                self._active, self.told = True, set()
+        elif not info.get("approaching") and now - self._inside > MERGE_S:  # auf der Ausfahrtsspur gilt es weiter
             self._active = False
         if not self._active or info.get("in_stall"):
             self.view, self._said, self._seen = None, None, (None, 0)
             self._stopped = self._active
             return []
         here, eta = self._merge(s, info, exit_pct)
-        if me is None or not lap_time or here is None or eta > CALL_S or s.speed < MIN_SPEED:
+        if me is None or not lap_time or here is None or eta > SHOW_S or s.speed < MIN_SPEED:
             self.view = None
             return []
         coming = []
@@ -78,21 +82,23 @@ class RejoinWatcher:
             gap = self._time(c, me, here, lap_time, time_at) - eta
             if -BESIDE_S <= gap <= WINDOW_S + KEEP_S * (c.idx == self._said):
                 coming.append((max(0.0, gap), c))
+        target: int | str = "clear"
+        state: object = "clear"
+        event: RejoinClear | RejoinCar
         if not coming:
-            state, self.view = "clear", {"clear": True}
+            self.view = {"clear": True}
             event = RejoinClear(again=self._said not in (None, "clear"))
         else:
             gap, car = min(coming, key=lambda x: x[0])
             kind = role(me, car, here) if race else None
             self.view = {"clear": False, "gap": gap, "role": kind}
-            state = car.idx, kind
+            target, state = car.idx, (car.idx, kind)
             event = RejoinCar(gap, kind, car.name, car.class_position or None, more=len(coming) - 1)
         self._seen = state, self._seen[1] + 1 if self._seen[0] == state else 1
-        target = "clear" if state == "clear" else state[0]
-        if self._seen[1] < STEADY or target == self._said or target in self.told:
+        if s.on_pit_road or self._seen[1] < STEADY or target == self._said or target in self.told:
             return []
         self._said = target
-        if target != "clear":
+        if isinstance(target, int):
             self.told.add(target)
         return [event]
 

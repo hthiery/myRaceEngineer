@@ -15,21 +15,23 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Renningenieur (Sprachansagen, Deutsch/Englisch)**
 - Rundenzeiten und Sektor-Deltas
-- Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; danach das Ergebnis
+- Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel, früher aufs Gas; nur bei wiederholtem Zeitverlust und in kleinen Schritten; danach das Ergebnis gegen die übliche Zeit
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Nächste Kurve, Vorder- und Hintermann per Lenkradknopf abfragen, in jedem Modus
+- Kurvennamen per Lenkradknopf ein- und ausschalten: vor jeder Kurve ihr Name, z. B. zum Streckenlernen; auch die Tipps nennen die Kurven beim Namen
+- Reifen für den nächsten Boxenstopp (alle, eine Achse oder Seite, einzeln, Regen- oder Trockenreifen) per Lenkradknopf oder Sprechtaste bestellen, Sprit per Sprechtaste („40 Liter tanken“, „voll tanken“ oder „tanke bis zum Ziel“, die Menge rechnet die App aus), dazu Schnellreparatur und Scheibe (alles ab Werk aus); danach sagt der Renningenieur, was das Boxenmenü wirklich zeigt
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
-- Vier Modi: Training, Qualifying, Rennen und Coaching, von Hand oder automatisch nach Sessionart
-- Ansage, wenn Training, Qualifying oder Rennen beendet ist
+- Vier Modi: Training, Qualifying und Rennen automatisch nach Sessionart, Coaching im Training per Schalter
+- Ansage, wenn das Training noch 10 oder das Qualifying noch 5 Minuten läuft und wenn Training, Qualifying oder Rennen beendet ist
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
 
 **Im Rennen**
-- Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car
+- Rennstart: Restzeit in der Startaufstellung (angesagt und anstelle des Deltas), „Mach dich bereit“, Einführungsrunde und Safety-Car (auch bei Gelb im Rennen: kommt heraus, Tempo, fährt in die Box)
 - Start-Briefing in der Startaufstellung: Startplatz, Vorder- und Hintermann, Sprit (mit Warnung bei gleicher Menge wie im Qualifying), Renndauer, Fahrhilfen, Wetter; jeder Teil abschaltbar
-- Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt
+- Position und Abstände zu Vorder- und Hintermann in der Klasse; im Rennen auch, wenn einer von beiden an die Box fährt oder der Vordermann außer Sicht von der Strecke abkommt
 - Profil mit vollem Namen und iRacing-ID, aus iRacing übernommen oder selbst eingetragen
 - Mehrere Teams mit eigenen Mitgliedern und eigenem Stintplan; das aktive gilt im Rennen und für die Team-Verbindung
 - Stintplan für Teamrennen: Fahrerfolge, Stints nach fester Zeit, festen Wechseln oder Tankfüllung und Pflichtstopps, auch einzeln in einer Tabelle bearbeitbar, auf Wunsch nur für ein bestimmtes iRacing-Event; im Rennen Anzeige und Erinnerung für den Fahrer und für den, der als Nächster dran ist, gefahrene Stints mit ihren wirklichen Zeiten und gegen Änderungen gesperrt; mit Namen für das Event; als Datei oder über die Team-Verbindung im Team geteilt; Fahrer mit Rufnamen und Profilbild aus Discord
@@ -40,6 +42,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Team-Verbindung über einen eigenen MQTT-Broker (z. B. EMQX Cloud Serverless oder HiveMQ Cloud): Tank, Verbrauch, Schäden und Incidents des Fahrers für alle, die warten, derselbe Stintplan bei allen und Nachrichten an den Fahrer, die ihm vorgelesen werden
 - Rennverlauf: Restzeit, Halbzeit, Platzwechsel (die Stimme klingt erfreut oder enttäuscht), Zusammenfassung im Ziel
 - Verkehr: wer dich überrundet, andere Klassen, Überrundete voraus mit Name und Runden Rückstand
+- Natürliche Stimme (Piper) auf Klick aus den Einstellungen installieren, Deutsch und Englisch; ohne sie spricht die Stimme des Systems
 - Kommentar nach Kontakten (abschaltbar, trocken oder deftig): erkennt klare Auffahrunfälle
 - Sprit: Reichweite und Bedarf bis ins Ziel
 - Boxenausfahrt (auch im Training): frei oder Auto kommt; im Rennen auch, ob es hinter dir platziert ist, dich überrundet oder nicht dein Gegner ist
@@ -54,10 +57,14 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Runden anderer Fahrer aus der laufenden Session
 
 **Analyse und Setup**
-- Aufzeichnung jeder Runde (60 Messungen pro Sekunde) als CSV, dazu eine `session.json`
+- Aufzeichnung jeder Runde (60 Messungen pro Sekunde, im Stand eine) als CSV, dazu eine `session.json`
+- Prüfung der Datenmenge beim Start: Hinweis und Ansage ab einer einstellbaren Größe (beides abschaltbar), auf Wunsch werden die ältesten Sessions gelöscht (nie die letzten 30 Tage oder die Bestzeiten)
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
+- Streckenkarte: deine letzte Runde und die Referenz als Linien auf der Fahrbahn mit Randsteinen, je Kurve mit Bremspunkt und Metern weiter außen oder innen; beim Fahren folgt sie dem Auto wie ein Navi, mit der nächsten Kurve voraus
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
-- Setup-Seite: geladenes Setup, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
+- Setup-Seite: geladenes Setup live, aufgebaut wie in der Garage von iRacing, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
+- Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben; wenn nicht, nennt er den nächsten Schritt, ebenso wenn du meldest, dass sich ein Wert in iRacing nicht weiter verstellen lässt. Verglichen werden nur Runden mit ähnlicher Streckentemperatur und Tankfüllung, nasse Runden getrennt. Aus Reifentemperaturen und ABS leitet er Vorschläge zu Sturz, Reifendruck und ABS ab, und die Reihenfolge der Schritte richtet sich nach dem Auto. Im Training und Coaching sagt der Renningenieur das Ergebnis an
+- Setup-Dateien: alle `.sto` im Ordner von iRacing nach Anbieter (Coach Dave, GO, HYMO, …), Auto, Strecke, Saison und Art (Quali, Sprint, Endurance, Wet, Safe, …) filtern und sortieren, doppelte finden; geändert wird nichts
 
 **Anwendung**
 - Läuft im Hintergrund mit Tray-Symbol (Windows) und verbindet sich selbst mit iRacing
@@ -68,12 +75,14 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
+- Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); die Ordner lassen sich im Fenster von Windows aussuchen, gelöscht wird dabei nichts
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord und Asetek
+- Einstellungen mit der Gruppe „Verbindungen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
-- Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar)
+- Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar); mit dem Windows-Installer eingerichtet, lädt, prüft und installiert die App eine neue Version auf Klick und startet neu
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
-- Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
+- „Über“ in den Einstellungen: Urheber und Lizenztexte der App und aller fremden Teile
+- Entwickler-Seite auf eigenem Port (abschaltbar): Einblick in die Anwendung, Auslöser zum Testen, Kurvennamen jeder Strecke anhören, Boxenbefehle per Sprache testen, Übersicht der Spracheingaben mit eigenen Wörtern, Personentest der Spracheingabe mit Protokoll, gespeicherte Daten löschen
 - Demo ohne iRacing, mit Vor- und Zurückspulen: simuliertes Rennen auf einer erfundenen Strecke oder mit eigenen Aufzeichnungen, dazu kurze Abläufe (Boxenstopp, knapper Sprit, Boxenausfahrt, Kollision am Start, Regen, Überrundung, Strafe, Zweikampf, Flaggen, Schäden, Zieleinlauf)
 - Linux: Dashboard, Demo, Analyse, Sprachausgabe und Lenkradknöpfe, aber keine Verbindung zu iRacing
 
@@ -91,10 +100,12 @@ In Entwicklung. Alle Funktionen oben sind eingebaut.
 **Nur mit einem nachgebauten Client geprüft:**
 - [ ] Discord
 
-**Geplant:**
-- [ ] Setup-Vorschläge
+**Nur an wenigen echten Runden geprüft:**
+- [ ] Setup-Assistent, vor allem Übersteuern und der Vergleich nach einer Änderung
 
 ## Installation
+
+Windows, ohne Python und Git: Setup-Datei von der [Release-Seite](https://github.com/hthiery/myRaceEngineer/releases) laden und ausführen.
 
 Schritt für Schritt, auch für Claude Code: [INSTALL.md](INSTALL.md). Zum Entwickeln:
 
@@ -117,11 +128,11 @@ mre live --no-record             # nur anzeigen
 mre live --dashboard             # zusätzlich Web-Dashboard mit Live-Ansicht
 mre live --no-voice              # ohne Sprachansagen (Standard: an, --voice-lang en für Englisch)
 mre dashboard                    # gespeicherte Sessions auswerten
-mre voices                       # installierte Windows-Stimmen
+mre voices                       # installierte Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 
-Ohne iRacing: In den Einstellungen des Dashboards, Reiter „Dashboard“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
+Ohne iRacing: In den Einstellungen des Dashboards, Seite „Anzeige“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
 
 Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
 
@@ -145,6 +156,7 @@ Ein `data/` mit eigenen Daten im aktuellen Verzeichnis geht vor, `--config` und 
 pytest
 ruff check   # wahrscheinliche Fehler
 mypy         # Typen
+oxlint       # JavaScript der Oberfläche, braucht kein Node.js
 pytest --cov # Testabdeckung, am wenigsten geprüfte Dateien zuerst
 ```
 
@@ -157,7 +169,16 @@ python -m build          # erzeugt dist/myraceengineer-<version>-py3-none-any.wh
 ```
 
 Auf dem Zielrechner: `pip install myraceengineer-<version>-py3-none-any.whl`.
-Wer dort kein Python haben möchte, baut mit PyInstaller eine `.exe`.
+
+**Windows-Installer** (`installer/`): eine Datei mit eigenem Python, allen Paketen und Lizenztexten; der Zielrechner braucht kein Python.
+GitHub baut ihn bei jedem Tag und legt ihn an einen Release-Entwurf (`.github/workflows/installer.yml`). Von Hand, mit [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+
+```powershell
+python installer/build.py            # erzeugt installer/dist/myRaceEngineer-Setup-<version>.exe
+python installer/build.py --folder   # nur der Programmordner installer/build/app
+```
+
+Die Paketversionen stehen mit Prüfsummen in `installer/requirements.txt`. Dependabot sucht einmal im Monat nach neuen Versionen und öffnet dafür Pull Requests (`.github/dependabot.yml`). Die Setup-Datei ist nicht signiert, Windows warnt daher beim ersten Start.
 
 ## Aufbau
 
@@ -172,6 +193,8 @@ src/myraceengineer/
     controller.py           Verbindet Einstellungen mit der laufenden Session
     version.py              Version aus dem letzten Git-Tag
     updates.py              Gibt es auf GitHub eine neuere Version?
+    update_install.py       Neue Version auf Klick laden, prüfen und installieren (Windows-Installer)
+    about.py                Urheber und Lizenzen der App und aller fremden Teile
     folders.py              Wo Einstellungen und Daten liegen (Windows, Linux, Entwicklung)
     migrations.py           Ältere Einstellungsdateien auf den aktuellen Aufbau bringen
     settings.py             Einstellungen prüfen und speichern
@@ -181,16 +204,23 @@ src/myraceengineer/
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
+    balance.py              Unter- und Übersteuern, Rutscher und ABS aus den gefahrenen Runden
+    setup_advice.py         Setup-Assistent: Befunde, Vorschläge und Vergleich mit dem vorigen Setup
+    setupnews.py            Setup-Assistent beim Fahren: wann es etwas zu melden gibt
+    setupfiles.py           Setup-Dateien: Anbieter, Auto, Strecke, Saison und doppelte erkennen
+    setupsync.py            Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten
     discord.py              Sprachkanal aus dem lokalen Discord-Client
     teamlink.py             Renndaten und Stintplan im Team teilen (MQTT)
     avatars.py              Eigenes Profilbild und die zugeordneter Freunde
     storage.py              Gespeicherte Daten zählen und löschen
+    housekeeping.py         Datenmenge beim Start prüfen, alte Sessions auf Wunsch löschen
     devlog.py               Letzte Meldungen für die Entwickler-Seite
     demo.py                 Simulationsdemo (Knopf im Dashboard)
   Telemetrie
     telemetry/models.py     TelemetrySample, SessionInfo
     telemetry/source.py     Gemeinsame Schnittstelle der Quellen
     telemetry/iracing.py    Live-Quelle iRacing
+    telemetry/expected.py   Prüft beim Verbinden, ob iRacing die Werte noch wie erwartet liefert
     telemetry/simulated.py  Simulator
     telemetry/replay.py     Demo mit aufgezeichneten Runden
   Session
@@ -205,6 +235,7 @@ src/myraceengineer/
     stintlog.py             Gefahrene Stints über einen Neustart merken
     friends.py              Freundesliste: Fahrer wiedererkennen
   Beobachter
+    watchers/aheadoff.py    Vordermann außer Sicht von der Strecke, mit Zeitverlust
     watchers/gaps.py        Abstände und Verkehr, Nachbarn an der Box
     watchers/rivals.py      Andere Fahrer: Zeitenliste und Runden
     watchers/friendwatch.py Freunde auf der Strecke: Runden, Platz, Box, Ausritte
@@ -233,6 +264,7 @@ src/myraceengineer/
     callouts/pit.py         Ansagen zu Sprit, Boxenstopp und Boxenausfahrt
     callouts/race.py        Ansagen zu Spotter, Flaggen, Schäden, Rennverlauf und Start
     callouts/stints.py      Ansagen zum Stintplan
+    callouts/setup.py       Ansagen des Setup-Assistenten
     callouts/team.py        Nachrichten aus dem Team
     callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
@@ -241,17 +273,26 @@ src/myraceengineer/
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
     samples.py              Beispielansagen zum Anhören
+    pitorders.py            Boxenstopp bestellen: was gemeint ist und ob das Boxenmenü es übernommen hat
+    numberwords.py          Zahlwörter für gesprochene Mengen
     understanding.py        Frei formulierte Fragen und Befehle verstehen
     listening.py            Spracheingabe: Sprechtaste, Hörprozess, Sprachmodell laden
+    cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
+    tyretest.py             Boxenbefehle per Sprache testen (Entwickler-Seite)
     persontest.py           Personentest der Spracheingabe: Aufgaben, Protokoll, Auswertung
     phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
-    buttons.py              Lenkradknöpfe und Tasten für Abfragen, Funkstille und Sprechtaste
+    buttons.py              Lenkradknöpfe und Tasten für Abfragen, Reifen, Funkstille und Sprechtaste
     voice/                  Sprachausgabe, Bremssignal, Mikrofon und Spracherkennung
   Analyse und Daten
     recorder.py             Speichern von Runden
+    folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
+    voice/cornerspeech.py  Lautschrift für Kurvennamen, die Piper falsch liest
+    cornernames.py          Kurvennamen; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
     tracks.py               Offizielle Kurvennummern (Road America, Monza)
+    tracksurface.py         Fahrbahn und Randsteine aus den eigenen Fahrten schätzen
+    trackmap.py             Streckenkarte: letzte Runde und Referenz als Linien, Vergleich je Kurve
     setups.py               Setup und Reifenwerte aufzeichnen und vergleichen
     garage61.py             Anbindung an Garage61
     imports.py              Import heruntergeladener Runden (CSV/JSON)
@@ -259,3 +300,8 @@ src/myraceengineer/
     webserver.py            Webserver für Dashboard und Entwickler-Seite, lehnt belegte Ports ab
     dashboard/              Webserver und Browser-Oberfläche
 ```
+
+## Lizenz
+
+© 2026 Heiko Thiery, [PolyForm Noncommercial License 1.0.0](LICENSE.md): Nutzen, Ändern und Weitergeben ist für nicht kommerzielle Zwecke erlaubt.
+Die Kurvennamen in `corner_names.json` sind bearbeitete Daten aus [lovely-track-data](https://github.com/Lovely-Sim-Racing/lovely-track-data) von Lovely Sim Racing und stehen unter CC BY-NC-SA 4.0. Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über & Entwickler“ (`about.py`).

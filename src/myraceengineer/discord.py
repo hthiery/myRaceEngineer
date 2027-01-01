@@ -25,7 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from myraceengineer.avatars import Avatars
-from myraceengineer.events import DiscordEvent
+from myraceengineer.events import DiscordEvent, DiscordKind
 from myraceengineer.files import write_json
 from myraceengineer.friends import find, learn_discord
 
@@ -68,7 +68,7 @@ class Cancelled(DiscordError):
 
 class _UnixPipe:
     def __init__(self, path: str) -> None:
-        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)  # type: ignore[attr-defined]  # fehlt unter Windows
         try:
             self._sock.settimeout(ANSWER_TIMEOUT)
             self._sock.connect(path)
@@ -363,7 +363,7 @@ def _member(state: dict) -> dict:
             "muted": any(voice.get(k) for k in ("mute", "self_mute", "deaf", "self_deaf"))}
 
 
-def _event(kind: str, uid: str, member: dict) -> DiscordEvent:
+def _event(kind: DiscordKind, uid: str, member: dict) -> DiscordEvent:
     return DiscordEvent(kind, member["name"], uid, tuple(member["names"]))
 
 
@@ -651,7 +651,8 @@ class DiscordLink:
             while not self._changed.is_set():
                 self._set("ok", client=client)
                 self._meet(client)
-                events, end = [], time.monotonic() + 0.25
+                events: list[DiscordEvent] = []
+                end = time.monotonic() + 0.25
                 while not events and not self._changed.is_set() and time.monotonic() < end:
                     self._follow_button(client)
                     events = client.poll(self.REACT)

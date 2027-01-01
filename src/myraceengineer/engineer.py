@@ -23,23 +23,25 @@ from myraceengineer.callouts.friends import FriendCallouts
 from myraceengineer.callouts.pit import PitCallouts
 from myraceengineer.callouts.questions import QuestionCallouts
 from myraceengineer.callouts.race import RaceCallouts
+from myraceengineer.callouts.setup import SetupCallouts
 from myraceengineer.callouts.stints import StintCallouts
 from myraceengineer.callouts.team import TeamCallouts
 from myraceengineer.callouts.incidents import IncidentCallouts
 from myraceengineer.callouts.briefing import BriefingCallouts
 from myraceengineer.callouts.neighbours import NeighbourCallouts
+from myraceengineer.cornernames import corners
 from myraceengineer.laps import Lap, ReferenceLap, sector_cuts
 from myraceengineer.phrases import TEXT, Phrases, speak_amount, speak_lap_time
 from myraceengineer.telemetry.models import TelemetrySample
 from myraceengineer.voice.speaker import Speaker
 
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team"})
+                          "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team", "setup"})
 LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
 
 
 class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts,
-                   TeamCallouts, QuestionCallouts):
+                   TeamCallouts, SetupCallouts, QuestionCallouts):
     def __init__(
         self,
         speaker: Speaker,
@@ -52,6 +54,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         min_corner_loss: float = MIN_CORNER_LOSS,
         corner_timing: str = "before",
         corner_tips: int = 2,
+        track_name: str | None = None,
     ) -> None:
         unknown = set(callouts) - ALL_CALLOUTS
         if unknown:
@@ -59,6 +62,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         super().__init__(speaker, lang, callouts, history, track_length_m)
         self.sectors = sector_cuts(sectors)
         self.track = track
+        self.named_corners = corners(track_name)
         self.min_corner_loss = min_corner_loss
         self.corner_timing = corner_timing
         self.corner_tips = corner_tips
@@ -83,6 +87,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         brake_lead: float | None = None,
         brake_feedback: bool | None = None,
         gear_feedback: bool | None = None,
+        corner_names: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
         briefing_parts: dict[str, bool] | None = None,
@@ -125,6 +130,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self.brake_feedback = brake_feedback
         if gear_feedback is not None:
             self.gear_feedback = gear_feedback
+        if corner_names is not None:
+            self.naming = corner_names
         if briefing_parts is not None:
             self.briefing_parts = dict(briefing_parts)
         if contact_comments is not None:
@@ -174,6 +181,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             prev_pct -= 1.0
         if pct <= prev_pct or pct - prev_pct > 0.05:
             return  # Reset oder Sprung
+        self._name_corner(s)
         if self.mode == "coaching" and reference is not None and not self._pit_lap:
             self._coach_brake(s, reference)
         quiet = self._pit_lap or (delta is not None and delta > LOST_LAP_DELTA)
@@ -228,15 +236,17 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
 
     def _lap_callout(self, lap: Lap, previous_best: ReferenceLap | None, personal_best: float | None = None,
                      results: str = "") -> None:
-        t = self._t
-        parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap.lap_time, self.lang))]
-        if personal_best is not None and lap.lap_time < personal_best:
-            parts.append(address(t["personal_best"].format(amount=speak_amount(lap.lap_time - personal_best, self.lang)),
+        t, lap_time = self._t, lap.lap_time
+        if lap_time is None:
+            return
+        parts = [t["lap"].format(n=lap.number, time=speak_lap_time(lap_time, self.lang))]
+        if personal_best is not None and lap_time < personal_best:
+            parts.append(address(t["personal_best"].format(amount=speak_amount(lap_time - personal_best, self.lang)),
                                  self.driver, end=True))
         elif previous_best is None:
             parts.append(t["first_lap"])
         else:
-            gap = lap.lap_time - previous_best.lap_time
+            gap = lap_time - previous_best.lap_time
             if gap < 0:
                 text = (t["new_best_even"] if -gap < EVEN_THRESHOLD
                         else t["new_best"].format(amount=speak_amount(gap, self.lang)))

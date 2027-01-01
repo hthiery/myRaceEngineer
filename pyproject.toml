@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "setuptools-scm>=8"]
+requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,16 +8,19 @@ dynamic = ["version"]
 description = "Live-Telemetrie-Analyse für iRacing"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "PolyForm-Noncommercial-1.0.0"
+license-files = ["LICENSE.md"]
 dependencies = [
     "pyirsdk>=1.3",
     "paho-mqtt>=2.1,<3",  # EPL-2.0 oder BSD; Renndaten im Team teilen
+    # Apache 2.0; Spracheingabe. Nur dort, wo es fertige Pakete gibt: Sonst ließe sich die App gar nicht installieren
+    "vosk>=0.3.45; (sys_platform == 'win32' and platform_machine == 'AMD64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64' or platform_machine == 'armv7l'))",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-xdist>=3", "pytest-cov>=6", "ruff>=0.17,<0.18", "mypy>=2.5,<2.6"]
+dev = ["pytest>=8", "pytest-xdist>=3", "pytest-cov>=6", "ruff>=0.17,<0.18", "oxlint>=1.100,<1.101", "mypy>=2.5,<2.6"]
 browser = ["playwright>=1.60"]  # Apache 2.0; nur für tests/test_browser.py, braucht dazu Chrome
 voice = ["piper-tts>=1.9"]  # GPL-3.0; natürliche Stimmen, nicht nötig für die App
-listen = ["vosk>=0.3.45"]  # Apache 2.0; Spracheingabe, nicht nötig für die App
 
 [project.scripts]
 mre = "myraceengineer.cli:main"
@@ -32,7 +35,7 @@ fallback_version = "0.0.0"
 where = ["src"]
 
 [tool.setuptools.package-data]
-myraceengineer = ["dashboard/static/*", "tray.png"]
+myraceengineer = ["dashboard/static/*", "tray.png", "corner_names.json", "voice/piper-requirements.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -65,52 +68,5 @@ ignore = [
 [tool.mypy]
 files = ["src"]
 python_version = "3.11"
+platform = "win32"  # auch in der CI unter Linux: iRacing läuft nur unter Windows, sonst käme überall etwas anderes heraus
 ignore_missing_imports = true  # pyirsdk, piper und pystray bringen keine Typen mit
-
-# Noch nicht aufgeräumt: diese Module prüft mypy nicht. Wer eines bereinigt, streicht es hier; neue kommen nicht dazu.
-[[tool.mypy.overrides]]
-module = [
-    "myraceengineer.alerts",
-    "myraceengineer.analysis",
-    "myraceengineer.app",
-    "myraceengineer.avatars",
-    "myraceengineer.briefing",
-    "myraceengineer.buttons",
-    "myraceengineer.cli",
-    "myraceengineer.controller",
-    "myraceengineer.demo",
-    "myraceengineer.devtools",
-    "myraceengineer.discord",
-    "myraceengineer.engineer",
-    "myraceengineer.garage61",
-    "myraceengineer.imports",
-    "myraceengineer.laps",
-    "myraceengineer.live",
-    "myraceengineer.phrases",
-    "myraceengineer.recorder",
-    "myraceengineer.runtime",
-    "myraceengineer.samples",
-    "myraceengineer.settings",
-    "myraceengineer.setups",
-    "myraceengineer.telemetry.iracing",
-    "myraceengineer.telemetry.replay",
-    "myraceengineer.telemetry.simulated",
-    "myraceengineer.tray",
-    "myraceengineer.updates",
-    "myraceengineer.voice.cue",
-    "myraceengineer.watchdog",
-    "myraceengineer.watchers.damage",
-    "myraceengineer.watchers.flags",
-    "myraceengineer.watchers.friendwatch",
-    "myraceengineer.watchers.fuel",
-    "myraceengineer.watchers.gaps",
-    "myraceengineer.watchers.hazard",
-    "myraceengineer.watchers.pit",
-    "myraceengineer.watchers.progress",
-    "myraceengineer.watchers.rejoin",
-    "myraceengineer.watchers.session_end",
-    "myraceengineer.watchers.spotter",
-    "myraceengineer.watchers.start",
-    "myraceengineer.watchers.weather",
-]
-ignore_errors = true

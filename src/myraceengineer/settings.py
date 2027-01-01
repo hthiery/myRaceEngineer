@@ -18,6 +18,7 @@ from myraceengineer.files import write_text
 from myraceengineer.friends import slug
 from myraceengineer.migrations import VERSION, migrate
 from myraceengineer.penalties import KINDS as PENALTY_KINDS
+from myraceengineer.setup_advice import LEVERS
 from myraceengineer.understanding import INTENTS, content
 from myraceengineer.watchers.damage import OPTIONS as DAMAGE_OPTIONS
 from myraceengineer.watchers.flags import OPTIONS as FLAG_OPTIONS
@@ -30,36 +31,33 @@ MAX_NICKNAME = 30
 MAX_TEAMS = 20
 MAX_TEAM_NAME = 40
 MAX_STINTS = 40
+MAX_PATH = 500  # Zeichen
+MAX_PATTERNS = 50
+MAX_STOP_CARS = 200
 CALLOUT_KINDS = ("sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
-                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team")
-MODES = ("auto", "training", "qualifying", "race", "coaching")
+                 "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team", "setup")
 MODE_NAMES = {"training": "Training", "qualifying": "Qualifying", "race": "Rennen", "coaching": "Coaching"}  # für die Konsole
 # Referenz für Live-Delta und Kurven-Tipps: Session-Bestzeit, persönliche Bestzeit aller Sessions, Garage61
 REFERENCES = ("own", "alltime", "garage61")
 
 
-def effective_mode(active: str, session_type: str | None) -> str:
-    """Tatsächlicher Modus: bei "auto" Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training.
-
-    Coaching wird immer von Hand gewählt.
-    """
-    if active != "auto":
-        return active
+def effective_mode(session_type: str | None, coaching: bool = False) -> str:
+    """Rennen oder Qualifying, wenn iRacing eine solche Session meldet, sonst Training, auf Wunsch mit Coaching."""
     kind = (session_type or "").lower()  # "Practice", "Lone Qualify", "Open Qualify", "Race", ...
-    return "race" if "race" in kind else "qualifying" if "qual" in kind else "training"
+    return "race" if "race" in kind else "qualifying" if "qual" in kind else "coaching" if coaching else "training"
 
 DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.py
     "mode": {
-        "active": "auto",  # "auto" = nach iRacing-Sessionart, "training", "qualifying", "race" oder "coaching"
+        "coaching": False,  # Kurven-Tipps im Training; Qualifying und Rennen erkennt die App selbst, siehe effective_mode()
     },
     "callouts": {  # welche Ansagen in welchem Modus kommen
-        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"],
+        "training": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"],
         "qualifying": ["sectors", "laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "friends", "rejoin", "asetek", "session", "team"],
         # Im Rennen ist die Referenz immer die eigene Bestzeit (kein Garage61)
         "race": ["laps", "fuel", "incidents", "gaps", "traffic", "pit", "briefing", "weather",
                  "spotter", "flags", "damage", "progress", "friends", "rejoin", "asetek", "session", "start", "stints", "team"],
         # Kurven-Tipps zur Referenz kommen im Coaching immer dazu
-        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team"],
+        "coaching": ["laps", "incidents", "gaps", "weather", "spotter", "flags", "damage", "discord", "friends", "rejoin", "asetek", "session", "team", "setup"],
     },
     "profile": {  # wer du bist; iRacing füllt leere Felder, siehe profile.py
         "name": "",  # voller Name wie in iRacing
@@ -85,10 +83,15 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "brake_lead": 0.3,  # s, so viel früher kommt es (Reaktionszeit)
         "brake_feedback": True,  # nach der Kurve: richtig, zu viel oder zu wenig gebremst (Coaching)
         "gear_feedback": True,  # nach der Kurve: der Gang der Referenz, wenn es ein anderer war (Coaching)
+        "corner_names": False,  # vor jeder Kurve ihren Namen ansagen; auch der Knopf corner_name_button schaltet das um
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
+        "corner_name_button": "",  # ebenso: Kurvennamen ansagen, an und aus
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus
+        "pit_orders": False,  # Reifen per Knopf, alles für den Boxenstopp per Sprechtaste bestellen; das ändert das Boxenmenü in iRacing
+        "tyres_button": "",  # ebenso: vier Reifen für den nächsten Stopp bestellen
+        "no_tyres_button": "",  # ebenso: Reifen abbestellen
         "talk_button": "",  # Sprechtaste der Spracheingabe, gilt solange sie gehalten wird
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
@@ -118,6 +121,10 @@ DEFAULTS["app"] = {  # nur Tray-Anwendung
     "developer": False,  # Entwickler-Seite auf eigenem Port, nur auf diesem Rechner (devtools.py)
     "update_check": True,  # auf GitHub nach einer neueren Version sehen (updates.py)
     "update_voice": True,  # und sie einmal je Start ansagen, nie während einer Session
+    "storage_gb": 5,  # GB, ab dieser Menge an Aufzeichnungen Bescheid geben, siehe housekeeping.py; 0 = nie
+    "storage_notice": True,  # Hinweis auf der Live-Seite und in der Titelleiste
+    "storage_voice": True,  # und einmal nach dem Start ansagen, nie während einer Session
+    "storage_cleanup": False,  # dann beim Start die ältesten Sessions löschen
 }
 
 DEFAULTS["display"] = {  # Dashboard, für alle Browser gemeinsam
@@ -178,11 +185,12 @@ DEFAULTS["briefing"] = {  # Teile der Ansage in der Startaufstellung, siehe brie
     "aids": True,  # Bremsbalance, Traktionskontrolle, ABS
 }
 
-DEFAULTS["start"] = {  # vor dem Rennstart, siehe watchers/start.py
+DEFAULTS["start"] = {  # vor dem Rennstart und zum Safety-Car, siehe watchers/start.py
     "seconds": [60, 30],  # Restzeiten in der Startaufstellung, die angesagt werden
     "ready": True,  # "Mach dich bereit", kurz vor Grün
     "formation": True,  # die Einführungsrunde beginnt gleich
-    "pace_car": True,  # das Safety-Car fährt in die Box
+    "pace_speed": True,  # wie schnell es fährt
+    "pace_car": True,  # das Safety-Car kommt bei Gelb auf die Strecke und fährt in die Box
     "display": True,  # Restzeit anstelle des Deltas
 }
 
@@ -235,6 +243,15 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
     "presets": dict.fromkeys(asetek.KINDS, ""),  # Fahrzeugart -> Name des Presets in RaceHub
     "cars": {},  # Autoname -> Preset, geht vor
     "loaded": "",  # zuletzt vom Fahrer als geladen bestätigt
+}
+
+DEFAULTS["setups"] = {  # Setup-Ordner mit einem zweiten Ordner gleich halten, siehe setupsync.py
+    "enabled": False,
+    "folder": "",  # etwa ein Ordner aus Google Drive oder von einem NAS; eingebunden wird er außerhalb der App
+    "iracing": "",  # Setup-Ordner von iRacing; leer = der übliche unter "Dokumente"
+    "only": [],  # nur Setups, auf die eines dieser Muster passt, z. B. "bmwm4gt3" oder "*spa*"; leer = alle
+    "skip": [],  # diese nicht, geht vor
+    "stops": {},  # Auto -> {Schritt des Setup-Assistenten: Wert am Anschlag}, vom Nutzer gemeldet
 }
 
 DEFAULTS["friends"] = {  # siehe friends.py
@@ -389,7 +406,8 @@ def _check_callouts(c: dict) -> None:
 
 
 def _check_app(a: dict) -> None:
-    _bools(a, "app", DEFAULTS["app"])
+    _bools(a, "app", _switches("app"))
+    a["storage_gb"] = _int(a["storage_gb"], "app.storage_gb", 0, 1000)
 
 
 def _check_display(d: dict) -> None:
@@ -532,6 +550,40 @@ def _check_listen(x: dict) -> None:
                 raise SettingsError(f"listen.phrases: höchstens {MAX_PHRASES} Wendungen mit bis zu 60 Zeichen")
 
 
+def setup_patterns(values: object) -> list[str]:
+    """Muster für Setups bereinigen."""
+    if not isinstance(values, list) or len(values) > MAX_PATTERNS or not all(isinstance(v, str) and len(v) <= MAX_PATH and v.isprintable() for v in values):
+        raise SettingsError(f"Setup-Filter: höchstens {MAX_PATTERNS} Muster")
+    return list(dict.fromkeys(p for v in values if (p := v.replace("\\", "/").strip(" /"))))
+
+
+def _check_setups(s: dict) -> None:
+    _bools(s, "setups", ("enabled",))
+    for key in ("folder", "iracing"):
+        if not isinstance(s[key], str):
+            raise SettingsError(f"setups.{key}: Text erwartet")
+        s[key] = s[key].strip(" ").strip('"').strip(" ")  # der Explorer kopiert Pfade mit Anführungszeichen
+        if len(s[key]) > MAX_PATH or not s[key].isprintable():
+            raise SettingsError(f"setups.{key}: ungültiger Pfad")
+        if s[key] and not Path(s[key]).is_absolute():
+            raise SettingsError("Setup-Ordner: bitte den vollständigen Pfad angeben, z. B. G:\\Meine Ablage\\Setups")
+    for key in ("only", "skip"):
+        s[key] = setup_patterns(s[key])
+    s["stops"] = _setup_stops(s["stops"])
+
+
+def _setup_stops(stops: object) -> dict[str, dict[str, str]]:
+    """Anschläge bereinigen; Autos ohne Eintrag fallen weg."""
+    def text(x: object, top: int) -> bool:
+        return isinstance(x, str) and len(x) <= top and (x == "" or x.isprintable())
+
+    if (not isinstance(stops, dict) or len(stops) > MAX_STOP_CARS
+            or not all(car and text(car, 100) and isinstance(own, dict) for car, own in stops.items())
+            or not all(step[:-1] in LEVERS and step[-1] in "+-" and text(value, 40) for own in stops.values() for step, value in own.items())):
+        raise SettingsError("setups.stops: je Auto Schritte des Setup-Assistenten mit ihrem Wert")
+    return {car: dict(own) for car, own in stops.items() if own}
+
+
 def _check_discord(d: dict) -> None:
     _bools(d, "discord", ("enabled", "display"))
     if not isinstance(d["client_id"], str) or not re.fullmatch(r"([0-9]{15,25})?", d["client_id"]):
@@ -564,7 +616,7 @@ def _check_engineer(e: dict) -> None:
     if e["corner_timing"] not in ("before", "after"):
         raise SettingsError("engineer.corner_timing: before oder after")
     e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
-    _bools(e, "engineer", ("brake_feedback", "gear_feedback"))
+    _bools(e, "engineer", ("brake_feedback", "gear_feedback", "corner_names", "pit_orders"))
     if e["brake_cue"] not in ("voice", "tone", "off"):
         raise SettingsError("engineer.brake_cue: voice, tone oder off")
     e["brake_lead"] = round(_float(e["brake_lead"], "engineer.brake_lead", 0.0, 1.5), 2)
@@ -590,8 +642,7 @@ def _check_engineer(e: dict) -> None:
 
 
 def _check_mode(m: dict) -> None:
-    if m["active"] not in MODES:
-        raise SettingsError(f"mode.active: {', '.join(MODES)}")
+    _bools(m, "mode", ("coaching",))
 
 
 def _check_garage61(g: dict) -> None:
@@ -637,6 +688,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "teams": _check_teams,
     "asetek": _check_asetek,
     "listen": _check_listen,
+    "setups": _check_setups,
     "discord": _check_discord,
     "team": _check_team,
     "engineer": _check_engineer,
@@ -722,8 +774,8 @@ def _salvage(raw: dict) -> tuple[dict, list[str]]:
             continue
         # meist stört genau ein Wert; manche gelten nur zusammen (etwa Runde und Rundenzeit), daher erst weglassen, dann einzeln
         single = next((k for k in values if fits(section, {x: y for x, y in values.items() if x != k}) is not None), None)
-        if single is not None:
-            result = fits(section, {x: y for x, y in values.items() if x != single})
+        if single is not None and (rest := fits(section, {x: y for x, y in values.items() if x != single})) is not None:
+            result = rest
             bad.append(f"{section}.{single}")
             continue
         good: dict = {}
@@ -785,6 +837,7 @@ class SettingsStore:
     def _backup(self, label: str) -> str:
         """Die Datei, wie sie ist, daneben kopieren, bevor sie überschrieben wird; liefert den Satz fürs Protokoll."""
         stamp = f"-{time.strftime('%Y%m%d-%H%M%S')}" if label == "defekt" else ""
+        assert self.path is not None  # ohne Datei gibt es nichts zu sichern
         copy_to = self.path.with_name(f"{self.path.stem}.{label}{stamp}{self.path.suffix}")
         try:
             shutil.copy2(self.path, copy_to)

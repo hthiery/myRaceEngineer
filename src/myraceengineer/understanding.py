@@ -12,6 +12,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from myraceengineer.numberwords import number_words
+
 SURE = 0.85  # ab hier wird sofort geantwortet
 MAYBE = 0.5  # ab hier wird nachgefragt
 CLOSE = 0.72  # so nah am Besten kommt auch der Zweite infrage
@@ -34,7 +36,8 @@ Names = Mapping[str, Iterable[str]]  # Freund -> so wird er genannt, siehe frien
 INTENTS: dict[str, dict[str, Hints]] = {
     "de": {
         "fuel": ((2, ("sprit", "benzin", "kraftstoff", "treibstoff", "tank", "tankfüllung", "tankinhalt", "tankstand")),
-                 (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken")),
+                 (4.5, ("muss ich tanken", "muss ich noch tanken", "muss ich nachtanken", "muss ich noch nachtanken",
+                       "wie viel muss ich tanken", "wie viel muss ich noch tanken", "muss ich bis zum ziel", "muss ich bis ins ziel", "muss ich bis zum ende", "wie viel tanken bis")),
                  (0.3, ("reicht", "reichen", "liter", "wie weit", "verbrauch", "leer", "komme ich", "komm ich"))),
         "position": ((2, ("platz", "position", "platzierung", "rang", "der wievielte", "die wievielte", "wievielter bin", "vielte bin")),
                      (1, ("wo bin ich", "wo liege ich", "wo stehe ich", "wo lieg ich", "wo steh ich", "wie liege ich", "wie stehe ich"))),
@@ -74,7 +77,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
                            "kannst wieder", "funkstille aus", "funkstille beenden", "funkstille vorbei", "funkstille ende", "funkstille aufheben",
                            "keine funkstille", "nicht mehr still", "nicht mehr ruhig", "nicht mehr stumm")),
                       (1, ("kannst reden", "darfst reden", "kannst sprechen", "darfst sprechen"))),
-        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "regenreifen", "reparieren", "reparatur", "scheibe", "frontscheibe")),),
+        "pit": ((3, ("tanken", "nachtanken", "volltanken", "auftanken", "voll tanken", "tank voll machen", "tank auffüllen", "reifen", "reifenwechsel", "regenreifen", "trockenreifen", "slicks", "reparieren", "reparatur", "schnellreparatur", "scheibe", "frontscheibe", "windschutzscheibe")),),
     },
     "en": {
         "fuel": ((2, ("fuel", "gas", "petrol", "tank")), (4.5, ("do i need to refuel", "do i have to refuel", "need fuel", "need more fuel")),
@@ -103,7 +106,7 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "quiet_on": ((2, ("radio silence", "quiet", "silence", "shut up", "stop talking", "do not talk", "don't talk", "no talking", "talk less", "talk too much", "talking too much", "talk so much", "leave me alone", "mute")),),
         "quiet_off": ((3, ("talk again", "speak again", "can talk", "may talk", "start talking", "silence off", "end radio silence", "silence over", "no more silence",
                            "come back", "unmute")),),
-        "pit": ((3, ("refuel", "add fuel", "fill up", "fill the tank", "tyres", "tires", "tyre", "tire", "repair", "repairs", "windscreen", "windshield")),),
+        "pit": ((3, ("refuel", "add fuel", "fill up", "fill the tank", "tyres", "tires", "tyre", "tire", "wets", "slicks", "repair", "repairs", "windscreen", "windshield")),),
     },
 }
 # Sagen nichts über den Inhalt und stehen sonst mitten in einer Wendung ("sei mal ruhig")
@@ -130,12 +133,17 @@ COMMON = {
            "warum viel viele wieviel wieviele welche welchem welcher welchen wievielte noch bis zum zur zu auf für mit nach von in im an am und oder aber gib sag sage frag bitte danke nicht "
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
+           "voll tanke putzen putze reinigen reinige sauber wischen repariere schnelle genug schluss will wollen möchte "
+           "vorderachse hinterachse vorderreifen hinterreifen hinter trocken trockene links linke linken rechts rechte rechten vordere vorderen hintere hinteren ohne wechseln wechsle bestellen bestellt frische alle "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
            "unfall unfälle gegangen gewesen bei beim meinen sehr hoffentlich "
            "kaffee tee trinken hole holen hol heute morgen gestern abend schön schöner fenster tür aufmachen"),
     "en": ("i you he she it we they the a an my me your is are was were have has had do does did am be will can could may should how what who where when why which much many more left "
            "still until to for with of in on at and or but give tell say please thanks not no any some already soon big far away fast good here there new next last race lap laps car cars "
            "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop "
+           "full add fill up "
+           "clean quick "
+           "wet dry slick switch left lefts right rights front fronts rear rears without order ordered fresh all four only "
            "coffee tea drink today tomorrow yesterday evening nice lovely window door open"),
 }
 
@@ -143,13 +151,14 @@ COMMON = {
 # Nur als ganzer Satz: In "Was ist kaputt?" steckt das Wort auch
 WHOLE = {"de": {"was": "repeat", "hä": "repeat"}, "en": {"what": "repeat", "pardon": "repeat"}}
 
-_COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang])) for lang, common in COMMON.items()}
+_COMMON = {lang: frozenset((*common.split(), *YES[lang], *NO[lang], *(w.casefold() for w in number_words(lang)))) for lang, common in COMMON.items()}
 
 
 def vocabulary(lang: str) -> list[str]:
     """Alle Wörter, die für die Zuordnung zählen, dazu gewöhnliche; was die Erkennung nicht kennt, lässt sie selbst weg."""
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
     known |= {w for phrases in FRIEND[lang].values() for p in phrases for w in words(p)}
+    known |= set(number_words(lang))  # alle: Eine Zahl, die fehlt, hört die Erkennung als ähnliche, "zwölf" als "zwei"
     return sorted(known | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
