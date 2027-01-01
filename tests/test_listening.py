@@ -27,7 +27,7 @@ from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsError, SettingsStore, validate
 from myraceengineer.understanding import FRIEND, INTENTS, vocabulary, words
 from myraceengineer.voice import microphone
-from myraceengineer.voice.listen_worker import MAX_S, RATE, louder, result, serve
+from myraceengineer.voice.listen_worker import MAX_S, MIN_S, RATE, louder, result, serve
 from myraceengineer.voice.microphone import BLOCK, MicrophoneError, microphones
 from myraceengineer.voice.speaker import NullSpeaker
 
@@ -56,8 +56,12 @@ def until(check, timeout=8.0):
 class FakeMic:
     def __init__(self, block=LOUD):
         self.block, self.closed = block, threading.Event()
+        self.samples, self.enough = 0, threading.Event()  # enough: so viel aufgenommen, dass es nicht als angetippt gilt
 
     def read(self):
+        if self.samples >= MIN_S * RATE:  # alles davor ist schon bei der Aufnahme angekommen
+            self.enough.set()
+        self.samples += len(self.block) // 2
         return b"" if self.closed.wait(0.0005) else self.block
 
     def close(self):
@@ -95,6 +99,8 @@ def run_worker(commands, mic, recognize=lambda sound: "wie viel [unk] sprit"):
         for c in commands:
             if isinstance(c, float):
                 time.sleep(c)
+            elif isinstance(c, threading.Event):
+                assert c.wait(20)
             else:
                 yield c + "\n"
 
@@ -109,7 +115,7 @@ def run_worker(commands, mic, recognize=lambda sound: "wie viel [unk] sprit"):
 
 def test_worker_records_only_between_start_and_stop():
     mic = FakeMic()
-    out = run_worker(["STOP", "START", "START", 0.3, "STOP"], mic)
+    out = run_worker(["STOP", "START", "START", mic.enough, "STOP"], mic)
     assert out == ["OPEN", 'TEXT {"text": "wie viel sprit", "silent": false}'] and mic.closed.is_set()
 
 
