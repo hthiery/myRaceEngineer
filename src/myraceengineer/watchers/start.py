@@ -126,7 +126,7 @@ class PaceCarWatcher:
         events = []
         if state == STATE_RACING and not self._said_out:
             self._said_out = True
-            if cfg["pace_out"]:
+            if cfg["pace_car"]:
                 events.append(StartEvent("pace_out"))
         kmh = self._speed(raw.get("time"), raw.get("pace_pct"), length)
         if kmh is not None and self._worth_saying(raw["time"], kmh):

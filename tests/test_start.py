@@ -52,8 +52,7 @@ def test_safety_car_under_yellow():
     said = drive(parts)
     assert [x for _, x in said] == ["pace_out", 90, "pace_car"] and said[0][0] == 9 and said[1][0] < 35 and said[2][0] == 74  # über die Linie hinweg
     assert drive(parts * 2)[3:] == [(t + 123, x) for t, x in said]  # beim nächsten Gelb wieder alles
-    for option, gone in (("pace_out", 0), ("pace_speed", 1), ("pace_car", 2)):
-        assert drive(parts, {**CFG, option: False}) == [x for i, x in enumerate(said) if i != gone]
+    assert drive(parts, {**CFG, "pace_car": False}) == said[1:2] and drive(parts, {**CFG, "pace_speed": False}) == said[::2]
 
 
 def test_safety_car_changes_its_speed():

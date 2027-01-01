@@ -193,9 +193,8 @@ DEFAULTS["start"] = {  # vor dem Rennstart und zum Safety-Car, siehe watchers/st
     "seconds": [60, 30],  # Restzeiten in der Startaufstellung, die angesagt werden
     "ready": True,  # "Mach dich bereit", kurz vor Grün
     "formation": True,  # die Einführungsrunde beginnt gleich
-    "pace_out": True,  # das Safety-Car kommt bei Gelb auf die Strecke
     "pace_speed": True,  # wie schnell es fährt
-    "pace_car": True,  # das Safety-Car fährt in die Box
+    "pace_car": True,  # das Safety-Car kommt bei Gelb auf die Strecke und fährt in die Box
     "display": True,  # Restzeit anstelle des Deltas
 }
 
