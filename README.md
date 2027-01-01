@@ -77,7 +77,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
 - Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); die Ordner lassen sich im Fenster von Windows aussuchen, gelöscht wird dabei nichts
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit einem Reiter „Integrationen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
+- Einstellungen mit der Gruppe „Verbindungen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar); mit dem Windows-Installer eingerichtet, lädt, prüft und installiert die App eine neue Version auf Klick und startet neu
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
@@ -132,7 +132,7 @@ mre voices                       # installierte Stimmen
 mre say "Box, box"               # Sprachausgabe testen
 ```
 
-Ohne iRacing: In den Einstellungen des Dashboards, Reiter „Dashboard“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
+Ohne iRacing: In den Einstellungen des Dashboards, Seite „Anzeige“, startet **Demo starten** ein simuliertes Rennen (ohne Aufzeichnung).
 
 Runden schnellerer Fahrer: Garage61-Telemetrie (CSV/JSON) in der Analyse importieren und als Live-Referenz nutzen, ohne Token.
 
@@ -304,4 +304,4 @@ src/myraceengineer/
 ## Lizenz
 
 © 2026 Heiko Thiery, [PolyForm Noncommercial License 1.0.0](LICENSE.md): Nutzen, Ändern und Weitergeben ist für nicht kommerzielle Zwecke erlaubt.
-Die Kurvennamen in `corner_names.json` sind bearbeitete Daten aus [lovely-track-data](https://github.com/Lovely-Sim-Racing/lovely-track-data) von Lovely Sim Racing und stehen unter CC BY-NC-SA 4.0. Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über“ (`about.py`).
+Die Kurvennamen in `corner_names.json` sind bearbeitete Daten aus [lovely-track-data](https://github.com/Lovely-Sim-Racing/lovely-track-data) von Lovely Sim Racing und stehen unter CC BY-NC-SA 4.0. Fremde Teile behalten ihre eigenen Lizenzen; alle stehen unter „Einstellungen → Über & Entwickler“ (`about.py`).

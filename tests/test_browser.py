@@ -145,16 +145,27 @@ def test_every_settings_tab_loads_and_fits(opened, lang, team):
     for main in page.locator("[data-settings-tab]:visible").all():
         main.click()
         name = main.get_attribute("data-settings-tab")
-        assert page.locator("[data-settings-panel]:visible").count() == 1, name
-        inner = page.locator("[data-callout-tab]:visible, [data-integration-tab]:visible, [data-team-tab]:visible").all()
-        for tab in inner or [main]:
-            tab.click()
-            page.wait_for_timeout(150)  # manche Karten holen ihre Daten erst jetzt
-            seen.append(page.evaluate("location.hash"))
-            if height(page) > SCREEN["height"]:
-                too_high.append((seen[-1], height(page)))
+        assert page.locator("[data-settings-panel]:visible, #tm-first:visible").count() == 1, name
+        assert page.inner_text("#set-title") == main.inner_text().strip() and page.locator(".settings-head > .settings-state").count() == 1
+        page.wait_for_timeout(150)  # manche Karten holen ihre Daten erst jetzt
+        seen.append(page.evaluate("location.hash"))
+        if height(page) > SCREEN["height"]:
+            too_high.append((seen[-1], height(page)))
     assert errors == [] and too_high == []
     assert len(seen) == len(set(seen)) >= 15, seen
+
+
+def test_old_addresses_and_arrow_keys_reach_the_settings_pages(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/voice")
+    page.wait_for_selector("#settings-form:visible")
+    for old, new in {"voice": "profile", "developer": "about", "callouts": "kinds", "team": "members", "integrations": "iracing", "alerts": "dashboard"}.items():
+        page.evaluate("(old) => { location.hash = `#settings/${old}`; }", old)
+        page.wait_for_function("(name) => location.hash === `#settings/${name}` && !document.getElementById(`set-panel-${name}`).hidden", arg=new, timeout=5000)
+    page.focus("#set-tab-dashboard")
+    for key, name in (("ArrowDown", "buttons"), ("ArrowDown", "kinds"), ("ArrowUp", "buttons"), ("Home", "profile"), ("ArrowUp", "about"), ("End", "about")):
+        page.keyboard.press(key)
+        assert page.evaluate("document.activeElement.id") == f"set-tab-{name}"
+    assert errors == []
 
 
 def test_setup_folder_syncs_from_the_page(opened, tmp_path):
@@ -619,8 +630,7 @@ def test_the_stint_plan_waits_for_its_button(opened):
     page.fill("[name='stints.name']", "24 h Spa")
     page.wait_for_selector("#sp-save.btn-call:enabled")  # farbig, solange etwas zu speichern ist
     assert page.inner_text("#set-open") == f"Stintplan {team} nicht gespeichert"
-    assert page.locator("#set-tab-team.is-open, #set-tab-stints.is-open, #settings-open.is-open").count() == 3 and height(page) <= SCREEN["height"]
-    page.click("#set-tab-callouts")
+    assert page.locator("#set-tab-stints.is-open, #settings-open.is-open").count() == 2 and height(page) <= SCREEN["height"]
     page.click("#set-tab-options")
     page.uncheck("[name='spotter.clear']")  # anderes wird trotzdem gespeichert
     says(page, "Gespeichert")
@@ -650,7 +660,6 @@ def test_teams_and_friends_are_saved_at_once(opened):
     says(page, "Gespeichert")
     assert [f["nickname"] for f in stored(page)["friends"]["list"]] == ["Maxi"]
 
-    page.click("#set-tab-team")
     page.click("#set-tab-members")
     for name in ("Rot", "Blau"):
         page.fill("#tm-new", name)
@@ -690,7 +699,6 @@ def test_login_data_waits_for_its_button(opened):
     assert page.locator("#tl-connect.btn-call").count() == 0
     page.fill("[name='team.host']", "broker.test")
     assert page.locator("#tl-connect.btn-call").count() == 1 and page.locator("#dc-connect.btn-call").count() == 0
-    page.click("#set-tab-integrations")
     page.click("#set-tab-setups")
     page.check("[name='setups.enabled']")
     page.fill("[name='setups.folder']", "C:/gibt/es/nicht")
@@ -736,10 +744,10 @@ def test_escape_leaves_the_settings_but_closes_what_is_open_first(opened):
     playwright.expect(learn).to_be_enabled(timeout=3000)
     assert here() == "#settings/buttons"
 
-    page.locator("#set-tab-developer").click()
-    page.locator("#set-panel-developer .tip button").focus()
+    page.locator("#set-tab-about").click()
+    page.locator("#set-developer .tip button").focus()
     page.keyboard.press("Escape")
-    assert here() == "#settings/developer"
+    assert here() == "#settings/about"
 
     page.keyboard.press("Escape")
     page.wait_for_function("location.hash === '#setup'", timeout=3000)

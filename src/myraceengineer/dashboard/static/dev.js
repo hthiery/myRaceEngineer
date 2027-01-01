@@ -51,7 +51,7 @@ const EXAMPLES = {
   corner: ["Tipp für die nächste Kurve", "der Tipp, wie auf Knopfdruck"], stint: ["Wann ist Fahrerwechsel?", "nächster Stopp und Fahrer aus dem Stintplan"],
   damage: ["Was ist kaputt?", "Schäden, Motorwarnungen und Reparaturzeit"], repeat: ["Wie bitte?", "die letzte Ansage noch einmal"],
   incidents: ["Wie viele Zwischenfälle haben wir?", "Incidents und wie viele bis zur nächsten Strafe fehlen"], weather: ["Regnet es?", "Regen, Strecke, Temperatur und Reifen"],
-  name: ["Wie heißt du?", "sein Name aus Einstellungen → Ansagen → Stimme"],
+  name: ["Wie heißt du?", "sein Name aus Einstellungen → Profil & Stimme"],
   food: ["Was hast du gegessen?", "Currywurst"], everything: ["Was ist die Antwort auf alles?", "42"],
   quiet_on: ["Funkstille bitte", "ab jetzt nur noch Wichtiges"], quiet_off: ["Du darfst wieder reden", "beendet die Funkstille"],
   pit: ["Vier neue Reifen bitte", "geht noch nicht, das sagt er auch"],

@@ -552,13 +552,21 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 /* Einstellungen */
 .settings { display: flex; flex-direction: column; gap: 16px; }
 .settings fieldset { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.settings fieldset > .btn { align-self: flex-start; }
+.settings :is(fieldset, .set-col) > .btn { align-self: flex-start; }
 .settings legend { padding: 0; float: left; width: 100%; }
 .settings legend h2 { margin: 0; }
 .settings p { margin: 0; }
-.settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-.settings-tabs { flex-wrap: wrap; }
-.settings-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 10px; min-height: 36px; font-size: 13px; line-height: 18px; text-align: right; }
+.settings-page { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+.settings-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; min-height: 36px; position: relative; }
+.settings-head h2 { margin: 0; font-size: 20px; }
+.settings-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 10px; margin-left: auto; font-size: 13px; line-height: 18px; text-align: right; }
+#team-top { display: flex; flex-direction: column; gap: inherit; }
+#team-top[hidden] { display: none; }
+/* Menü: schmal eine Zeile zum Wischen, am Rechner eine gegliederte Liste links */
+.settings-menu { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.settings-tabs { overflow-x: auto; }
+.settings-tabs .tab { flex: none; }
+.menu-group { display: none; }
 #set-message { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 #set-open { font-size: 13px; line-height: 16px; padding: 3px 10px; text-align: center; }
 #set-undo { font: inherit; font-weight: 600; text-align: right; color: var(--text-primary); background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
@@ -568,13 +576,17 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 :is(.tab, .icon-btn).is-open::after { content: ""; position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: var(--hue-amber); }
 .settings [aria-invalid="true"] { border-color: var(--bad); outline: 1px solid var(--bad); }
 #settings-back { flex: none; display: inline-flex; align-items: center; gap: 6px; }
-/* Am Rechner stehen Zurück und alle Reiter in einer Zeile */
 @media (min-width: 1100px) {
-  .settings-bar { flex-wrap: nowrap; }
-  .settings-bar .settings-tabs { flex: 1 1 0; min-width: 0; gap: 0; }
-  .settings-state { flex: 0 1 230px; }
-  .settings-bar .tab { padding-inline: clamp(4px, calc(2vw - 23px), 14px); }
-  .settings-bar .tab .icon { margin-right: 4px; }
+  .settings { display: grid; grid-template-columns: 212px minmax(0, 1fr); align-items: start; column-gap: 20px; }
+  #set-offline { grid-column: 1 / -1; }
+  .settings-menu { position: sticky; top: 8px; flex-direction: column; align-items: stretch; gap: 2px; padding-right: 12px; border-right: 1px solid var(--border); }
+  #settings-back { align-self: flex-start; }
+  .settings-tabs { flex-direction: column; gap: 0; overflow: visible; }
+  .menu-group { display: block; margin: 7px 10px 1px; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
+  .settings-tabs .tab { display: flex; align-items: center; padding: 3px 10px; font-size: 14px; line-height: 20px; text-align: left; white-space: nowrap; border-radius: 6px; }
+  .settings-tabs .tab[hidden] { display: none; }
+  .settings-tabs .tab[aria-selected="true"] { background: color-mix(in srgb, var(--me) 22%, transparent); box-shadow: inset 3px 0 0 var(--me); border-radius: 0 6px 6px 0; }
+  .settings-tabs .tab.is-open::after { top: 9px; right: 8px; }
 }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 20px; }
 .form-grid label { display: flex; flex-direction: column; gap: 4px; color: var(--text-secondary); font-size: 12px; }
@@ -614,9 +626,8 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .fr-hue-3 { --hue: var(--hue-teal); }
 .fr-hue-4 { --hue: var(--hue-pink); }
 #tl-topic:empty { display: none; }
-/* Reiter Team: Unterreiter und Wahl des Teams in einer Zeile */
+/* Team: für welches gilt die Seite? */
 .team-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.team-bar .sub-tabs { margin-right: auto; }
 .team-pick { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-secondary); }
 .team-pick select { max-width: 18em; }
 .team-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
@@ -737,10 +748,6 @@ input[type="range"] { accent-color: var(--series-1); width: 100%; }
 .card h2::before { content: ""; flex: none; width: 4px; height: 1.1em; border-radius: 2px; background: var(--hue); }
 #g61-card { --hue: var(--hue-teal); }
 #view-setup .card { --hue: var(--hue-teal); }
-.settings fieldset fieldset:nth-of-type(2) { --hue: var(--hue-violet); }
-.settings fieldset fieldset:nth-of-type(3) { --hue: var(--hue-teal); }
-.settings fieldset fieldset:nth-of-type(4) { --hue: var(--hue-amber); }
-.settings fieldset fieldset:nth-of-type(5) { --hue: var(--hue-pink); }
 tbody tr:hover td { background: color-mix(in srgb, var(--hue) 7%, transparent); }
 .btn { border-radius: 8px; transition: background 0.15s; }
 #view-analysis .tile:nth-child(5n+2) { --hue: var(--hue-violet); }
@@ -849,6 +856,7 @@ tr.row-ref td:first-child { box-shadow: inset 5px 0 0 var(--ref); }
 .settings .hue-violet { --hue: var(--hue-violet); }
 .settings .hue-pink { --hue: var(--hue-pink); }
 .settings .hue-amber { --hue: var(--hue-amber); }
+.settings .hue-teal { --hue: var(--hue-teal); }
 .settings .card > h2, .tip-head h2 { margin: 0; }
 /* Hinweis zur Kachel: erscheint am „i“ neben der Überschrift (Maus, Tastatur, Antippen) */
 .tip-head, .settings legend { display: flex; align-items: center; position: relative; }
@@ -901,14 +909,12 @@ dialog.about-box { width: min(760px, calc(100vw - 32px)); }
 .set-integrations thead th:first-child { padding-left: 0; }
 @media (min-width: 1240px) and (max-width: 1899px) { .set-integrations th:not(:first-child) { width: 13%; } }
 .set-corners .tip-head { flex-wrap: wrap; }
-.set-corners .tip-head > .field-group { margin-left: auto; }
 .set-integrations tbody th { white-space: normal; }
 .set-integrations .link { margin-left: 10px; vertical-align: middle; }
 .set-integrations .co-test { vertical-align: middle; }
 .set-corners { display: flex; flex-direction: column; gap: 8px; }
 .set-corners .form-grid { align-items: end; }
 .set-corners .btn { padding-block: 0; }
-@media (min-width: 1200px) { .set-corners .form-grid { grid-template-columns: 5.2fr 7fr 5.6fr 5fr 4fr 7.5fr; } }
 @media (max-height: 1020px) {  /* darüber passt der Reiter Ansagen auch mit mehr Abstand */
   .settings, .set-cols { gap: 10px; }
   .settings .card { padding-block: 12px; }
@@ -920,7 +926,8 @@ dialog.about-box { width: min(760px, calc(100vw - 32px)); }
   .callout-table td:has(> label) { padding-block: 0; }
   .alert-sample { width: 27px; height: 27px; }
 }
-.alert-table td > .muted { padding: 0 10px; }
+.alert-table td > .muted { display: block; padding: 0 10px; line-height: 1.25; }
+.alert-table td:last-child { white-space: normal; }
 .alert-item.is-red { background: #b3261e; color: #fff; }
 .alert-item.is-blue { background: #1d5fc4; color: #fff; }
 .alert-item.is-green { background: #1b7f3b; color: #fff; }
@@ -1176,14 +1183,17 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   .is-flipped .live-track { order: -1; }
   .is-flipped .live-info { order: 1; }
   body:has(#view-settings:not([hidden]) #settings-form:not([hidden])) #flip-toggle { display: block; }
-  /* Einstellungen: Reiter und Speichern am unteren Rand, der Inhalt direkt darüber */
+  /* Einstellungen: Menü und Seite stehen unten, die Überschrift mit dem Zustand ganz unten */
   body.is-flipped:has(#view-settings:not([hidden]) #settings-form:not([hidden])) {
     display: flex; flex-direction: column; min-height: 100dvh;
     & main { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; padding-bottom: 8px; }
     & #view-settings { flex: 1 0 auto; display: flex; flex-direction: column; }
     & #settings-form { margin-top: auto; }
-    & .settings-bar { order: 2; position: sticky; bottom: 0; z-index: 2; background: var(--page); border: 0; border-top: 1px solid var(--border); padding: 6px 0 2px; }
-    & .sub-tabs { order: 1; }
+    & #settings-form { align-items: end; }
+    & .settings-menu { top: auto; bottom: 8px; }
+    & #settings-back { order: 1; margin-top: 6px; }
+    & .settings-head { order: 1; position: sticky; bottom: 0; z-index: 2; background: var(--page); border-top: 1px solid var(--border); padding: 4px 0; }
+    & .settings-head .tip-text { top: auto; bottom: 100%; }
   }
 }
 @media (min-width: 1100px) and (min-height: 560px) and (max-height: 800px) {
@@ -1367,7 +1377,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 .stint-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 :is(#sp-note, #sp-shared):empty { display: none; }
 @media (min-width: 1240px) { #set-panel-stints .set-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-height: 800px) { #set-panel-options .card { padding-block: 9px; } }  /* darüber stehen noch die Unterreiter */
+@media (max-height: 800px) { #set-panel-options .card { padding-block: 9px; } }
 @media (max-height: 800px) { #sp-drivers { max-height: 14vh; } .stint-table { max-height: 21vh; } }  /* über dem Stintplan steht noch die Zeile mit dem Team */
 
 /* Streckenkarte: füllt den Bildschirm, die Kurventabelle steht daneben */

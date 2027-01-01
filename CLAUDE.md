@@ -66,4 +66,4 @@ Tests check that these places stay in step:
 - Icons: `icons.svg` must contain exactly the icons in use, no more and no fewer (Phosphor, MIT).
 - Demo scenario: `SCENARIOS`, the `demo.sc_<id>` strings in both languages, an `<option>` in `dev.html`, and `EXPECTED` in `tests/test_demo.py`.
 
-The live view and every settings tab are meant to fit on one screen without scrolling, down to 1366×768.
+The live view and every settings page are meant to fit on one screen without scrolling, down to 1366×768.

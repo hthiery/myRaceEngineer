@@ -1841,11 +1841,9 @@ const OPTION_SECTIONS = ["spotter", "flags", "damage", "progress", "briefing", "
 function field(name) { return form.elements.namedItem(name); }
 
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
-const integrationTabs = [...document.querySelectorAll("[data-integration-tab]")];
-const teamTabs = [...document.querySelectorAll("[data-team-tab]")];
-const calloutTabs = [...document.querySelectorAll("[data-callout-tab]")];
-const SUB_TABS = { callouts: calloutTabs, integrations: integrationTabs, team: teamTabs };  // Reiter mit eigenen Unterreitern
-const tabName = (tab) => tab.dataset.settingsTab ?? tab.dataset.calloutTab ?? tab.dataset.integrationTab ?? tab.dataset.teamTab;
+const tabName = (tab) => tab.dataset.settingsTab;
+const TEAM_PAGES = ["members", "stints", "connection"];  // gelten für das oben gewählte Team
+const SERVICE_PAGES = ["iracing", "garage61", "discord", "asetek", "setups"];
 
 function selectTab(tabs, tab) {
   for (const x of tabs) {
@@ -1856,37 +1854,37 @@ function selectTab(tabs, tab) {
 }
 const selectedTab = (tabs) => tabs.find((x) => x.getAttribute("aria-selected") === "true");
 
-const MOVED_TABS = { reference: "garage61", alerts: "dashboard" };  // alte Adressen
+const MOVED_TABS = { reference: "garage61", alerts: "dashboard", voice: "profile", developer: "about", callouts: "kinds", team: "members", integrations: "iracing" };  // alte Adressen
 
-/** Reiter zeigen; ohne gültigen Namen bleibt der bisherige. Unterreiter werden direkt genannt (z. B. „discord“). Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen. */
-function showSettingsTab(name, focus = false) {
-  name = MOVED_TABS[name] ?? name;
-  const [group] = Object.entries(SUB_TABS).find(([, tabs]) => tabs.some((x) => tabName(x) === name)) ?? [];
-  const wanted = group && SUB_TABS[group].find((x) => tabName(x) === name);
-  for (const tabs of Object.values(SUB_TABS)) selectTab(tabs, (tabs.includes(wanted) && wanted) || selectedTab(tabs) || tabs[0]);
-  const usable = settingsTabs.filter((tab) => !tab.hidden);
-  const tab = usable.find((x) => tabName(x) === (group ?? name)) || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0];
-  selectTab(settingsTabs, tab);
-  if (tabName(tab) === "team") showTeam();
-  const inside = SUB_TABS[tabName(tab)];
-  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${tabName(inside ? selectedTab(inside) : tab)}`);
-  if (inside === integrationTabs) loadIracing();
-  if (tabName(tab) === "buttons") pollTalk(true);
-  if (tabName(tab) === "about") loadAbout();
-  if (focus) (wanted || tab).focus();
+function showPageTitle() {
+  const tab = selectedTab(settingsTabs);
+  if (tab) setText("set-title", tab.textContent.trim());
 }
-for (const tabs of [settingsTabs, ...Object.values(SUB_TABS)]) {
-  for (const tab of tabs) {
-    tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
-    tab.addEventListener("keydown", (e) => {
-      const usable = tabs.filter((x) => !x.hidden);
-      const i = usable.indexOf(tab);
-      const next = { ArrowRight: i + 1, ArrowLeft: i - 1 + usable.length, Home: 0, End: usable.length - 1 }[e.key];
-      if (next === undefined) return;
-      e.preventDefault();
-      showSettingsTab(tabName(usable[next % usable.length]), true);
-    });
-  }
+/** Seite zeigen; ohne gültigen Namen bleibt die bisherige. Die Adresse ändert sich ohne hashchange, sonst würden die Einstellungen neu geladen. */
+function showSettingsTab(wanted, focus = false) {
+  const usable = settingsTabs.filter((tab) => !tab.hidden), find = (x) => usable.find((tab) => tabName(tab) === x);
+  const tab = find(MOVED_TABS[wanted] ?? wanted) || usable.find((x) => x === selectedTab(settingsTabs)) || usable[0], name = tabName(tab);
+  selectTab(settingsTabs, tab);
+  showPageTitle();
+  for (const tip of document.querySelectorAll("[data-page-tip]")) tip.hidden = tip.dataset.pageTip !== name;
+  document.getElementById("team-top").hidden = !TEAM_PAGES.includes(name);
+  if (TEAM_PAGES.includes(name)) showTeam();
+  if (location.hash.startsWith("#settings")) history.replaceState(null, "", `#settings/${name}`);
+  if (SERVICE_PAGES.includes(name)) loadIracing();
+  if (name === "buttons") pollTalk(true);
+  if (name === "about") loadAbout();
+  tab.scrollIntoView({ block: "nearest", inline: "nearest" });  // am Handy ist das Menü eine Zeile zum Wischen
+  if (focus) tab.focus();
+}
+for (const tab of settingsTabs) {
+  tab.addEventListener("click", () => showSettingsTab(tabName(tab)));
+  tab.addEventListener("keydown", (e) => {
+    const usable = settingsTabs.filter((x) => !x.hidden), i = usable.indexOf(tab), before = i - 1 + usable.length;
+    const next = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: before, ArrowLeft: before, Home: 0, End: usable.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    showSettingsTab(tabName(usable[next % usable.length]), true);
+  });
 }
 
 /** Esc: erst schließen oder abbrechen, was offen ist, sonst in den Einstellungen wie „Zurück“. */
@@ -1972,7 +1970,7 @@ function fillVoiceOptions(current) {
 const piper = { status: null, missing: false, lang: "", done: "" };
 
 async function loadPiper() {
-  if (piper.asking || piper.missing || !panelShown("set-panel-voice")) return;
+  if (piper.asking || piper.missing || !panelShown("set-voice")) return;
   const lang = field("voice.lang").value;
   if (piper.status && piper.lang === lang && !piper.status.step && piper.status.voices[lang].installed) return;
   piper.asking = true;
@@ -2153,6 +2151,7 @@ function fillSettings() {
   document.getElementById("set-tab-updates").hidden = !("update_check" in st.app);  // fehlt bei einem älteren Server
   checkUpdate();
   showDependents();
+  showPageTitle();
   document.getElementById("set-path").textContent = path ? `${t("set.file")} ${path}` : "";
   const { version } = settingsUI.data;  // fehlt bei einem älteren Server
   document.getElementById("set-version").textContent = version ? t("set.version").replace("{version}", version) : "";
@@ -2471,8 +2470,8 @@ document.getElementById("sp-auto").addEventListener("click", () => {
   previewStints();
   document.getElementById("sp-add").focus();  // der Knopf verschwindet gleich
 });
-for (const link of document.querySelectorAll("#set-panel-team a[href^='#settings/']")) link.addEventListener("click", (e) => {
-  e.preventDefault();  // nur den Reiter wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
+for (const link of document.querySelectorAll("#settings-form a[href^='#settings/']")) link.addEventListener("click", (e) => {
+  e.preventDefault();  // nur die Seite wechseln: über die Adresse würde neu geladen, und Ungespeichertes wäre weg
   showSettingsTab(link.hash.split("/")[1]);
 });
 function showShared(text, error = false) {
@@ -2733,7 +2732,7 @@ function viewTeam(team) {
   } else fillStints(EMPTY_PLAN);  // leere Pflichtfelder ließen den Browser gar nichts speichern
   showTeam();
 }
-/** Alles am Reiter „Team“, was von Teams und Freunden abhängt. */
+/** Alles auf den Seiten zum Team, was von Teams und Freunden abhängt. */
 function showTeam() {
   const known = !!settingsUI.data?.settings.teams, pick = document.getElementById("tm-pick"), hide = (id, on) => { document.getElementById(id).hidden = on; };
   hide("tm-old", known);
@@ -2743,7 +2742,7 @@ function showTeam() {
   hide("tm-activate", !viewed || viewed === activeTeam);
   hide("tm-active", !viewed || viewed !== activeTeam);
   setText("tm-active", activeTeam === linkedTeam() ? t("tm.isActive") : t("tm.afterSave"));
-  hide("tm-first", !known || !!viewed || tabName(selectedTab(teamTabs) ?? teamTabs[0]) !== "stints");  // beim ersten Laden ist noch keiner gewählt
+  hide("tm-first", !known || !!viewed || document.getElementById("set-tab-stints").getAttribute("aria-selected") !== "true");
   document.getElementById("set-panel-stints").classList.toggle("is-empty", !viewed);
   document.getElementById("tm-name").value = viewed?.name ?? "";
   hide("tm-edit", !viewed);
@@ -2964,7 +2963,7 @@ function setMessage(text, error = false) {
 
 /* Jede Änderung wird sofort gespeichert: Schalter und Listen beim Umstellen, Regler beim Loslassen, Textfelder beim Verlassen.
    Geschickt wird nur, was sich geändert hat. Ausnahmen mit eigenem Knopf: was erst vollständig einen Sinn ergibt. */
-const OWN_BUTTON = {  // Reiter -> Felder, die sein Knopf speichert
+const OWN_BUTTON = {  // Seite -> Felder, die sein Knopf speichert
   garage61: ["garage61.token"],
   discord: ["discord.enabled", "discord.client_id", "discord.client_secret"],
   setups: ["setups.enabled", "setups.folder", "setups.iracing", "ss-only", "ss-skip"],
@@ -3134,7 +3133,7 @@ document.getElementById("set-undo").addEventListener("click", async () => {
   selectedTab(settingsTabs)?.focus();  // der Knopf ist verschwunden
 });
 
-/** Was noch auf seinen Knopf wartet: [Reiter, Text]. */
+/** Was noch auf seinen Knopf wartet: [Seite, Text]. */
 function openDrafts() {
   const names = Object.keys(openFields());
   const found = Object.entries(OWN_BUTTON).filter(([, fields]) => fields.some((name) => names.includes(name))).map(([tab]) => [tab, t(`set.open_${tab}`)]);
@@ -3150,10 +3149,7 @@ function showOpen() {
     note.title = open.map(([, text]) => text).join("\n");
     note.dataset.tab = open[0][0];
   }
-  for (const [main, inner] of Object.entries(SUB_TABS)) {
-    for (const tab of inner) tab.classList.toggle("is-open", tabs.has(tabName(tab)));
-    settingsTabs.find((x) => tabName(x) === main).classList.toggle("is-open", inner.some((tab) => tabs.has(tabName(tab))));
-  }
+  for (const tab of settingsTabs) tab.classList.toggle("is-open", tabs.has(tabName(tab)));
   const gear = document.getElementById("settings-open");
   gear.classList.toggle("is-open", !!open.length);
   gear.title = [t("nav.settings"), ...open.map(([, text]) => text)].join("\n");
@@ -3256,7 +3252,7 @@ async function checkG61() {
   box.replaceChildren(...lines.map((l) => el("div", { text: l })));
 }
 
-// Stand der Verbindung, solange der Reiter offen ist
+// Stand der Verbindung, solange die Seite offen ist
 async function loadDiscord() {
   const box = document.getElementById("dc-status");
   if (!settingsUI.data?.settings.discord) { box.className = "notice"; box.textContent = t("dc.restart"); return; }
@@ -3681,7 +3677,7 @@ document.getElementById("dc-connect").addEventListener("click", async () => {
   await sendJSON("/api/discord", "POST", {}).catch((err) => setMessage(String(err.message || err), true));
   loadDiscord();
 });
-/** Der Schalter wirkt sofort, mit dem, was in der Karte steht; Ungespeichertes in anderen Reitern bleibt stehen. */
+/** Der Schalter wirkt sofort, mit dem, was in der Karte steht; Ungespeichertes auf anderen Seiten bleibt stehen. */
 field("team.enabled").addEventListener("change", async (e) => {
   const box = e.target, on = box.checked;
   box.disabled = true;
@@ -3714,10 +3710,9 @@ document.getElementById("dc-clear").addEventListener("click", async () => {
   if (await askConfirm(t("dc.confirmClear"), t("ask.clear"))) saveSettings({ discord: { enabled: false, client_id: "", client_secret: "" } }, () => ownSaved("discord"));
 });
 
-// Ungültige Eingabe in einem verdeckten Reiter: diesen zeigen, sonst bliebe der Knopf ohne Wirkung und Meldung
+// Ungültige Eingabe in einer verdeckten Seite: diese zeigen, sonst bliebe der Knopf ohne Wirkung und Meldung
 form.addEventListener("invalid", (e) => {
-  const { calloutPanel, integrationPanel, teamPanel, settingsPanel } = e.target.closest("[data-callout-panel], [data-integration-panel], [data-team-panel], [data-settings-panel]").dataset;
-  showSettingsTab(calloutPanel || integrationPanel || teamPanel || settingsPanel);
+  showSettingsTab(e.target.closest("[data-settings-panel]").dataset.settingsPanel);
 }, true);
 form.addEventListener("submit", (e) => { e.preventDefault(); saveNow(); });
 form.addEventListener("change", (e) => {
