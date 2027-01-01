@@ -580,7 +580,8 @@ body:has(#view-live:not([hidden]) #start-session:not([hidden])) #view-live {
 @media (min-width: 1100px) {
   .settings { display: grid; grid-template-columns: 212px minmax(0, 1fr); align-items: start; column-gap: 20px; }
   #set-offline { grid-column: 1 / -1; }
-  .settings-menu { position: sticky; top: 8px; flex-direction: column; align-items: stretch; gap: 2px; padding-right: 12px; border-right: 1px solid var(--border); }
+  .settings-menu { position: sticky; top: 59px; flex-direction: column; align-items: stretch; gap: 2px; padding-right: 12px; }  /* unter der festen Kopfleiste */
+  .settings-menu::before { content: ""; position: fixed; top: 0; height: 100vh; align-self: flex-end; margin-right: -12px; width: 1px; background: var(--border); }  /* Strich über die ganze Höhe */
   #settings-back { align-self: flex-start; }
   .settings-tabs { flex-direction: column; gap: 0; overflow: visible; }
   .menu-group { display: block; margin: 7px 10px 1px; font-size: 12px; line-height: 16px; color: var(--text-secondary); }
