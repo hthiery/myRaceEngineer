@@ -939,3 +939,16 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page.locator("#tyres-talk").dispatch_event("pointerdown")
     page.wait_for_selector("#tyres-state.error-text")  # ohne Mikrofon sagt die Seite, was fehlt
     assert [e for e in errors if "/api/tyres" not in e] == []
+
+
+def test_maira_values_in_the_live_view(opened, monkeypatch):
+    values = {"strength": 55, "clipping": False, "clipping_pct": 4}
+    monkeypatch.setattr("myraceengineer.demo.example", lambda position: dict(values))
+    page, errors = opened({"display": {"lang": "de"}, "maira": {"enabled": True}})
+    page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start', scenario: 'battle'})})")
+    page.wait_for_selector("#live-maira:visible", timeout=20_000)
+    assert page.inner_text("#mr-strength") == "FFB 55 %" and page.inner_text("#mr-clipping") == "Clipping 4 %"
+    assert page.locator("#mr-clipping.is-on").count() == 0 and height(page) <= SCREEN["height"]
+    values["clipping"] = True
+    page.wait_for_selector("#mr-clipping.is-on", timeout=5000)
+    assert errors == []

@@ -1515,6 +1515,14 @@ function renderDiscord(d) {
     return li;
   }));
 }
+/** Stärke und Clipping aus MAIRA; fehlt bei einem älteren Server. */
+function renderMaira(m) {
+  document.getElementById("live-maira").hidden = !m;
+  if (!m) return;
+  setText("mr-strength", t("mr.strength").replace("{n}", m.strength));
+  setText("mr-clipping", t("mr.clipping").replace("{n}", m.clipping_pct));
+  document.getElementById("mr-clipping").classList.toggle("is-on", m.clipping);
+}
 /** Profilbild eines Freundes oder das eigene; der Name steht immer daneben. */
 function avatarImg(src) { return el("img", { class: "dc-avatar", src, alt: "", width: 24, height: 24, onerror: (e) => { e.target.hidden = true; } }); }
 function discordChannel(d) { return !d.in_channel ? t("dc.none") : d.channel || t("dc.call"); }
@@ -1541,6 +1549,7 @@ function renderLive() {
   renderDiscord(s.available && (inSession || s.discord?.in_channel) ? s.discord : null);  // vor der Session nur, wer im Kanal ist
   renderStints(s);
   const driving = s.connected && !s.waiting;  // beim Warten sind die Warnungen fürs Auto veraltet
+  renderMaira(driving ? s.maira : null);
   renderTeamLink(s.available && !driving ? s.team_link : null);
   const messages = s.connected || s.waiting ? [] : s.team_messages ?? [];  // in der Session stehen sie bei den letzten Ansagen
   document.getElementById("live-messages").hidden = !messages.length;
@@ -1843,7 +1852,7 @@ function field(name) { return form.elements.namedItem(name); }
 const settingsTabs = [...document.querySelectorAll("[data-settings-tab]")];
 const tabName = (tab) => tab.dataset.settingsTab;
 const TEAM_PAGES = ["members", "stints", "connection"];  // gelten für das oben gewählte Team
-const SERVICE_PAGES = ["iracing", "garage61", "discord", "asetek", "setups"];
+const SERVICE_PAGES = ["iracing", "garage61", "discord", "asetek", "maira", "setups"];
 
 function selectTab(tabs, tab) {
   for (const x of tabs) {
@@ -2137,6 +2146,9 @@ function fillSettings() {
   loadTeams(st);
   fillFriends(st.friends);
   fillAsetek(st.asetek);
+  field("maira.enabled").disabled = !st.maira;  // älterer Server
+  field("maira.enabled").checked = !!st.maira?.enabled;
+  loadMaira();
   fillSetupSync(st.setups);
   viewTeam(viewed);
   for (const input of document.querySelectorAll("input[value=stints], [data-callout=stints]")) if (!st.stints) input.disabled = true;
@@ -2942,6 +2954,7 @@ function collectSettings() {
   if (Object.keys(shown).length) payload.display = shown;
   if (settingsUI.data.settings.profile) payload.profile = { name: field("profile.name").value.trim(), iracing_id: Number(field("profile.iracing_id").value) };
   if (settingsUI.data.settings.asetek) payload.asetek = collectAsetek();
+  if (settingsUI.data.settings.maira) payload.maira = { enabled: field("maira.enabled").checked };
   if (settingsUI.data.settings.setups) payload.setups = { enabled: field("setups.enabled").checked, folder: field("setups.folder").value.trim(), iracing: field("setups.iracing").value.trim(), ...setupFilter() };
   if (settingsUI.data.settings.friends) payload.friends = { list: collectFriends() };
   if (settingsUI.data.settings.teams) {
@@ -3112,6 +3125,7 @@ function showSavedChanges(changes) {
   else if (has("garage61", "discord", "asetek", "friends", "teams")) markIntegrations();
   if (has("app")) { loadStorage(); checkUpdate(); }
   if (has("asetek")) loadAsetek();
+  if (has("maira")) loadMaira();
 }
 
 const UNDO_MS = 20000;
@@ -3285,6 +3299,14 @@ function showDiscord(box, d) {
   if (box.textContent !== text) box.textContent = text;
   markDiscordState(d);
 }
+/** Kommen Werte aus MAIRA an? */
+async function loadMaira() {
+  const box = document.getElementById("mr-status"), m = settingsUI.data?.settings.maira ? await getJSON("/api/maira").catch(() => null) : { state: "restart" };
+  if (!m) return;
+  box.className = `notice ${m.state === "ok" ? "notice-ok" : m.state === "version" ? "notice-error" : ""}`;
+  const text = t(m.state === "restart" ? "dc.restart" : `mr.${m.state}`).replace("{s}", m.strength).replace("{c}", m.clipping_pct);
+  if (box.textContent !== text) box.textContent = text;
+}
 /** Stand der Verbindung zum Broker und wer sonst verbunden ist. */
 async function loadTeamLink() {
   const box = document.getElementById("tl-status"), d = await getJSON("/api/team").catch(() => null);
@@ -3306,6 +3328,7 @@ async function loadTeamLink() {
 }
 const panelShown = (id) => !document.hidden && !form.hidden && document.getElementById(id).offsetParent;
 setInterval(() => { if (panelShown("set-panel-discord")) loadDiscord(); }, 1000);
+setInterval(() => { if (panelShown("set-panel-maira")) loadMaira(); }, 1000);
 setInterval(() => { if (panelShown("set-panel-connection") || panelShown("set-panel-stints")) loadTeamLink(); }, 1000);
 async function loadIracingUser() {
   try { iracingUser = (await getJSON("/api/live")).user ?? null; } catch { return; }  // Anwendung gerade nicht da: Anzeige stehen lassen

@@ -1115,6 +1115,10 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 .live-event b { min-width: 0; max-width: 20em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-discord { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 18px; line-height: 1.4; }
 .live-discord[hidden] { display: none; }
+.live-maira { display: flex; align-items: center; gap: 8px; font-size: 18px; line-height: 1.4; white-space: nowrap; }
+.live-maira[hidden] { display: none; }
+#mr-clipping { padding: 0 8px; border-radius: 6px; color: var(--text-secondary); }
+#mr-clipping.is-on { background: var(--bad); color: var(--page, #fff); font-weight: 700; }
 .live-discord b { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #dc-members { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
 #dc-members li { flex: 0 1 auto; min-width: 3em; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid transparent; border-radius: 6px; color: var(--text-secondary); }

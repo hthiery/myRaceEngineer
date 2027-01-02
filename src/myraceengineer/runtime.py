@@ -27,6 +27,7 @@ from myraceengineer.laplog import LapLog
 from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
+from myraceengineer.maira import MairaLink
 from myraceengineer import pitorders, switches
 from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
@@ -127,6 +128,7 @@ class Runtime:
         self._revived = float("-inf")
         self.voice_test = voice_tester(store, factory, lambda: getattr(self.controller, "speaker", None))
         self.discord = DiscordLink(store, store.path.parent / "discord.json" if store.path else None, self._on_discord)
+        self.maira = MairaLink(store)
         self._messages: deque[dict] = deque(maxlen=3)
         self.team = TeamLink(store, self._team_data, self._team_name, self._on_team)
         self.updates = Updates(version(), lambda: store.get()["app"]["update_check"], on_new=self._announce_update)  # die Version, die jetzt läuft
@@ -227,8 +229,14 @@ class Runtime:
             state["waiting"] = {**waiting, "car": car, "team": live is None or self.store.get()["team"]["enabled"]}
         return self.dev.apply({**state, "on_air": self.on_air, "listen": self.listener.brief(), "demo": self.demo.status(), "restarted": self.restarted,
                                "voice": self.store.get()["voice"]["enabled"], "pictures": self.discord.pictures(state), "team_link": self.team.status(),
-                               "team_messages": self._team_messages(),
+                               "team_messages": self._team_messages(), "maira": self._maira(live is None),
                                "discord": self.discord.status() if self.store.get()["discord"]["display"] else None})
+
+    def _maira(self, demo: bool) -> dict | None:
+        """Kraft am Lenkrad für die Live-Ansicht; in der Demo erfunden."""
+        if not demo or not self.store.get()["maira"]["enabled"]:
+            return self.maira.view()
+        return self.demo.maira()
 
     def _team_data(self) -> dict | None:
         """Nur aus der echten Session, nie aus der Demo."""
@@ -349,7 +357,7 @@ class Runtime:
             self.data_dir, host=host, port=port, live_snapshot=self.snapshot, settings=self.store,
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
-            discord=self.discord, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_route=self.use_route, live_access=lambda: self._live,
+            discord=self.discord, maira=self.maira, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_route=self.use_route, live_access=lambda: self._live,
             dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
@@ -439,6 +447,7 @@ class Runtime:
         self._sync_dev(False)
         self.dev.corner_test.close()
         self.discord.close()
+        self.maira.close()
         self.listener.close()
         self.piper.close()
         self.update_install.close()

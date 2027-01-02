@@ -78,9 +78,10 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
+- MAIRA (Marvin's Awesome iRacing App): eingestellte Stärke des Force Feedbacks und Clipping in der Live-Ansicht, nur gelesen, ab Werk aus
 - Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); die Ordner lassen sich im Fenster von Windows aussuchen, gelöscht wird dabei nichts
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
-- Einstellungen mit der Gruppe „Verbindungen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek und den Setup-Ordner
+- Einstellungen mit der Gruppe „Verbindungen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek, MAIRA und den Setup-Ordner
 - Alle Einstellungen im Dashboard, wirksam in der laufenden Session, gespeichert in `settings.json` im Datenordner
 - Einstellungsseite „Updates“: laufende und neueste Version auf GitHub, geprüft beim Start der App; Hinweis in der Titelleiste und auf der Live-Seite sowie eine Ansage, wenn es etwas Neueres gibt (abschaltbar); mit dem Windows-Installer eingerichtet, lädt, prüft und installiert die App eine neue Version auf Klick und startet neu
 - Startet sich nach einem Absturz oder Hänger selbst neu, mit Ansage und Protokoll; das Dashboard bleibt offen
@@ -207,6 +208,7 @@ src/myraceengineer/
     watchdog.py             Wächter: Absturz und Hänger erkennen, protokollieren, neu starten
     iracing_check.py        Prüfung der iRacing-Anbindung in vier Stufen (iRacing, Simulator, Session, Telemetrie)
     asetek.py               Passt das Preset der Asetek-Wheelbase zum Auto?
+    maira.py                Stärke und Clipping des Force Feedbacks aus MAIRA lesen
     balance.py              Unter- und Übersteuern, Rutscher und ABS aus den gefahrenen Runden
     setup_advice.py         Setup-Assistent: Befunde, Vorschläge und Vergleich mit dem vorigen Setup
     setupnews.py            Setup-Assistent beim Fahren: wann es etwas zu melden gibt

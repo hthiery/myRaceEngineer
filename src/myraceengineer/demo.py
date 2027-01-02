@@ -25,6 +25,7 @@ from myraceengineer.friends import nicknames
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
+from myraceengineer.maira import example
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import FUEL_PER_LAP, RACE_EVENTS, SCENARIOS, SIM_LAP_TIME, SimulatedSource
@@ -207,6 +208,11 @@ class DemoRunner:
         level, per_lap = raw.get("fuel_level"), session.fuel.per_lap
         fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap and level is not None else None, "laps_to_go": None, "to_add": None}
         return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "stop": session.stop.view, "age": 0}
+
+    def maira(self) -> dict | None:
+        """Kraft am Lenkrad, wie sie sonst aus MAIRA käme."""
+        run = self._run
+        return example(run.source.position) if run is not None and run.live is not None and run.source is not None else None
 
     def use_route(self, route: Route) -> None:
         run = self._run
