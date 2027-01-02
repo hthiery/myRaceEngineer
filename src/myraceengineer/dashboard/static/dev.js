@@ -30,7 +30,7 @@ const CALLOUTS = {
 };
 const BUTTONS = { corner: "Nächste Kurve", corner_name: "Kurvennamen an/aus", coaching: "Coaching an/aus", ahead: "Wer ist vor mir?", behind: "Wer ist hinter mir?", quiet: "Funkstille an/aus", tyres: "Vier Reifen bestellen", no_tyres: "Reifen abbestellen" };
 export const INTENTS = { fuel: "Sprit", position: "Platz", last_lap: "Letzte Runde", time_left: "Restzeit", start: "Rennstart", clock: "Uhrzeit", ahead: "Vordermann", behind: "Hintermann", corner: "Nächste Kurve",
-  stint: "Fahrerwechsel", damage: "Schäden", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", name: "Name", food: "Essen", everything: "Antwort auf alles", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
+  stint: "Fahrerwechsel", damage: "Schäden", repeat: "Wiederholen", incidents: "Incidents", weather: "Wetter", ffb: "Force Feedback", clipping: "Clipping", name: "Name", food: "Essen", everything: "Antwort auf alles", quiet_on: "Funkstille", quiet_off: "Funkstille beenden", pit: "Boxenbefehl" };
 const SIMULATE = [["incidents", 1, "Incident 1x"], ["incidents", 4, "Incident 4x"], ["fuel", 1.5, "Sprit nur noch 1,5 Runden"],
   ["beside", "left", "Auto links"], ["beside", "right", "Auto rechts"], ["beside", "both", "Auf beiden Seiten"], ["beside", "clear", "Wieder frei"],
   ["flag", "yellow", "Gelbe Flagge"], ["flag", "blue", "Blaue Flagge"], ["flag", "black", "Schwarze Flagge"], ["flag", "red", "Rote Flagge"],
@@ -51,6 +51,7 @@ const EXAMPLES = {
   corner: ["Tipp für die nächste Kurve", "der Tipp, wie auf Knopfdruck"], stint: ["Wann ist Fahrerwechsel?", "nächster Stopp und Fahrer aus dem Stintplan"],
   damage: ["Was ist kaputt?", "Schäden, Motorwarnungen und Reparaturzeit"], repeat: ["Wie bitte?", "die letzte Ansage noch einmal"],
   incidents: ["Wie viele Zwischenfälle haben wir?", "Incidents und wie viele bis zur nächsten Strafe fehlen"], weather: ["Regnet es?", "Regen, Strecke, Temperatur und Reifen"],
+  ffb: ["Wie stark ist das Force Feedback?", "eingestellte Stärke aus MAIRA"], clipping: ["Habe ich Clipping?", "Anteil der letzten 30 Sekunden aus MAIRA"],
   name: ["Wie heißt du?", "sein Name aus Einstellungen → Profil & Stimme"],
   food: ["Was hast du gegessen?", "Currywurst"], everything: ["Was ist die Antwort auf alles?", "42"],
   quiet_on: ["Funkstille bitte", "ab jetzt nur noch Wichtiges"], quiet_off: ["Du darfst wieder reden", "beendet die Funkstille"],

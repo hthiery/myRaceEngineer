@@ -59,6 +59,7 @@ _SPOKEN_DE = [
     (r"\bQualifying(?=s?\b)", "Quollifeiing"),  # sonst „Qualifüing“
     (r"\bWheelbase\b", "Wielbejs"),  # sonst „Weelbase“
     (r"\bPreset(?=s?\b)", "Prieset"),
+    (r"\bForce Feedback(?=s?\b)", "Fohrs Fiedbäck"),  # sonst „Forke Feedback“
     (r"\biRacing\b", "Ei-Rejssing"),  # sonst „Ie-Racking“
     (r"\bBestzeit", "Best-Zeit"),
     (r"\bSprit\b", "Spritt"),

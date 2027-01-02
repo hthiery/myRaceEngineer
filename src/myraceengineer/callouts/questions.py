@@ -1,4 +1,4 @@
-"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Schäden, Incidents, Wetter, Stint; Wiederholen; dazu Rückfragen, wenn unklar ist, was gemeint war."""
+"""Antworten auf gestellte Fragen: Sprit, Platz, letzte Runde, Restzeit, Uhrzeit, Schäden, Incidents, Wetter, Force Feedback, Stint; Wiederholen; dazu Rückfragen, wenn unklar ist, was gemeint war."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from myraceengineer import pitorders
 from myraceengineer.callouts.base import PRIO_LAP, PRIO_PIT, Announcer
 from myraceengineer.discord import sayable_name
 from myraceengineer.briefing import STATE_GET_IN_CAR, STATE_RACING, is_race
-from myraceengineer.phrases import num, speak_amount, speak_clock, speak_lap_time, speak_small_talk, speak_start
+from myraceengineer.phrases import num, speak_amount, speak_clock, speak_ffb, speak_lap_time, speak_small_talk, speak_start
 
 
 class QuestionCallouts(Announcer):
@@ -173,6 +173,9 @@ class QuestionCallouts(Announcer):
 
     def answer_small_talk(self, intent: str) -> str:
         return self._answer(speak_small_talk(intent, self.name, self.lang))
+
+    def answer_ffb(self, intent: str, status: dict) -> str:
+        return self._answer(speak_ffb(intent, status, self.lang))
 
     def answer_start(self, raw: dict | None, planned: tuple[int, int] | None) -> str:
         """raw wie von briefing_info(); planned: Uhrzeit aus dem Stintplan, falls er für dieses Rennen gilt."""

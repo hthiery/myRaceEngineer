@@ -97,6 +97,7 @@ class LiveSession:
         self.stop = PitStop()  # Tanken, Reifen und Reparatur beim Stopp
         self.rejoin = RejoinWatcher()
         self._pit_info: dict | None = None
+        self.ffb: Callable[[], dict] = lambda: {"state": "off"}  # Force Feedback aus MAIRA, für die Frage danach; setzen Runtime und Demo
         self.weather: dict | None = None  # für die Frage danach; setzt der LiveController
         self._rejoined = 0.0  # Sitzungszeit der letzten Ansage zur Boxenausfahrt
         self.spotter, self.flags, self.hazards = Spotter(), FlagWatcher(), HazardWatcher()
@@ -734,6 +735,8 @@ class LiveSession:
             return engineer.answer_incidents(s.incidents if s else None, engineer.incident_status())
         if intent == "weather":
             return engineer.answer_weather(self.weather)
+        if intent in ("ffb", "clipping"):
+            return engineer.answer_ffb(intent, self.ffb())
         if intent == "stint":
             return engineer.answer_stint(self.stints.view)
         return engineer.reply("hear_not_yet")

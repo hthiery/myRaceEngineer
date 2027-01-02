@@ -29,7 +29,7 @@ from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
 from myraceengineer.maira import MairaLink
 from myraceengineer import pitorders, switches
-from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_small_talk, speak_start
+from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_ffb, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
 from myraceengineer.persontest import PersonTest
@@ -325,7 +325,7 @@ class Runtime:
         return text[switches.answer(switch, None)].format(what=text[f"sw_{switch.topic}"])
 
     def _answer_idle(self, heard: Heard, settings: dict, text: str = "") -> str:
-        """Antwort ohne Session: Uhrzeit, geplanter Rennstart und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""
+        """Antwort ohne Session: Uhrzeit, geplanter Rennstart, Force Feedback und Plauderei gehen, alles zum Rennen erst später; leer = nichts verstanden."""
         lang, plan = settings["voice"]["lang"], settings["stints"]
         if heard.kind not in ("sure", "ask"):
             return ""
@@ -335,6 +335,8 @@ class Runtime:
             return speak_clock(now.tm_hour, now.tm_min, lang)
         if intent == "start" and plan["enabled"] and (planned := planned_clock(plan)) is not None:
             return speak_start(planned, lang)
+        if intent in ("ffb", "clipping"):
+            return speak_ffb(intent, self.maira.status(), lang)
         if intent in SMALL_TALK:
             return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
         return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse_all(text, lang) is None else "ans_no_session"]
@@ -404,6 +406,7 @@ class Runtime:
             print(f"iRacing {info.build}")
         if session.deviations:
             print(f"iRacing liefert anders als erwartet: {describe(session.deviations)}")
+        session.ffb = self.maira.status
         session.pit.lane_ends = PitLanes(self.data_dir).get(info.track)
         session.stint_log = StintLog(self.data_dir) if self.record else None
         session.lap_log = LapLog(self.data_dir) if self.record else None

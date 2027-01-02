@@ -214,6 +214,13 @@ class DemoRunner:
         run = self._run
         return example(run.source.position) if run is not None and run.live is not None and run.source is not None else None
 
+    def _ffb(self, run: _Run) -> dict:
+        """Wie MairaLink.status(), mit erfundenen Werten."""
+        source = run.source
+        if source is None or not self.store.get()["maira"]["enabled"]:
+            return {"state": "off"}
+        return {"state": "ok", **example(source.position)}
+
     def use_route(self, route: Route) -> None:
         run = self._run
         if run is not None and run.live is not None:
@@ -312,6 +319,7 @@ class DemoRunner:
             engineer = make_engineer(settings, info)
             engineer.behind = source.behind
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+            session.ffb = lambda: self._ffb(run)
             history = run.history = run.history or _PracticeHistory(source)
             if scenario is not None and scenario.start_pct:
                 history.seed(session)

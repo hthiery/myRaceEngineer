@@ -78,7 +78,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Ansagen zu Freunden: wer in der Session ist (schon vor dem Einsteigen), Rundenzeiten, Platz und Abstand, Box, Ausritte; je Freund und je Modus abschaltbar, auch in der Demo;
   beim Start von Training und Qualifying die Bestzeiten der Freunde aus Garage61, auch als Liste mit deiner Bestzeit
 - Asetek RaceHub: Warnung, wenn das bestätigte Force-Feedback-Preset der Wheelbase nicht zum Auto passt (z. B. F1 statt GT3)
-- MAIRA (Marvin's Awesome iRacing App): eingestellte Stärke des Force Feedbacks und Clipping in der Live-Ansicht, nur gelesen, ab Werk aus
+- MAIRA (Marvin's Awesome iRacing App): eingestellte Stärke des Force Feedbacks und Clipping in der Live-Ansicht und auf Nachfrage per Sprache, nur gelesen, ab Werk aus
 - Setup-Ordner von iRacing mit einem zweiten Ordner gleich halten, z. B. aus Google Drive, OneDrive oder von einem NAS, auf Wunsch nur bestimmte (Filter mit Platzhaltern und Vorschau); die Ordner lassen sich im Fenster von Windows aussuchen, gelöscht wird dabei nichts
 - Ansagen von Discord und Asetek je Modus (Training, Qualifying, Rennen, Coaching) wählbar
 - Einstellungen mit der Gruppe „Verbindungen“ für iRacing (mit Prüfung der Verbindung), Garage61, Discord, Asetek, MAIRA und den Setup-Ordner

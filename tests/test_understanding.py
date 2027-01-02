@@ -30,6 +30,9 @@ SAID = {
         "repeat": ["Wiederhole das", "Kannst du das wiederholen?", "Kannst du das nochmal sagen?", "Sag das nochmal", "Wie bitte?", "Was hast du gesagt?", "Das hab ich nicht verstanden", "Noch einmal bitte", "Was?"],
         "incidents": ["Wie viele Incidents haben wir?", "Wie viele Zwischenfälle hab ich?", "Wie viele x haben wir?", "Incidents?", "Wieviele Incidents", "inzidenz", "wieviele inzidenz haben wir"],
         "weather": ["Wie wird das Wetter?", "Regnet es?", "Ist die Strecke nass?", "Kommt noch Regen?", "Wie warm ist die Strecke?", "Brauche ich Regenreifen?", "Zustand der Strecke", "Wie ist der Streckenzustand?", "Wird es nass?"],
+        "ffb": ["Wie stark ist das Force Feedback?", "Force Feedback", "Wie ist das FFB eingestellt?", "Wie hoch ist die Lenkkraft?", "Wie stark ist mein Lenkrad eingestellt?", "Wie stark ist die Lenkung?",
+                "wie stark ist das vorige feedback", "ist das fort feedback zu stark", "wie stark ist das f b", "wo ist die lenk kraft"],  # so hört es Vosk
+        "clipping": ["Habe ich Clipping?", "Clipping", "Wie viel Clipping hab ich gerade?", "Clippt das Force Feedback?", "klipp das vorige feedback", "klipp das lenkrad"],
         "name": ["Wie heißt du?", "wie heisst du", "Wie ist dein Name?", "Wer bist du?", "Wie heißt du eigentlich?"],
         "food": ["Was hast du gegessen?", "Was hast du heute gegessen?"],
         "everything": ["Was ist die Antwort auf alles?", "Antwort auf alles"],
@@ -52,6 +55,8 @@ SAID = {
         "repeat": ["Say again", "Can you repeat that?", "What did you say?", "What?"],
         "incidents": ["How many incidents do we have?", "How many x do I have?"],
         "weather": ["How is the weather?", "Is it raining?", "Is the track wet?", "Do I need wet tyres?", "How are the track conditions?"],
+        "ffb": ["How strong is the force feedback?", "What is my FFB setting?", "How strong is the wheel?"],
+        "clipping": ["Do I have any clipping?", "Is the force feedback clipping?", "How much clipping?"],
         "name": ["What is your name?", "Who are you?"],
         "food": ["What did you eat?"],
         "everything": ["What is the answer to everything?"],

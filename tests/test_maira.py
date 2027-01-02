@@ -7,6 +7,7 @@ import pytest
 from myraceengineer import maira
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.maira import HOLD_S, LAYOUT, SIZE, STALE_S, WINDOW_S, Frame, MairaLink, Meter, UnknownLayout, parse, read_memory
+from myraceengineer.phrases import speak_ffb
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import DEFAULTS, SettingsError, SettingsStore, validate
 from myraceengineer.voice.speaker import NullSpeaker
@@ -126,9 +127,37 @@ def test_demo_shows_made_up_values_only_when_switched_on(tmp_path):
         runtime.demo.start(scenario="battle")
         wait_for(lambda: runtime.snapshot().get("connected"))
         assert runtime.snapshot()["maira"] is None
+        ask = lambda text: runtime.controller.on_spoken(text)[1]  # noqa: E731
+        assert ask("Wie stark ist das Force Feedback?").startswith("Die Werte von MAIRA sind ausgeschaltet.")
         store.update({"maira": {"enabled": True}})
         assert runtime.snapshot()["maira"]["strength"] == 55
+        assert ask("Wie stark ist das Force Feedback?") == "Force Feedback 55 Prozent."
+        assert ask("Habe ich Clipping?") == "Clipping 4 Prozent in den letzten 30 Sekunden."
         runtime.demo.stop()
         assert runtime.snapshot()["maira"] is None
+    finally:
+        runtime.close()
+
+
+def test_spoken_answers():
+    values = {"state": "ok", "strength": 60, "clipping": False, "clipping_pct": 0}
+    assert speak_ffb("ffb", values, "de") == "Force Feedback 60 Prozent." and speak_ffb("ffb", values, "en") == "Force feedback 60 percent."
+    assert speak_ffb("clipping", values, "de") == "Kein Clipping in den letzten 30 Sekunden."
+    for state in ("waiting", "version", "unsupported"):
+        assert speak_ffb("clipping", {"state": state}, "de") == "Von MAIRA kommen keine Werte."
+
+
+def test_question_is_answered_from_maira_with_and_without_a_session(tmp_path):
+    from myraceengineer.telemetry.simulated import SimulatedSource
+
+    store = SettingsStore(None)
+    store.update({"voice": {"enabled": False}})
+    runtime = Runtime(store, lambda v: NullSpeaker(), Garage61Service(store, tmp_path / "g61"), tmp_path / "sessions", tmp_path / "voices", record=False)
+    runtime.maira.status = lambda: {"state": "ok", "strength": 48, "clipping": False, "clipping_pct": 2}
+    try:
+        assert runtime._on_spoken("Wie stark ist das Force Feedback?") == {"kind": "sure", "intents": ["ffb"], "answer": "Force Feedback 48 Prozent."}
+        assert runtime.dev.hear("Habe ich Clipping?")["text"].startswith("Clipping 2 Prozent")
+        runtime.begin(SimulatedSource(realtime=False))
+        assert runtime.controller is not None and runtime._on_spoken("Habe ich Clipping?")["answer"].startswith("Clipping 2 Prozent")
     finally:
         runtime.close()

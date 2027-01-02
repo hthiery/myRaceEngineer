@@ -67,6 +67,9 @@ INTENTS: dict[str, dict[str, Hints]] = {
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
                           "muss etwas repariert",  # sonst wäre es ein Boxenbefehl
                           "etwas kaputt", "was kaputt", "kaputt gegangen"))),  # „Unfall“ versteht die Erkennung oft als „Vorfälle“
+        # So hört das deutsche Sprachmodell "Force Feedback": "vorige Feedback" oder "fort Feedback", "FFB" als "f b" und "clippt" als "klipp"
+        "ffb": ((2, ("feedback", "ffb", "f b", "lenkkraft", "lenk kraft", "lenkkräfte", "lenkrad eingestellt", "lenkung eingestellt", "stark ist lenkrad", "stark ist lenkung")),),
+        "clipping": ((4.5, ("clipping", "clippt", "clippen", "klipp")),),  # geht vor: "Clippt das Force Feedback?"
         "name": ((2, ("heißt du", "du heißt", "dein name", "deinen namen", "nennst du dich", "wer bist du")),),
         "food": ((2, ("du gegessen",)),),
         "everything": ((2, ("antwort auf alles", "antwort auf alle fragen", "sinn des lebens")),),
@@ -101,6 +104,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
         "repeat": ((2, ("repeat", "say again", "say that again", "once more", "did you say", "did not get that", "didn't get that")),),
         "incidents": ((2, ("incident", "incidents", "penalty points", "many x")),),
         "weather": ((2, ("weather", "rain", "raining", "track wet", "track dry", "track damp", "track slippery", "track temperature", "get wet", "hot is the track")), (4.5, ("need wet tyres", "need wet tires", "condition of the track", "track condition", "track conditions"))),
+        "ffb": ((2, ("feedback", "ffb", "f f b", "steering force", "wheel force", "wheel strength", "strong is the wheel", "strong is the steering")),),
+        "clipping": ((4.5, ("clipping", "clips", "clip")),),
         "name": ((2, ("your name", "who are you", "are you called")),),
         "food": ((2, ("did you eat", "have you eaten")),),
         "everything": ((2, ("answer to everything", "meaning of life")),),
