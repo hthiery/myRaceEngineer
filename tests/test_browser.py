@@ -66,6 +66,11 @@ def opened(chrome, tmp_path):
         rt.close()
 
 
+def developer(page):
+    """Adresse der Entwicklerseite. Nicht einfach Port + 1: Den kann ein anderer Testlauf haben."""
+    return page.evaluate("fetch('/api/settings').then((r) => r.json())")["dev_url"]
+
+
 def test_update_on_click(opened, monkeypatch):
     """Vom Hinweis über die Nachfrage bis zum Laden; während der Fahrt gesperrt."""
     monkeypatch.setattr("myraceengineer.updates.installed", lambda: True)
@@ -454,7 +459,7 @@ def test_person_test_from_start_to_result(opened):
         if page.evaluate("fetch('/api/listen').then((r) => r.json())")["state"] == "ready":
             break
         page.wait_for_timeout(100)
-    page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#persons`"))
+    page.goto(developer(page) + "#persons")
     page.fill("#persons-start input", "P1")
     page.click("#persons-start button")
     task = lambda text: page.wait_for_function("(x) => document.getElementById('persons-text').textContent.includes(x)", arg=text, timeout=5000)  # noqa: E731
@@ -907,7 +912,7 @@ def test_map_follows_the_car(opened, recorded_session, monkeypatch, lang):
 
 def test_corner_names_can_be_heard_on_the_developer_page(opened):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
-    page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#corners`"))
+    page.goto(developer(page) + "#corners")
     page.wait_for_selector("#corners-list .btn")
     page.select_option("#corners-track", "nurburgring nordschleife")
     page.wait_for_selector("#corners-list .btn:has-text('Hatzenbach')")
@@ -921,7 +926,7 @@ def test_corner_names_can_be_heard_on_the_developer_page(opened):
 
 def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
-    page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
+    page.goto(developer(page) + "#tyres")
     page.wait_for_selector("#tyres-list .btn")
     assert page.locator("#tyres-list .btn").count() == 33 and "Reifen wechseln" in page.inner_text("#tyres-task")
 
