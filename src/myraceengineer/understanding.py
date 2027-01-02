@@ -12,7 +12,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
-from myraceengineer import switches
+from myraceengineer import practice, switches
 from myraceengineer.numberwords import number_words
 
 SURE = 0.85  # ab hier wird sofort geantwortet
@@ -165,7 +165,7 @@ def vocabulary(lang: str) -> list[str]:
     known = {w for hints in INTENTS[lang].values() for _, phrases in hints for p in phrases for w in words(p)}
     known |= {w for phrases in FRIEND[lang].values() for p in phrases for w in words(p)}
     known |= set(number_words(lang))  # alle: Eine Zahl, die fehlt, hört die Erkennung als ähnliche, "zwölf" als "zwei"
-    return sorted(known | switches.vocabulary(lang) | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
+    return sorted(known | switches.vocabulary(lang) | practice.vocabulary(lang) | set(WHOLE[lang]) | set(COMMON[lang].split()) | FILLERS[lang] | set(YES[lang]) | set(NO[lang]))
 
 
 @dataclass(frozen=True)

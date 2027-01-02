@@ -369,7 +369,7 @@ def test_vocabulary_knows_every_number(lang):
 
 def test_every_state_and_topic_has_a_text():
     texts = (Path(listening.__file__).parent / "dashboard/static/i18n.js").read_text(encoding="utf-8")
-    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in (*INTENTS["de"], *FRIEND["de"])]
+    keys = [f"state_{s}" for s in ("off", "no_package", "no_model", "starting", "ready", "listening", "thinking", "error")] + [f"i_{i}" for i in (*INTENTS["de"], *FRIEND["de"], "switch", "practise")]
     assert all(len(re.findall(rf'"talk\.{k}":', texts)) == 2 for k in keys)
 
 

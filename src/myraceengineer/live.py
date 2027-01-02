@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 
-from myraceengineer import friends, pitorders
+from myraceengineer import friends, pitorders, practice
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
 from myraceengineer.conditions import Conditions, difference, other_weather
 from myraceengineer.engineer import RaceEngineer
@@ -19,7 +19,7 @@ from myraceengineer.setups import LoadedSetup, SetupLog
 from myraceengineer.settings import DEFAULTS
 from myraceengineer.stintlog import StintLog
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
-from myraceengineer.understanding import SMALL_TALK, Dialog, Heard, understand
+from myraceengineer.understanding import SMALL_TALK, Dialog, Heard, learned, understand, words
 from myraceengineer.watchers.aheadoff import AheadOffWatcher
 from myraceengineer.watchers.carlaps import CarLaps
 from myraceengineer.watchers.damage import DamageWatcher
@@ -610,6 +610,11 @@ class LiveSession:
         with self._lock:
             return self.engineer.practise(apex) if self.engineer is not None else ""
 
+    def toggle_practice(self) -> str:
+        """Auf Knopfdruck: die gerade gefahrene Kurve üben, an oder aus."""
+        with self._lock:
+            return self.engineer.toggle_practice() if self.engineer is not None else ""
+
     def toggle_corner_names(self) -> str:
         """Auf Knopfdruck: Kurvennamen ansagen, an oder aus."""
         with self._lock:
@@ -699,6 +704,8 @@ class LiveSession:
             engineer = self.engineer
             if engineer is None:
                 return Heard("unknown"), ""
+            if (wish := practice.parse(words(text), engineer.lang)) is not None and not learned(text, engineer.lang, self.phrases.get(engineer.lang)):
+                return Heard("sure", ("practise",), 1.0), engineer.practise_wish(wish)
             order = pitorders.parse_all(text, engineer.lang)
             if isinstance(order, tuple) or order in (pitorders.ASK, pitorders.ASK_FUEL, pitorders.ASK_ALL) or order and understand(text, engineer.lang).intents[:1] not in (("weather",), ("fuel",), ("damage",)):  # "Brauche ich Regenreifen?", "Muss ich tanken?", "Ist die Scheibe kaputt?"
                 return Heard("sure", ("pit",), 1.0), self._request_service(order, engineer)
@@ -918,11 +925,13 @@ class LiveSession:
 
 
 def press(session: LiveSession, action: str) -> str:
-    """Knopf am Lenkrad: "corner", "corner_name", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+    """Knopf am Lenkrad: "corner", "corner_name", "practise", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
     if action in ("tyres", "no_tyres"):
         return session.request_tyres(pitorders.Order(pitorders.ALL if action == "tyres" else pitorders.NONE))
     if action == "quiet":
         return session.toggle_quiet()
+    if action == "practise":
+        return session.toggle_practice()
     if action == "corner_name":
         return session.toggle_corner_names()
     return session.ask_next_corner() if action == "corner" else session.ask_neighbour(action)

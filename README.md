@@ -16,7 +16,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Renningenieur (Sprachansagen, Deutsch/Englisch)**
 - Rundenzeiten und Sektor-Deltas
-- Eine einzelne Kurve üben: Tipps nur dazu, Ergebnis und Rückstand nach jeder Durchfahrt (Coaching)
+- Eine einzelne Kurve üben: Tipps nur dazu, Ergebnis und Rückstand nach jeder Durchfahrt; wählbar im Dashboard, per Sprache („Diese Kurve üben“) oder Knopf (Coaching)
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel und am Ausgang, früher aufs Gas oder damit warten, wenn du sonst noch einmal lupfen musst; nur bei wiederholtem Zeitverlust und in kleinen Schritten; danach das Ergebnis gegen die übliche Zeit
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Tempo auf längeren Geraden im Vergleich zur Runde davor, auch mit Hinweis auf Windschatten (Coaching)
@@ -292,6 +292,7 @@ src/myraceengineer/
     cornertest.py           Kurvennamen einer Strecke anhören (Entwickler-Seite)
     tyretest.py             Boxenbefehle per Sprache testen (Entwickler-Seite)
     persontest.py           Personentest der Spracheingabe: Aufgaben, Protokoll, Auswertung
+    practice.py             Kurve zum Üben per Sprache wählen: welche gemeint ist
     switches.py             Funktionen per Sprache ein- und ausschalten: was gemeint ist und was sich ändert
     phrasebook.py           Eigene Wendungen der Spracheingabe lernen, Sätze des Sprachtests
     buttons.py              Lenkradknöpfe und Tasten für Abfragen, Reifen, Funkstille und Sprechtaste

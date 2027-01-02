@@ -90,6 +90,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "corner_name_button": "",  # ebenso: Kurvennamen ansagen, an und aus
         "coaching_button": "",  # ebenso: Coaching an und aus
+        "practise_button": "",  # ebenso: die gerade gefahrene Kurve üben (Coaching), beim nächsten Druck wieder alle
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus
