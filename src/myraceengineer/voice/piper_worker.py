@@ -146,6 +146,8 @@ def play(data: bytes) -> None:
 def main(argv: list[str]) -> int:
     if len(argv) > 5 and argv[5]:
         sys.path.insert(0, argv[5])
+    # Vor numpy: Dessen Rechenbibliothek reserviert sonst je Prozessorkern Speicher, bei zwölf Kernen fast 400 MB
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     import numpy as np
     import onnxruntime
     from piper_tts import PiperVoice

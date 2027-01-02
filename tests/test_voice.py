@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -315,3 +316,15 @@ def test_helpers_do_not_need_the_inherited_input(monkeypatch):
     root = Path(version.__file__).resolve().parents[2]
     if (root / ".git").exists():
         assert version.from_git(root) == "0.1.0" and calls
+
+
+def test_piper_limits_numpy_before_loading_it(monkeypatch):
+    """Sonst reserviert numpy je Prozessorkern Speicher."""
+    from myraceengineer.voice import piper_worker
+
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "")
+    monkeypatch.delenv("OPENBLAS_NUM_THREADS")
+    monkeypatch.setitem(sys.modules, "numpy", None)  # bricht genau beim Laden ab
+    with pytest.raises(ImportError):
+        piper_worker.main(["stimme.onnx", "de", "1", "100", "0"])
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "1"
