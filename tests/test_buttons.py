@@ -102,6 +102,7 @@ def test_button_api(tmp_path):
     try:
         assert post("next-corner") == (200, {"ok": True, "text": "Kurve 3: passt, weiter so."})
         assert post("next-corner")[0] == 409
+        assert post("button", b'{"action": ["ahead"]}')[0] == 400
         src.after_read = lambda: src.down.add("key:120")
         status, view = post("button/learn")
         assert status == 200 and view["button_labels"] == {"corner": "F9", "corner_name": "", "coaching": "", "ahead": "", "behind": "", "quiet": "", "tyres": "", "no_tyres": "", "talk": ""}

@@ -96,6 +96,15 @@ def test_no_corners_on_constant_speed():
     assert detect_corners(trace) == []
 
 
+def test_long_session_keeps_only_position_and_time():
+    _, session = run_engineer(laps=2)
+    traces = list(session._valid_traces.values())
+    assert len(traces) == 2 and all(t.channels == {} for t in traces)  # sonst wächst der Speicher um 2 MB je Runde
+    before = [lap["sectors"] for lap in session.laps]
+    session.set_sectors(4)
+    assert all(len(lap["sectors"]) == 4 and sum(lap["sectors"]) == pytest.approx(sum(old)) for lap, old in zip(session.laps, before))
+
+
 # --- Renningenieur ---------------------------------------------------------------------
 
 def test_engineer_callouts_over_session():
@@ -221,6 +230,8 @@ def test_asking_in_fast_section_names_the_fast_corner():
     assert eng.ask_next_corner() == "Kurve 2: erst mal 3 km/h schneller durch die Kurve."
     eng._prev_pct = 0.59  # schon drin: jetzt zählt die nächste
     assert eng.ask_next_corner().startswith("Kurve 1:")
+    eng._corner_cache = (None, ref, [])  # eine neue Referenz ohne erkennbare Kurve
+    assert eng.ask_next_corner().startswith("Noch kein Vergleich")
 
 
 CORNER = Corner(number=3, apex_pct=0.5, start_pct=0.4, end_pct=0.6, min_speed_kmh=80)
@@ -764,6 +775,8 @@ def test_driver_is_addressed_by_name():
     assert "Max" not in said[-1]
     eng._lap_callout(SimpleNamespace(number=4, lap_time=89.0), SimpleNamespace(lap_time=89.5))
     assert said[-1].endswith("Neue Bestzeit, 5 Zehntel schneller, Max.")
+    eng._lap_callout(SimpleNamespace(number=2, lap_time=130.0), SimpleNamespace(lap_time=227.0))  # die erste war gebummelt
+    assert said[-1].endswith("Neue Bestzeit, Max.")
     eng._lap_callout(SimpleNamespace(number=5, lap_time=90.0), SimpleNamespace(lap_time=89.0))
     assert "Max" not in said[-1]
 

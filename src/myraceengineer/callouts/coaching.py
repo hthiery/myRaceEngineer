@@ -230,6 +230,8 @@ class CoachingCallouts(Announcer):
     def _track_lap(self, s: TelemetrySample, prev_pct: float | None) -> None:
         """Zeiten der laufenden Runde mitschreiben, um eine Kurve sofort danach zu bewerten."""
         pct, prev_time, self._prev_time = s.lap_dist_pct, self._prev_time, s.session_time
+        if prev_time is not None and s.session_time < prev_time:
+            self._talking = 0.0  # neue Session, die Uhr fängt von vorn an
         if prev_pct is None or prev_time is None:
             return
         if prev_pct - pct > 0.5:  # Linie überfahren
@@ -580,6 +582,8 @@ class CoachingCallouts(Announcer):
         if self._corner_cache is None or pct is None or not self._compared:
             return t["ask_no_data"]
         _, ref, corners = self._corner_cache
+        if not corners:
+            return t["ask_no_data"]  # die neue Referenz hat keine erkennbare Kurve
         now = ref.time_at(pct)
 
         def wait(c: Corner) -> float:  # Zeit bis zum Bremspunkt der Referenz, auch über die Linie

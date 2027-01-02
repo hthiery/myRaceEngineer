@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import shutil
 import threading
+from array import array
 from bisect import bisect_left
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
@@ -67,6 +68,13 @@ class LapTrace:
             lap_time=float(lap.lap_time),
             lat_accel=[s.lat_accel for s in samples],
         )
+
+    def times_only(self) -> LapTrace:
+        """Nur Position und Zeit, gepackt: gut 80 KB statt 2 MB, für Runden, die die ganze Session über bleiben."""
+        def packed(values: Sequence[float]) -> Any:  # verhält sich beim Lesen wie die Liste
+            return array("d", values)
+
+        return LapTrace(packed(self.pct), packed(self.time), {}, self.lap_time)
 
     def time_at(self, pct: float) -> float:
         """Interpolierte Rundenzeit an Position pct; 0 an der Linie, lap_time bei 1."""
