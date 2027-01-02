@@ -265,7 +265,7 @@ EXPECTED = {
     "safety_car": (["Das Safety-Car ist auf der Strecke.", "Das Safety-Car fährt etwa 90 km/h.", "Das Safety-Car fährt in die Box."], {"flag_yellow"}),
     "damage": (["Wasser zu heiß, 124 Grad!", "Leichter Schaden.", "Schaden am Auto", "Reparatur, 20 Sekunden."],
                {"car_water", "car_repair_opt", "car_repair"}),
-    "finish": (["Noch 2 Minuten.", "Weiße Flagge", "Ziel, Rennen beendet! Du bist P"], {"flag_white", "flag_checkered"}),
+    "finish": (["Noch 2 Minuten.", "Weiße Flagge", "Du bist im Ziel! Platz ", "Rennen beendet."], {"flag_white", "flag_checkered"}),
     "qualifying_end": (["Qualifying beendet."], set()),
     "stints": (["Stintplan: 2 Fahrerwechsel", "Diese Runde an die Box, Fahrerwechsel auf Tim.", "Fertig, los!"], set()),
 }

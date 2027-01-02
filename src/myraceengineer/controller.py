@@ -374,7 +374,7 @@ class LiveController:
         session_type, sample = raw.get("session_type"), self.session.last_sample
         lap = sample.lap if driving and sample is not None and not sample.on_pit_road else None
         kind = cast(SessionKind, effective_mode(session_type)) if session_type else None  # ohne Coaching
-        end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap, self.session.progress.finished)
+        end = self._end_watch.update(raw.get("session_num"), kind, raw.get("state"), lap)
         left = self._left_watch.update(raw.get("session_num"), kind, raw.get("state"), raw.get("time_remain"))
         if left is not None:
             self.engineer.on_time_left(left)

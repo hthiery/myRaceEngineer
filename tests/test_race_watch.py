@@ -153,8 +153,8 @@ def test_texts(lang):
     e.configure(callouts=[])
     e.on_spotter(["left"]), e.on_flags(["yellow"]), e.on_damage([DamageEvent("water", 1)]), e.on_progress([Remaining("minutes", 5)])
     assert said == {
-        "de": ["Ziel, Rennen beendet! Du bist P5. Einen Platz gewonnen. Beste Runde 1 Minute 28,3. 1 Incident.", "Halbzeit. Noch 10 Minuten."],
-        "en": ["That's the finish, race over! You are P5. One position gained. Best lap 1 minute 28.3. 1 incident.", "Halfway. 10 minutes to go."],
+        "de": ["Du bist im Ziel! Platz 5. Einen Platz gewonnen. Beste Runde 1 Minute 28,3. 1 Incident.", "Halbzeit. Noch 10 Minuten."],
+        "en": ["That's the finish! You are P5. One position gained. Best lap 1 minute 28.3. 1 incident.", "Halfway. 10 minutes to go."],
     }[lang]
 
 

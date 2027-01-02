@@ -12,8 +12,9 @@ LATE_S = 20.0  # s: So spät darf die Restzeit noch kommen, danach stimmt sie ni
 
 
 class SessionEndWatcher:
-    """Nach Ablauf der Zeit (Zielflagge) ist das Training vorbei. Im Qualifying zählt die angefangene Runde noch, im Rennen
-    die Fahrt bis ins Ziel. Wer erst nach dem Ende dazukommt, hört nichts mehr."""
+    """Nach Ablauf der Zeit (Zielflagge) ist das Training vorbei. Im Qualifying zählt die angefangene Runde noch. Das
+    Rennen läuft nach deinem Zieleinlauf für die anderen weiter; es endet erst mit COOLDOWN, dann springt auch die Restzeit
+    wieder hoch. Wer erst nach dem Ende dazukommt, hört nichts mehr."""
 
     def __init__(self) -> None:
         self._num: int | None = None
@@ -21,8 +22,8 @@ class SessionEndWatcher:
         self._running = False  # lief die Session, als wir dabei waren, und ist ihr Ende noch nicht gemeldet?
         self._lap: int | None = None  # Runde beim Ablauf der Zeit
 
-    def update(self, num: int | None, kind: SessionKind | None, state: int | None, lap: int | None, finished: bool) -> SessionEnd | None:
-        """lap: laufende Runde, None = nicht auf der Strecke (Garage oder Box); finished: im Rennen selbst im Ziel."""
+    def update(self, num: int | None, kind: SessionKind | None, state: int | None, lap: int | None) -> SessionEnd | None:
+        """lap: laufende Runde, None = nicht auf der Strecke (Garage oder Box)."""
         if num is None or kind is None or not state:
             return None
         if num != self._num:
@@ -35,16 +36,16 @@ class SessionEndWatcher:
             return None
         if not self._running:
             return None
-        if state < COOLDOWN and not self._done(lap, finished):
+        if state < COOLDOWN and not self._done(lap):
             return None
         self._running = False
         return SessionEnd(kind)
 
-    def _done(self, lap: int | None, finished: bool) -> bool:
+    def _done(self, lap: int | None) -> bool:
         if self._kind == "training":
             return True
         if self._kind == "race":
-            return finished
+            return False  # die anderen fahren noch
         if self._lap is None:
             self._lap = lap
         return lap is None or self._lap is None or lap > self._lap

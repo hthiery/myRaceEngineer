@@ -14,7 +14,7 @@ from myraceengineer.watchers.session_end import SessionEndWatcher, TimeLeftWatch
 
 
 def run(*steps):
-    """Schritte (Nummer, Art, Zustand, Runde, im Ziel); liefert, bei welchem Schritt welches Ende kam."""
+    """Schritte (Nummer, Art, Zustand, Runde); liefert, bei welchem Schritt welches Ende kam."""
     w = SessionEndWatcher()
     ends = [(i, w.update(*step)) for i, step in enumerate(steps)]
     return [(i, e.kind) for i, e in ends if e]
@@ -22,36 +22,37 @@ def run(*steps):
 
 def test_practice_ends_when_the_time_is_up():
     p = "training"
-    assert run((0, p, 4, 5, False), (0, p, 5, 5, False), (0, p, 5, 6, False), (0, p, 6, 6, False)) == [(1, p)]
+    assert run((0, p, 4, 5), (0, p, 5, 5), (0, p, 5, 6), (0, p, 6, 6)) == [(1, p)]
 
 
 @pytest.mark.parametrize("laps, at", [([7, 7, 8], 2), ([7, 7, None], 2), ([None, None, None], 0)])
 def test_qualifying_lets_you_finish_the_lap(laps, at):
     """An der Linie, in der Box oder, wer gar nicht fährt, sofort."""
     q = "qualifying"
-    assert run((1, q, 4, 7, False), *((1, q, 5, lap, False) for lap in laps)) == [(1 + at, q)]
+    assert run((1, q, 4, 7), *((1, q, 5, lap) for lap in laps)) == [(1 + at, q)]
 
 
-def test_race_ends_at_your_own_finish():
+def test_race_goes_on_after_your_own_finish():
+    """In Long Beach lief es nach dem Zieleinlauf noch 104 s; dann meldete iRacing 6, und die Restzeit sprang hoch."""
     r = "race"
-    assert run((2, r, 4, 9, False), (2, r, 5, 9, False), (2, r, 5, 10, True), (2, r, 6, 10, True)) == [(2, r)]
-    assert run((2, r, 4, 3, False), (2, r, 5, None, False), (2, r, 6, None, False)) == [(2, r)]  # ausgeschieden
+    assert run((2, r, 4, 9), (2, r, 5, 9), (2, r, 5, 10), (2, r, 6, 10)) == [(3, r)]
+    assert run((2, r, 4, 3), (2, r, 5, None), (2, r, 6, None)) == [(2, r)]  # ausgeschieden
 
 
 def test_next_session_ends_the_one_before():
-    assert run((0, "training", 4, 5, False), (1, "qualifying", 2, None, False), (1, "qualifying", 4, 1, False),
-               (1, "qualifying", 6, 1, False), (2, "race", 1, None, False)) == [(1, "training"), (3, "qualifying")]
+    assert run((0, "training", 4, 5), (1, "qualifying", 2, None), (1, "qualifying", 4, 1),
+               (1, "qualifying", 6, 1), (2, "race", 1, None)) == [(1, "training"), (3, "qualifying")]
 
 
 def test_silent_when_joining_late_or_without_data():
-    assert run((0, "race", 5, None, False), (0, "race", 6, None, False), (1, "training", 4, 1, False)) == []
-    assert run((None, "training", 4, 1, False), (0, None, 4, 1, False), (0, "training", None, 1, False), (0, "training", 0, 1, False)) == []
-    assert run((2, "race", 4, 1, False), (0, "training", 1, None, False)) == []  # neuer Server, die Zählung beginnt von vorn
+    assert run((0, "race", 5, None), (0, "race", 6, None), (1, "training", 4, 1)) == []
+    assert run((None, "training", 4, 1), (0, None, 4, 1), (0, "training", None, 1), (0, "training", 0, 1)) == []
+    assert run((2, "race", 4, 1), (0, "training", 1, None)) == []  # neuer Server, die Zählung beginnt von vorn
 
 
 def test_missing_values_in_between_do_not_end_a_session():
     p = "training"
-    assert run((0, p, 4, 1, False), (0, p, 0, None, False), (0, None, None, None, False), (0, p, 4, 2, False), (0, p, 5, 2, False)) == [(4, p)]
+    assert run((0, p, 4, 1), (0, p, 0, None), (0, None, None, None), (0, p, 4, 2), (0, p, 5, 2)) == [(4, p)]
 
 
 def setup(settings=None, session_type="Practice"):
@@ -118,20 +119,22 @@ def test_can_be_switched_off_per_mode():
     assert said == []
 
 
-def test_race_is_not_told_twice():
+def test_summary_at_the_line_and_the_end_for_everyone():
     ctl, engineer, said = setup(session_type="Race")
     engineer.on_progress([RaceSummary(position=3, gained=0)])
-    engineer.on_session_end("race")
-    assert len(said) == 1 and said[0].startswith("Ziel, Rennen beendet!")
-    engineer.on_session_end("race")  # nächstes Rennen, ohne Zusammenfassung
-    assert said[-1] == "Rennen beendet."
+    for state in (4, 5, 5):
+        ctl.on_briefing_info(raw(state, 2, "Race"))
+    assert len(said) == 1 and said[0].startswith("Du bist im Ziel! Platz 3.")
+    for state in (6, 6):
+        ctl.on_briefing_info(raw(state, 2, "Race"))
+    assert said[1:] == ["Rennen beendet."]
     ctl.close()
 
 
 @pytest.mark.parametrize("args, expected", [
     ({"laps": 3, "session_type": "Open Qualify", "race_seconds": 120.0}, "Qualifying beendet."),
     ({"laps": 3, "session_type": "Practice", "race_seconds": 120.0}, "Training beendet."),
-    ({**RACE, "laps": 2, "race_seconds": 100.0, "pit_stops": False, "rain": False}, "Rennen beendet!"),
+    ({**RACE, "laps": 2, "race_seconds": 100.0, "pit_stops": False, "rain": False}, "Rennen beendet."),
 ])
 def test_simulator_reaches_the_end(args, expected):
     store, said = SettingsStore(None), []
