@@ -63,7 +63,43 @@ def test_signal_comes_once_before_every_brake_point(lap):
     assert len(at) == len(inside)
     for p, signal in zip(inside, at):
         assert 0.15 <= ref.time_at(p) - ref.time_at(signal) <= 0.35  # Vorlauf 0,3 s
-    assert said and all("ichtig" in t or "passt" in t or "Gut" in t for t in said)
+    assert said == []  # alles richtig ist keine Nachricht
+
+
+def test_praise_only_where_it_was_wrong_before(lap):
+    said = []
+    eng, ref = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(), track_length_m=LENGTH), ReferenceLap(lap)
+    eng.configure(mode="coaching")
+    for s in lap.samples[:2]:
+        eng.on_sample(s, None, ref)
+    eng._braked_wrong = {eng._brake_checks[1][0].number}
+    for _ in range(2):
+        for s in lap.samples:
+            eng.on_sample(s, None, ref)
+    assert said == ["Richtig gebremst."]
+
+
+def test_verdict_waits_for_no_tip(lap):
+    """Läuft schon der Tipp zur nächsten Kurve, klänge „Zu viel gebremst“ wie ein Urteil über sie."""
+    said = []
+    eng, ref = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(), track_length_m=LENGTH), ReferenceLap(lap)
+    eng.configure(mode="coaching")
+    for s in lap.samples[:2]:
+        eng.on_sample(s, None, ref)
+    eng._braked_wrong, eng._talking = {c.number for c, _ in eng._brake_checks}, float("inf")
+    for s in lap.samples[2:]:
+        eng.on_sample(s, None, ref)
+    assert said == []
+
+
+def test_long_results_lose_their_details():
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: None), callouts=set(), track_length_m=LENGTH)
+    eng._results = [("a" * 60, "b" * 30, "c" * 10)]
+    assert eng._result_text() == "a" * 60
+    eng._results *= 2
+    assert eng._result_text() == " ".join(["b" * 30] * 2)
+    eng._results *= 2
+    assert eng._result_text() == " ".join(["c" * 10] * 4)
 
 
 def test_signal_moves_with_the_step_of_a_tip(lap):
@@ -212,6 +248,7 @@ def test_reference_without_gears_is_silent(lap, corner):
     eng.configure(mode="coaching")
     for s in lap.samples:
         eng.on_sample(wrong_gear(lap, corner)(s), None, ref)
+        eng._braked_wrong = {c.number for c, _ in eng._brake_checks}  # sonst wäre „Richtig gebremst“ keine Nachricht
     assert said and not any("Gang" in t for t in said)
 
 
@@ -223,6 +260,7 @@ def test_gear_and_braking_verdicts_are_switched_separately(lap, corner):
         ref = ReferenceLap(lap)
         for s in lap.samples:
             eng.on_sample(wrong_gear(lap, corner)(s), None, ref)
+            eng._braked_wrong = {c.number for c, _ in eng._brake_checks}
         return out
     assert len(said(brake_feedback=False)) == 1 and "Gang" in said(brake_feedback=False)[0]
     assert said(gear_feedback=False) and not any("Gang" in t for t in said(gear_feedback=False))
