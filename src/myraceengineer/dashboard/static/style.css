@@ -1084,6 +1084,13 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 
 .callouts { max-height: 460px; overflow-y: auto; }
 /* Coaching: nächster Tipp groß, darunter Ergebnis und teuerste Kurven in einer Zeile */
+.debrief[hidden], #live-debrief:not([hidden]) + .live-track { display: none; }  /* im Auto zählt die laufende Runde, danach die Fahrt */
+.debrief-parts { display: grid; grid-template-columns: 1fr 1.7fr 1fr; gap: 4px 24px; }
+.debrief h3 { margin: 0 0 2px; font-size: 1em; font-weight: 600; }
+.debrief ol { margin: 0; padding: 0; list-style: none; }
+.debrief p { margin: 0; }
+.debrief .is-better b { color: var(--good); }
+@media (max-width: 800px) { .debrief-parts { grid-template-columns: 1fr; } }
 #live-coach { display: flex; flex-wrap: wrap; gap: 2px 20px; flex: none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); font-size: 17px; line-height: 1.35; }
 #live-coach[hidden], #live-coach > [hidden] { display: none; }
 #coach-next { flex: 1 0 100%; font-size: 22px; line-height: 1.25; }
@@ -1173,7 +1180,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   #live-delta.is-empty { font-size: 64px; }
   .live-times > div { padding: clamp(2px, 0.6vh, 8px) 0; }
   .live-times dd { font-size: clamp(28px, 4.1vh, 44px); }
-  .live-track { flex: none; }
+  .live-track, #live-debrief { flex: none; }
   .live-track .live-caption { margin-bottom: 4px; }
   #live-strip { height: clamp(34px, 5.5vh, 90px); }
   #live-sectors { padding-top: 4px; }
@@ -1204,7 +1211,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   body:has(#view-live:not([hidden]) :is(#live-content, #live-waiting):not([hidden])) #flip-toggle { display: block; }
   .is-flipped:has(#view-live:not([hidden]) #live-content:not([hidden])) #live-warning { order: 1; }
   .is-flipped .live-bottom { order: -2; }
-  .is-flipped .live-track { order: -1; }
+  .is-flipped :is(.live-track, #live-debrief) { order: -1; }
   .is-flipped .live-info { order: 1; }
   body:has(#view-settings:not([hidden]) #settings-form:not([hidden])) #flip-toggle { display: block; }
   /* Einstellungen: Menü und Seite stehen unten, die Überschrift mit dem Zustand ganz unten */
@@ -1244,6 +1251,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   .fuel-bar b { top: -5px; bottom: -5px; }
   .callouts li { padding: 6px 0; }
   .callouts li:first-child:not(.is-long) { font-size: 22px; padding-bottom: 8px; }
+  #live-debrief { font-size: 15px; line-height: 1.3; }
   #live-coach { flex: 0 1 auto; min-height: 0; overflow-y: auto; font-size: 15px; line-height: 1.25; margin-bottom: 4px; padding-bottom: 4px; }
   #coach-next { font-size: 18px; line-height: 1.2; }
   #live-briefing summary { min-height: 0; line-height: 28px; }

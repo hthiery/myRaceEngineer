@@ -869,7 +869,17 @@ async function loadSession(id) {
   }
   renderAnalysis();
   renderG61Laps();
+  loadDebrief(id);
   await loadCompare();
+}
+
+/** Liest alle Runden der Session und dauert deshalb etwas; ein älterer Server kennt es nicht. */
+async function loadDebrief(id) {
+  const box = document.getElementById("an-debrief"), lang = getLang();
+  if (box.dataset.session !== id) renderDebrief(box, null);
+  box.dataset.session = id;
+  const d = await getJSON(`/api/sessions/${encodeURIComponent(id)}/debrief?lang=${lang}`).catch(() => null);
+  if (analysis.sessionId === id && getLang() === lang) renderDebrief(box, d);
 }
 
 function renderAnalysis() {
@@ -1535,6 +1545,26 @@ function renderCoach(c) {
   document.getElementById("coach-costly-list").replaceChildren(...c.costly.map((x) =>
     el("li", {}, [`${x.corner} `, el("b", { class: "num", text: `${fmtNumber(x.loss, 2)} s` })])));
 }
+/** Zusammenfassung nach der Fahrt: was besser wurde, wo noch Zeit liegt, wo die Runden schwanken. */
+function renderDebrief(box, d) {
+  box.hidden = !d;
+  const key = d ? `${getLang()}|${JSON.stringify(d)}` : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (!d) return box.replaceChildren();
+  const seconds = (v) => el("b", { class: "num", text: `${fmtNumber(v, 2)} s` });
+  const part = (title, rows, empty) => el("div", {}, [
+    el("h3", { text: t(title) }),
+    rows.length ? el("ol", {}, rows) : el("p", { class: "muted", text: t(empty) })]);
+  box.replaceChildren(
+    el("div", { class: "live-caption" }, [
+      el("h2", { text: t("db.title") }),
+      el("span", { class: "muted", text: t(d.reference ? "db.basis" : "db.basisLive").replace("{n}", d.laps).replace("{time}", fmtTime(d.reference?.lap_time)) })]),
+    el("div", { class: "debrief-parts" }, [
+      part("db.better", d.better.map((x) => el("li", { class: "is-better" }, [`${x.corner} `, seconds(x.gain)])), d.trend ? "db.noneBetter" : "db.tooFew"),
+      part("db.work", d.work.map((x) => el("li", {}, [`${x.corner} `, seconds(x.loss), x.tip && el("span", { class: "muted", text: ` ${x.tip}` })].filter(Boolean))), "db.noneWork"),
+      part("db.spread", d.spread.map((x) => el("li", {}, [`${x.corner} `, seconds(x.seconds)])), "db.noneSpread")]));
+}
 /** Stärke und Clipping aus MAIRA; fehlt bei einem älteren Server. */
 function renderMaira(m) {
   document.getElementById("live-maira").hidden = !m;
@@ -1631,6 +1661,7 @@ function renderLive() {
   const callouts = s.callouts || [];
   document.getElementById("live-no-callouts").hidden = callouts.length > 0 || !!s.coach;
   renderCoach(s.coach);
+  renderDebrief(document.getElementById("live-debrief"), s.debrief);
   renderCallouts("live-callouts", callouts);
 
   // Bis zur ersten Rundenzeit wäre die Tabelle leer: solange stehen dort die Bestzeiten
@@ -2117,6 +2148,8 @@ function fillSettings() {
   field("engineer.straight_feedback").checked = !!st.engineer.straight_feedback;
   field("engineer.straight_min_diff").value = st.engineer.straight_min_diff ?? 3;
   for (const key of ["straight_feedback", "straight_min_diff"]) field(`engineer.${key}`).disabled = !(key in st.engineer);
+  field("engineer.debrief").checked = !!st.engineer.debrief;
+  field("engineer.debrief").disabled = !("debrief" in st.engineer);
   field("engineer.corner_names").checked = !!st.engineer.corner_names;
   field("engineer.pit_orders").checked = !!st.engineer.pit_orders;
   field("engineer.pit_orders").disabled = !("pit_orders" in st.engineer);
@@ -2951,6 +2984,7 @@ function collectSettings() {
         straight_feedback: field("engineer.straight_feedback").checked,
         straight_min_diff: Number(field("engineer.straight_min_diff").value),
       } : {}),
+      ...("debrief" in settingsUI.data.settings.engineer ? { debrief: field("engineer.debrief").checked } : {}),
       // nur wenn hier geändert: der Knopf am Lenkrad kann es inzwischen umgeschaltet haben
       ...(field("engineer.pit_orders").checked !== !!settingsUI.data.settings.engineer.pit_orders ? { pit_orders: field("engineer.pit_orders").checked } : {}),
       ...(field("engineer.corner_names").checked !== !!settingsUI.data.settings.engineer.corner_names ? { corner_names: field("engineer.corner_names").checked } : {}),
