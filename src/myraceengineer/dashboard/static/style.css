@@ -1091,6 +1091,7 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 #coach-next.is-empty b { font-size: 17px; font-weight: 400; color: var(--text-secondary); }
 #coach-result.is-better b { color: var(--good); }
 #coach-result.is-worse b { color: var(--bad); }
+#coach-practice { margin-left: auto; max-width: 14em; padding: 2px 8px; font-size: 15px; }
 #coach-costly { display: flex; flex-wrap: wrap; gap: 0 8px; }
 #coach-costly ol { display: contents; list-style: none; }
 #coach-costly li:not(:last-child)::after { content: " ·"; color: var(--text-secondary); }

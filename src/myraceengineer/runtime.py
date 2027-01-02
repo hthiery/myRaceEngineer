@@ -341,6 +341,10 @@ class Runtime:
             return speak_small_talk(intent, settings["voice"]["engineer_name"], lang)
         return TEXT[lang]["hear_not_yet" if intent == "pit" and pitorders.parse_all(text, lang) is None else "ans_no_session"]
 
+    def _practise(self, apex: float | None) -> str | None:
+        controller = self.controller
+        return controller.session.practise(apex) if controller is not None else None
+
     def _ask_corner(self) -> str | None:
         controller = self.controller
         return controller.ask_next_corner() if controller is not None else None
@@ -360,7 +364,7 @@ class Runtime:
             garage61=self.garage61, voices=lambda: list_voices(self.voices_dir), voice_test=self.voice_test,
             briefing=self._briefing, demo=self.demo, ask_corner=self._ask_corner, buttons=self.buttons,
             discord=self.discord, maira=self.maira, team=self.team, updates=self.updates, update_install=self.update_install, listener=self.listener, piper=self.piper, setup_sync=self.setups, housekeeping=self.housekeeping, live_fast=self.fast_snapshot, live_route=self.use_route, live_access=lambda: self._live,
-            dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
+            practise=self._practise, dev_url=lambda: self.dev_server.url if self.dev_server is not None else None,
         )
         self.server.start()
         self.store.subscribe(self._on_settings)

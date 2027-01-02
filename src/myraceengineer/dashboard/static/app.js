@@ -1519,6 +1519,7 @@ function renderDiscord(d) {
 function renderCoach(c) {
   document.getElementById("live-coach").hidden = !c;
   setText("live-callouts-title", t(c ? "coach.title" : "live.callouts"));
+  renderPractice(c);
   if (!c) return;
   setText("coach-corner", c.next?.corner ?? "");
   setText("coach-tip", c.next?.tip ?? t(c.ready ? "coach.none" : "coach.waiting"));
@@ -1528,13 +1529,37 @@ function renderCoach(c) {
   setText("coach-result-corner", r?.corner ?? "");
   setText("coach-result-text", r ? t(`coach.${r.word}`).replace("{s}", fmtNumber(Math.abs(r.gain), 2)) : "");
   document.getElementById("coach-result").className = r ? `is-${r.word}` : "";
-  document.getElementById("coach-costly").hidden = !c.costly.length;
+  document.getElementById("coach-costly").hidden = !c.costly.length || !!c.practice;
   const key = `${getLang()}|${JSON.stringify(c.costly)}`;
   if (key === live.coachKey) return;
   live.coachKey = key;
   document.getElementById("coach-costly-list").replaceChildren(...c.costly.map((x) =>
     el("li", {}, [`${x.corner} `, el("b", { class: "num", text: `${fmtNumber(x.loss, 2)} s` })])));
 }
+/** Auswahl der Kurve zum Üben und der Rückstand je Durchfahrt; beides fehlt bei einem älteren Server. */
+function renderPractice(c) {
+  const select = document.getElementById("coach-practice"), corners = c?.corners ?? [], gaps = c?.practice?.gaps ?? [];
+  select.hidden = !corners.length;
+  document.getElementById("coach-passes").hidden = !gaps.length;
+  setText("coach-passes-list", `${gaps.map((g) => fmtNumber(g, 2)).join(" · ")} s`);
+  const key = `${getLang()}|${JSON.stringify(corners)}`;
+  if (key !== live.practiceKey) {
+    live.practiceKey = key;
+    select.replaceChildren(el("option", { value: "", text: t("coach.all") }), ...corners.map((x) => el("option", { value: String(x.at), text: x.corner })));
+  }
+  if (document.activeElement !== select) select.value = String(c?.practice?.at ?? "");
+}
+document.getElementById("coach-practice").addEventListener("change", async (e) => {
+  const select = e.target, box = document.getElementById("live-ask-text");
+  try {
+    await sendJSON("/api/practise", "POST", { at: select.value ? Number(select.value) : null });
+    box.hidden = true;
+  } catch (err) {
+    box.hidden = false;
+    box.textContent = String(err.message || err);
+  }
+  select.blur(); // ab jetzt zeigt sie wieder, was der Server meldet
+});
 /** Stärke und Clipping aus MAIRA; fehlt bei einem älteren Server. */
 function renderMaira(m) {
   document.getElementById("live-maira").hidden = !m;

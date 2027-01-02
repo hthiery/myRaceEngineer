@@ -50,6 +50,7 @@ API:
                                                   Nur vom Rechner aus, auf dem die App läuft
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
+  POST /api/practise                              Im Coaching nur eine Kurve üben: {"at": Scheitel 0..1}, null = wieder alle
   POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"coaching"|"ahead"|"behind"|"quiet"|"tyres"|"no_tyres"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
@@ -679,6 +680,17 @@ def _briefing(srv: DashboardServer, req: Request) -> object:
 @route("POST", "next-corner")
 def _next_corner(srv: DashboardServer, req: Request) -> object:
     text = srv.ask_corner() if srv.ask_corner is not None else None
+    if text is None:
+        raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
+    return {"ok": True, "text": text}
+
+
+@route("POST", "practise")
+def _practise(srv: DashboardServer, req: Request) -> object:
+    at = req.get("at")
+    if at is not None and (isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 <= at <= 1):
+        raise ApiError(HTTPStatus.BAD_REQUEST, "at muss der Scheitel der Kurve (0 bis 1) oder null sein")
+    text = srv.practise(at) if srv.practise is not None else None
     if text is None:
         raise ApiError(HTTPStatus.CONFLICT, "Nur während einer Live-Session möglich")
     return {"ok": True, "text": text}

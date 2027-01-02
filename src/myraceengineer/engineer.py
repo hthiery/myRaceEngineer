@@ -189,6 +189,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self._arm_tips()
             prev_pct -= 1.0
         if pct <= prev_pct or pct - prev_pct > 0.05:
+            if prev_pct - pct > 0.001:
+                self._rewind(pct)
             return  # Reset oder Sprung
         self._name_corner(s)
         if self.mode == "coaching" and reference is not None and not self._pit_lap:

@@ -67,6 +67,7 @@ class DashboardServer:
         briefing: Callable[[], str | None] | None = None,
         demo: DemoRunner | None = None,
         ask_corner: Callable[[], str | None] | None = None,
+        practise: Callable[[float | None], str | None] | None = None,
         buttons: ButtonWatcher | None = None,
         live_fast: Callable[[], dict] | None = None,
         live_route: Callable[[Route], None] | None = None,
@@ -110,6 +111,7 @@ class DashboardServer:
         self.briefing = briefing
         self.demo = demo
         self.ask_corner = ask_corner
+        self.practise = practise
         self.buttons = buttons
         self.dev_url = dev_url
         self.discord = discord

@@ -616,7 +616,7 @@ def test_live_view_follows_the_coaching(base_lap):
     eng, _ = _engineer({"corners"}, track_length_m=4000.0)
     assert eng.coach_view() is None  # nur im Coaching
     eng.configure(mode="coaching")
-    assert eng.coach_view() == {"ready": False, "next": None, "result": None, "costly": []}
+    assert eng.coach_view() == {"ready": False, "next": None, "result": None, "costly": [], "corners": [], "practice": None}
     ref, slow = ReferenceLap(base_lap), _slowed(base_lap, 0.45, 0.55, 0.4)
     eng.on_lap(slow, ref)
     view = eng.coach_view()
@@ -633,6 +633,50 @@ def test_live_view_follows_the_coaching(base_lap):
     assert eng.coach_view() is None
     eng.configure(callouts={"corners"})
     assert eng.coach_view()["result"] is None  # nichts Altes
+
+
+def test_one_corner_can_be_practised(base_lap):
+    from myraceengineer.laps import ReferenceLap
+
+    eng, said = _engineer({"corners"}, track_length_m=4000.0)
+    eng.configure(mode="coaching")
+    with pytest.raises(ValueError):
+        eng.practise(0.5)  # die Kurven sind noch nicht bekannt
+    ref, slow = ReferenceLap(base_lap), _slowed(_slowed(base_lap, 0.45, 0.55, 0.4), 0.64, 0.74, 0.5)
+    eng.on_lap(slow, ref)
+    third = next(c for c in eng.coach_view()["corners"] if c["corner"] == "Kurve 3")
+    with pytest.raises(ValueError):
+        eng.practise(0.02)
+    assert eng.practise(third["at"]) == "Wir üben Kurve 3. Tipps gibt es jetzt nur dazu."
+    assert [tip[2] for tip in eng.pending_tips] == [3]  # gleich, nicht erst nach der zweiten Runde
+    del said[:]
+
+    def lap(samples):
+        for s in samples:
+            eng.on_sample(s, None)
+    for n in range(1, 5):  # öfter als MAX_REPEATS
+        lap(slow.samples)
+        eng.on_lap(slow, ref)
+        assert len(eng.coach_view()["practice"]["gaps"]) == n
+    assert all("Kurve 3" in text for text in said) and len(said) == 8  # Tipp und Ergebnis
+    assert 0.2 < eng.coach_view()["practice"]["gaps"][-1] < 0.4  # gemessen 3 s nach dem Scheitel
+
+    del said[:]
+    lap(base_lap.samples)
+    eng.on_lap(base_lap, ref)
+    lap([s for s in base_lap.samples if s.lap_dist_pct < 0.62])
+    before = len(said)
+    lap([s for s in base_lap.samples if 0.4 < s.lap_dist_pct < 0.62])  # auf der Strecke zurückgesetzt
+    assert len(said) > before and eng.coach_view()["practice"]["gaps"][-1] == pytest.approx(0.0, abs=0.02)
+
+    assert eng.practise(None) == "Wieder Tipps für alle Kurven." and eng.coach_view()["practice"] is None
+    eng.on_lap(slow, ref)
+    eng.on_lap(slow, ref)
+    assert {tip[2] for tip in eng.pending_tips} == {3, 4}
+    eng.practise(third["at"])
+    eng.configure(callouts={"laps"}, mode="race")
+    eng.configure(callouts={"corners"}, mode="coaching")
+    assert eng.coach_view()["practice"] is None
 
 
 def test_next_tip_is_the_one_ahead():
