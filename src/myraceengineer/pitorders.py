@@ -44,6 +44,9 @@ class Extra:
 
 
 Orders = tuple[Order | Fuel | Extra, ...]
+NOTHING: Orders = (Order(NONE), Fuel(0), *(Extra(kind, on=False) for kind in EXTRAS))  # alles abbestellt
+# Knopf -> Bestellung. Die Knöpfe für Scheibe und Schnellreparatur heißen wie in EXTRAS und schalten um.
+BUTTONS: dict[str, Orders] = {"tyres": (Order(ALL),), "no_tyres": (Order(NONE),), "refuel": (Fuel(0, finish=True),), "no_fuel": (Fuel(0),), "no_service": NOTHING}
 MAX_LITRES = 200  # mehr fasst kein Tank: ein Hörfehler
 
 WAIT_S = 2.0  # s: so lange darf das Boxenmenü für die Änderung brauchen
@@ -94,6 +97,12 @@ _EXTRA = {"de": {"tearoff": frozenset(("scheibe", "frontscheibe", "windschutzsch
 _EXTRA_SMALL = {"de": {"tearoff": frozenset("die der neue neuen sauber putzen putze reinigen reinige wischen wechseln wechsel machen mach mache bitte ich will wir wollen möchte auch beim nächsten stopp".split()),
                        "fast_repair": frozenset("die eine das den auto schaden schäden schnell schnelle bitte ich will wir wollen möchte machen mach mache auch beim nächsten stopp".split())},
                 "en": {"tearoff": frozenset("the a new clean change i want also at next stop".split()), "fast_repair": frozenset("the a car damage fast quick i want also at next stop".split())}}
+
+# "Alles abbestellen", "Bestell alles ab"; "bestellt" hört die Erkennung manchmal statt "bestell"
+_EVERYTHING = {"de": "alles", "en": "everything"}
+_CLEAR = {"de": (frozenset(("abbestellen",)), frozenset(("abwählen",)), *(frozenset((verb, "ab")) for verb in ("bestell", "bestelle", "bestellt", "wähl", "wähle"))),
+          "en": (frozenset(("cancel",)), frozenset(("clear",)))}
+_CLEAR_SMALL = {"de": frozenset("bitte wieder beim für den nächsten stopp boxenstopp".split()), "en": frozenset("please for the next pit stop".split())}
 
 
 _BEFORE_LITRES = {"neuen": "neun", "einen": "ein"}  # "neuen Liter": So hört die Erkennung "neun Liter"
@@ -203,9 +212,16 @@ def _topic(order: Order | Fuel | Extra) -> int:
     return 0 if isinstance(order, Order) else 1 if isinstance(order, Fuel) else 2 + list(EXTRAS).index(order.kind)
 
 
+def _clears(said: list[str], lang: str) -> bool:
+    words = {w for w in said if w not in _CLEAR_SMALL[lang]}
+    return any(words == {_EVERYTHING[lang], *verb} for verb in _CLEAR[lang])
+
+
 def parse_all(text: str, lang: str) -> Orders | str | None:
     """Alles, was bestellt werden soll, nach Themen geordnet ("Volltanken, Reifen wechseln und Scheibe putzen"); sonst eine der Konstanten oben oder None."""
     said, found = _said(text, lang), _single(text, lang)
+    if _clears(said, lang):
+        return NOTHING
     if not found:
         return ASK_ALL if any(w in _ORDERED[lang] for w in said) and said[0] in _QUESTION[lang] else None
     if len(found) == 1:
@@ -361,3 +377,28 @@ class ExtraCheck:
         for _, kind in ready:
             del self._wanted[kind]
         return ready
+
+    def toggled(self, kind: str, info: dict) -> Extra:
+        """Das Gegenteil von dem, was bestellt ist; was das Boxenmenü noch nicht zeigt, zählt schon."""
+        on = self._wanted[kind][0] if kind in self._wanted else ordered_extra(info, kind)
+        return Extra(kind, on=not on)
+
+
+class ClearCheck:
+    """Wie OrderCheck, wenn alles abbestellt wurde."""
+
+    def __init__(self) -> None:
+        self._until: float | None = None
+
+    def expect(self, now: float) -> None:
+        self._until = now + WAIT_S
+
+    def update(self, now: float, info: dict) -> bool | None:
+        """Ist alles weg? Einmal je Bestellung."""
+        if self._until is None:
+            return None
+        done = ordered(info.get("work")) == NONE and ordered_fuel(info) == 0 and not any(ordered_extra(info, kind) for kind in EXTRAS)
+        if not done and now < self._until:
+            return None
+        self._until = None
+        return done

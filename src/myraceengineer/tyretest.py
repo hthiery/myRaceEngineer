@@ -28,13 +28,13 @@ EXAMPLES = {
            "Auf Regenreifen wechseln", "Auf Trockenreifen wechseln", "Nur links", "Keine Reifen", "Welche Reifen sind bestellt?",
            "20 Liter tanken", "30 Liter tanken", "40 Liter tanken", "Ich will 50 tanken", "Voll tanken", "Tanke bis zum Ziel", "Nicht tanken", "Wie viel tanken ist bestellt?",
            "Scheibe putzen", "Keine Scheibe", "Schnellreparatur", "Keine Reparatur", "Was ist bestellt?",
-           "Box, voll tanken, Reifen wechseln und Scheibe putzen", "Muss ich tanken?", "Wie sind meine Reifen?", "Die Reifen bauen hinten ab"),
+           "Box, voll tanken, Reifen wechseln und Scheibe putzen", "Muss ich tanken?", "Wie sind meine Reifen?", "Die Reifen bauen hinten ab", "Alles abbestellen"),
     "en": ("Change tyres", "Change all tyres", "Change front tyres", "Change rear tyres", "Change left tyres", "Change right tyres",
            "Change left front tyre", "Change right front tyre", "Change left rear tyre", "Change right rear tyre",
            "Switch to wet tyres", "Switch to dry tyres", "Only left", "No tyres", "What tyres are ordered?",
            "Add 20 litres", "Add 30 litres", "Add 40 litres", "I want 50 litres", "Fill it up", "Fuel to the end", "No fuel", "How much fuel is ordered?",
            "Clean the windscreen", "No windscreen", "Fast repair", "No repair", "What is ordered?",
-           "Box, fill it up, change tyres and clean the windscreen", "Do I need to refuel?", "How are my tyres?", "My rear tyres are gone"),
+           "Box, fill it up, change tyres and clean the windscreen", "Do I need to refuel?", "How are my tyres?", "My rear tyres are gone", "Cancel everything"),
 }
 TANK = 100  # l, so viel fasst das Auto auf dieser Seite
 NEEDED = 62  # l, so viel fehlt ihm bis zum Ziel

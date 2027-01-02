@@ -7,13 +7,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from myraceengineer import pitorders
+from myraceengineer import pitorders, switches
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.feed import feed
 from myraceengineer.live import LiveSession, press
-from myraceengineer.pitorders import ALL, ASK, ASK_ALL, ASK_FUEL, NONE, SIDES, UNCLEAR_ALL, UNCLEAR, UNCLEAR_FUEL, Extra, ExtraCheck, Fuel, FuelCheck, Order, OrderCheck, amount, ordered_extra, parse, parse_all, parse_fuel, to_finish
+from myraceengineer.pitorders import ALL, ASK, ASK_ALL, ASK_FUEL, NONE, NOTHING, SIDES, UNCLEAR_ALL, UNCLEAR, UNCLEAR_FUEL, ClearCheck, Extra, ExtraCheck, Fuel, FuelCheck, Order, OrderCheck, amount, ordered_extra, parse, parse_all, parse_fuel, to_finish
 from myraceengineer.telemetry.iracing import IRacingSource
 from myraceengineer.telemetry.simulated import SimulatedSource
+from myraceengineer.understanding import vocabulary, words
 from myraceengineer.voice.speaker import CallbackSpeaker
 from myraceengineer.watchers.pitstop import TYRES
 
@@ -301,6 +302,73 @@ def test_fast_repair_only_if_there_is_one(monkeypatch):
     monkeypatch.setattr(SimulatedSource, "pit_info", lambda self: {**plain(self), "fast_repairs": 0, "work": plain(self)["work"] | 0x40})  # iRacing setzt das Häkchen trotzdem
     _, said, _ = drive([lambda x: x.on_spoken("Reifen links und Schnellreparatur"), lambda x: x.on_spoken("Was ist bestellt?"), lambda x: x.on_spoken("Keine Reparatur")], order_tyres=lambda order: sent.append(order))
     assert said[0].startswith("Eine Schnellreparatur hast du nicht mehr") and "reparatur" not in said[1] and said[2] == "Schnellreparatur abbestellt." and not sent
+
+
+def test_fuel_windscreen_and_repair_by_button():
+    def refuel(session):
+        session.fuel = need(20.4)
+        return press(session, "refuel")
+
+    _, said, source = drive([refuel, lambda x: press(x, "no_fuel"), lambda x: press(x, "tearoff"), lambda x: press(x, "fast_repair"), lambda x: press(x, "tearoff"), lambda x: press(x, "fast_repair")])
+    assert said == ["21 Liter bestellt. Das reicht bis ins Ziel.", "Tanken abbestellt.", "Neue Scheibe bestellt.", "Schnellreparatur bestellt.", "Scheibe abbestellt.", "Schnellreparatur abbestellt."]
+    assert drive([lambda x: press(x, "refuel")])[1] == ["Deinen Verbrauch kenne ich noch nicht. Fahr erst eine ganze Runde."]
+
+
+def test_second_press_counts_before_the_menu_shows_the_first():
+    check = ExtraCheck()
+    assert check.toggled("tearoff", {}) == check.toggled("tearoff", {"work": 0}) == SCREEN and check.toggled("tearoff", {"work": 0x20}) == Extra("tearoff", on=False)
+    check.expect(SCREEN, 10.0)
+    assert check.toggled("tearoff", {"work": 0}) == Extra("tearoff", on=False)
+
+
+@pytest.mark.parametrize("clear", [lambda x: press(x, "no_service"), lambda x: x.on_spoken("Alles abbestellen")[1]], ids=["Knopf", "Sprache"])
+def test_cancel_everything_says_one_sentence(clear):
+    answers, said, source = drive([lambda x: x.on_spoken("Box, voll tanken, Reifen wechseln, Scheibe putzen und Schnellreparatur")[1], clear])
+    assert said[4:] == ["Alles abbestellt."] and answers[1] == "Angefragt." and source.pit_info()["work"] == 0
+
+
+def test_cancel_everything_replaces_what_is_still_pending():
+    """Direkt nach einer Bestellung gedrückt: Die erste wird nicht mehr als misslungen gemeldet, und umgekehrt."""
+    def both(first, second):
+        def step(session):
+            press(session, first)
+            return press(session, second)
+        return step
+
+    assert drive([both("tyres", "no_service")])[1] == ["Alles abbestellt."]
+    assert drive([both("no_service", "tyres")])[1] == ["Vier Trockenreifen bestellt."]
+
+
+def test_cancel_everything_that_did_not_work():
+    check = ClearCheck()
+    check.expect(10.0)
+    assert check.update(10.2, {"work": 0x10, "fuel_add": 40.0}) is None and check.update(12.1, {"work": 0x10, "fuel_add": 40.0}) is False and check.update(12.3, {"work": 0}) is None
+    for lang, failed in (("de", "Das hat nicht geklappt. Keine Reifen bestellt. 40 Liter bestellt."), ("en", "That did not work. No tyres ordered. 40 litres ordered.")):
+        eng, said = engineer(lang)
+        eng.on_clear_order(False, {"work": 0x10, "fuel_add": 40.0, "tank": 100.0})
+        assert said == [failed]
+
+
+def test_fast_repair_that_is_gone_does_not_keep_the_stop_ordered():
+    check = ClearCheck()
+    check.expect(10.0)
+    assert check.update(10.2, {"work": 0x40, "fast_repairs": 0}) is True  # iRacing lässt das Häkchen stehen
+
+
+@pytest.mark.parametrize(("lang", "text"), [("de", "Alles abbestellen"), ("de", "Box, bitte alles abwählen"), ("de", "Bestell alles ab"), ("de", "bestellt alles ab"), ("de", "Alles für den nächsten Stopp abbestellen"),
+                                            ("en", "Cancel everything"), ("en", "Please clear everything for the next stop")])
+def test_sentences_that_cancel_everything(lang, text):
+    assert parse_all(text, lang) == NOTHING and switches.parse(words(text), lang) is None
+
+
+@pytest.mark.parametrize(("lang", "text"), [("de", "Nicht alles abbestellen"), ("de", "Ist alles abbestellt?"), ("de", "Alles klar"), ("de", "Alles gut"), ("en", "Everything is fine"), ("en", "Is everything clear?")])
+def test_sentences_that_do_not(lang, text):
+    assert parse_all(text, lang) != NOTHING
+
+
+def test_speech_recognition_knows_the_words_for_cancelling():
+    """Ohne sie hörte sie „Reifen bestellen“ statt „Reifen abbestellen“."""
+    assert {"abbestellen", "abwählen", "alles", "ab"} <= set(vocabulary("de")) and {"cancel", "clear", "everything"} <= set(vocabulary("en"))
 
 
 def test_extras_are_checked_once():

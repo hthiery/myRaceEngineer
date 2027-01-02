@@ -1145,6 +1145,13 @@
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
               <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
+            <span class="muted small" id="set-ask-hint" role="status"></span>
+          </div>
+          </section>
+          <section class="card set-col set-pit">
+          <h2 data-i18n="set.pitTitle"></h2>
+          <div class="field-group">
+            <label class="check"><input type="checkbox" name="engineer.pit_orders"> <span data-i18n="set.pitOrders"></span></label>
             <div class="button-row" data-button="tyres">
               <span class="field-label" data-i18n="ask.buttonTyres"></span>
               <b></b>
@@ -1157,13 +1164,42 @@
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
               <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
-            <label class="check"><input type="checkbox" name="engineer.pit_orders"> <span data-i18n="set.pitOrders"></span></label>
-            <span class="muted small" id="set-ask-hint" role="status"></span>
+            <div class="button-row" data-button="refuel">
+              <span class="field-label" data-i18n="ask.buttonRefuel" data-i18n-title="ask.buttonRefuelHint"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
+            <div class="button-row" data-button="no_fuel">
+              <span class="field-label" data-i18n="ask.buttonNoFuel"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
+            <div class="button-row" data-button="tearoff">
+              <span class="field-label" data-i18n="ask.buttonTearoff"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
+            <div class="button-row" data-button="fast_repair">
+              <span class="field-label" data-i18n="ask.buttonFastRepair"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
+            <div class="button-row" data-button="no_service">
+              <span class="field-label" data-i18n="ask.buttonNoService"></span>
+              <b></b>
+              <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
+              <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
+            </div>
           </div>
           </section>
           <section class="card set-col" id="set-talk">
           <h2 data-i18n="talk.title"></h2>
           <p class="muted small" data-i18n="talk.intro"></p>
+          <div class="talk-cols">
           <div class="field-group">
             <label class="check"><input type="checkbox" name="listen.enabled"> <span data-i18n="talk.enabled"></span></label>
             <label class="talk-mic"><span class="field-label" data-i18n="talk.microphone"></span><select name="listen.microphone"></select></label>
@@ -1174,13 +1210,14 @@
             </div>
             <label class="check"><input type="checkbox" name="listen.tones"> <span data-i18n="talk.tones"></span></label>
             <label class="check" id="talk-mute"><input type="checkbox" name="listen.mute_discord"> <span><span data-i18n="talk.mute"></span> <span class="muted small" id="talk-mute-state" role="status"></span></span></label>
+          </div>
+          <div class="talk-side">
             <div class="button-row" data-button="talk">
               <span class="field-label" data-i18n="talk.button"></span>
               <b></b>
               <button type="button" class="btn" data-learn data-i18n="ask.learn"></button>
               <button type="button" class="btn btn-delete" data-clear data-i18n-title="ask.clear">×</button>
             </div>
-          </div>
           <div class="talk-model" id="talk-model">
             <button type="button" class="btn" id="talk-download"></button>
             <progress id="talk-progress" max="1" hidden></progress>
@@ -1193,6 +1230,8 @@
             <span id="talk-heard"></span>
           </div>
           <label class="talk-fix" id="talk-fix" hidden><span class="muted small" data-i18n="talk.fix"></span> <select id="talk-mean"></select></label>
+          </div>
+          </div>
           </section>
           </div>
         </fieldset>

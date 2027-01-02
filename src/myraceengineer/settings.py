@@ -94,9 +94,14 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "ahead_button": "",  # ebenso: wer in der Wertung vor mir ist, mit Abstand
         "behind_button": "",  # ebenso: wer hinter mir ist
         "quiet_button": "",  # ebenso: Funkstille an und aus
-        "pit_orders": False,  # Reifen per Knopf, alles für den Boxenstopp per Sprechtaste bestellen; das ändert das Boxenmenü in iRacing
+        "pit_orders": False,  # den Boxenstopp per Knopf und Sprechtaste bestellen; das ändert das Boxenmenü in iRacing
         "tyres_button": "",  # ebenso: vier Reifen für den nächsten Stopp bestellen
         "no_tyres_button": "",  # ebenso: Reifen abbestellen
+        "refuel_button": "",  # ebenso: so viel tanken, wie bis ins Ziel fehlt
+        "no_fuel_button": "",  # ebenso: Tanken abbestellen
+        "tearoff_button": "",  # ebenso: neue Scheibe, an und aus
+        "fast_repair_button": "",  # ebenso: Schnellreparatur, an und aus
+        "no_service_button": "",  # ebenso: alles abbestellen
         "talk_button": "",  # Sprechtaste der Spracheingabe, gilt solange sie gehalten wird
         "traffic_gap": 3.0,  # s: so nah werden Überrundende, Überrundete und andere Klassen gemeldet; 0 = aus
         "contact_comments": "dry",  # Ton der Ansage "contact" nach klaren Kontakten: "dry" (trocken) oder "strong" (deftig)
