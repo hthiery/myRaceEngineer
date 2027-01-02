@@ -248,6 +248,10 @@ DEFAULTS["asetek"] = {  # Force-Feedback-Preset der Wheelbase, siehe asetek.py
     "loaded": "",  # zuletzt vom Fahrer als geladen bestätigt
 }
 
+DEFAULTS["maira"] = {  # Stärke und Clipping aus MAIRA in der Live-Ansicht, nur gelesen, siehe maira.py
+    "enabled": False,
+}
+
 DEFAULTS["setups"] = {  # Setup-Ordner mit einem zweiten Ordner gleich halten, siehe setupsync.py
     "enabled": False,
     "folder": "",  # etwa ein Ordner aus Google Drive oder von einem NAS; eingebunden wird er außerhalb der App
@@ -537,6 +541,10 @@ def _check_asetek(a: dict) -> None:
     a.update(_asetek(a))
 
 
+def _check_maira(m: dict) -> None:
+    _bools(m, "maira", ("enabled",))
+
+
 def _check_listen(x: dict) -> None:
     _bools(x, "listen", ("enabled", "tones", "mute_discord"))
     if not isinstance(x["microphone"], str) or len(x["microphone"]) > 200 or not (x["microphone"] == "" or x["microphone"].isprintable()):
@@ -691,6 +699,7 @@ _CHECKS: dict[str, Callable[[dict], None]] = {
     "friends": _check_friends,
     "teams": _check_teams,
     "asetek": _check_asetek,
+    "maira": _check_maira,
     "listen": _check_listen,
     "setups": _check_setups,
     "discord": _check_discord,

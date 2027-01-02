@@ -36,6 +36,7 @@ API:
   GET  /api/iracing                               Prüfung der iRacing-Anbindung: Dienst, Simulator, Session, Telemetrie
   GET  /api/asetek                                Preset der Asetek-Wheelbase: Urteil, RaceHub, Wheelbase;
                                                   POST {"loaded": NAME} bestätigt das geladene Preset
+  GET  /api/maira                                 Force Feedback aus MAIRA: Zustand, Stärke und Clipping
   GET  /api/update                                Läuft die neueste Version? POST fragt jetzt bei GitHub nach
   POST /api/update/install                        Neue Version laden, installieren und neu starten (nur mit dem Windows-Installer)
   GET  /api/storage                               Datenmenge der Aufzeichnungen. POST {} löscht die ältesten Sessions bis zur eingestellten Grenze
@@ -582,6 +583,11 @@ def _asetek(srv: DashboardServer, req: Request) -> object:
     settings = _settings(srv)
     live = srv.live_snapshot() if srv.live_snapshot is not None else {}
     return asetek.status(settings.get()["asetek"], live.get("car"))  # das Auto steht fest, sobald die Session steht, auch vor dem Einsteigen
+
+
+@route("GET", "maira")
+def _maira(srv: DashboardServer, req: Request) -> object:
+    return srv.maira.status() if srv.maira is not None else {"state": "off"}
 
 
 @route("POST", "asetek")

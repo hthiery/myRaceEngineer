@@ -21,7 +21,8 @@ from myraceengineer.voice.listen_worker import RATE
 pytestmark = pytest.mark.skipif(not os.environ.get("MRE_SPEECH"), reason="MRE_SPEECH nicht gesetzt")
 VOICE = "de_DE-thorsten-medium"
 SAID = {"Wie viel Sprit habe ich noch?": "fuel", "Auf welchem Platz bin ich?": "position", "Wer ist hinter mir?": "behind",
-        "Wie lange noch?": "time_left", "Wie spät ist es?": "clock", "Funkstille": "quiet_on"}
+        "Wie lange noch?": "time_left", "Wie spät ist es?": "clock", "Funkstille": "quiet_on",
+        "Wie stark ist das Force Feedback?": "ffb", "Habe ich Clipping?": "clipping"}
 
 # Der echte Hörprozess; statt des Mikrofons spielt er die Datei ab, deren Name im letzten Argument steht
 WORKER = """

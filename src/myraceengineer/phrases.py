@@ -354,6 +354,8 @@ TEXT: dict[str, dict[str, Any]] = {
         "it_repeat": "die letzte Ansage noch einmal",
         "it_incidents": "deine Incidents",
         "it_weather": "das Wetter",
+        "it_ffb": "die Stärke des Force Feedbacks",
+        "it_clipping": "das Clipping",
         "it_name": "meinen Namen",
         "it_food": "mein Essen",
         "it_everything": "die Antwort auf alles",
@@ -412,6 +414,11 @@ TEXT: dict[str, dict[str, Any]] = {
         "ans_incidents_dq": "Noch {left} bis zur Disqualifikation.",
         "ans_name": "Ich bin {name}.",
         "ans_no_name": "Ich bin dein Renningenieur.",
+        "ans_ffb": "Force Feedback {n} Prozent.",
+        "ans_clipping": "Clipping {n} Prozent in den letzten 30 Sekunden.",
+        "ans_no_clipping": "Kein Clipping in den letzten 30 Sekunden.",
+        "ans_maira_off": "Die Werte von MAIRA sind ausgeschaltet. Du findest sie in den Einstellungen unter Verbindungen.",
+        "ans_maira_none": "Von MAIRA kommen keine Werte.",
         "ans_food": "Currywurst mit Pommes, aber ist jetzt irrelevant.",
         "ans_everything": "42",
         "ans_no_rain": "Es regnet nicht.",
@@ -827,6 +834,8 @@ TEXT: dict[str, dict[str, Any]] = {
         "it_repeat": "the last message again",
         "it_incidents": "your incidents",
         "it_weather": "the weather",
+        "it_ffb": "the force feedback strength",
+        "it_clipping": "the clipping",
         "it_name": "my name",
         "it_food": "my lunch",
         "it_everything": "the answer to everything",
@@ -885,6 +894,11 @@ TEXT: dict[str, dict[str, Any]] = {
         "ans_incidents_dq": "{left} more until disqualification.",
         "ans_name": "I am {name}.",
         "ans_no_name": "I am your race engineer.",
+        "ans_ffb": "Force feedback {n} percent.",
+        "ans_clipping": "Clipping {n} percent over the last 30 seconds.",
+        "ans_no_clipping": "No clipping over the last 30 seconds.",
+        "ans_maira_off": "The values from MAIRA are turned off. You find them in the settings under Connections.",
+        "ans_maira_none": "There are no values from MAIRA.",
         "ans_food": "Currywurst with fries, but that is irrelevant right now.",
         "ans_everything": "42",
         "ans_no_rain": "It is not raining.",
@@ -1122,6 +1136,16 @@ def speak_clock(hour: int, minute: int, lang: str) -> str:
 def speak_small_talk(intent: str, name: str, lang: str) -> str:
     """Feste Antwort auf eine Frage aus understanding.SMALL_TALK; name: so heißt der Renningenieur."""
     return TEXT[lang]["ans_no_name" if intent == "name" and not name else f"ans_{intent}"].format(name=name)
+
+
+def speak_ffb(intent: str, status: dict, lang: str) -> str:
+    """Stärke ("ffb") oder Clipping ("clipping") des Force Feedbacks; status wie von MairaLink.status()."""
+    t = TEXT[lang]
+    if status["state"] != "ok":
+        return t["ans_maira_off" if status["state"] == "off" else "ans_maira_none"]
+    if intent == "ffb":
+        return t["ans_ffb"].format(n=status["strength"])
+    return t["ans_clipping"].format(n=status["clipping_pct"]) if status["clipping_pct"] else t["ans_no_clipping"]
 
 
 def speak_start(at: tuple[int, int] | None, lang: str) -> str:

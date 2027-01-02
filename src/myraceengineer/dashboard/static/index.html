@@ -117,6 +117,7 @@
       <div id="live-links" class="live-links">
         <div id="live-event" class="live-event" data-i18n-title="ev.hint" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-checkered"></use></svg><span data-i18n="ev.here"></span><b id="live-event-name"></b></div>
         <div id="live-discord" class="live-discord" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><b id="dc-channel"></b><ul id="dc-members"></ul></div>
+        <div id="live-maira" class="live-maira" data-i18n-title="mr.liveHint" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><b id="mr-strength"></b><span id="mr-clipping"></span></div>
         <div id="live-mates" class="team-mates" hidden><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-friends"></use></svg><b id="live-mates-state"></b><strong id="live-mates-team"></strong><ul id="live-mates-list" class="team-peers"></ul></div>
         <ol id="live-messages" class="callouts team-messages" hidden></ol>
       </div>
@@ -489,6 +490,7 @@
             <button type="button" class="tab" role="tab" id="set-tab-garage61" aria-controls="set-panel-garage61" data-settings-tab="garage61"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-garage61"></use></svg><span>Garage61</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-discord" aria-controls="set-panel-discord" data-settings-tab="discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-discord"></use></svg><span>Discord</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-asetek" aria-controls="set-panel-asetek" data-settings-tab="asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-asetek"></use></svg><span>Asetek</span></button>
+            <button type="button" class="tab" role="tab" id="set-tab-maira" aria-controls="set-panel-maira" data-settings-tab="maira"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-buttons"></use></svg><span>MAIRA</span></button>
             <button type="button" class="tab" role="tab" id="set-tab-setups" aria-controls="set-panel-setups" data-settings-tab="setups"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-folder"></use></svg><span data-i18n="ss.title"></span></button>
             <span class="menu-group" role="presentation" data-i18n="set.groupApp"></span>
             <button type="button" class="tab" role="tab" id="set-tab-updates" aria-controls="set-panel-updates" data-settings-tab="updates"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-update"></use></svg><span data-i18n="set.tabUpdates"></span></button>
@@ -506,6 +508,7 @@
           <span class="tip" data-page-tip="iracing" hidden><button type="button" aria-labelledby="tip-iracing"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-iracing"><span data-i18n="ir.intro"></span> <span data-i18n="ir.hint"></span></span></span>
           <span class="tip" data-page-tip="discord" hidden><button type="button" aria-labelledby="tip-discord"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-discord"><span data-i18n="dc.intro"></span> <span data-i18n="dc.privacy"></span></span></span>
           <span class="tip" data-page-tip="asetek" hidden><button type="button" aria-labelledby="tip-asetek"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-asetek"><span data-i18n="as.intro"></span> <span data-i18n="as.limit"></span></span></span>
+          <span class="tip" data-page-tip="maira" hidden><button type="button" aria-labelledby="tip-maira"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-maira"><span data-i18n="mr.intro"></span> <span data-i18n="mr.safe"></span></span></span>
           <span class="tip" data-page-tip="setups" hidden><button type="button" aria-labelledby="tip-setups"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-setups"><span data-i18n="ss.intro"></span> <span data-i18n="ss.safe"></span></span></span>
           <span class="tip" data-page-tip="stints" hidden><button type="button" aria-labelledby="tip-stints"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-stints" data-i18n="sp.intro"></span></span>
           <span class="tip" data-page-tip="corners" hidden><button type="button" aria-labelledby="tip-corners"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-info"></use></svg></button><span class="tip-text" role="tooltip" id="tip-corners"><span data-i18n="set.brakeHint"></span> <span data-i18n="set.raceHint"></span></span></span>
@@ -1365,6 +1368,11 @@
               <button type="button" id="dc-clear" class="btn btn-quiet" data-i18n="dc.clear"></button>
             </div>
             <div id="dc-status" class="notice" role="status"></div>
+          </fieldset>
+          <fieldset class="card hue-amber" role="tabpanel" id="set-panel-maira" aria-labelledby="set-tab-maira" data-settings-panel="maira">
+            <label class="check"><input type="checkbox" name="maira.enabled"> <span data-i18n="mr.enabled"></span></label>
+            <p class="muted small" data-i18n="mr.help"></p>
+            <div id="mr-status" class="notice" role="status"></div>
           </fieldset>
           <fieldset class="card hue-amber" role="tabpanel" id="set-panel-asetek" aria-labelledby="set-tab-asetek" data-settings-panel="asetek">
             <div class="field-group">

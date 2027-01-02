@@ -25,6 +25,7 @@ from myraceengineer.friends import nicknames
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.laps import Lap
 from myraceengineer.live import LiveSession
+from myraceengineer.maira import example
 from myraceengineer.settings import SettingsStore
 from myraceengineer.telemetry.replay import ReplaySource, recorded_tracks
 from myraceengineer.telemetry.simulated import FUEL_PER_LAP, RACE_EVENTS, SCENARIOS, SIM_LAP_TIME, SimulatedSource
@@ -208,6 +209,18 @@ class DemoRunner:
         fuel = {"level": level, "per_lap": per_lap, "laps_left": level / per_lap if per_lap and level is not None else None, "laps_to_go": None, "to_add": None}
         return {"fuel": fuel if level is not None else None, "damage": [], "incidents": None, "stop": session.stop.view, "age": 0}
 
+    def maira(self) -> dict | None:
+        """Kraft am Lenkrad, wie sie sonst aus MAIRA käme."""
+        run = self._run
+        return example(run.source.position) if run is not None and run.live is not None and run.source is not None else None
+
+    def _ffb(self, run: _Run) -> dict:
+        """Wie MairaLink.status(), mit erfundenen Werten."""
+        source = run.source
+        if source is None or not self.store.get()["maira"]["enabled"]:
+            return {"state": "off"}
+        return {"state": "ok", **example(source.position)}
+
     def use_route(self, route: Route) -> None:
         run = self._run
         if run is not None and run.live is not None:
@@ -306,6 +319,7 @@ class DemoRunner:
             engineer = make_engineer(settings, info)
             engineer.behind = source.behind
             session = LiveSession(info=info, sectors=settings["engineer"]["sectors"], engineer=engineer)
+            session.ffb = lambda: self._ffb(run)
             history = run.history = run.history or _PracticeHistory(source)
             if scenario is not None and scenario.start_pct:
                 history.seed(session)

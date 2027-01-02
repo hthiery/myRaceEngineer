@@ -24,6 +24,7 @@ from myraceengineer.discord import DiscordLink
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.housekeeping import Housekeeping
 from myraceengineer.listening import Listener
+from myraceengineer.maira import MairaLink
 from myraceengineer.settings import SettingsStore
 from myraceengineer.teamlink import TeamLink
 from myraceengineer.update_install import SetupInstaller
@@ -72,6 +73,7 @@ class DashboardServer:
         live_access: Callable[[], tuple | None] | None = None,
         dev_url: Callable[[], str | None] = lambda: None,
         discord: DiscordLink | None = None,
+        maira: MairaLink | None = None,
         team: TeamLink | None = None,
         updates: Updates | None = None,
         update_install: SetupInstaller | None = None,
@@ -111,6 +113,7 @@ class DashboardServer:
         self.buttons = buttons
         self.dev_url = dev_url
         self.discord = discord
+        self.maira = maira
         self.team = team
         self.streams = 0  # offene Live-Ansichten
         self._streams_lock = threading.Lock()
