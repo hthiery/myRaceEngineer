@@ -1,9 +1,11 @@
 """Setup-Assistent: erfundene Runden mit bekanntem Fahrverhalten müssen genau das als Befund ergeben."""
 
 import csv
+import dataclasses
 import json
 import math
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -287,6 +289,16 @@ def test_recorded_laps_keep_the_channels(tmp_path):
     assert (old.velocity_y, old.yaw_rate, old.abs_active) == (None, None, None)
     channels = balance.read(tmp_path / "20260101_100000_a" / "lap_001.csv")
     assert channels.slip is not None and max(channels.slip) == pytest.approx(90)
+
+
+def test_laps_stay_small_in_memory(tmp_path):
+    """Der Setup-Assistent hält bis zu 80 Runden; als Listen wären es 2 MB je Runde."""
+    session(tmp_path, "20260101_100000_a", [{}])
+    channels = balance.read(tmp_path / "20260101_100000_a" / "lap_001.csv")
+    fields = [getattr(channels, f.name) for f in dataclasses.fields(channels)]
+    size = sum(sys.getsizeof(v) for v in fields)
+    assert len(channels.pct) > 500 and size < len(channels.pct) * 70 + 2000
+    assert not any(isinstance(v, list) for v in fields)
 
 
 def test_a_change_without_effect_leads_to_the_next_step(advisor, tmp_path):
