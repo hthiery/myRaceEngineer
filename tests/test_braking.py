@@ -87,7 +87,7 @@ def test_verdict_waits_for_no_tip(lap):
     for s in lap.samples[:2]:
         eng.on_sample(s, None, ref)
     eng._braked_wrong, eng._talking = {c.number for c, _ in eng._brake_checks}, float("inf")
-    for s in lap.samples:
+    for s in lap.samples[2:]:
         eng.on_sample(s, None, ref)
     assert said == []
 
