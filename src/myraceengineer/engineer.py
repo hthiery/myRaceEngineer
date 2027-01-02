@@ -267,4 +267,4 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
                 parts.append(t["off_best"].format(amount=speak_amount(gap, self.lang)))
         if results:
             parts.append(results)
-        self._say(" ".join(parts), PRIO_LAP, "lap")
+        self._say(" ".join(p[0].upper() + p[1:] for p in parts), PRIO_LAP, "lap")

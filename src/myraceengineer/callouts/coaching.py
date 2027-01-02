@@ -72,6 +72,7 @@ CUE_BRAKING = 0.1  # wer schon bremst, braucht kein Signal mehr
 CUE_MIN_SPEED = 0.75  # deutlich langsamer als die Referenz: ihr Bremspunkt passt nicht
 ASK_LEAD_S = 1.0  # Abfrage: ist der Bremspunkt näher, geht es schon um die Kurve danach
 RESULT_AFTER_APEX_S = 3.0  # s nach dem Scheitel kommt das Ergebnis zu einer Kurve mit Tipp
+RESULT_MAX_S = 7.0  # länger hört auf dem Weg zur nächsten Kurve niemand zu; dann fallen Einzelheiten weg
 COSTLY_SHOWN = 3  # so viele Kurven zeigt die Live-Ansicht
 MAX_REPEATS = 2  # so viele Runden hintereinander derselbe Kurven-Tipp, dann eine Runde Pause
 # Ein Tipp soll etwa eine Sekunde vor dem Bremspunkt der Referenz fertig gesprochen sein
@@ -187,7 +188,8 @@ class CoachingCallouts(Announcer):
         self._last_trace: LapTrace | None = None  # vorige vollständige Runde, für das Ergebnis
         self._last_result: dict | None = None  # zuletzt bewertete Kurve, für die Anzeige
         self._judged: set[int] = set()  # Kurven dieser Runde, deren Ergebnis feststeht
-        self._results: list[str] = []  # Ergebnisse, die noch gesagt werden müssen
+        self._results: list[tuple[str, ...]] = []  # Ergebnisse, die noch gesagt werden müssen, je von ausführlich bis knapp
+        self._braked_wrong: set[int] = set()  # Kurven, in denen die Bremsung zuletzt nicht stimmte
         self._now_pct: list[float] = []  # laufende Runde: Position und Zeitpunkt
         self._now_time: list[float] = []
         self._now_brake: list[float] = []  # %
@@ -291,7 +293,7 @@ class CoachingCallouts(Announcer):
         """Runde zu Ende: die darin angesagten Tipps und Ergebnisse, die noch gesagt werden müssen."""
         given, self._given, self._given_next = self._given, self._given_next, {}
         self._judged = set()
-        results, self._results = " ".join(self._results), []
+        results, self._results = self._result_text(), []
         whole = lap.complete and not lap.pit and lap.lap_time is not None
         coaching = "corners" in self.callouts
         self._last_trace = LapTrace.from_lap(lap, allow_incidents=True) if whole and coaching else None
@@ -520,6 +522,7 @@ class CoachingCallouts(Announcer):
 
     def _speak_tip(self, tip: list, pct: float) -> None:
         tip[3] = True
+        self._talking = (self._prev_time or 0.0) + len(tip[1]) / self._chars_per_s
         (self._given if pct <= tip[4].apex_pct else self._given_next)[tip[2]] = tip[4]
         self._say(tip[1], PRIO_CORNER, "corner")
 
@@ -621,31 +624,38 @@ class CoachingCallouts(Announcer):
                 # mit Incident (Abkürzen, Ausrutscher) sagt die Zeit nichts, ein falscher Bremspunkt schon
                 brake = self._judge_brake(c, None)
                 if brake and brake != self._t["brake_good"]:
-                    self._results.append(self._about("result_brake_only", c, brake=": " + brake))
+                    self._results.append((self._about("result_brake_only", c, brake=": " + brake),))
                 continue
             brake = self._judge_brake(c, (check, end - start))
+            details = [brake] if brake else []
             verdict = self._brake_verdicts.pop(n, None)
             if verdict is not None and not (brake and verdict[0] == "braked_ok"):
+                if brake == self._t["brake_good"]:
+                    details = []  # „Bremspunkt gut, zu viel gebremst“ klingt wie ein Widerspruch
                 text = self._t.plain(verdict[0]).format(v=verdict[1]).rstrip(".")
-                text = text[0].lower() + text[1:]
-                brake = brake + self._t["join"] + text if brake else text
+                details.append(text[0].lower() + text[1:])
             gear = self._gear_verdicts.pop(n, None)
             if gear:
-                text = self._t["result_gear"].format(gear=self._t[f"gear_{gear}"])
-                brake = brake + self._t["join"] + text if brake else text
+                details.append(self._t["result_gear"].format(gear=self._t[f"gear_{gear}"]))
             usual = self._usual_time(c.start_pct, check)
             gain = (before.time_at(check) - before.time_at(c.start_pct) if usual is None else usual) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"
             self._last_result = {"corner": self._about("corner_only", c), "word": word, "gain": gain}
-            self._results.append(self._about(
-                f"result_{'usual_' if usual is not None else ''}{word}", c, amount=speak_amount(gain, self.lang), brake=self._t["join"] + brake if brake else ""))
+            sentence = self._t[f"result_{'usual_' if usual is not None else ''}{word}"]
+            texts = [sentence.format(corner=self.corner_label(c), amount=speak_amount(gain, self.lang), brake="".join(self._t["join"] + d for d in kept))
+                     for kept in (details, details[-1:] if gear else details[:1], [])]  # der richtige Gang hilft am meisten
+            self._results.append(tuple(text[0].upper() + text[1:] for text in texts))
         waiting = self._given_next or any(n not in self._judged for n in self._given)
         if self._results and not waiting:  # sonst steht gerade die nächste angesagte Kurve an
-            text = " ".join(self._results)
-            self._results = []
+            text, self._results = self._result_text(), []
             self._say(text, PRIO_CORNER, "result")
             self._talking = (self._prev_time or 0.0) + len(text) / self._chars_per_s
             self._pull_tips(pct, text)
+
+    def _result_text(self) -> str:
+        """Alle wartenden Ergebnisse, so ausführlich, wie es in RESULT_MAX_S passt."""
+        levels = [" ".join(r[min(k, len(r) - 1)] for r in self._results) for k in range(3)]
+        return next((text for text in levels if len(text) / self._chars_per_s <= RESULT_MAX_S), levels[-1])
 
     def _usual_time(self, start: float, end: float) -> float | None:
         """Übliche Zeit für diesen Abschnitt aus den letzten Runden, ohne Fehler; None, solange es zu wenige sind."""
@@ -696,6 +706,7 @@ class CoachingCallouts(Announcer):
             corners = detect_corners(trace, track=self.track, track_length_m=self.track_length_m)
             zones = brake_zones(trace, corners)
             self._brake_ref, self._brake_trace, self._brake_done = ref, trace, None
+            self._braked_wrong = set()
             self._brake_points = [(z, trace.time_at(z), trace.channel_at("speed_kmh", z)) for z, _ in zones]
             self._brake_checks = [(c, self._verdict_pct(trace, c)) for _, c in zones]
             braked = {c.number for _, c in zones}
@@ -753,6 +764,7 @@ class CoachingCallouts(Announcer):
 
     def _judge_driving(self, ref: LapTrace, pct: float, now: float, until_brake: float) -> None:
         """Am Ende der Kurve: richtig, zu viel oder zu wenig gebremst? Und war es der richtige Gang?"""
+        now_s = self._prev_time or 0.0
         for c, check in self._brake_checks + self._gear_checks:
             if pct < check or c.number in self._brake_judged:
                 continue
@@ -769,7 +781,12 @@ class CoachingCallouts(Announcer):
                     self._gear_verdicts[c.number] = gear
                 continue
             key, speed = verdict
-            texts = [self._t[key].format(v=speed)] if braked else []
+            # „Richtig gebremst“ in jeder Kurve und jeder Runde wäre mehr als die Hälfte aller Ansagen: nur, wenn es dort vorher nicht stimmte
+            news = key != "braked_ok" or c.number in self._braked_wrong
+            (self._braked_wrong.discard if key == "braked_ok" else self._braked_wrong.add)(c.number)
+            if now_s < self._talking:
+                continue  # gerade läuft schon der Tipp zur nächsten Kurve, das Urteil klänge wie eines dazu
+            texts = [self._t[key].format(v=speed)] if braked and news else []
             if gear:
                 text = self._about("gear_wrong", c, gear=self._t[f"gear_{gear}"])
                 both = [f"{texts[0]} {text}"] if texts and key != "braked_ok" else []
