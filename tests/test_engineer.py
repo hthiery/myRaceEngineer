@@ -1,5 +1,6 @@
 import sys
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -560,6 +561,53 @@ def test_laps_before_a_new_reference_count_too(base_lap):
     eng.on_lap(slow, None)  # noch keine Vergleichsrunde
     eng.on_lap(slow, ReferenceLap(base_lap))
     assert [t[2] for t in eng.pending_tips] == [3]
+
+
+def _exit(throttle=None, apex=0.0, out=-6.0, lifted=True):
+    return replace(_cmp(throttle=throttle, apex=apex), exit_speed_diff=out, lifted=lifted)
+
+
+@pytest.mark.parametrize("lang, wait, exit_goal", [
+    ("de", "mit dem Gas warten, bis du nicht mehr lupfen musst", "3 km/h mehr am Ausgang"),
+    ("en", "wait with the throttle until you no longer have to lift", "3 km/h more at the exit")])
+def test_tips_for_the_corner_exit(lang, wait, exit_goal):
+    eng = RaceEngineer(CallbackSpeaker(lambda *a: None), lang=lang)
+    assert eng._tip_parts(_exit(throttle=35)) == [wait]  # nicht „früher aufs Gas“, obwohl volles Gas später kommt
+    assert eng._tip_parts(_exit(throttle=35, lifted=False)) != [wait]
+    assert eng._tip_parts(_exit(out=-1.0)) == [] == eng._tip_parts(_exit(out=4.0))  # kostet am Ausgang nichts
+    assert len(eng._tip_parts(_exit(apex=-6))) == 2
+    assert eng._tip_parts(_exit(lifted=False)) == [exit_goal]  # nur wenn es sonst nichts zu sagen gibt
+    assert exit_goal not in eng._tip_parts(_exit(apex=-6, lifted=False))
+    assert eng._tip_parts(_exit(out=-2.0, lifted=False)) == []
+
+
+def test_lifting_again_is_seen_in_the_laps(base_lap):
+    from myraceengineer.analysis import LapTrace, compare_corners, corner_exit, detect_corners
+    from myraceengineer.callouts.coaching import _typical
+
+    ref = LapTrace.from_lap(base_lap)
+    corner = next(c for c in detect_corners(ref) if c.span is None)
+    third = 0.01
+    out = corner.apex_pct + 3 * third  # die Kurve läuft aus; im Simulator endet sie gleich am Scheitel
+
+    def driven(gas):
+        """gas: je Drittel zwischen Scheitel und Ausgang, auf der Geraden danach voll."""
+        def throttle(s):
+            part = int((s.lap_dist_pct - corner.apex_pct) // third) if s.lap_dist_pct >= corner.apex_pct else -1
+            return s.throttle if part < 0 else gas[part] if part < 3 else 1.0
+        return LapTrace.from_lap(replace(base_lap, samples=[
+            replace(s, throttle=throttle(s), lat_accel=8.0 if corner.apex_pct <= s.lap_dist_pct < out else 0.0) for s in base_lap.samples]))
+
+    smooth, lift, play = driven((0.3, 0.6, 1.0)), driven((0.9, 0.4, 1.0)), driven((0.6, 0.5, 1.0))
+    assert corner_exit(smooth, corner) == pytest.approx(out, abs=0.001)
+
+    def lifted(a, b):
+        return compare_corners(a, b, [corner], 4000.0)[0].lifted
+    assert lifted(smooth, lift) and not lifted(smooth, play) and not lifted(smooth, smooth)
+    assert not lifted(lift, lift)  # die Referenz macht es genauso
+    assert compare_corners(smooth, lift, [replace(corner, span=(corner.start_pct, corner.end_pct))], 4000.0)[0].lifted is False
+    once, never = _exit(), _exit(lifted=False)
+    assert _typical([once, never, once]).lifted and not _typical([once, never, never]).lifted and _typical([once]).lifted
 
 
 def test_typical_values_need_agreement():

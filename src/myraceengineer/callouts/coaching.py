@@ -45,6 +45,7 @@ MIN_CORNER_LOSS = 0.1  # s
 MIN_APEX_DIFF = 2.0  # km/h
 MIN_BRAKE_DIFF = 5.0  # m
 MIN_THROTTLE_DIFF = 10.0  # m
+MIN_EXIT_DIFF = 3.0  # km/h
 BRAKE_TOLERANCE_S = 0.15  # so genau trifft niemand jedes Mal: erst darüber heißt es zu früh oder zu spät
 MAX_BRAKE_DIFF = 60.0  # m, darüber ist der Bremspunkt falsch erkannt (z. B. kurz angetippt)
 MAX_TIP_PARTS = 2  # mehr kann man sich vor einer Kurve nicht merken
@@ -111,7 +112,9 @@ def _typical(laps: list[CornerComparison]) -> CornerComparison:
         laps[-1], time_loss=median(r.time_loss for r in laps),
         min_speed_diff=_common([r.min_speed_diff for r in laps]) or 0.0,
         brake_diff_m=_common([r.brake_diff_m for r in laps], MAX_BRAKE_DIFF),
-        throttle_diff_m=_common([r.throttle_diff_m for r in laps]))
+        throttle_diff_m=_common([r.throttle_diff_m for r in laps]),
+        exit_speed_diff=_common([r.exit_speed_diff for r in laps]),
+        lifted=sum(r.lifted for r in laps) >= min(MIN_REPEATED, len(laps)))
 
 
 @dataclass
@@ -482,10 +485,18 @@ class CoachingCallouts(Announcer):
             if way == "slower" and whole > BIG_APEX_DIFF:
                 key = "tip_apex_slower_big"
             parts.append((t[key].format(v=step), step < whole))
-        if r.throttle_diff_m is not None and r.throttle_diff_m >= MIN_THROTTLE_DIFF:
+        out = r.exit_speed_diff or 0.0
+        if r.lifted and out <= -MIN_APEX_DIFF:
+            # Volles Gas kommt dann auch später, aber „früher aufs Gas“ machte es nur schlimmer
+            parts.append((t["tip_throttle_wait"], False))
+        elif r.throttle_diff_m is not None and r.throttle_diff_m >= MIN_THROTTLE_DIFF:
             whole = _round5(r.throttle_diff_m)
             step = _step(whole, THROTTLE_STEP)
             parts.append((t["tip_throttle_earlier"].format(m=step), step < whole))
+        if not parts and out <= -MIN_EXIT_DIFF:  # nur ein Ziel, keine Anleitung: lieber als gar nichts
+            whole = round(-out)
+            step = _step(whole, APEX_STEP)
+            parts.append((t["tip_exit_faster"].format(v=step), step < whole))
         return parts[:MAX_TIP_PARTS]
 
     def _reference_corners(self, ref: ReferenceLap, own: LapTrace | None = None) -> tuple[LapTrace, list[Corner]]:
