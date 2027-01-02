@@ -1515,6 +1515,26 @@ function renderDiscord(d) {
     return li;
   }));
 }
+/** Im Coaching über den Ansagen: nächster Tipp, letztes Ergebnis, teuerste Kurven. Fehlt bei einem älteren Server. */
+function renderCoach(c) {
+  document.getElementById("live-coach").hidden = !c;
+  setText("live-callouts-title", t(c ? "coach.title" : "live.callouts"));
+  if (!c) return;
+  setText("coach-corner", c.next?.corner ?? "");
+  setText("coach-tip", c.next?.tip ?? t(c.ready ? "coach.none" : "coach.waiting"));
+  document.getElementById("coach-next").classList.toggle("is-empty", !c.next);
+  const r = c.result;
+  document.getElementById("coach-result").hidden = !r;
+  setText("coach-result-corner", r?.corner ?? "");
+  setText("coach-result-text", r ? t(`coach.${r.word}`).replace("{s}", fmtNumber(Math.abs(r.gain), 2)) : "");
+  document.getElementById("coach-result").className = r ? `is-${r.word}` : "";
+  document.getElementById("coach-costly").hidden = !c.costly.length;
+  const key = `${getLang()}|${JSON.stringify(c.costly)}`;
+  if (key === live.coachKey) return;
+  live.coachKey = key;
+  document.getElementById("coach-costly-list").replaceChildren(...c.costly.map((x) =>
+    el("li", {}, [`${x.corner} `, el("b", { class: "num", text: `${fmtNumber(x.loss, 2)} s` })])));
+}
 /** Stärke und Clipping aus MAIRA; fehlt bei einem älteren Server. */
 function renderMaira(m) {
   document.getElementById("live-maira").hidden = !m;
@@ -1609,7 +1629,8 @@ function renderLive() {
   renderFuel(s.fuel);
 
   const callouts = s.callouts || [];
-  document.getElementById("live-no-callouts").hidden = callouts.length > 0;
+  document.getElementById("live-no-callouts").hidden = callouts.length > 0 || !!s.coach;
+  renderCoach(s.coach);
   renderCallouts("live-callouts", callouts);
 
   // Bis zur ersten Rundenzeit wäre die Tabelle leer: solange stehen dort die Bestzeiten

@@ -610,6 +610,41 @@ def test_lifting_again_is_seen_in_the_laps(base_lap):
     assert _typical([once, never, once]).lifted and not _typical([once, never, never]).lifted and _typical([once]).lifted
 
 
+def test_live_view_follows_the_coaching(base_lap):
+    from myraceengineer.laps import ReferenceLap
+
+    eng, _ = _engineer({"corners"}, track_length_m=4000.0)
+    assert eng.coach_view() is None  # nur im Coaching
+    eng.configure(mode="coaching")
+    assert eng.coach_view() == {"ready": False, "next": None, "result": None, "costly": []}
+    ref, slow = ReferenceLap(base_lap), _slowed(base_lap, 0.45, 0.55, 0.4)
+    eng.on_lap(slow, ref)
+    view = eng.coach_view()
+    assert view["ready"] and view["next"] is None and [c["corner"] for c in view["costly"]] == ["Kurve 3"]  # einmal ist noch kein Tipp
+    eng.on_lap(slow, ref)
+    view = eng.coach_view()
+    assert view["next"]["corner"] == "Kurve 3" and view["next"]["tip"] and "Kurve" not in view["next"]["tip"]
+    assert view["costly"][0]["loss"] == pytest.approx(0.4, abs=0.05) and view["result"] is None
+    for s in base_lap.samples:  # diesmal ohne den Zeitverlust
+        eng.on_sample(s, None)
+    result = eng.coach_view()["result"]
+    assert result["corner"] == "Kurve 3" and result["word"] == "better" and 0.2 < result["gain"] < 0.4  # gemessen 3 s nach dem Scheitel
+    eng.configure(callouts={"laps"})
+    assert eng.coach_view() is None
+    eng.configure(callouts={"corners"})
+    assert eng.coach_view()["result"] is None  # nichts Altes
+
+
+def test_next_tip_is_the_one_ahead():
+    eng, _ = _engineer({"corners"})
+    eng.configure(mode="coaching")
+    eng.pending_tips = [[0.1 * n, "", n, False, replace(CORNER, number=n, apex_pct=0.2 * n), f"Tipp {n}"] for n in (1, 2, 3)]
+    seen = []
+    for eng._prev_pct in (0.0, 0.3, 0.5, 0.7):
+        seen.append(eng.coach_view()["next"]["tip"])
+    assert seen == ["Tipp 1", "Tipp 2", "Tipp 3", "Tipp 1"]
+
+
 def test_typical_values_need_agreement():
     from myraceengineer.callouts.coaching import _typical
 

@@ -1083,6 +1083,17 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
 @media (prefers-reduced-motion: reduce) { #live-fuel-row.is-last { animation: none; } }
 
 .callouts { max-height: 460px; overflow-y: auto; }
+/* Coaching: nächster Tipp groß, darunter Ergebnis und teuerste Kurven in einer Zeile */
+#live-coach { display: flex; flex-wrap: wrap; gap: 2px 20px; flex: none; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); font-size: 17px; line-height: 1.35; }
+#live-coach[hidden], #live-coach > [hidden] { display: none; }
+#coach-next { flex: 1 0 100%; font-size: 22px; line-height: 1.25; }
+#coach-corner:not(:empty) { margin-right: 10px; color: var(--text-secondary); }
+#coach-next.is-empty b { font-size: 17px; font-weight: 400; color: var(--text-secondary); }
+#coach-result.is-better b { color: var(--good); }
+#coach-result.is-worse b { color: var(--bad); }
+#coach-costly { display: flex; flex-wrap: wrap; gap: 0 8px; }
+#coach-costly ol { display: contents; list-style: none; }
+#coach-costly li:not(:last-child)::after { content: " ·"; color: var(--text-secondary); }
 .callouts li { display: grid; grid-template-columns: 74px minmax(0, 1fr); align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--grid); font-size: 20px; }
 .callouts li.is-long:first-child { font-size: 20px; font-weight: 400; line-height: 1.45; }
 .callouts li:first-child:not(.is-long) { padding: 2px 0 14px; font-size: 28px; line-height: 1.3; font-weight: 600; }
@@ -1233,6 +1244,8 @@ main:has(:is(#view-live, #view-settings, #view-setup, #view-map):not([hidden])) 
   .fuel-bar b { top: -5px; bottom: -5px; }
   .callouts li { padding: 6px 0; }
   .callouts li:first-child:not(.is-long) { font-size: 22px; padding-bottom: 8px; }
+  #live-coach { flex: 0 1 auto; min-height: 0; overflow-y: auto; font-size: 15px; line-height: 1.25; margin-bottom: 4px; padding-bottom: 4px; }
+  #coach-next { font-size: 18px; line-height: 1.2; }
   #live-briefing summary { min-height: 0; line-height: 28px; }
   .live-lists section > p.muted { display: none; }
   .live-lists .btn-small { padding: 1px 8px; }

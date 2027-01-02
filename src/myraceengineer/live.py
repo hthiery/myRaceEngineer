@@ -907,6 +907,7 @@ class LiveSession:
                 "waiting": self.teammate.view,
                 "delta_trace": [list(p) for p in self._delta_trace],
                 "callouts": list(self.engineer.history)[::-1] if self.engineer else [],
+                "coach": self.engineer.coach_view() if self.engineer else None,
                 **summary,
             }
 
