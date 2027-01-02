@@ -296,3 +296,13 @@ def test_joy_and_disappointment_about_places(lang, n):
         for text in (TEXT[lang][f"prog_{kind}{suffix}"], *VARIANTS[lang][f"prog_{kind}{suffix}"]):
             assert ("!" in text) is (kind == "gained")
             assert "P{p}" in text and ("{n}" in text) is (n > 1)
+
+
+def test_lap_after_the_finish_is_not_announced():
+    said = []
+    live = LiveSession(engineer=RaceEngineer(CallbackSpeaker(lambda t, _: said.append(t)), callouts=ALL_CALLOUTS))
+    samples = [x for x in SimulatedSource(laps=3, realtime=False, incident_rate=0.0, seed=1).samples()]
+    for x in samples:
+        live.process(x)
+        live.progress.finished = x.lap >= 2  # im Ziel, danach wird nur noch ausgelaufen
+    assert [t[:7] for t in said if t.startswith("Runde")] == ["Runde 1"] and len(live.laps) == 3
