@@ -65,6 +65,7 @@ _SIDE: dict[str, dict[str, tuple[str, ...]]] = {"de": {"left": ("links", "linke"
                 "front": ("vorne", "vorn", "vordere", "vorderen", "vorderachse", "vorderreifen"), "rear": ("hinten", "hintere", "hinteren", "hinterachse", "hinterreifen")},
          "en": {"left": ("left", "lefts"), "right": ("right", "rights"), "front": ("front", "fronts"), "rear": ("rear", "rears")}}
 _NOT = {"de": ("kein", "keine", "keinen", "nicht", "ohne", "abbestellen", "abwählen"), "en": ("no", "not", "don't", "without", "cancel")}
+_CANCEL = {"de": frozenset(("abbestellen", "abwählen")), "en": frozenset(("cancel",))}  # mit einem zweiten Nein ("nicht abbestellen") bleibt offen, was gelten soll
 _BEFORE = {"de": ("kein", "keine", "keinen", "ohne"), "en": ("no", "without", "don't")}  # gehört zu dem, was danach kommt
 _DO = {"de": ("wechseln", "wechsel", "wechsle", "reifenwechsel", "bestellen", "neue", "neuen", "frische", "alle", "vier", "bitte"),
        "en": ("change", "switch", "order", "new", "fresh", "all", "four", "please")}
@@ -130,6 +131,12 @@ def _said(text: str, lang: str) -> list[str]:
     return said
 
 
+def _keeps(said: Iterable[str], lang: str) -> bool:
+    """"Reifen nicht abbestellen": keine Bestellung, aber erst recht keine Abbestellung."""
+    no = set(said) & set(_NOT[lang])
+    return bool(no & _CANCEL[lang]) and not no <= _CANCEL[lang]
+
+
 def _amount(said: list[str], lang: str) -> tuple[int | None, list[str]]:
     """Die genannte Zahl und die übrigen Wörter; None = keine oder keine eindeutige, dann bleiben die Zahlwörter übrig."""
     at = [i for i, w in enumerate(said) if w.isdecimal() or w in _NUMBER[lang]]
@@ -174,7 +181,7 @@ def parse_fuel(text: str, lang: str) -> Fuel | str | None:
     if finish:
         return Fuel(0, finish=True) if litres is None and not full and not negative else UNCLEAR_FUEL
     if negative:
-        return Fuel(0) if litres is None and not full else UNCLEAR_FUEL
+        return Fuel(0) if litres is None and not full and not _keeps(words, lang) else UNCLEAR_FUEL
     if full or "fill" in words and "tank" in words:
         return Fuel(0, full=True) if litres is None else UNCLEAR_FUEL
     return Fuel(litres) if litres is not None and 0 < litres <= MAX_LITRES else UNCLEAR_FUEL
@@ -187,7 +194,7 @@ def _parse_extra(text: str, lang: str, kind: str) -> Extra | str | None:
         return None
     if not said.isdisjoint(_ORDERED[lang]):
         return ASK_ALL
-    if not said <= _EXTRA[lang][kind] | _EXTRA_SMALL[lang][kind] | set(_NOT[lang]):
+    if not said <= _EXTRA[lang][kind] | _EXTRA_SMALL[lang][kind] | set(_NOT[lang]) or _keeps(said, lang):
         return UNCLEAR_ALL
     return Extra(kind, on=said.isdisjoint(_NOT[lang]))
 
@@ -253,7 +260,7 @@ def parse(text: str, lang: str) -> Order | str | None:
     if said[0] in _QUESTION[lang] and not (lang == "en" and said[:2] == ["do", "not"]) or not known.issuperset(said):
         return UNCLEAR
     if any(w in _NOT[lang] for w in said):
-        return UNCLEAR if sides or compounds else Order(NONE)  # "nicht links" lässt offen, was mit rechts ist
+        return UNCLEAR if sides or compounds or _keeps(said, lang) else Order(NONE)  # "nicht links" lässt offen, was mit rechts ist
     if compounds:  # eine andere Mischung gibt es nur für alle vier
         return UNCLEAR if sides or len(compounds) > 1 or not any(w in _DO[lang] for w in said) else Order(ALL, compounds[0])
     if not sides and _ONTO[lang] in said:  # "auf (Regen-)Reifen wechseln": ein Wort ging verloren, die alte Sorte wäre falsch
