@@ -279,6 +279,13 @@ def test_broken_car_wins_over_a_misheard_accident():
     assert understand("wie viele vorfälle haben wir", "de").intents == ("incidents",) and understand("was ist das", "de").kind == "unknown"
 
 
+@pytest.mark.parametrize("heard", ["wie stark ist das vorfälle feedback", "wie stark ist das vorn feedback", "vorfälle feedback", "wie stark ist das vorige feedback"])
+def test_misheard_force_feedback(heard):
+    """So versteht die Erkennung „Force Feedback“ in etwa jedem dritten Fall."""
+    found = understand(heard, "de")
+    assert (found.kind, found.intents) == ("sure", ("ffb",))
+
+
 FRIENDS = [{"nickname": "", "iracing_name": "Max Beispiel", "iracing_id": 7}, {"nickname": "Speedy", "iracing_name": "Tom Muster", "iracing_id": 8},
            {"nickname": "", "iracing_name": "Eva Probe", "iracing_id": 9}]
 

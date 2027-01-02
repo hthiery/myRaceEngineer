@@ -67,8 +67,8 @@ INTENTS: dict[str, dict[str, Hints]] = {
                    (4.5, ("dauert die reparatur", "dauert reparatur", "lange reparatur", "dauert das reparieren", "wird repariert", "muss ich reparieren", "muss was repariert",
                           "muss etwas repariert",  # sonst wäre es ein Boxenbefehl
                           "etwas kaputt", "was kaputt", "kaputt gegangen"))),  # „Unfall“ versteht die Erkennung oft als „Vorfälle“
-        # So hört das deutsche Sprachmodell "Force Feedback": "vorige Feedback" oder "fort Feedback", "FFB" als "f b" und "clippt" als "klipp"
-        "ffb": ((2, ("feedback", "ffb", "f b", "lenkkraft", "lenk kraft", "lenkkräfte", "lenkrad eingestellt", "lenkung eingestellt", "stark ist lenkrad", "stark ist lenkung")),),
+        # So hört das deutsche Sprachmodell "Force Feedback": "vorige Feedback", "fort Feedback" oder "Vorfälle Feedback" (deshalb 3), "FFB" als "f b" und "clippt" als "klipp"
+        "ffb": ((3, ("feedback",)), (2, ("ffb", "f b", "lenkkraft", "lenk kraft", "lenkkräfte", "lenkrad eingestellt", "lenkung eingestellt", "stark ist lenkrad", "stark ist lenkung")),),
         "clipping": ((4.5, ("clipping", "clippt", "clippen", "klipp")),),  # geht vor: "Clippt das Force Feedback?"
         "name": ((2, ("heißt du", "du heißt", "dein name", "deinen namen", "nennst du dich", "wer bist du")),),
         "food": ((2, ("du gegessen",)),),
