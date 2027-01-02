@@ -219,10 +219,15 @@
         <div class="live-bottom">
           <section>
             <div class="live-caption">
-              <h2 data-i18n="live.callouts"></h2>
+              <h2 id="live-callouts-title" data-i18n="live.callouts"></h2>
               <button type="button" class="text-btn" id="live-ask-btn" data-i18n="ask.now" data-i18n-title="ask.hint"></button>
             </div>
             <p class="muted" id="live-ask-text" role="status" hidden></p>
+            <div id="live-coach" hidden>
+              <div id="coach-next"><span id="coach-corner"></span><b id="coach-tip"></b></div>
+              <div id="coach-result" hidden><span id="coach-result-corner"></span> <b id="coach-result-text"></b></div>
+              <div id="coach-costly" hidden><span class="muted" data-i18n="coach.costly"></span><ol id="coach-costly-list"></ol></div>
+            </div>
             <p id="live-no-callouts" class="muted"><span data-i18n="live.noCallouts"></span> <code>--voice</code></p>
             <ol id="live-callouts" class="callouts" tabindex="0"></ol>
             <details id="live-briefing" hidden>

@@ -968,3 +968,28 @@ def test_conditions_of_the_reference_are_shown(opened, monkeypatch, lang, words)
     del reference["differs"]  # ein älterer Server schickt es nicht
     page.wait_for_selector("#live-ref-now", state="hidden", timeout=5000)
     assert errors == []
+
+
+@pytest.mark.parametrize("lang, better, waiting", [("de", "0,21 s besser", "Tipps kommen nach"), ("en", "0.21 s better", "Tips come after")])
+def test_coaching_in_the_live_view(opened, monkeypatch, lang, better, waiting):
+    plain = LiveSession.snapshot
+    coach = {"ready": True, "next": {"corner": "Kurve 3", "tip": "erst mal 3 km/h mehr am Scheitel, mit dem Gas warten, bis du nicht mehr lupfen musst"},
+             "result": {"corner": "Niki Lauda Kurve", "word": "better", "gain": 0.21},
+             "costly": [{"corner": "Niki Lauda Kurve", "loss": 0.52}, {"corner": "Kurve 3", "loss": 0.31}]}
+    shown = {"coach": coach}
+    monkeypatch.setattr(LiveSession, "snapshot", lambda self: {**plain(self), "coach": None, **shown})
+    page, errors = opened({"display": {"lang": lang}})
+    page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start', scenario: 'battle'})})")
+    page.wait_for_selector("#live-coach:visible", timeout=20_000)
+    assert page.inner_text("#coach-tip") == coach["next"]["tip"] and page.inner_text("#coach-result.is-better b") == better
+    assert page.inner_text("#live-callouts-title") == "Coaching"
+    assert page.locator("#coach-costly-list li").count() == 2 and height(page) <= SCREEN["height"]
+    inside = "(() => { const a = document.getElementById('live-coach').getBoundingClientRect(), b = document.getElementById('live-coach').closest('section').getBoundingClientRect(); return a.bottom <= b.bottom; })()"
+    assert page.evaluate(inside)
+    shown["coach"] = {"ready": False, "next": None, "result": None, "costly": []}
+    page.wait_for_function("document.getElementById('coach-next').classList.contains('is-empty')", timeout=5000)
+    assert page.inner_text("#coach-tip").startswith(waiting) and not page.is_visible("#coach-result") and not page.is_visible("#coach-costly")
+    shown.clear()
+    page.wait_for_selector("#live-coach", state="hidden", timeout=5000)
+    assert page.inner_text("#live-callouts-title") != "Coaching"
+    assert errors == []

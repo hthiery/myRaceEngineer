@@ -72,6 +72,7 @@ CUE_BRAKING = 0.1  # wer schon bremst, braucht kein Signal mehr
 CUE_MIN_SPEED = 0.75  # deutlich langsamer als die Referenz: ihr Bremspunkt passt nicht
 ASK_LEAD_S = 1.0  # Abfrage: ist der Bremspunkt näher, geht es schon um die Kurve danach
 RESULT_AFTER_APEX_S = 3.0  # s nach dem Scheitel kommt das Ergebnis zu einer Kurve mit Tipp
+COSTLY_SHOWN = 3  # so viele Kurven zeigt die Live-Ansicht
 MAX_REPEATS = 2  # so viele Runden hintereinander derselbe Kurven-Tipp, dann eine Runde Pause
 # Ein Tipp soll etwa eine Sekunde vor dem Bremspunkt der Referenz fertig gesprochen sein
 SPEECH_CHARS_PER_S = 10.0  # gemessen mit der Windows-Stimme bei Sprechtempo 1
@@ -175,7 +176,7 @@ class CoachingCallouts(Announcer):
         self.min_corner_loss = MIN_CORNER_LOSS
         self.corner_timing = "before"
         self.corner_tips = 2
-        # Tipps für die laufende Runde: [Auslöse-Anteil, Text, Kurvennummer, schon gesagt, Kurve]
+        # Tipps für die laufende Runde: [Auslöse-Anteil, Text, Kurvennummer, schon gesagt, Kurve, Text ohne Kurve]
         self.pending_tips: list[list] = []
         self._given: dict[int, Corner] = {}  # in der laufenden Runde angesagte Tipps
         self._given_next: dict[int, Corner] = {}  # schon angesagt, Kurve kommt erst nach der Linie
@@ -184,6 +185,7 @@ class CoachingCallouts(Announcer):
         # Kurvennummer -> (Scheitel, so weit vor dem Bremspunkt der Referenz liegt das Ziel des Tipps, Rundenanteil)
         self._targets: dict[int, tuple[float, float]] = {}
         self._last_trace: LapTrace | None = None  # vorige vollständige Runde, für das Ergebnis
+        self._last_result: dict | None = None  # zuletzt bewertete Kurve, für die Anzeige
         self._judged: set[int] = set()  # Kurven dieser Runde, deren Ergebnis feststeht
         self._results: list[str] = []  # Ergebnisse, die noch gesagt werden müssen
         self._now_pct: list[float] = []  # laufende Runde: Position und Zeitpunkt
@@ -272,6 +274,7 @@ class CoachingCallouts(Announcer):
     def _forget_tips(self) -> None:
         self.pending_tips = []
         self._given, self._given_next, self._repeats, self._results, self._targets = {}, {}, {}, [], {}
+        self._last_result = None
 
     def _no_tips(self) -> None:
         """Keine Tipps für die neue Runde; was schon vor der Linie angesagt ist, gilt weiter."""
@@ -387,7 +390,7 @@ class CoachingCallouts(Announcer):
                 start = r.corner.span[0] if r.corner.span is not None else r.corner.start_pct
             text = self._about("tip", r.corner, tips=self._tip_text(r))
             trigger = _tip_trigger(self._reference_corners(reference)[0], start, text, self._chars_per_s)
-            pending.append([trigger, text, r.corner.number, False, r.corner])
+            pending.append([trigger, text, r.corner.number, False, r.corner, self._tip_text(r)])
         # Tipps gelten für die nächste Runde; ohne neuen Zeitverlust bleibt es still
         self.pending_tips = sorted(pending, key=lambda tip: tip[0])
 
@@ -558,6 +561,20 @@ class CoachingCallouts(Announcer):
         if text := corner.name or (self._t["name_number"].format(n=corner.number) if corner.number else ""):
             self._say(text, PRIO_SECTOR, "corner_name", ttl=NAME_TTL_S)
 
+    def coach_view(self) -> dict | None:
+        """Für die Live-Ansicht im Coaching: nächster Tipp, letztes Ergebnis und die teuersten Kurven; None = kein Coaching."""
+        if self.mode != "coaching" or "corners" not in self.callouts:
+            return None
+        pct = self._prev_pct or 0.0
+        tip = min(self.pending_tips, key=lambda p: (p[4].apex_pct - pct) % 1.0, default=None)
+        costly = sorted((r for r in self._compared.values() if r.time_loss >= self.min_corner_loss), key=lambda r: -r.time_loss)
+        return {
+            "ready": bool(self._compared),  # False: noch keine Runde mit der Referenz verglichen
+            "next": {"corner": self._about("corner_only", tip[4]), "tip": tip[5]} if tip else None,
+            "result": self._last_result,
+            "costly": [{"corner": self._about("corner_only", r.corner), "loss": r.time_loss} for r in costly[:COSTLY_SHOWN]],
+        }
+
     def _next_corner_text(self) -> str:
         t, pct = self._t, self._prev_pct
         if self._corner_cache is None or pct is None or not self._compared:
@@ -619,6 +636,7 @@ class CoachingCallouts(Announcer):
             usual = self._usual_time(c.start_pct, check)
             gain = (before.time_at(check) - before.time_at(c.start_pct) if usual is None else usual) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"
+            self._last_result = {"corner": self._about("corner_only", c), "word": word, "gain": gain}
             self._results.append(self._about(
                 f"result_{'usual_' if usual is not None else ''}{word}", c, amount=speak_amount(gain, self.lang), brake=self._t["join"] + brake if brake else ""))
         waiting = self._given_next or any(n not in self._judged for n in self._given)
