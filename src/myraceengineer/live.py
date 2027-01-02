@@ -137,7 +137,7 @@ class LiveSession:
         self.rivals = RivalTracker()
         self.straights = StraightWatcher()
         self.position = PositionWatcher()  # für die Karte beim Mitfahren
-        self._valid_traces: dict[int, LapTrace] = {}
+        self._valid_traces: dict[int, LapTrace] = {}  # für andere Sektorgrenzen; ohne Kanäle, sonst wüchse der Speicher um 2 MB je Runde
         self._delta_trace: list[tuple[float, float]] = []
         self._splits: list[float | None] = []  # Zeit an den Sektorgrenzen der laufenden Runde
         self._split_from: tuple[float, float] | None = None  # letzter Punkt (Anteil der Runde, Zeit)
@@ -246,7 +246,7 @@ class LiveSession:
         sectors = None
         if lap.valid:
             trace = LapTrace.from_lap(lap)
-            self._valid_traces[len(self.laps)] = trace
+            self._valid_traces[len(self.laps)] = trace.times_only()
             sectors = trace.sector_times(self.sectors)
         self.laps.append(
             {

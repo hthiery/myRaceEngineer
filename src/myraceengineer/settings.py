@@ -298,7 +298,7 @@ class SettingsError(ValueError):
 
 
 def _int(value, name: str, lo: int, hi: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or int(value) != value:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value % 1 != 0:  # auch unendlich und nan
         raise SettingsError(f"{name}: ganze Zahl erwartet")
     if not lo <= value <= hi:
         raise SettingsError(f"{name}: erlaubt {lo} bis {hi}")

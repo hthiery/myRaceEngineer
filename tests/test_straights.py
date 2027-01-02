@@ -117,6 +117,18 @@ def test_callout_comes_on_the_throttle_after_the_corner():
     assert told(drive([205, 200]), lang="en")[0][2] == "On the straight 5 km/h slower than last lap."
 
 
+def test_new_session_forgets_how_long_the_engineer_talks():
+    said = []
+    eng = RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts=set(), track_length_m=LENGTH)
+    eng.configure(mode="coaching", brake_feedback=False, gear_feedback=False)
+    session, samples = LiveSession(info=SessionInfo("Test", "Auto", LENGTH), engineer=eng), drive([200, 205, 205])
+    session.process(replace(samples[0], session_time=5000.0))
+    eng._talking = 5003.0
+    for s in samples:
+        session.process(s)
+    assert said == ["Auf der Geraden 5 km/h schneller als in der letzten Runde."]
+
+
 def test_start_finish_straight_is_named():
     def change(s, lap):
         return replace(s, speed=s.speed * 1.03) if lap == 2 and s.lap_dist_pct < 0.1 else s

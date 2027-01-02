@@ -25,6 +25,7 @@ def test_validate_defaults_and_partial():
 
 
 @pytest.mark.parametrize("bad", [
+    {"voice": {"volume": float("inf")}},
     {"voice": {"rate": 99}},
     {"voice": {"lang": "fr"}},
     {"callouts": {"training": ["sectors", "jokes"]}},

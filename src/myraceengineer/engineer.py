@@ -39,6 +39,7 @@ from myraceengineer.voice.speaker import Speaker
 ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "contact", "gaps", "traffic", "pit", "briefing", "weather",
                           "spotter", "flags", "damage", "progress", "discord", "friends", "rejoin", "asetek", "session", "start", "stints", "team", "setup"})
 LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
+FAR_BEHIND = 0.1  # um diesen Anteil schneller: Die Bestzeit davor war gebummelt, der Unterschied sagt nichts
 
 
 class RaceEngineer(DebriefCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts,
@@ -264,7 +265,7 @@ class RaceEngineer(DebriefCallouts, NeighbourCallouts, FriendCallouts, PitCallou
         else:
             gap = lap_time - previous_best.lap_time
             if gap < 0:
-                text = (t["new_best_even"] if -gap < EVEN_THRESHOLD
+                text = (t["new_best_far"] if -gap > FAR_BEHIND * previous_best.lap_time else t["new_best_even"] if -gap < EVEN_THRESHOLD
                         else t["new_best"].format(amount=speak_amount(gap, self.lang)))
                 parts.append(address(text, self.driver, end=True))
             else:

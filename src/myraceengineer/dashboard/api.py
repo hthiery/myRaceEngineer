@@ -703,7 +703,7 @@ def _buttons(srv: DashboardServer) -> tuple[ButtonWatcher, SettingsStore]:
 
 def _button_action(req: Request) -> str:
     action = req.get("action", "corner")
-    if action not in ACTIONS:
+    if not isinstance(action, str) or action not in ACTIONS:
         raise ApiError(HTTPStatus.BAD_REQUEST, f"action muss {', '.join(ACTIONS)} sein")
     return action
 
