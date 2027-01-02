@@ -215,6 +215,8 @@ class CornerComparison:
     brake_diff_m: float | None  # m, positiv = später gebremst; None = in einer Runde nicht gebremst
     throttle_diff_m: float | None = None  # m, positiv = später wieder voll aufs Gas
     ref_brake_pct: float | None = None  # Bremspunkt der Referenz (Rundenanteil), für Ansagen davor
+    exit_speed_diff: float | None = None  # km/h dort, wo die Referenz wieder geradeaus fährt
+    lifted: bool = False  # nach dem Scheitel schon auf dem Gas und noch einmal gelupft, die Referenz nicht
 
 
 def _min_speed(trace: LapTrace, start: float, end: float, steps: int = 60) -> float:
@@ -272,6 +274,19 @@ def corner_exit(trace: LapTrace, c: Corner) -> float:
     return point if point is not None else min(trace.pct_at(trace.time_at(c.apex_pct) + EXIT_FALLBACK_S), pct[last])
 
 
+LIFTED = 30.0  # %, so weit muss das Gas wieder zurückgehen
+LIFT_ALLOWED = 15.0  # %, so viel Spielen mit dem Gas ist in der Referenz noch kein Lupfen
+
+
+def _throttle_drop(trace: LapTrace, start: float, end: float) -> float:
+    """Wie weit das Gas nach dem ersten Anlegen wieder zurückgenommen wird, in Prozent."""
+    top = drop = 0.0
+    for value in trace.channels["throttle"][bisect_left(trace.pct, start):bisect_left(trace.pct, end) + 1]:
+        top = max(top, value)
+        drop = max(drop, top - value)
+    return drop
+
+
 MIN_BRAKE_DROP = 10.0  # km/h, schwächeres Anbremsen bekommt kein Signal
 BRAKE_POINTS_APART_S = 1.5  # dichter aufeinander folgende Bremspunkte zählen als einer
 
@@ -325,6 +340,13 @@ def compare_corners(
         speed_diff = _corner_speed(lap, c) - ref_speed
         if speed_diff < 0:
             speed_diff = min(0.0, speed_diff + slower * ref_speed)
+        out = corner_exit(reference, c)
+        ref_exit = reference.channel_at("speed_kmh", out)
+        exit_diff = lap.channel_at("speed_kmh", out) - ref_exit
+        if exit_diff < 0:
+            exit_diff = min(0.0, exit_diff + slower * ref_exit)
+        # in schnellen Kurven gehört Lupfen dazu, dort geht es ums Tempo
+        lifted = c.span is None and _throttle_drop(lap, c.apex_pct, out) >= LIFTED and _throttle_drop(reference, c.apex_pct, out) < LIFT_ALLOWED
         brake_diff = throttle_diff = None
         bp_ref = brake_point(reference.pct, reference.channels["brake"], c.start_pct, c.apex_pct)
         if track_length_m:
@@ -343,6 +365,8 @@ def compare_corners(
                 brake_diff_m=brake_diff,
                 throttle_diff_m=throttle_diff,
                 ref_brake_pct=bp_ref,
+                exit_speed_diff=exit_diff,
+                lifted=lifted,
             )
         )
     return result

@@ -567,7 +567,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               (eigene Bestzeit oder <a href="#garage61">Garage61-Runde</a>), ab 0,1 s Verlust, höchstens 2 pro Runde. Ein Tipp kommt erst, wenn die Kurve in mindestens 2 deiner letzten 3 Runden Zeit gekostet hat, auch in der letzten; ein einzelner Patzer zählt nicht.
               Standard: in der <b>nächsten Runde vor der Kurve</b>, so früh, dass der Tipp vor dem Bremspunkt der Referenz
               fertig gesprochen ist. Alternativ direkt nach der Runde (Einstellungsseite). Hinweise nur, wenn sie deutlich sind:
-              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet. Später bremsen, schneller und früher aufs Gas kommen in kleinen Schritten („erst mal 5 Meter später bremsen“), früher bremsen und langsamer gleich ganz. Keine Tipps aus
+              Bremspunkt ≥ 5 m, Scheitel ≥ 2 km/h, Gas ≥ 10 m; höchstens zwei pro Kurve, Meter auf 5 gerundet. Später bremsen, schneller und früher aufs Gas kommen in kleinen Schritten („erst mal 5 Meter später bremsen“), früher bremsen und langsamer gleich ganz. Gehst du nach dem Scheitel aufs Gas und musst noch einmal lupfen, die Referenz aber nicht, heißt es „mit dem Gas warten, bis du nicht mehr lupfen musst“ statt „früher aufs Gas“. Fehlt nur am Kurvenausgang Tempo (ab 3 km/h) und gibt es sonst nichts zu sagen, nennt er das als Ziel. Keine Tipps aus
               verpatzten Runden (über 5 % langsamer als deine Bestzeit) und Kurven mit Fahrfehler (über 1 s verloren oder Incident), nicht in
               Boxenrunden. Vor der Kurve kommt derselbe Tipp höchstens zwei Runden hintereinander, dann eine Runde Pause. Etwa 3 Sekunden nach dem Scheitel folgt das <b>Ergebnis</b>: besser oder langsamer als in der vorigen Runde, und ob dein Bremspunkt gegenüber der Referenz gut (unter 0,15 s Unterschied, mindestens 5 m, oder die Kurve schneller als die Referenz), zu früh oder zu spät war. Folgt gleich die nächste angesagte Kurve, kommen beide Ergebnisse danach zusammen; nach einem Incident in der Kurve wird höchstens ein falscher Bremspunkt genannt.</td>
               <td>„Kurve 3: erst mal 5 Meter später bremsen, 3 km/h mehr am Scheitel.“ … „Kurve 3: 2 Zehntel besser als sonst, Bremspunkt gut.“</td></tr>
@@ -697,7 +697,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
               (your best lap or a <a href="#garage61">Garage61 lap</a>), from 0.1 s loss, at most 2 per lap. A tip only comes once the corner has cost time in at least 2 of your last 3 laps, including the latest; a single slip does not count.
               By default in the <b>next lap before the corner</b>, early enough to finish speaking before the reference
               brake point. Alternatively right after the lap (settings page). Hints only when they are clear:
-              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5. Braking later, more speed and earlier throttle come in small steps (“for now, brake 5 metres later”), braking earlier and less speed in one go. No tips from
+              brake point ≥ 5 m, apex ≥ 2 km/h, throttle ≥ 10 m; at most two per corner, metres rounded to 5. Braking later, more speed and earlier throttle come in small steps (“for now, brake 5 metres later”), braking earlier and less speed in one go. If you get on the throttle after the apex and have to lift once more while the reference does not, it says “wait with the throttle until you no longer have to lift” instead of “back on throttle earlier”. If only speed at the corner exit is missing (from 3 km/h) and there is nothing else to say, that is given as the goal. No tips from
               botched laps (more than 5 % off your best) or corners with a mistake (more than 1 s lost, or an incident), and none on pit laps.
               Before the corner, the same tip comes at most two laps in a row, then pauses for a lap. About 3 seconds after the apex you get the <b>result</b>: better or slower than on the previous lap, and whether your brake point was good compared with the reference (less than 0.15 s off, at least 5 m, or the corner faster than the reference), too early or too late. If the next announced corner follows immediately, both results come together after it; after an incident in that corner only a wrong brake point is mentioned.</td>
               <td>“Turn 3: for now, brake 5 metres later, 3 km/h more at the apex.” … “Turn 3: 2 tenths better than usual, good brake point.”</td></tr>
@@ -877,7 +877,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td>Training</td><td>Spalte „Training“ (Standard: Sektoren, Runden, Incidents, Abstände, Wetter), Kurven-Tipps nur auf Knopfdruck</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Qualifying</td><td>Spalte „Quali“ (Standard: wie Training, ohne Discord), Kurven-Tipps nur auf Knopfdruck</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
             <tr><td>Rennen</td><td>Spalte „Rennen“ (Standard: Runden, Sprit, Incidents, Abstände, Start-Briefing, Wetter), Kurven-Tipps nur auf Knopfdruck</td><td>immer eigene Bestzeit</td></tr>
-            <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
+            <tr><td>Coaching</td><td>immer Kurven-Tipps: früher/später bremsen, schneller durch die Kurve, früher aufs Gas oder damit warten, mehr Tempo am Ausgang; dazu Rundenzeiten und Incidents (einstellbar)</td><td>eigene Bestzeit oder Garage61-Runde</td></tr>
           </tbody>
         </table>
         <p><b>Signal am Bremspunkt:</b> Im Coaching sagt die Stimme vor jeder Bremszone „Jetzt“, sobald es eine Referenz gibt. Maßgeblich ist der
@@ -949,7 +949,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
             <tr><td>Practice</td><td>“Practice” column (default: sectors, laps, incidents, gaps, weather), corner tips only on demand</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Qualifying</td><td>“Quali” column (default: like practice, without Discord), corner tips only on demand</td><td>your best lap or a Garage61 lap</td></tr>
             <tr><td>Race</td><td>“Race” column (default: laps, fuel, incidents, gaps, start briefing, weather), corner tips only on demand</td><td>always your own best lap</td></tr>
-            <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
+            <tr><td>Coaching</td><td>always corner tips: brake earlier/later, carry more speed, earlier on throttle or wait with it, more speed at the exit; plus lap times and incidents (adjustable)</td><td>your best lap or a Garage61 lap</td></tr>
           </tbody>
         </table>
         <p><b>Brake point signal:</b> in coaching the voice says “Now” before every braking zone as soon as there is a reference. The reference's
