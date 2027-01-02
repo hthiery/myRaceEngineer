@@ -505,3 +505,25 @@ def test_pit_stop_changes_only_what_was_ordered():
 def test_amounts_as_the_recognition_hears_them(text, litres):
     assert parse_fuel(text, "de") == Fuel(litres)
     assert parse_fuel("neuen tanken", "de") == UNCLEAR_FUEL  # ohne Liter ist es keine Neun
+
+
+@pytest.mark.parametrize("lang, text, expected", [
+    ("de", "Reifen nicht abbestellen", "unclear"), ("de", "Tanken nicht abbestellen", "unclear_fuel"), ("de", "Scheibe nicht abwählen", "unclear_all"),
+    ("de", "Nicht alles abbestellen", None), ("en", "Don't cancel tyres", "unclear"), ("en", "Don't cancel fuel", "unclear_fuel"), ("en", "Don't cancel the repair", "unclear_all"),
+])
+def test_not_cancelling_cancels_nothing(lang, text, expected):
+    assert pitorders.parse_all(text, lang) == expected
+
+
+def test_two_different_noes_are_still_two_orders():
+    assert pitorders.parse_all("Keine Reifen und Tanken abbestellen", "de") == (pitorders.Order(pitorders.NONE), pitorders.Fuel(0))
+
+
+@pytest.mark.parametrize("lang, text", [
+    ("de", "Beide linken Reifen wechseln"), ("de", "Beide Vorderreifen wechseln"), ("de", "Die beiden Hinterreifen wechseln"), ("de", "Keinen Reifen wechseln"),
+    ("de", "Reifen auf der linken Seite wechseln"), ("de", "Tanke bis zum Rennende"), ("en", "Change both front tyres"), ("en", "Change left side tyres"),
+])
+def test_recognition_knows_every_word_of_an_order(lang, text):
+    """Fehlt der Erkennung ein Wort, hört sie ein ähnliches: "bald Vorderreifen wechseln"."""
+    assert isinstance(pitorders.parse_all(text, lang), tuple)
+    assert set(words(text)) <= set(vocabulary(lang))
