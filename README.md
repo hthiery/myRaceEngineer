@@ -16,6 +16,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 
 **Renningenieur (Sprachansagen, Deutsch/Englisch)**
 - Rundenzeiten und Sektor-Deltas
+- Eine einzelne Kurve üben: Tipps nur dazu, Ergebnis und Rückstand nach jeder Durchfahrt (Coaching)
 - Kurven-Tipps vor der Kurve (von selbst im Coaching): Bremspunkt, Tempo am Scheitel und am Ausgang, früher aufs Gas oder damit warten, wenn du sonst noch einmal lupfen musst; nur bei wiederholtem Zeitverlust und in kleinen Schritten; danach das Ergebnis gegen die übliche Zeit
 - Bremssignal am Bremspunkt der Referenz; nach der Kurve, ob Bremsung und Gang gepasst haben
 - Tempo auf längeren Geraden im Vergleich zur Runde davor, auch mit Hinweis auf Windschatten (Coaching)

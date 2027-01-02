@@ -392,6 +392,10 @@ export const STRINGS = {
     "coach.worse": "{s} s langsamer",
     "coach.even": "wie sonst",
     "coach.costly": "Kostet am meisten:",
+    "coach.all": "Alle Kurven",
+    "coach.practiceHint": "Eine Kurve üben: Tipps nur dazu, Ergebnis nach jeder Durchfahrt",
+    "coach.passes": "Rückstand je Durchfahrt:",
+    "coach.passesHint": "Auf die Vergleichsrunde, von Kurvenbeginn bis kurz nach dem Scheitel, die neueste zuletzt",
     "live.refNowTip": "So weit liegen Asphalttemperatur und Tankinhalt von der Referenzrunde weg. Was Hitze und Sprit kosten, zählt bei den Kurven-Tipps nicht als Fehler; das Delta bleibt unverändert.",
     "live.deltaBest": "Zu deiner schnellsten Runde",
 
@@ -1785,6 +1789,10 @@ export const STRINGS = {
     "coach.worse": "{s} s slower",
     "coach.even": "as usual",
     "coach.costly": "Costs the most:",
+    "coach.all": "All corners",
+    "coach.practiceHint": "Practise one corner: tips only for it, result after every pass",
+    "coach.passes": "Time lost per pass:",
+    "coach.passesHint": "Against the lap you compare with, from the start of the corner to just after the apex, latest last",
     "live.refNowTip": "How far track temperature and fuel load are from the reference lap. What heat and fuel cost does not count as a mistake in the corner tips; the delta stays unchanged.",
 
     "g61.title": "Compare with Garage61",

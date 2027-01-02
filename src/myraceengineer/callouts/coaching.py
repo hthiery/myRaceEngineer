@@ -80,6 +80,8 @@ SPEECH_CHARS_PER_S = 10.0  # gemessen mit der Windows-Stimme bei Sprechtempo 1
 TIP_MARGIN_S = 1.5
 TIP_LEAD_MAX_S = 12.0
 CORNER_TIMINGS = ("before", "after")
+PRACTICE_NEAR = 0.01  # Rundenanteil: Liegt der Scheitel in der neuen Referenz so nah, ist es dieselbe Kurve
+PASSES_SHOWN = 6  # so viele Durchfahrten der geübten Kurve zeigt die Live-Ansicht
 STRAIGHT_MIN_DIFF = 3.0  # km/h
 STRAIGHT_TTL_S = 20.0  # s nach der Geraden: danach weiß niemand mehr, welche gemeint ist
 STRAIGHT_LIFTED = 0.5
@@ -170,6 +172,20 @@ class Cue(Protocol):
     def close(self) -> None: ...
 
 
+@dataclass
+class _Practice:
+    """Die eine Kurve, die gerade geübt wird."""
+
+    apex: float
+    ref: ReferenceLap | None = None  # wozu gaps gehört
+    gaps: list[float] = field(default_factory=list)  # je Durchfahrt der Rückstand auf die Referenz in s
+
+
+def _apart(a: float, b: float) -> float:
+    """Abstand zweier Stellen auf der Runde, auch über die Linie."""
+    return abs((a - b + 0.5) % 1.0 - 0.5)
+
+
 class CoachingCallouts(Announcer):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -219,6 +235,8 @@ class CoachingCallouts(Announcer):
         self.straight_min_diff = STRAIGHT_MIN_DIFF
         self._straight: tuple[StraightSpeed, float] | None = None  # noch nicht gesagt, und seit wann (Sitzungszeit)
         self._lifted = False  # seitdem vom Gas gegangen, also in der Kurve gewesen
+        self._practice: _Practice | None = None  # nur diese Kurve üben, siehe practise(); gilt bis zum Ende der Session
+        self._labels: tuple[tuple, list[dict]] | None = None  # Auswahl der Kurven für die Live-Ansicht
         self._talking = 0.0  # Sitzungszeit, bis zu der das Urteil über die Kurve noch dauert
         self._brake_done: float | None = None  # zuletzt erledigter Bremspunkt
         self._prev_pct: float | None = None
@@ -259,6 +277,9 @@ class CoachingCallouts(Announcer):
 
     def _coach_corners(self, prev_pct: float, pct: float, quiet: bool) -> None:
         """Ergebnis zu angesagten Kurven und fällige Tipps; quiet = keine neuen Tipps."""
+        focus = self._focus()
+        if focus is not None and not quiet and prev_pct < focus.apex_pct <= pct:
+            self._given.setdefault(focus.number, focus)  # beim Üben gibt es nach jeder Durchfahrt ein Ergebnis
         if self._given or self._results:
             self._judge_corners(pct)
         if quiet or self.corner_timing != "before":
@@ -278,7 +299,7 @@ class CoachingCallouts(Announcer):
     def _forget_tips(self) -> None:
         self.pending_tips = []
         self._given, self._given_next, self._repeats, self._results, self._targets = {}, {}, {}, [], {}
-        self._last_result = None
+        self._last_result = self._practice = None
 
     def _no_tips(self) -> None:
         """Keine Tipps für die neue Runde; was schon vor der Linie angesagt ist, gilt weiter."""
@@ -299,6 +320,8 @@ class CoachingCallouts(Announcer):
         whole = lap.complete and not lap.pit and lap.lap_time is not None
         coaching = "corners" in self.callouts
         self._last_trace = LapTrace.from_lap(lap, allow_incidents=True) if whole and coaching else None
+        if self._last_trace is None and self._practising and self._recent:
+            self._last_trace = self._recent[-1].trace  # nach einem Zurücksetzen geht das Üben gleich weiter
         return given, results
 
     def _tips_after_lap(self, lap: Lap, own_best: ReferenceLap | None, ref: ReferenceLap | None,
@@ -308,7 +331,7 @@ class CoachingCallouts(Announcer):
             return
         # auch ohne Tipps von selbst: der Knopf braucht den Vergleich
         self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
-        if own_best is not None and lap.lap_time > own_best.lap_time * BOTCHED_LAP:
+        if own_best is not None and lap.lap_time > own_best.lap_time * BOTCHED_LAP and not self._practising:
             self._no_tips()
         else:
             self._corner_callout(ref, own_best)
@@ -316,12 +339,13 @@ class CoachingCallouts(Announcer):
     def _tips_after_incident(self, lap: Lap, own_best: ReferenceLap | None, ref: ReferenceLap | None,
                              given: dict[int, Corner]) -> None:
         """Ein Incident (z. B. 1x fürs Abkürzen) entwertet die Runde, aber nicht jede Kurve darin."""
-        self._no_tips()  # nach Box oder Incident nichts Altes wiederholen
+        if not self._practising:
+            self._no_tips()  # nach Box oder Incident nichts Altes wiederholen
         self._remember(lap)
         if ref is None or lap.lap_time is None or not lap.complete or lap.pit:
             return
         limit = own_best.lap_time * BOTCHED_LAP if own_best else ref.lap_time * BOTCHED_LAP_REF
-        if lap.lap_time > limit:
+        if lap.lap_time > limit and not self._practising:
             return
         self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
         self._corner_callout(ref, own_best)
@@ -358,7 +382,7 @@ class CoachingCallouts(Announcer):
         if named is None or not (named.name or named.number):
             return t["corner_number"].format(n=c.number)
         text = named.name or t["corner_number"].format(n=named.number)
-        found = self._corner_cache[2] if self._corner_cache is not None else []
+        found = self._known_corners()
         part = 1 + sum(named.start_pct <= x.apex_pct < c.apex_pct for x in found if x.number != c.number)
         return text if part == 1 else t["corner_part"].format(corner=text, part=part)
 
@@ -366,6 +390,87 @@ class CoachingCallouts(Announcer):
         """Satz über eine Kurve; am Satzanfang groß."""
         text = self._t[key].format(corner=self.corner_label(c), **values)
         return text[0].upper() + text[1:]
+
+    # --- Eine Kurve üben -----------------------------------------------------------
+
+    def practise(self, apex: float | None) -> str:
+        """Nur diese Kurve üben: Tipp, Bremssignal und Urteil kommen nur noch dort, das Ergebnis nach jeder Durchfahrt. None = wieder alle."""
+        corner = None
+        if apex is not None:
+            if self.mode != "coaching" or "corners" not in self.callouts:
+                raise ValueError("Eine Kurve üben geht nur im Coaching")
+            corner = self._corner_near(apex, self._known_corners())
+            if corner is None:
+                raise ValueError("Diese Kurve gibt es hier nicht")
+        self._forget_tips()
+        if corner is not None:
+            self._practice = _Practice(corner.apex_pct)
+            if (focus := self._focus()) is not None and (r := self._compared.get(focus.number)) is not None and self._corner_cache is not None:
+                self._plan_tips(self._corner_cache[0], self._focused_tips(r))
+        text = self._about("practice_on", corner) if corner is not None else self._t["practice_off"]
+        self._say(text, PRIO_LAP, "info", answer=True)
+        return text
+
+    @property
+    def _practising(self) -> bool:
+        return self._practice is not None and self.mode == "coaching"
+
+    def _in_focus(self, c: Corner) -> bool:
+        """Geht es gerade um diese Kurve? Ohne Üben immer."""
+        return self._practice is None or not self._practising or _apart(c.apex_pct, self._practice.apex) <= PRACTICE_NEAR
+
+    @staticmethod
+    def _corner_near(apex: float, corners: list[Corner]) -> Corner | None:
+        """Nach dem Scheitel gesucht, denn die Nummern hängen von der Referenz ab."""
+        found = min(corners, key=lambda c: _apart(c.apex_pct, apex), default=None)
+        return found if found is not None and _apart(found.apex_pct, apex) <= PRACTICE_NEAR else None
+
+    def _known_corners(self) -> list[Corner]:
+        """Kurven der Strecke; vor der ersten Runde aus der Referenz, soweit es eine gibt."""
+        if self._corner_cache is not None:
+            return self._corner_cache[2]
+        return sorted((c for c, _ in self._brake_checks + self._gear_checks), key=lambda c: c.apex_pct)
+
+    def _focus(self) -> Corner | None:
+        """Die geübte Kurve, sobald es eine Vergleichsrunde gibt."""
+        if self._practice is None or not self._practising or self._corner_cache is None:
+            return None
+        return self._corner_near(self._practice.apex, self._corner_cache[2])
+
+    def _focused_tips(self, r: CornerComparison) -> list[tuple[CornerComparison, list[str]]]:
+        """Beim Üben gibt es den Tipp, solange überhaupt etwas fehlt, und so oft wie nötig."""
+        parts = self._tip_parts(r) if r.time_loss >= EVEN_THRESHOLD else []
+        return [(r, parts)] if parts else []
+
+    def _rewind(self, pct: float) -> None:
+        """Auf der Strecke zurückgesetzt: Die geübte Kurve zählt noch einmal."""
+        focus = self._focus()
+        if focus is None or pct > focus.apex_pct:
+            return
+        self._given.pop(focus.number, None)
+        self._judged.discard(focus.number)
+        self._brake_judged -= {c.number for c, _ in self._brake_checks + self._gear_checks if self._in_focus(c)}
+        self._now_incidents, self._results = [], []
+        self._arm_tips()
+
+    def _note_pass(self, c: Corner, check: float, seconds: float) -> None:
+        if self._practice is None or not self._in_focus(c) or self._corner_cache is None:
+            return
+        reference, ref, _ = self._corner_cache
+        if self._practice.ref is not reference:
+            self._practice.ref, self._practice.gaps = reference, []
+        now = self._recent[-1].conditions if self._recent else None
+        share = max(0.0, slower(reference.lap.conditions, now)) if self.fair_reference else 0.0
+        self._practice.gaps.append(seconds - (ref.time_at(check) - ref.time_at(c.start_pct)) * (1 + share))
+        del self._practice.gaps[:-PASSES_SHOWN]
+
+    def _choices(self) -> list[dict]:
+        """Alle Kurven zum Auswählen; neu nur mit einer anderen Referenz oder Sprache."""
+        corners = self._known_corners()
+        key = (self.lang, [c.apex_pct for c in corners])
+        if self._labels is None or self._labels[0] != key:
+            self._labels = key, [{"at": round(c.apex_pct, 4), "corner": self._about("corner_only", c)} for c in corners]
+        return self._labels[1]
 
     # --- Tipps vor oder nach der Kurve --------------------------------------------
 
@@ -385,6 +490,10 @@ class CoachingCallouts(Announcer):
                     text += " " + detail[0].upper() + detail[1:] + "."
                 self._say(text, PRIO_CORNER, "corner")
             return
+        self._plan_tips(reference, tips)
+
+    def _plan_tips(self, reference: ReferenceLap, tips: list[tuple[CornerComparison, list[str]]]) -> None:
+        """Tipps, die vor der Kurve gesagt werden."""
         pending = []
         for r, _ in tips:
             start = r.ref_brake_pct
@@ -418,7 +527,7 @@ class CoachingCallouts(Announcer):
             return lap.incident_in(c.start_pct, c.end_pct) or (own is not None and (
                 lap.seconds(c.start_pct, c.end_pct) - (own.time_at(c.end_pct) - own.time_at(c.start_pct)) > MISTAKE_LOSS))
 
-        limit = own_best.lap_time * BOTCHED_LAP if own_best is not None else float("inf")
+        limit = own_best.lap_time * BOTCHED_LAP if own_best is not None and not self._practising else float("inf")
         now = self._recent[-1].conditions
         laps = [lap for lap in self._recent if lap.lap_time <= limit and not (self.fair_reference and other_weather(lap.conditions, now))]
         for lap in laps:
@@ -439,6 +548,9 @@ class CoachingCallouts(Announcer):
             # auch die letzte Runde muss dabei sein: Was gerade besser wurde, braucht keinen Tipp
             if len(lossy) >= MIN_REPEATED and lossy[-1] is laps[-1].compared[c.number]:
                 found.append((_typical(lossy), lossy[-1].time_loss))
+        if self._practising:
+            focus = self._focus()
+            return self._focused_tips(self._compared[focus.number]) if focus is not None and focus.number in self._compared else []
         found.sort(key=lambda f: -f[0].time_loss)
         if self.corner_timing == "after":  # dort heißt es, was die Runde gekostet hat
             found = [(replace(r, time_loss=loss), loss) for r, loss in found]
@@ -578,7 +690,15 @@ class CoachingCallouts(Announcer):
             "next": {"corner": self._about("corner_only", tip[4]), "tip": tip[5]} if tip else None,
             "result": self._last_result,
             "costly": [{"corner": self._about("corner_only", r.corner), "loss": r.time_loss} for r in costly[:COSTLY_SHOWN]],
+            "corners": self._choices(),
+            "practice": self._practice_view(),
         }
+
+    def _practice_view(self) -> dict | None:
+        if self._practice is None:
+            return None
+        corner = self._corner_near(self._practice.apex, self._known_corners())
+        return {"at": round(corner.apex_pct, 4) if corner is not None else None, "gaps": self._practice.gaps[:]}
 
     def _next_corner_text(self) -> str:
         t, pct = self._t, self._prev_pct
@@ -644,6 +764,7 @@ class CoachingCallouts(Announcer):
             usual = self._usual_time(c.start_pct, check)
             gain = (before.time_at(check) - before.time_at(c.start_pct) if usual is None else usual) - (end - start)
             word = "even" if abs(gain) < EVEN_THRESHOLD else "better" if gain > 0 else "worse"
+            self._note_pass(c, check, end - start)
             self._last_result = {"corner": self._about("corner_only", c), "word": word, "gain": gain}
             sentence = self._t[f"result_{'usual_' if usual is not None else ''}{word}"]
             texts = [sentence.format(corner=self.corner_label(c), amount=speak_amount(gain, self.lang), brake="".join(self._t["join"] + d for d in kept))
@@ -723,7 +844,7 @@ class CoachingCallouts(Announcer):
         points = [self._aimed(ref_trace, point, c) for point, (c, _) in zip(self._brake_points, self._brake_checks)]
         waits = [(t - now) % ref_trace.lap_time for _, t, _ in points]
         k = min(range(len(waits)), key=waits.__getitem__)
-        if self.brake_cue is not None and not self.behind():
+        if self.brake_cue is not None and not self.behind() and self._in_focus(self._brake_checks[k][0]):
             pace = ref_trace.channel_at("speed_kmh", s.lap_dist_pct) / max(s.speed_kmh, 1.0)
             self._cue_brake(s, self.brake_cue, points[k], waits[k], pace)
         if self.brake_feedback or self.gear_feedback:
@@ -773,6 +894,8 @@ class CoachingCallouts(Announcer):
             if pct < check or c.number in self._brake_judged:
                 continue
             self._brake_judged.add(c.number)
+            if not self._in_focus(c):
+                continue
             verdict = self._brake_verdict(ref, c, check)
             if verdict is None:
                 continue
@@ -841,7 +964,7 @@ class CoachingCallouts(Announcer):
 
     def on_straight(self, straight: StraightSpeed, now: float) -> None:
         """Ende einer längeren Geraden. Gesagt wird es erst nach der Kurve, siehe _coach_straight()."""
-        wanted = self.mode == "coaching" and self.straight_feedback and abs(straight.diff) >= self.straight_min_diff
+        wanted = self.mode == "coaching" and self.straight_feedback and not self._practising and abs(straight.diff) >= self.straight_min_diff
         self._straight, self._lifted = (straight, now) if wanted else None, False
 
     def _coach_straight(self, s: TelemetrySample, quiet: bool) -> None:

@@ -102,6 +102,18 @@ def test_long_results_lose_their_details():
     assert eng._result_text() == " ".join(["c" * 10] * 4)
 
 
+def test_practising_keeps_signal_and_verdict_to_one_corner(lap):
+    eng, at, said = drive(lap)
+    corner, cue = eng._brake_checks[1][0], eng.brake_cue
+    every = len(at)
+    eng.configure(callouts={"corners"})
+    eng.practise(corner.apex_pct)  # bekannt schon aus der Referenz
+    cue.count, said[:] = 0, []
+    for s in lap.samples:  # in jeder Kurve zu langsam
+        eng.on_sample(replace(s, speed=s.speed * 0.9, session_time=s.session_time / 0.9), None, eng._brake_ref)
+    assert cue.count == 1 < every and len(said) == 1
+
+
 def test_signal_moves_with_the_step_of_a_tip(lap):
     """Nach „erst mal 5 Meter später bremsen“ kommt es am Ziel des Tipps, nicht erst am Punkt der Referenz."""
     eng, at, _ = drive(lap)

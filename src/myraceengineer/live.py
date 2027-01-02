@@ -605,6 +605,11 @@ class LiveSession:
         with self._lock:
             return self.engineer.ask_next_corner() if self.engineer is not None else ""
 
+    def practise(self, apex: float | None) -> str:
+        """Nur die Kurve mit diesem Scheitel üben, None = wieder alle."""
+        with self._lock:
+            return self.engineer.practise(apex) if self.engineer is not None else ""
+
     def toggle_corner_names(self) -> str:
         """Auf Knopfdruck: Kurvennamen ansagen, an oder aus."""
         with self._lock:

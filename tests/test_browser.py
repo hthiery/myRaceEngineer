@@ -987,6 +987,18 @@ def test_coaching_in_the_live_view(opened, monkeypatch, lang, better, waiting):
     assert page.locator("#coach-costly-list li").count() == 2 and height(page) <= SCREEN["height"]
     inside = "(() => { const a = document.getElementById('live-coach').getBoundingClientRect(), b = document.getElementById('live-coach').closest('section').getBoundingClientRect(); return a.bottom <= b.bottom; })()"
     assert page.evaluate(inside)
+    assert not page.is_visible("#coach-practice")  # ein älterer Server schickt die Kurven nicht
+    coach |= {"corners": [{"at": 0.2, "corner": "Niki Lauda Kurve"}, {"at": 0.5, "corner": "Kurve 3"}], "practice": {"at": 0.5, "gaps": [0.31, 0.2, -0.05]}}
+    page.wait_for_selector("#coach-passes:visible", timeout=5000)
+    assert page.input_value("#coach-practice") == "0.5" and not page.is_visible("#coach-costly")
+    assert page.inner_text("#coach-passes-list").replace(",", ".").replace("−", "-") == "0.31 · 0.20 · -0.05 s"
+    assert page.evaluate(inside) and height(page) <= SCREEN["height"]
+    sent = []
+    page.route("**/api/practise", lambda r: (sent.append(r.request.post_data_json), r.fulfill(json={"ok": True, "text": ""})))
+    page.select_option("#coach-practice", "0.2")
+    page.select_option("#coach-practice", "")
+    page.wait_for_function("document.activeElement.id !== 'coach-practice'")
+    assert sent == [{"at": 0.2}, {"at": None}]
     shown["coach"] = {"ready": False, "next": None, "result": None, "costly": []}
     page.wait_for_function("document.getElementById('coach-next').classList.contains('is-empty')", timeout=5000)
     assert page.inner_text("#coach-tip").startswith(waiting) and not page.is_visible("#coach-result") and not page.is_visible("#coach-costly")
