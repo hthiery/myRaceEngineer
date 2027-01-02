@@ -16,6 +16,9 @@ from myraceengineer.watchers.gaps import CarState, time_share
 from myraceengineer.watchers.rivals import RivalTracker
 from myraceengineer.watchers.start import grid_remain, until_race
 
+UNLIMITED_S = 604800.0  # eine Woche: So meldet iRacing Sessions ohne Zeitlimit
+CHECKERED = 5  # irsdk_SessionState: die Zeit ist um, gefahren wird nur noch bis ins Ziel
+
 
 class IRacingSource:
     """Liest den Spieler-Wagen live aus iRacing (nur Windows, iRacing muss laufen)."""
@@ -36,6 +39,7 @@ class IRacingSource:
         self._rivals_due = 0.0
         self.idle = None  # Funktion; einmal pro Sekunde aufgerufen, solange man nicht im Auto sitzt
         self._idle_due = 0.0
+        self._limited_by_time: tuple[int | None, bool] = (None, False)  # (SessionNum, ist die Zeit eher um als die Runden?)
         self.last_loop = 0.0  # Lebenszeichen für die Selbstprüfung, auch ohne Messpunkte in der Garage
 
     def connect(self) -> bool:
@@ -74,6 +78,28 @@ class IRacingSource:
             build=weekend.get("BuildVersion") or None,
         )
 
+    def _left(self) -> tuple[float | None, int | None]:
+        """Restzeit in s und Restrunden; None = unbegrenzt oder ohne Bedeutung.
+
+        Ist die Zeit um, zählt iRacing in SessionTimeRemain etwas anderes herunter: erst die Frist, in der alle ins Ziel kommen
+        müssen, danach die Zeit, bis der Server schließt. Dann gibt es nur noch die laufende Runde.
+        """
+        if (_to_int(self._ir["SessionState"]) or 0) >= CHECKERED:
+            return 0.0, None
+        num = _to_int(self._ir["SessionNum"])
+        if num is not None and num != self._limited_by_time[0]:
+            self._limited_by_time = num, self._time_ends_first(num)
+        laps = None if self._limited_by_time[1] else _remaining_int(self._ir["SessionLapsRemainEx"], 30000)
+        return _remaining(self._ir["SessionTimeRemain"], UNLIMITED_S), laps
+
+    def _time_ends_first(self, num: int) -> bool:
+        """Viele Rennen haben beide Grenzen, etwa 30 Minuten und 120 Runden; es endet, was zuerst erreicht ist."""
+        sessions = (self._ir["SessionInfo"] or {}).get("Sessions", [])
+        session = sessions[num] if 0 <= num < len(sessions) else {}
+        seconds, laps = _session_seconds(session.get("SessionTime")), _session_laps(session.get("SessionLaps"))
+        lap_time = _opt_float((self._ir["DriverInfo"] or {}).get("DriverCarEstLapTime"))
+        return bool(seconds and laps and lap_time and laps * lap_time > seconds)
+
     def deviations(self) -> list[dict[str, str]]:
         """Was iRacing anders liefert, als die App es erwartet. Die Prüfung selbst darf die Verbindung nie verhindern."""
         try:
@@ -108,6 +134,7 @@ class IRacingSource:
             # Der erste Messpunkt nach dem Einsteigen ist leer: Runde 0 auf der Ziellinie. Er sähe wie eine Zielüberfahrt aus
             empty = not ir["Lap"] and not ir["LapDistPct"] and not ir["Speed"]
             if fresh and ir["IsOnTrack"] and not empty:
+                seconds_left, laps_left = self._left()
                 yield TelemetrySample(
                     session_time=float(ir["SessionTime"]),
                     lap=int(ir["Lap"]),
@@ -124,8 +151,8 @@ class IRacingSource:
                     on_pit_road=bool(ir["OnPitRoad"]),
                     fuel_level=_opt_float(ir["FuelLevel"]),
                     incidents=_to_int(ir["PlayerCarMyIncidentCount"]),
-                    session_time_remain=_remaining(ir["SessionTimeRemain"], 1e6),
-                    session_laps_remain=_remaining_int(ir["SessionLapsRemainEx"], 30000),
+                    session_time_remain=seconds_left,
+                    session_laps_remain=laps_left,
                     off_track=_off_track(ir["PlayerTrackSurface"]),
                     incident_report=_to_int(ir["PlayerIncidents"]),
                     yaw_rate=_rounded(ir["YawRate"]),
@@ -243,6 +270,7 @@ class IRacingSource:
         num = ir["SessionNum"]
         sessions = (ir["SessionInfo"] or {}).get("Sessions", [])
         session = sessions[num] if num is not None and 0 <= num < len(sessions) else {}
+        seconds_left, laps_left = self._left()
         driver_info = ir["DriverInfo"] or {}
         player = driver_info.get("DriverCarIdx")
         drivers = [d for d in driver_info.get("Drivers", [])
@@ -287,21 +315,21 @@ class IRacingSource:
             "class_size": sum(1 for d in drivers if d.get("CarClassID") == my_class) or None,
             "fuel_level": _opt_float(ir["FuelLevel"]),
             "tank": _tank(driver_info),
-            "laps_total": _session_laps(session.get("SessionLaps")),
+            "laps_total": None if num is not None and self._time_ends_first(num) else _session_laps(session.get("SessionLaps")),
             "time_total": _session_seconds(session.get("SessionTime")),
             "race_time_total": next((_session_seconds(x.get("SessionTime")) for x in sessions if "race" in str(x.get("SessionType")).lower()), None),
-            "until_race": until_race([{"type": x.get("SessionType"), "seconds": _session_seconds(x.get("SessionTime"))} for x in sessions], num, _remaining(ir["SessionTimeRemain"], 1e6)),
+            "until_race": until_race([{"type": x.get("SessionType"), "seconds": _session_seconds(x.get("SessionTime"))} for x in sessions], num, _remaining(ir["SessionTimeRemain"], UNLIMITED_S)),
             "brake_bias": _opt_float(_safe(lambda: ir["dcBrakeBias"])),
             "tc": _opt_float(_safe(lambda: ir["dcTractionControl"])),
             "abs": _opt_float(_safe(lambda: ir["dcABS"])),
             "track_temp": _opt_float(_safe(lambda: ir["TrackTempCrew"])) or _opt_float(_safe(lambda: ir["TrackTemp"])),
             "air_temp": _opt_float(_safe(lambda: ir["AirTemp"])),
             "time": _opt_float(ir["SessionTime"]),
-            "time_remain": _remaining(ir["SessionTimeRemain"], 1e6),
-            "laps_remain": _remaining_int(ir["SessionLapsRemainEx"], 30000),
+            "time_remain": seconds_left,
+            "laps_remain": laps_left,
             "weather": self._weather(driver_info),
             "incidents": self._incident_limits(),
-            "grid_remain": grid_remain(_to_int(ir["SessionState"]), _remaining(ir["SessionTimeRemain"], 1e6), _opt_float(ir["SessionTime"])),
+            "grid_remain": grid_remain(_to_int(ir["SessionState"]), _remaining(ir["SessionTimeRemain"], UNLIMITED_S), _opt_float(ir["SessionTime"])),
             "standing_start": self._standing_start(),
             "flags": _to_int(_safe(lambda: ir["SessionFlags"])),
             "pace_car": self._pace_car(driver_info), "pace_pct": self._pace_pct(driver_info),
@@ -566,7 +594,7 @@ def _session_seconds(value) -> float | None:
         secs = float(str(value).split()[0])
     except (TypeError, ValueError, IndexError):
         return None
-    return secs if 0 < secs < 1e6 else None
+    return secs if 0 < secs < UNLIMITED_S else None
 
 
 def _sector_starts(split_info) -> tuple[float, ...] | None:

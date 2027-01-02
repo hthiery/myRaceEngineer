@@ -70,7 +70,7 @@ def ir():
 @pytest.fixture
 def source(ir):
     made = IRacingSource.__new__(IRacingSource)
-    made._ir = ir
+    made._ir, made._limited_by_time = ir, (None, False)
     return made
 
 
@@ -165,9 +165,28 @@ def test_grid_from_the_current_places_without_a_qualifying(source, ir):
 
 def test_briefing_of_a_race_over_laps(source, ir):
     ir["SessionInfo"]["Sessions"][1].update(SessionLaps=20, SessionTime="unlimited")
-    ir["SessionLapsRemainEx"], ir["SessionTimeRemain"] = 14, 604800.0 * 2
+    ir["SessionLapsRemainEx"], ir["SessionTimeRemain"] = 14, 604800.0
     info = source.briefing_info()
     assert (info["laps_total"], info["time_total"], info["laps_remain"], info["time_remain"]) == (20, None, 14, None)
+
+
+@pytest.mark.parametrize("laps, lap_time, counts", [(120, 100.0, False), (12, 100.0, True), (120, None, True)])
+def test_race_with_both_limits_ends_with_the_first(source, ir, laps, lap_time, counts):
+    """Porsche Cup: 30 Minuten und 120 Runden. Mit den Runden gerechnet, fehlten "228 Liter bis ins Ziel"."""
+    ir["SessionInfo"]["Sessions"][1].update(SessionLaps=laps, SessionTime="1800.0000 sec")
+    ir["DriverInfo"]["DriverCarEstLapTime"] = lap_time
+    ir["SessionLapsRemainEx"], ir["SessionTimeRemain"] = laps - 3, 1500.0
+    info = source.briefing_info()
+    assert (info["laps_total"], info["laps_remain"]) == ((laps, laps - 3) if counts else (None, None))
+    assert (info["time_total"], info["time_remain"]) == (1800.0, 1500.0)
+
+
+@pytest.mark.parametrize("state", [5, 6])
+def test_no_time_is_left_after_the_checkered_flag(source, ir, state):
+    """Danach zählt iRacing erst die Frist bis zum Ziel herunter, dann die Zeit, bis der Server schließt."""
+    ir["SessionState"], ir["SessionTimeRemain"], ir["SessionLapsRemainEx"] = state, 126.8, 98
+    info = source.briefing_info()
+    assert (info["time_remain"], info["laps_remain"]) == (0.0, None)
 
 
 def test_briefing_while_iracing_is_still_loading(source, ir):
@@ -223,7 +242,7 @@ def test_same_fields_as_the_simulator():
     simulated = SimulatedSource(realtime=False, laps=1, opponents=3, session_type="Race")
     next(simulated.samples())
     real = IRacingSource.__new__(IRacingSource)
-    real._ir = SDK(CarSetup={"Chassis": {}})
+    real._ir, real._limited_by_time = SDK(CarSetup={"Chassis": {}}), (None, False)
     only_simulated = {"entry_pct", "exit_pct"}  # wo die Boxengasse liegt, lernt die App beim Fahren
     for name in ("briefing_info", "pit_info", "track_info", "setup_info"):
         assert set(getattr(real, name)()) == set(getattr(simulated, name)()) - only_simulated, name

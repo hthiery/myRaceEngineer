@@ -266,7 +266,7 @@ class LiveSession:
         if lap.valid and lap.lap_time is not None and lap.conditions is not None and (wet := lap.conditions.wet) is not None:
             if wet not in self._best_in or lap.lap_time < self._best_in[wet].lap_time:
                 self._best_in[wet] = self.best if self.best is not None and self.best.lap is lap else ReferenceLap(lap)
-        if self.engineer is not None:
+        if self.engineer is not None and not self.progress.finished:  # die Auslaufrunde zählt nicht
             alltime = None
             if self.external is not None and self._external_source() == "alltime":  # die faire Runde ist nicht immer die schnellste
                 alltime = (self.external_info or {}).get("personal_best") or self.external.lap_time
