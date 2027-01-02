@@ -140,7 +140,7 @@ COMMON = {
            "kein keine schon bald gleich groß weit weg schnell gut hier so auch nur neu neue neuen nächste nächster letzte letzten rennen rennens runde runden auto autos fahrzeug fahrzeugs fahrzeuges idiot essen "
            "kommt komme komm macht mach geht gehen dauert liegt fährt fahre fahren muss kann kannst darf soll wieder jemand einer alles druck wetter regen zwei drei vier fünf zehn "
            "voll tanke putzen putze reinigen reinige sauber wischen repariere schnelle genug schluss will wollen möchte "
-           "vorderachse hinterachse vorderreifen hinterreifen hinter trocken trockene links linke linken rechts rechte rechten vordere vorderen hintere hinteren ohne wechseln wechsle bestellen bestellt frische alle "
+           "vorderachse hinterachse vorderreifen hinterreifen hinter trocken trockene links linke linken rechts rechte rechten vordere vorderen hintere hinteren ohne wechseln wechsle bestellen bestellt abbestellen abwählen bestelle wähle ab frische alle "
            "minuten stunde stunden sekunden meter kilometer fahrer wechsel box boxen stopp zeit stand füllung inhalt punkt "
            "unfall unfälle gegangen gewesen bei beim meinen sehr hoffentlich "
            "kaffee tee trinken hole holen hol heute morgen gestern abend schön schöner fenster tür aufmachen"),
@@ -149,7 +149,7 @@ COMMON = {
            "driver drivers idiot food weather rain come comes make makes go going get out need want again everything two three four five ten minutes hour hours seconds time point change plan stop "
            "full add fill up "
            "clean quick "
-           "wet dry slick switch left lefts right rights front fronts rear rears without order ordered fresh all four only "
+           "wet dry slick switch left lefts right rights front fronts rear rears without order ordered cancel clear fresh all four only "
            "coffee tea drink today tomorrow yesterday evening nice lovely window door open"),
 }
 

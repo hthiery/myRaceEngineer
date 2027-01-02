@@ -239,7 +239,7 @@ class LiveController:
         return self.session.ask_next_corner()
 
     def on_button(self, action: str) -> str:
-        """Festgelegter Knopf: "corner", "corner_name", "coaching", "practise", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
+        """Festgelegter Knopf: "corner", "corner_name", "coaching", "practise", "ahead", "behind", "quiet" oder eine Bestellung für die Box ("tyres", "refuel", …, siehe live.press())."""
         if action == "coaching":  # steht in den Einstellungen, nicht in der Session
             return self._switch(switches.Switch("coaching", not self.store.get()["mode"]["coaching"]))
         text = press(self.session, action)

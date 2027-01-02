@@ -14,9 +14,9 @@ from myraceengineer.tyretest import EXAMPLES, meaning
 def test_examples_mean_what_they_say(lang):
     found = [meaning(text, lang) for text in EXAMPLES[lang]]
     orders = [(tuple(m["wheels"]), m["compound"]) for m in found if m["kind"] == "order"]
-    assert [m["kind"] for m in found] == ["order"] * 14 + ["ask"] + ["order"] * 7 + ["ask_fuel"] + ["order"] * 4 + ["ask_all", "order", "none", "none", "none"]
+    assert [m["kind"] for m in found] == ["order"] * 14 + ["ask"] + ["order"] * 7 + ["ask_fuel"] + ["order"] * 4 + ["ask_all", "order", "none", "none", "none", "order"]
     fuel = [(m["litres"], m["full"]) for m in found if m["litres"] is not None]
-    assert fuel == [(20, False), (30, False), (40, False), (50, False), (0, True), (0, False), (0, False), (0, True)] and found[28]["tyres"] and [m["extras"] for m in found if m["extras"]] == [{"tearoff": True}, {"tearoff": False}, {"fast_repair": True}, {"fast_repair": False}, {"tearoff": True}] and [m["finish"] for m in found].index(True) == 20
+    assert fuel == [(20, False), (30, False), (40, False), (50, False), (0, True), (0, False), (0, False), (0, True), (0, False)] and found[28]["tyres"] and [m["extras"] for m in found if m["extras"]] == [{"tearoff": True}, {"tearoff": False}, {"fast_repair": True}, {"fast_repair": False}, {"tearoff": True}, {"tearoff": False, "fast_repair": False}] and [m["finish"] for m in found].index(True) == 20
     assert len(set(orders[:14])) == 12 and orders[10:12] == [(("lf", "rf", "lr", "rr"), "wet"), (("lf", "rf", "lr", "rr"), "dry")] and orders[13] == ((), "")
 
 
@@ -106,7 +106,7 @@ def test_page_talks_to_the_server(runtime):  # noqa: F811
     runtime.store.update({"app": {"developer": True}})
     runtime.open_dashboard("127.0.0.1", 0)
     url = runtime.dev_server.url
-    assert call(url + "dev-tyres.js")[0] == 200 and len(json.loads(call(url + "api/tyres")[1])["examples"]) == 32
+    assert call(url + "dev-tyres.js")[0] == 200 and len(json.loads(call(url + "api/tyres")[1])["examples"]) == 33
     assert call(url + "api/tyres", {"action": "text", "text": "Nur links"})[0] == call(url + "api/tyres", {"action": "release"})[0] == 200
     assert json.loads(call(url + "api/tyres")[1])["menu"]["wheels"] == ["lf", "lr"]
     assert call(url + "api/tyres", {"action": "reset", "wets": False})[0] == 200 and json.loads(call(url + "api/tyres")[1])["wets"] is False

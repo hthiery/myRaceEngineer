@@ -505,6 +505,16 @@ def test_person_test_from_start_to_result(opened):
     assert errors == []
 
 
+def test_pit_buttons_can_be_assigned(opened):
+    page, errors = opened({"display": {"lang": "de"}}, "#settings/buttons")
+    page.wait_for_function("document.querySelector('[data-button=\"refuel\"] b').textContent === '–'", timeout=10_000)
+    assert page.locator(".set-pit [data-button]:visible").count() == 7
+    page.route("**/api/button/learn", lambda route: route.fulfill(status=409, content_type="application/json", body='{"error": "Kein Knopf erkannt"}'))
+    page.click("[data-button='refuel'] [data-learn]")
+    page.wait_for_function("document.getElementById('set-ask-hint').textContent.includes('Kein Knopf erkannt')", timeout=5000)
+    assert height(page) <= SCREEN["height"] and [e for e in errors if "409" not in e] == []
+
+
 def test_voice_test_learns_what_was_misheard(opened):
     page, errors = opened({"display": {"lang": "de"}, "listen": {"enabled": True, "tones": False}}, "#settings/buttons", worker=SPOKEN)
     page.wait_for_function("!document.getElementById('talk-test').disabled && !document.getElementById('talk-test').hidden", timeout=10_000)
@@ -913,7 +923,7 @@ def test_tyre_orders_can_be_tried_on_the_developer_page(opened, tmp_path):
     page, errors = opened({"app": {"developer": True}, "display": {"lang": "de"}})
     page.goto(page.evaluate("`http://127.0.0.1:${+location.port + 1}/#tyres`"))
     page.wait_for_selector("#tyres-list .btn")
-    assert page.locator("#tyres-list .btn").count() == 32 and "Reifen wechseln" in page.inner_text("#tyres-task")
+    assert page.locator("#tyres-list .btn").count() == 33 and "Reifen wechseln" in page.inner_text("#tyres-task")
 
     def typed(text, heard):
         page.fill("#tyres-form input", text)

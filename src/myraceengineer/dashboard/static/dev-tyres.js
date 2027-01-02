@@ -13,9 +13,10 @@ let last = null, examples = "", rows = [], chosen = -1, held = false, timer = 0,
 
 const visible = () => !$("dev-panel-tyres").hidden;
 const say = (text, error = false) => { $("tyres-state").textContent = text; $("tyres-state").className = error ? "error-text" : "muted small"; };
+const clearsAll = (x) => x.tyres && !x.wheels.length && x.litres === 0 && !x.full && !x.finish && Object.values(x.extras).filter((on) => !on).length === 2;
 const fuelName = ({ litres, full, finish }) => (finish ? "bis zum Ziel tanken" : full ? "voll tanken" : litres ? `${litres} Liter tanken` : "nicht tanken");
 const named = (x) => (x.kind === "ask" ? "sagt, was bestellt ist" : x.kind === "ask_fuel" ? "sagt, wie viel getankt wird" : x.kind === "ask_all" ? "sagt alles, was bestellt ist" : x.kind !== "order" ? "bestellt nichts"
-  : [x.tyres && tyreName(x), x.litres !== null && fuelName(x), ...Object.entries(x.extras).map(([k, on]) => (on ? EXTRA[k] : `keine ${EXTRA[k]}`))].filter(Boolean).join(" + "));
+  : clearsAll(x) ? "alles abbestellt" : [x.tyres && tyreName(x), x.litres !== null && fuelName(x), ...Object.entries(x.extras).map(([k, on]) => (on ? EXTRA[k] : `keine ${EXTRA[k]}`))].filter(Boolean).join(" + "));
 const tyreName = ({ wheels, compound }) => (!wheels.length ? "keine Reifen" : wheels.length === 4 ? `alle vier${compound ? `, ${KIND[compound]}` : ""}` : PAIRS[wheels.join()] ?? `nur ${wheels.map((w) => WHEELS[w]).join(" + ")}`);
 const same = (a, b) => named(a) === named(b);
 

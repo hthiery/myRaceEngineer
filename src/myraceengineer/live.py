@@ -93,7 +93,7 @@ class LiveSession:
         self.order_tyres: Callable[[pitorders.Order], bool] | None = None  # Befehl an die Quelle, setzt feed()
         self.order_fuel: Callable[[int], bool] | None = None  # ebenso, in Litern
         self.order_extra: Callable[[str, bool], bool] | None = None  # ebenso: Scheibe oder Schnellreparatur an oder ab
-        self._extra_order = pitorders.ExtraCheck()
+        self._extra_order, self._clear_order = pitorders.ExtraCheck(), pitorders.ClearCheck()
         self._order, self._fuel_order = pitorders.OrderCheck(), pitorders.FuelCheck()
         self._to_finish: pitorders.Fuel | None = None  # bis zum Ziel bestellt: bei der Einfahrt wird nachgerechnet
         self._reach = ""  # reicht die Bestellung bis zum Ziel? Siehe pitorders.to_finish(); leer = nicht gefragt
@@ -421,6 +421,8 @@ class LiveSession:
                     self.engineer.on_fuel_order(done, info, self._reach)
                 for done, kind in self._extra_order.update(time.monotonic(), info):
                     self.engineer.on_extra_order(done, kind, info)
+                if (done := self._clear_order.update(time.monotonic(), info)) is not None:
+                    self.engineer.on_clear_order(done, info)
                 if s.on_pit_road and not self._in_lane:
                     self._recheck_fuel(s, info)
             self._in_lane = s.on_pit_road
@@ -625,10 +627,13 @@ class LiveSession:
         with self._lock:
             return self.engineer.toggle_quiet() if self.engineer is not None else ""
 
-    def request_tyres(self, order: pitorders.Order) -> str:
-        """Auf Knopfdruck: diese Reifen für den nächsten Stopp bestellen; ob es geklappt hat, sagt kurz darauf die Ansage."""
+    def order_by_button(self, action: str) -> str:
+        """Auf Knopfdruck für den nächsten Stopp bestellen oder abbestellen; ob es geklappt hat, sagt kurz darauf die Ansage."""
         with self._lock:
-            return self._request_service((order,), self.engineer) if self.engineer is not None else ""
+            if self.engineer is None:
+                return ""
+            wanted = pitorders.BUTTONS.get(action) or (self._extra_order.toggled(action, self._pit_info or {}),)
+            return self._request_service(wanted, self.engineer)
 
     def _request_service(self, wanted: pitorders.Orders | str, engineer: RaceEngineer) -> str:
         """Beim nächsten Stopp Reifen wechseln, tanken, reparieren, Scheibe putzen; geht ein Teil nicht, wird nichts bestellt."""
@@ -660,6 +665,7 @@ class LiveSession:
             fuel, reach = found
         elif fuel is not None and (fuel := pitorders.amount(fuel, info.get("tank"))) is None:
             return engineer.reply("ans_no_data")
+        self._clear_order = pitorders.ClearCheck()  # die neue Bestellung gilt
         if tyres is not None:
             if not self.order_tyres(tyres):
                 return engineer.reply("order_not_driving")
@@ -673,6 +679,10 @@ class LiveSession:
             if not self.order_extra(extra.kind, extra.on):
                 return engineer.reply("order_not_driving")
             self._extra_order.expect(extra, time.monotonic())
+        if wanted == pitorders.NOTHING:  # ein Satz dazu statt vier
+            self._order, self._fuel_order, self._extra_order = pitorders.OrderCheck(), pitorders.FuelCheck(), pitorders.ExtraCheck()
+            self._clear_order.expect(time.monotonic())
+            return engineer.order_sent(tyres=False, extras=True)
         return engineer.order_sent(tyres is not None, fuel is not None, bool(extras))
 
     def _recheck_fuel(self, s: TelemetrySample, info: dict) -> None:
@@ -925,9 +935,9 @@ class LiveSession:
 
 
 def press(session: LiveSession, action: str) -> str:
-    """Knopf am Lenkrad: "corner", "corner_name", "practise", "ahead", "behind", "quiet", "tyres" oder "no_tyres"."""
-    if action in ("tyres", "no_tyres"):
-        return session.request_tyres(pitorders.Order(pitorders.ALL if action == "tyres" else pitorders.NONE))
+    """Knopf am Lenkrad: "corner", "corner_name", "practise", "ahead", "behind", "quiet" oder eine Bestellung für die Box (pitorders.BUTTONS und EXTRAS)."""
+    if action in pitorders.BUTTONS or action in pitorders.EXTRAS:
+        return session.order_by_button(action)
     if action == "quiet":
         return session.toggle_quiet()
     if action == "practise":

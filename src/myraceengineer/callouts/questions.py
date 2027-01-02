@@ -80,10 +80,12 @@ class QuestionCallouts(Announcer):
         return "" if on is None else self._t[f"{kind}_{'on' if on else 'off'}"]
 
     def answer_service(self, info: dict) -> str:
+        return self._answer(text) if (text := self._service(info)) else self.reply("ans_no_data")
+
+    def _service(self, info: dict) -> str:
         """Alles, was im Boxenmenü steht; Scheibe und Schnellreparatur nur, wenn sie bestellt sind."""
         extras = [self._extra(kind, info) for kind in pitorders.EXTRAS if pitorders.ordered_extra(info, kind)]
-        text = " ".join(filter(None, [self._tyres(info), self._refuel(info), *extras]))
-        return self._answer(text) if text else self.reply("ans_no_data")
+        return " ".join(filter(None, [self._tyres(info), self._refuel(info), *extras]))
 
     def order_sent(self, tyres: bool = True, fuel: bool = False, extras: bool = False) -> str:
         """Nur zum Lesen: gesprochen wird erst, was das Boxenmenü zeigt."""
@@ -92,6 +94,10 @@ class QuestionCallouts(Announcer):
     def on_extra_order(self, done: bool, kind: str, info: dict) -> None:
         """Wie on_tyre_order, für Scheibe ("tearoff") und Schnellreparatur ("fast_repair")."""
         self._say(" ".join(filter(None, ["" if done else self._t["order_failed"], self._extra(kind, info)])), PRIO_PIT, "info", answer=True)
+
+    def on_clear_order(self, done: bool, info: dict) -> None:
+        """Wie on_tyre_order, wenn alles abbestellt wurde; sonst, was noch bestellt ist."""
+        self._say(self._t["service_none"] if done else f"{self._t['order_failed']} {self._service(info)}".strip(), PRIO_PIT, "info", answer=True)
 
     def on_fuel_order(self, done: bool, info: dict, reach: str = "") -> None:
         """Wie on_tyre_order, nur fürs Tanken. reach: Reicht es bis zum Ziel? "ok", "later" oder "short", siehe pitorders.to_finish()."""
