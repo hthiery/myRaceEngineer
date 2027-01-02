@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import math
+from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,18 +32,21 @@ STYLE_SPREAD = 0.25  # so verschieden müssen die Runden sein, um Fahrstile zu v
 
 @dataclass(frozen=True, slots=True)
 class Channels:
-    """Die Messwerte einer Runde, die hier gebraucht werden; Drehrate und Winkel fehlen in älteren Aufzeichnungen."""
+    """Die Messwerte einer Runde, die hier gebraucht werden; Drehrate und Winkel fehlen in älteren Aufzeichnungen.
 
-    pct: list[float]
-    speed: list[float]
-    steer: list[float]
-    curve: list[float]  # Krümmung der Linie, 1/m, positiv = links
-    lat: list[float]
-    throttle: list[float]
-    brake: list[float]
-    slip: list[float] | None  # Grad zwischen Nase und Fahrtrichtung
-    abs: list[bool] | None
-    contact: list[bool]
+    Der Setup-Assistent hält viele Runden im Speicher, deshalb Zahlenfelder: Listen brauchten das Vierfache.
+    """
+
+    pct: array[float]
+    speed: array[float]
+    steer: array[float]
+    curve: array[float]  # Krümmung der Linie, 1/m, positiv = links
+    lat: array[float]
+    throttle: array[float]
+    brake: array[float]
+    slip: array[float] | None  # Grad zwischen Nase und Fahrtrichtung
+    abs: bytes | None  # je Messpunkt 0 oder 1
+    contact: bytes
     fuel: float | None = None  # l zu Beginn der Runde
 
 
@@ -101,8 +105,10 @@ def read(file: Path) -> Channels:
     reports = optional("incident_report") or [0.0] * len(data)
     pit = flag("on_pit_road") or [False] * len(data)
     speed = [0.0 if p else v for p, v in zip(pit, speed)]  # Boxengasse zählt wie Stillstand
-    return Channels(column("lap_dist_pct"), speed, column("steering"), curve, lat, column("throttle"), column("brake"),
-                    slip if yaw else None, flag("abs_active"), [hit(int(r)) for r in reports],
+    regulating = flag("abs_active")
+    return Channels(array("d", column("lap_dist_pct")), array("d", speed), array("d", column("steering")), array("d", curve), array("d", lat),
+                    array("d", column("throttle")), array("d", column("brake")), array("d", slip) if slip and yaw else None,
+                    bytes(regulating) if regulating else None, bytes(hit(int(r)) for r in reports),
                     fuel[0] if fuel else None)
 
 
