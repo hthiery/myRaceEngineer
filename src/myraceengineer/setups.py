@@ -158,7 +158,7 @@ class SetupLog:
     def on_car_state(self, info: dict | None) -> None:
         """Verstellbares im Auto und Streckentemperatur (aus briefing_info)."""
         if info:
-            wetness = info.get("wetness")
+            wetness = (info.get("weather") or {}).get("wetness")
             self.in_car = {**{k: info.get(k) for k in ("brake_bias", "tc", "abs", "track_temp")}, "wet": wetness >= WET if wetness else None}
 
     def on_setup(self, info: dict | None) -> bool:

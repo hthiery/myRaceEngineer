@@ -387,7 +387,7 @@ def test_wet_laps_are_judged_apart(advisor, tmp_path):
 def test_laps_remember_whether_the_track_was_wet():
     log = SetupLog()
     for wetness, wet in ((1, False), (2, False), (3, True), (7, True), (0, None), (None, None)):
-        log.on_car_state({"wetness": wetness})
+        log.on_car_state({"weather": {"wetness": wetness}})
         assert log.on_lap()["wet"] is wet
 
 
