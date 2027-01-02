@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from myraceengineer import discord, files
-from myraceengineer.files import write_json, write_text
+from myraceengineer.files import read_text, write_json, write_text
 from myraceengineer.pitlanes import PitLanes
+from myraceengineer.recorder import read_session
 from myraceengineer.settings import SettingsStore
 
 
@@ -52,6 +53,25 @@ def test_gives_up_and_keeps_the_old_file(tmp_path, busy):
     assert path.read_text() == "alt" and list(tmp_path.iterdir()) == [path]
     write_text(path, "neu")
     assert path.read_text() == "neu"
+
+
+def test_reading_waits_while_the_file_is_replaced(tmp_path, monkeypatch):
+    write_json(tmp_path / "session.json", {"laps": []})
+    monkeypatch.setattr(files, "RETRY_S", 0)
+    state, read = {"locked": 2}, Path.read_text
+
+    def locked(self, *args, **kwargs):
+        if state["locked"]:
+            state["locked"] -= 1
+            raise PermissionError("wird ersetzt")
+        return read(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", locked)
+    assert read_session(tmp_path)["laps"] == [] and state["locked"] == 0
+    state["locked"] = files.REPLACE_TRIES
+    with pytest.raises(PermissionError):  # wirklich gesperrt
+        read_text(tmp_path / "session.json")
+    assert state["locked"] == 0
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Dateirechte")

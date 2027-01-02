@@ -16,6 +16,7 @@ import time
 
 from myraceengineer.analysis import SessionStore, _same_combo, lap_stats
 from myraceengineer.conditions import is_wet
+from myraceengineer.files import read_text
 from myraceengineer.recorder import read_session
 from myraceengineer.telemetry.models import TelemetrySample
 
@@ -228,7 +229,7 @@ def overview(store: SessionStore, session_id: str | None = None) -> dict:
     selected = combos[0] if combos else None
     if session_id is not None:
         path = store.session_dir(session_id) / "session.json"
-        wanted = json.loads(path.read_text(encoding="utf-8"))
+        wanted = json.loads(read_text(path))
         selected = next((c for c in combos if _same_combo(wanted, c)), None)
     names = ("id", "car", "track", "track_config")
     return {

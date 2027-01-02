@@ -82,6 +82,7 @@ from myraceengineer import about, asetek, debrief, folderpick, friends, iracing_
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
+from myraceengineer.files import read_text
 from myraceengineer.garage61 import Garage61Error, Garage61Service
 from myraceengineer.imports import find_session, is_import
 from myraceengineer.listening import Listener
@@ -238,7 +239,7 @@ def _imports(srv: DashboardServer) -> Any:
 
 def _session_meta(srv: DashboardServer, session_id: str) -> dict:
     path = srv.store.session_dir(session_id) / "session.json"
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(read_text(path))
 
 
 # --- Auswertung -------------------------------------------------------------------
