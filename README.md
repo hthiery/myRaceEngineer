@@ -58,6 +58,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Garage61: Team, Fahrer oder feste Runde
 - Importierte Runden (CSV/JSON), ohne Garage61-Token
 - Runden anderer Fahrer aus der laufenden Session
+- Fairer Vergleich: Asphalttemperatur, Sprit und Nässe der Referenz zählen bei der Auswahl und bei den Kurven-Tipps mit
 
 **Analyse und Setup**
 - Aufzeichnung jeder Runde (60 Messungen pro Sekunde, im Stand eine) als CSV, dazu eine `session.json`
@@ -296,6 +297,7 @@ src/myraceengineer/
     folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
+    conditions.py           Asphalttemperatur, Sprit und Nässe: wie fair ist der Vergleich mit der Referenz
     voice/cornerspeech.py  Lautschrift für Kurvennamen, die Piper falsch liest
     cornernames.py          Kurvennamen; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
     tracks.py               Offizielle Kurvennummern (Road America, Monza)

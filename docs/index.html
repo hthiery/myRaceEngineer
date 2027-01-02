@@ -802,7 +802,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <ul>
           <li><b>Profil &amp; Stimme:</b> dein voller Name und deine iRacing-ID (kommen von selbst aus iRacing, sobald du verbunden bist, oder du trägst sie ein) und die Anrede in den Ansagen. Dazu Sprachansagen ein/aus, Sprache, Stimme, Name des Renningenieurs (ab Werk Thorsten; so antwortet er auf „Wie heißt du?“), Tempo, Lautstärke. <b>Testansage</b> spricht einen kurzen Satz.</li>
           <li><b>Ansagen → Auswahl:</b> Tabellen, welche Ansagen in Training, Quali, Rennen und Coaching kommen. Ein Klick auf den Namen spielt ein Beispiel, jeder weitere das nächste.</li>
-          <li><b>Ansagen → Kurven &amp; Referenz:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta.</li>
+          <li><b>Ansagen → Kurven &amp; Referenz:</b> ab welchem Zeitverlust ein Kurven-Tipp kommt, wann (vor der Kurve oder nach der Runde) und wie viele pro Runde; Signal am Bremspunkt; Referenz fürs Live-Delta und ob ihre Bedingungen mitzählen.</li>
           <li><b>Ansagen → Spotter, Flaggen, Start:</b> was Spotter, Flaggen, Schäden, Rennverlauf, Start-Briefing und Rennstart im Einzelnen melden. Ein Klick auf eine Überschrift spielt ein Beispiel.</li>
           <li><b>Ansagen → Kontakte &amp; Strafen:</b> Ton und eigene Texte nach Kontakten, eigene Strafgrenze.</li>
           <li><b>Anzeige:</b> Sprache des Dashboards (Deutsch oder Englisch), Farben (hell, dunkel oder wie das System) und welche Meldungen das Warnband zeigt, zum Teil mit eigener Schwelle. Hier startest du auch die Demo.</li>
@@ -836,7 +836,7 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <ul>
           <li><b>Profile &amp; voice:</b> your full name and iRacing ID (filled in from iRacing as soon as you are connected, or entered by you) and how callouts address you. Also voice callouts on/off, language, voice, name of the race engineer (Thorsten by default; his answer to “What is your name?”), rate, volume. <b>Test callout</b> speaks a short sentence.</li>
           <li><b>Callouts → Selection:</b> tables of which callouts you get in practice, quali, races and coaching. Click a name to hear an example, click again for the next one.</li>
-          <li><b>Callouts → Corners &amp; reference:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta.</li>
+          <li><b>Callouts → Corners &amp; reference:</b> from which time loss a corner tip is given, when (before the corner or after the lap) and how many per lap; signal at the braking point; reference for the live delta and whether its conditions count.</li>
           <li><b>Callouts → Spotter, flags, start:</b> what exactly spotter, flags, damage, race progress, start briefing and race start report. Click a heading to hear an example.</li>
           <li><b>Callouts → Contact &amp; penalties:</b> tone and your own texts after contact, your own penalty limit.</li>
           <li><b>Display:</b> dashboard language (German or English), colours (light, dark or same as system) and which messages the warning band shows, some with their own threshold. The demo is started here as well.</li>
@@ -1122,6 +1122,20 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>Für Live-Delta und Kurven-Tipps wählst du auf der Einstellungsseite: Bestzeit dieser Session, <b>persönliche Bestzeit
           aller Sessions</b> (gleiches Auto, gleiche Strecke; wird die Session-Bestzeit schneller, übernimmt sie) oder eine
           Garage61-Runde. Fährst du schneller als je zuvor, sagt der Renningenieur „Persönliche Bestzeit“ an.</p>
+        <p><b>Faire Referenz:</b> Auf heißem Asphalt und mit vollem Tank ist jedes Auto langsamer, etwa 0,8 % je 10 °C und 0,15 % je
+          10 Liter (gemessen an 153 Runden auf vier Strecken). Das wird berücksichtigt:</p>
+        <ul>
+          <li>Statt der schnellsten Runde wird eine bei ähnlicher Asphalttemperatur genommen, wenn sie höchstens etwa 1 % langsamer ist. Eine
+            Runde, die du selbst gewählt oder importiert hast, bleibt immer.</li>
+          <li>Ist es jetzt heißer oder das Auto schwerer, zählt der dadurch erwartete Rückstand bei den Kurven-Tipps nicht als Fehler.
+            Ist es kühler oder leichter, wird nicht mehr verlangt als sonst.</li>
+          <li>Ist die Strecke nass und die Referenz trocken gefahren (oder umgekehrt), vergleicht er dich mit deinen eigenen Runden bei dieser
+            Nässe; solange du noch keine hast, mit keiner.</li>
+        </ul>
+        <p>Weicht die Referenz spürbar ab (ab 5 °C oder 15 Litern), steht das in der Live-Ansicht daneben, z. B. „jetzt +8 °C“, und im Coaching
+          sagt es der Renningenieur einmal. Das Live-Delta bleibt der reine Zeitunterschied. Importierte Runden enthalten diese Werte nicht; bei Dateien
+          von Garage61 werden sie dort nachgesehen, wenn ein Token eingetragen ist. Unbekanntes zählt nicht mit. Ausschalten:
+          Einstellungen → Ansagen → Kurven &amp; Referenz.</p>
         <p>Die Zeile <b>Allzeit-Bestzeit</b> in der Live-Ansicht zeigt deine schnellste gültige Runde mit diesem Auto auf dieser
           Strecke. Sie wird samt Telemetrie in <code>data/sessions/_alltime/</code> gesichert und bleibt auch dann, wenn du
           alte Sessions löschst.</p>
@@ -1153,6 +1167,20 @@ mre live --voice-lang en --callouts laps,fuel</code></pre>
         <p>For the live delta and corner tips you choose on the settings page: best lap of this session, <b>personal best of
           all sessions</b> (same car, same track; if your session best gets faster, it takes over) or a Garage61 lap.
           When you are faster than ever before, the race engineer calls out “personal best”.</p>
+        <p><b>Fair reference:</b> On hot asphalt and with a full tank every car is slower, about 0.8 % per 10 °C and 0.15 % per 10 litres
+          (measured on 153 laps at four tracks). This is taken into account:</p>
+        <ul>
+          <li>Instead of the fastest lap, one at a similar track temperature is used if it is no more than about 1 % slower. A lap you chose or
+            imported yourself always stays.</li>
+          <li>If it is hotter now or the car is heavier, the loss to be expected from that does not count as a mistake in the corner tips. If it is
+            cooler or lighter, no more than usual is asked of you.</li>
+          <li>If the track is wet and the reference was driven in the dry (or the other way round), you are compared with your own laps in the same
+            wetness; until you have one, with none.</li>
+        </ul>
+        <p>If the reference differs noticeably (from 5 °C or 15 litres), the live view says so next to it, e.g. “now +8 °C”, and in coaching the
+          race engineer mentions it once. The live delta stays the plain time difference. Imported laps do not contain these values; for files from
+          Garage61 they are looked up there if a token is set. Unknown values do not count. To switch it off: Settings → Callouts →
+          Corners &amp; reference.</p>
         <p>The <b>All-time best</b> line in the live view shows your fastest valid lap with this car on this track. It is kept
           with its telemetry in <code>data/sessions/_alltime/</code> and stays even when you delete old sessions.</p>
         <h3>Statistics</h3>

@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import cast
 
 from myraceengineer import alerts, asetek, briefing, friends, penalties, profile, switches
+from myraceengineer.conditions import TEMP_NEAR, Conditions, current, other_weather
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import SessionKind
 from myraceengineer.garage61 import Garage61Error, Garage61Service
@@ -34,6 +35,7 @@ SpeakerFactory = Callable[[dict], Speaker]
 _VOICE_KEYS = ("enabled", "lang", "name", "rate", "volume", "radio")
 
 
+REFERENCE_HOLD_S = 60.0  # s: so lange bleibt die gewählte Referenz mindestens, auch wenn die Nässe hin und her springt
 PRESET_AGAIN_S = 20.0  # s: so bald nach der letzten Ansage zum Preset kommt keine weitere
 
 
@@ -67,6 +69,8 @@ class LiveController:
         self._confirming = False  # per Sprache oder Taste umgeschaltet: Die Bestätigung folgt von dort
         self._cue_kind: str = DEFAULTS["engineer"]["brake_cue"]  # Art des Bremssignals, bevor es ausgeschaltet wurde
         self._g61_ref: tuple | None = None  # geladene Garage61-Runde (lap, info), im Rennen geparkt
+        self._conditions: Conditions | None = None  # zu diesen Bedingungen ist die Referenz gewählt; None = noch unbekannt
+        self._conditions_at = 0.0  # Sitzungszeit dazu
         self._ref_thread: threading.Thread | None = None
         self._ref_generation = 0
         self._setup_thread: threading.Thread | None = None
@@ -184,6 +188,7 @@ class LiveController:
             return
         self.raw = raw
         self._watch_end(raw, driving=True)  # noch mit den Ansagen des alten Modus
+        self._watch_conditions(raw)
         if raw.get("session_type") is not None:
             self.set_session_type(raw["session_type"])  # Modus vor dem Briefing umschalten
         self.race_length = raw.get("race_time_total") or self.race_length
@@ -320,6 +325,7 @@ class LiveController:
         if not raw:
             return
         self._watch_end(raw, driving=False)
+        self._watch_conditions(raw)
         self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
         kind = raw.get("session_type")
@@ -475,6 +481,19 @@ class LiveController:
         else:
             self.session.set_external_reference(None)
 
+    def _watch_conditions(self, raw: dict) -> None:
+        """Ist die Strecke deutlich wärmer, kälter, nass oder trocken geworden, passt vielleicht eine andere Runde besser."""
+        now, before, t = current(raw), self._conditions, raw.get("time") or 0.0
+        if now.temp is None or self.mode == "race":  # im Rennen zählt die eigene Bestzeit
+            return
+        if before is not None and (abs(t - self._conditions_at) < REFERENCE_HOLD_S
+                                   or abs(now.temp - (before.temp or 0.0)) < TEMP_NEAR and not other_weather(before, now)):
+            return
+        self._conditions, self._conditions_at = now, t
+        g61 = self.store.get()["garage61"]
+        if g61["fair"] and self.reference_status.get("source") != "rival" and (g61["reference"] == "alltime" or g61["reference"] == "garage61" and not g61["lap_id"]):
+            self._apply_reference(g61)
+
     # --- Änderungen ------------------------------------------------------------------
 
     def _on_change(self, old: dict, new: dict) -> None:
@@ -518,6 +537,7 @@ class LiveController:
         v, e = settings["voice"], settings["engineer"]
         self.session.gaps.traffic_gap = e["traffic_gap"]
         self.session.pit_orders = e["pit_orders"]
+        self.session.fair = settings["garage61"]["fair"]
         self.session.watch_cfg = {k: settings[k] for k in ("spotter", "flags", "damage", "progress", "start")}
         self.session.watch_cfg["stints"] = {**settings["stints"], "me": profile.in_plan(settings["stints"], settings)}
         self.session.nicknames = friends.nicknames(settings["friends"]["list"], self.session.watch_cfg["stints"]["me"], v["driver"])
@@ -527,7 +547,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], engineer_name=v["engineer_name"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            gear_feedback=e["gear_feedback"], straight_feedback=e["straight_feedback"], straight_min_diff=e["straight_min_diff"], corner_names=e["corner_names"],
+            gear_feedback=e["gear_feedback"], straight_feedback=e["straight_feedback"], straight_min_diff=e["straight_min_diff"], corner_names=e["corner_names"], fair_reference=settings["garage61"]["fair"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 
@@ -536,7 +556,12 @@ class LiveController:
         self._ref_generation += 1
         generation = self._ref_generation
         if g61["reference"] == "alltime":
-            self._load_alltime()
+            now = self._conditions if g61["fair"] else None
+            if now is None:
+                self._load_alltime(generation)
+            else:  # kommt auch während der Fahrt: Das Lesen vieler Sessions darf die Telemetrie nicht aufhalten
+                self._ref_thread = threading.Thread(target=self._load_alltime, args=(generation, now), name="alltime-reference", daemon=True)
+                self._ref_thread.start()
             return
         if g61["reference"] != "garage61":
             self._g61_ref = None
@@ -549,7 +574,7 @@ class LiveController:
             self.reference_status = {"state": "error", "message": "Kein Garage61-Token eingetragen"}
             return
         self.reference_status = {"state": "loading"}
-        garage61 = self.garage61
+        garage61, now = self.garage61, self._conditions if g61["fair"] else None
 
         def load() -> None:
             meta = {
@@ -558,7 +583,7 @@ class LiveController:
                 "track_length_m": self.info.track_length_m,
             }
             try:
-                found = garage61.chosen_reference(meta, g61)
+                found = garage61.chosen_reference(meta, g61, now)
             except Garage61Error as exc:
                 status, lap, info = {"state": "error", "message": str(exc)}, None, None
             except Exception as exc:  # unerwartetes CSV o. Ä.
@@ -571,11 +596,15 @@ class LiveController:
                     entry, lap = found
                     if other_car(entry, meta):  # dessen Gänge sagen für dein Auto nichts aus
                         lap = replace(lap, samples=[replace(s, gear=0) for s in lap.samples])
+                    lap.conditions = garage61.conditions(entry, meta)
                     info = {"driver": entry["driver"], "lap_id": entry["id"]}
                     status = {"state": "ok", **info, "lap_time": entry["lap_time"]}
             if generation != self._ref_generation:
                 return  # inzwischen wieder geändert
-            self._g61_ref = (lap, info) if lap is not None else None
+            if lap is not None and info is not None and not self._same_reference(info):
+                self._g61_ref = lap, info
+            elif lap is None:
+                self._g61_ref = None
             self._apply_external()
             self.reference_status = status
             if status["state"] == "ok":
@@ -605,24 +634,41 @@ class LiveController:
         self.reference_status = {"state": "ok", **info, "lap_time": recorded.lap_time}
         print(f"\nReferenz: {driver['name']} {recorded.lap_time:.3f} s (diese Session)")
 
-    def _load_alltime(self) -> None:
-        self._g61_ref = None
-        best = None
+    def _same_reference(self, info: dict) -> bool:
+        """Dieselbe Runde noch einmal geladen: Die alte bleibt, sonst finge der Kurvenvergleich von vorn an."""
+        return self._g61_ref is not None and self._g61_ref[1] == info
+
+    def _load_alltime(self, generation: int, now: Conditions | None = None) -> None:
+        """now: Bedingungen von jetzt; dann statt der schnellsten die eigene Runde, die dazu am besten passt."""
+        best = fastest = lap = None
+        info: dict = {}
         if self.history is not None:
             meta = {"car": self.info.car, "car_id": self.info.car_id, "track": self.info.track,
                     "track_id": self.info.track_id, "track_config": self.info.track_config}
-            current = self.session.recorder.path.name if self.session.recorder else None
-            best = self.history.personal_best(meta, exclude=current)
-        if best is None:
+            running = self.session.recorder.path.name if self.session.recorder else None
+            fastest = best = self.history.personal_best(meta, exclude=running)
+            if best is not None and now is not None and hasattr(self.history, "fair_best"):  # die Demo kennt nur eine Runde
+                best = self.history.fair_best(meta, now, exclude=running) or best
+        if best is not None and fastest is not None:
+            info = {"source": "alltime", "session": best["session"], "lap_number": best["number"], "started": best.get("started"),
+                    "personal_best": fastest["lap_time"]}
+            if self.history is not None and not self._same_reference(info):
+                lap = self.history.load_lap(best["session"], best["number"])
+                lap.lap_time, lap.complete = best["lap_time"], True
+                if (known := best.get("conditions")) is not None:
+                    lap.conditions = replace(known, fuel=lap.samples[0].fuel_level)
+        if generation != self._ref_generation:
+            return  # inzwischen wieder geändert
+        if best is None or fastest is None:
+            self._g61_ref = None
             self.reference_status = {"state": "error", "message": "Noch keine frühere Runde mit diesem Auto auf dieser Strecke"}
             print("\nReferenz: noch keine frühere Runde mit diesem Auto auf dieser Strecke – nutze Session-Bestzeit")
         else:
-            lap = self.history.load_lap(best["session"], best["number"])
-            lap.lap_time, lap.complete = best["lap_time"], True
-            self._g61_ref = (lap, {"source": "alltime", "session": best["session"], "lap_number": best["number"]})
+            if lap is not None:
+                self._g61_ref = lap, info
             self.reference_status = {"state": "ok", "source": "alltime", "lap_time": best["lap_time"],
                                      "session": best["session"]}
-            print(f"\nReferenz: persönliche Bestzeit {best['lap_time']:.3f} s ({best['session']})")
+            print(f"\nReferenz: {'persönliche Bestzeit' if best['lap_time'] == fastest['lap_time'] else 'eigene Runde bei ähnlichen Bedingungen'} {best['lap_time']:.3f} s ({best['session']})")
         self._apply_external()
 
     def wait_reference(self, timeout: float = 30.0) -> None:

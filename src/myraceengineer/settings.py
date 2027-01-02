@@ -107,6 +107,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
     "garage61": {
         "token": "",  # persönlicher Zugangstoken; wird nie vollständig an den Browser geschickt
         "reference": "own",  # "own" = Session-Bestzeit, "alltime" = persönliche Bestzeit, "garage61"
+        "fair": True,  # Temperatur, Sprit und Nässe der Referenz berücksichtigen, siehe conditions.py
         "drivers": "visible",  # "me" = nur eigene, "team" = ein Team, "visible" = alles Sichtbare
         "team": "",  # Team-Slug bei drivers = "team"
         # Fest gewählte Referenzrunde (leer = schnellste Runde mit sichtbarer Telemetrie)
@@ -662,6 +663,7 @@ def _check_garage61(g: dict) -> None:
         raise SettingsError("garage61.token: ungültiger Token")
     if g["reference"] not in REFERENCES:
         raise SettingsError(f"garage61.reference: {', '.join(REFERENCES)}")
+    _bools(g, "garage61", ("fair",))
     if g["drivers"] not in ("me", "team", "visible"):
         raise SettingsError("garage61.drivers: me, team oder visible")
     if not isinstance(g["team"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{0,80}", g["team"]):

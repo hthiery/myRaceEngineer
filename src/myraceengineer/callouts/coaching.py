@@ -33,6 +33,7 @@ from myraceengineer.analysis import (
 from myraceengineer.callouts.base import EVEN_THRESHOLD, PRIO_CORNER, PRIO_LAP, PRIO_SECTOR, Announcer
 from myraceengineer.cornernames import NamedCorner, corner_at, next_corner
 from myraceengineer.events import StraightSpeed
+from myraceengineer.conditions import Conditions, difference, other_weather, slower
 from myraceengineer.laps import Lap, ReferenceLap
 from myraceengineer.phrases import TEXT, speak_amount
 from myraceengineer.telemetry.models import TelemetrySample
@@ -122,6 +123,7 @@ class _Driven:
     incidents: list[float]  # Position
     compared: dict[int, CornerComparison] = field(default_factory=dict)  # Kurvennummer -> Vergleich mit compared_ref
     compared_ref: ReferenceLap | None = None
+    conditions: Conditions | None = None
 
     def incident_in(self, start: float, end: float) -> bool:
         return any(start <= pct <= end for pct in self.incidents)
@@ -204,6 +206,8 @@ class CoachingCallouts(Announcer):
         self.gear_feedback = True
         self._brake_verdicts: dict[int, tuple[str, int]] = {}
         self.brake_feedback = True
+        self.fair_reference = True  # was Hitze und Sprit gegenüber der Referenz kosten, ist kein Fehler
+        self._reference_told: tuple[ReferenceLap, set[str]] | None = None  # welche Unterschiede zu welcher Referenz schon gesagt sind
         self.straight_feedback = True
         self.straight_min_diff = STRAIGHT_MIN_DIFF
         self._straight: tuple[StraightSpeed, float] | None = None  # noch nicht gesagt, und seit wann (Sitzungszeit)
@@ -275,7 +279,7 @@ class CoachingCallouts(Announcer):
         if lap.complete and not lap.pit and lap.lap_time is not None:
             incidents = [b.lap_dist_pct for a, b in zip(lap.samples, lap.samples[1:])
                          if a.incidents is not None and b.incidents is not None and b.incidents > a.incidents]
-            self._recent.append(_Driven(LapTrace.from_lap(lap, allow_incidents=True), lap.lap_time, incidents))
+            self._recent.append(_Driven(LapTrace.from_lap(lap, allow_incidents=True), lap.lap_time, incidents, conditions=lap.conditions))
 
     def _end_corners(self, lap: Lap) -> tuple[dict[int, Corner], str]:
         """Runde zu Ende: die darin angesagten Tipps und Ergebnisse, die noch gesagt werden müssen."""
@@ -311,6 +315,25 @@ class CoachingCallouts(Announcer):
             return
         self._repeats = {n: self._repeats.get(n, 0) + 1 for n in given}
         self._corner_callout(ref, own_best)
+
+    def on_reference(self, reference: ReferenceLap, now: Conditions) -> None:
+        """Rundenende mit fremder Referenz: im Coaching je Unterschied einmal sagen, dass er mitzählt."""
+        if self.mode != "coaching" or "corners" not in self.callouts:
+            return
+        if self._reference_told is None or self._reference_told[0] is not reference:
+            self._reference_told = reference, set()
+        told, was, t = self._reference_told[1], reference.lap.conditions, self._t
+        if was is not None and other_weather(was, now):
+            if "wet" not in told:
+                self._say(t["ref_was_wet" if was.wet else "ref_was_dry"], PRIO_LAP, "info")
+            told.add("wet")
+            return
+        told.discard("wet")  # wechselt es noch einmal, ist das wieder eine Nachricht wert
+        harder = {k: v for k, v in difference(was, now).items() if v > 0}  # leichter als bei der Referenz: nichts zu entschuldigen
+        if slower(was, now) <= 0 or not harder.keys() - told:
+            return
+        told.update(harder)
+        self._say(t["ref_" + "_".join(k for k in ("temp", "fuel") if k in harder)].format(n=harder.get("temp"), l=harder.get("fuel")), PRIO_LAP, "info")
 
     # --- Wie eine Kurve heißt ----------------------------------------------------
 
@@ -386,10 +409,12 @@ class CoachingCallouts(Announcer):
                 lap.seconds(c.start_pct, c.end_pct) - (own.time_at(c.end_pct) - own.time_at(c.start_pct)) > MISTAKE_LOSS))
 
         limit = own_best.lap_time * BOTCHED_LAP if own_best is not None else float("inf")
-        laps = [lap for lap in self._recent if lap.lap_time <= limit]
+        now = self._recent[-1].conditions
+        laps = [lap for lap in self._recent if lap.lap_time <= limit and not (self.fair_reference and other_weather(lap.conditions, now))]
         for lap in laps:
             if lap.compared_ref is not reference:
-                compared = compare_corners(ref_trace, lap.trace, corners, self.track_length_m)
+                share = max(0.0, slower(reference.lap.conditions, lap.conditions)) if self.fair_reference else 0.0
+                compared = compare_corners(ref_trace, lap.trace, corners, self.track_length_m, share)
                 lap.compared, lap.compared_ref = {r.corner.number: r for r in compared}, reference
 
         if self._compared_ref is not reference:

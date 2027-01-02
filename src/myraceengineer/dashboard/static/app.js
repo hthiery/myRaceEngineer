@@ -1574,7 +1574,8 @@ function renderLive() {
   renderStrip(s);
   renderSectors(s);
   renderFast();
-  const ref = s.reference;
+  const ref = s.reference, differs = ref?.differs || {};
+  const now = [["temp", "°C"], ["fuel", "l"]].filter(([k]) => k in differs).map(([k, unit]) => `${differs[k] > 0 ? "+" : "−"}${Math.abs(differs[k])} ${unit}`);
   // Ist die eigene Bestzeit schon die Referenz, wäre es zweimal dieselbe Zahl
   document.getElementById("live-delta-best-row").hidden = !ref || ref.source === "own" || !("delta_best" in s);
   document.getElementById("live-reference").classList.toggle("is-ref", !!ref && ref.source !== "own");
@@ -1583,6 +1584,10 @@ function renderLive() {
     : ref.source === "rival" ? `${t("live.refRival")} · ${ref.driver || ""} · ${fmtTime(ref.lap_time)}`
     : ref.source === "alltime" ? `${t("live.refAlltime")} · ${fmtTime(ref.lap_time)}`
     : `${t("live.refOwn")} · ${fmtTime(ref.lap_time)}`;
+  const refNow = document.getElementById("live-ref-now");
+  refNow.hidden = !now.length;
+  refNow.textContent = `${t("live.refNow")} ${now.join(", ")}`;
+  refNow.title = t("live.refNowTip");
   document.getElementById("live-last").textContent = fmtTime(s.last_lap);
   document.getElementById("live-best").textContent = fmtTime(s.best_lap);
   const alltime = s.alltime_best;
@@ -2104,6 +2109,8 @@ function fillSettings() {
   document.getElementById("set-g61-clear").hidden = !st.garage61.token_set;
   field("garage61.reference").value = st.garage61.reference;
   field("garage61.drivers").value = st.garage61.drivers;
+  field("garage61.fair").checked = !!st.garage61.fair;
+  field("garage61.fair").disabled = !("fair" in st.garage61);  // ein älterer Server kennt es nicht
   fillTeams(st.garage61.team);
   const lapBox = document.getElementById("set-g61-lap");
   lapBox.hidden = !st.garage61.lap_id;
@@ -2946,6 +2953,7 @@ function collectSettings() {
       ...("storage_gb" in settingsUI.data.settings.app ? { storage_gb: Number(field("app.storage_gb").value), storage_notice: field("app.storage_notice").checked, storage_voice: field("app.storage_voice").checked, storage_cleanup: field("app.storage_cleanup").checked } : {}) } } : {}),
     garage61: {
       reference: field("garage61.reference").value,
+      ...("fair" in settingsUI.data.settings.garage61 ? { fair: field("garage61.fair").checked } : {}),
       drivers: field("garage61.drivers").value,
       team: field("garage61.drivers").value === "team" ? field("garage61.team").value : "",
     },

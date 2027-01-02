@@ -25,6 +25,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from myraceengineer.conditions import Conditions, fairest
 from myraceengineer.files import write_text
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import TelemetrySample
@@ -319,6 +320,12 @@ def parse_lap_csv(text: str, lap_time: float, lap_number: int = 0, track_length_
 
 # --- Hilfen für Zuordnung und Anzeige ------------------------------------------------
 
+def lap_conditions(entry: dict) -> Conditions:
+    """Aus einem Eintrag von reference_laps(). Trockene Runden haben dort die Nässe 0."""
+    wetness = entry.get("wetness")
+    return Conditions(entry.get("track_temp"), entry.get("fuel_level"), None if wetness is None else wetness > 0)
+
+
 def driver_name(item: dict) -> str:
     d = item.get("driver") or {}
     if not isinstance(d, dict):
@@ -471,6 +478,7 @@ class Garage61Service:
                 "telemetry": bool(i.get("canViewTelemetry")),
                 "clean": bool(i.get("clean")),
                 "driver_rating": i.get("driverRating"),
+                "track_temp": i.get("trackTemp"), "fuel_level": i.get("fuelLevel"), "wetness": i.get("trackWetness"),
             }
             for i in items[:limit]
         ]
@@ -487,8 +495,21 @@ class Garage61Service:
                 best.setdefault(lap["slug"], lap["lap_time"])
         return best
 
-    def chosen_reference(self, meta: dict, g61: dict) -> tuple[dict, Lap] | None:
-        """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste."""
+    def conditions(self, entry: dict, meta: dict) -> Conditions:
+        """Bedingungen einer gewählten oder importierten Runde: Garage61 nennt sie in der Liste, nicht in der Datei. Unbekannt ist kein Fehler."""
+        if "track_temp" not in entry and self.configured:
+            named = re.search(r"(?<![0-9A-Z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Z])", f"{entry.get('filename') or ''} {entry['id']}")
+            try:
+                entry = next((x for x in self.reference_laps(meta, limit=200)["laps"] if named and x["id"] == named[0]), entry)
+            except Garage61Error:
+                pass
+        return lap_conditions(entry)
+
+    def chosen_reference(self, meta: dict, g61: dict, now: Conditions | None = None) -> tuple[dict, Lap] | None:
+        """Referenz nach Einstellungen: fest gewählte Runde (wenn Auto/Strecke passen), sonst die schnellste.
+
+        now: Bedingungen von jetzt; dann statt der schnellsten die, die dazu am besten passt.
+        """
         if self.imports is not None:
             from myraceengineer.imports import other_car  # imports.py braucht selbst dieses Modul
 
@@ -506,7 +527,7 @@ class Garage61Service:
             if (car, track) == (g61.get("lap_car"), g61.get("lap_track")):
                 entry = {"id": g61["lap_id"], "lap_time": g61["lap_time"], "driver": g61.get("lap_driver", "")}
                 return entry, self.load_lap(g61["lap_id"], g61["lap_time"], meta.get("track_length_m"))
-        return self.fastest_reference(meta, drivers=g61.get("drivers", "visible"), team=g61.get("team", ""))
+        return self.fastest_reference(meta, drivers=g61.get("drivers", "visible"), team=g61.get("team", ""), now=now)
 
     def load_lap(self, lap_id: str, lap_time: float, track_length_m: float | None = None) -> Lap:
         """Telemetrie einer Garage61-Runde laden (mit Festplatten-Cache) oder eine importierte Runde."""
@@ -529,10 +550,9 @@ class Garage61Service:
                 print(f"Garage61-Runde nicht zwischengespeichert: {exc}")
         return lap
 
-    def fastest_reference(self, meta: dict, drivers: str = "visible", team: str = "") -> tuple[dict, Lap] | None:
-        """Schnellste Runde mit sichtbarer Telemetrie laden, oder None."""
+    def fastest_reference(self, meta: dict, drivers: str = "visible", team: str = "", now: Conditions | None = None) -> tuple[dict, Lap] | None:
+        """Schnellste Runde mit sichtbarer Telemetrie laden, oder None; mit now die fairste, siehe conditions.fairest()."""
         result = self.reference_laps(meta, drivers=drivers, limit=50, team=team)
-        for entry in result["laps"]:
-            if entry["telemetry"]:
-                return entry, self.load_lap(entry["id"], entry["lap_time"], meta.get("track_length_m"))
-        return None
+        visible = [e for e in result["laps"] if e["telemetry"]]
+        entry = fairest(visible, now, lambda e: (e["lap_time"], lap_conditions(e))) if now is not None else next(iter(visible), None)
+        return (entry, self.load_lap(entry["id"], entry["lap_time"], meta.get("track_length_m"))) if entry is not None else None

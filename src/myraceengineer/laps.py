@@ -6,6 +6,7 @@ from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from myraceengineer.conditions import Conditions
 from myraceengineer.telemetry.models import TelemetrySample
 
 # Eine Runde gilt als vollständig, wenn sie nahe der Ziellinie beginnt und endet.
@@ -25,6 +26,7 @@ class Lap:
     complete: bool = False
     pit: bool = False
     line: list[tuple[float, float, float]] | None = None  # Rundenanteil, Breite, Länge; nur aus Dateien, live gibt iRacing es nicht her
+    conditions: Conditions | None = None  # None = unbekannt
 
     @property
     def incidents(self) -> int:

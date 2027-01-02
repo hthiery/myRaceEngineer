@@ -182,6 +182,16 @@ def test_reference_of_the_running_session_counts(drawn):
     assert report["lap"]["line"] and report["corners"][0]["outside"] is None
 
 
+def test_map_shows_the_own_lap_the_coaching_uses(drawn):
+    """Bei anderen Bedingungen ist das nicht die schnellste."""
+    laps = sorted((l for l in drawn.meta["laps"] if l["valid"] and l["number"] != 4), key=lambda l: l["lap_time"])
+    used = laps[-1]
+    live = SimpleNamespace(recorder=SimpleNamespace(path=drawn.base / drawn.sid), external=SimpleNamespace(lap=None, lap_time=used["lap_time"]),
+                           external_info={"source": "alltime", "session": drawn.sid, "lap_number": used["number"], "started": drawn.meta["started"]})
+    report = drawn.map.report(drawn.garage61, {"reference": "alltime"}, live)
+    assert report["reference"]["number"] == used["number"] != laps[0]["number"] and report["reference"]["line"]
+
+
 def laps_on_circle(*outwards, pit=False, first=0):
     """Je Wert eine Runde, so viele Meter weiter außen."""
     return [SimpleNamespace(session_time=0.0, lap=first + n, lap_dist_pct=i / LAP, speed=40.0, on_pit_road=pit and 700 < i < 800, outwards=out)

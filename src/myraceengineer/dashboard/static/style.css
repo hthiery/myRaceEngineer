@@ -956,6 +956,8 @@ body:has(#view-live[hidden]) #live-warning { display: none; }
 .live-hero { flex: 2 1 420px; min-width: 0; }
 .live-label { font-size: 21px; color: var(--text-secondary); }
 #live-reference { margin-left: 10px; font-size: 17px; }
+#live-ref-now { display: block; font-size: 15px; }
+#live-ref-now[hidden] { display: none; }
 #live-delta { font-size: clamp(112px, 16vw, 216px); line-height: 0.95; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
 #live-delta.is-empty { font-size: 64px; color: var(--axis); }
 #live-delta-box[data-start] > :not(#live-start) { display: none; }

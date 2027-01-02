@@ -15,13 +15,13 @@ import re
 import time
 
 from myraceengineer.analysis import SessionStore, _same_combo, lap_stats
+from myraceengineer.conditions import is_wet
 from myraceengineer.recorder import read_session
 from myraceengineer.telemetry.models import TelemetrySample
 
 WHEELS = {"LF": "LeftFront", "RF": "RightFront", "LR": "LeftRear", "RR": "RightRear"}
 MIN_LAPS = 3  # so viele gültige Runden je Setup braucht ein belastbarer Vergleich
 
-WET = 3  # irsdk_TrackWetness: ab "sehr leicht nass" fährt sich das Auto anders
 
 _MEASURED = re.compile(r"^(LastHotPressure|LastTemps\w*|TreadRemaining|UpdateCount)$")
 # Folge anderer Werte, Sprit oder ohne Einfluss aufs Fahren: kein eigenes Setup
@@ -159,7 +159,7 @@ class SetupLog:
         """Verstellbares im Auto und Streckentemperatur (aus briefing_info)."""
         if info:
             wetness = (info.get("weather") or {}).get("wetness")
-            self.in_car = {**{k: info.get(k) for k in ("brake_bias", "tc", "abs", "track_temp")}, "wet": wetness >= WET if wetness else None}
+            self.in_car = {**{k: info.get(k) for k in ("brake_bias", "tc", "abs", "track_temp")}, "wet": is_wet(wetness)}
 
     def on_setup(self, info: dict | None) -> bool:
         """True, wenn sich etwas geändert hat, das gespeichert werden muss."""

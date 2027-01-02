@@ -374,6 +374,8 @@ export const STRINGS = {
     "set.raceHint": "Im Rennen gilt immer die eigene Bestzeit als Referenz.",
     "live.refOwn": "Referenz: eigene Bestzeit",
     "live.refG61": "Referenz: Garage61",
+    "live.refNow": "jetzt",
+    "live.refNowTip": "So weit liegen Asphalttemperatur und Tankinhalt von der Referenzrunde weg. Was Hitze und Sprit kosten, zählt bei den Kurven-Tipps nicht als Fehler; das Delta bleibt unverändert.",
     "live.deltaBest": "Zu deiner schnellsten Runde",
 
     "g61.title": "Vergleich mit Garage61",
@@ -683,6 +685,7 @@ export const STRINGS = {
     "set.brakeLead": "Signal früher um (s)",
     "set.brakeFeedback": "Nach der Kurve sagen, ob richtig gebremst",
     "set.straightFeedback": "Tempo auf den Geraden mit der letzten Runde vergleichen",
+    "set.fairReference": "Temperatur, Sprit und Nässe der Referenz berücksichtigen",
     "set.straightMinDiff": "Gerade ansagen ab Unterschied (km/h)",
     "set.gearFeedback": "und welcher Gang besser wäre",
     "set.cornerNames": "Vor jeder Kurve ihren Namen sagen",
@@ -1746,6 +1749,8 @@ export const STRINGS = {
     "live.refOwn": "Reference: own best lap",
     "live.deltaBest": "To your fastest lap",
     "live.refG61": "Reference: Garage61",
+    "live.refNow": "now",
+    "live.refNowTip": "How far track temperature and fuel load are from the reference lap. What heat and fuel cost does not count as a mistake in the corner tips; the delta stays unchanged.",
 
     "g61.title": "Compare with Garage61",
     "g61.load": "Load Garage61 laps",
@@ -2054,6 +2059,7 @@ export const STRINGS = {
     "set.brakeLead": "Signal earlier by (s)",
     "set.brakeFeedback": "After the corner, say whether braking was right",
     "set.straightFeedback": "Compare speed on the straights with the last lap",
+    "set.fairReference": "Allow for temperature, fuel and wetness of the reference",
     "set.straightMinDiff": "Straight callout from difference (km/h)",
     "set.gearFeedback": "and which gear would be better",
     "set.cornerNames": "Say the name of each corner before it",

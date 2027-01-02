@@ -92,7 +92,7 @@ def test_friend_is_called_by_nickname_and_not_reported_twice(listed, expected):
     said = []
     session = LiveSession(engineer=RaceEngineer(CallbackSpeaker(lambda text, prio: said.append(text)), callouts={"gaps", "friends"}))
     session.known_friends, session.friends = listed, [f for f in listed if f["callouts"]]
-    session.external = SimpleNamespace(lap_time=LAP, time_at=lambda p: p * LAP)
+    session.external = SimpleNamespace(lap=SimpleNamespace(conditions=None), lap_time=LAP, time_at=lambda p: p * LAP)
     session._gap_lap_time = lambda: LAP
     pct = 0.3
     for i in range(150):
