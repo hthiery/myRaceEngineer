@@ -1,4 +1,7 @@
-"""Dateien sicher schreiben: erst daneben, dann ersetzen. Ein Abbruch lässt die alte Datei heil."""
+"""Dateien sicher schreiben: erst daneben, dann ersetzen. Ein Abbruch lässt die alte Datei heil.
+
+Unter Windows ist eine Datei in dem Moment gesperrt, in dem sie ersetzt wird; read_text() wartet das ab.
+"""
 
 from __future__ import annotations
 
@@ -9,6 +12,18 @@ from pathlib import Path
 
 REPLACE_TRIES = 20
 RETRY_S = 0.05
+
+
+def read_text(path: Path) -> str:
+    """Für Dateien, die die App gerade ersetzen könnte, etwa session.json während der Fahrt."""
+    for left in reversed(range(REPLACE_TRIES)):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(RETRY_S)
+    raise AssertionError("unerreichbar")
 
 
 def write_text(path: Path, text: str, private: bool = False) -> None:

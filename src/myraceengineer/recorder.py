@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from myraceengineer.files import write_json
+from myraceengineer.files import read_text, write_json
 from myraceengineer.laps import Lap
 from myraceengineer.telemetry.models import SessionInfo, TelemetrySample
 from myraceengineer.watchers.fuel import fuel_used
@@ -165,7 +165,7 @@ def _opt(value: str | None, kind):
 
 def read_session(folder: Path) -> dict:
     """Liest session.json. Ältere Aufzeichnungen können Runden mit negativer Zeit enthalten; die gelten als unvollständig."""
-    meta = json.loads((Path(folder) / "session.json").read_text(encoding="utf-8"))
+    meta = json.loads(read_text(Path(folder) / "session.json"))
     laps = meta.get("laps") or []
     if any((l.get("lap_time") or 0) < 0 for l in laps):
         meta["laps"] = laps = [{**l, "lap_time": None, "complete": False, "valid": False} if (l.get("lap_time") or 0) < 0 else l
