@@ -13,6 +13,7 @@ import pytest
 
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.imports import ImportStore
+from myraceengineer.live import LiveSession
 from myraceengineer.persontest import TASKS
 from myraceengineer.runtime import Runtime
 from myraceengineer.settings import SettingsStore
@@ -951,4 +952,19 @@ def test_maira_values_in_the_live_view(opened, monkeypatch):
     assert page.locator("#mr-clipping.is-on").count() == 0 and height(page) <= SCREEN["height"]
     values["clipping"] = True
     page.wait_for_selector("#mr-clipping.is-on", timeout=5000)
+    assert errors == []
+
+
+@pytest.mark.parametrize("lang, words", [("de", "jetzt +8 °C, −20 l"), ("en", "now +8 °C, −20 l")])
+def test_conditions_of_the_reference_are_shown(opened, monkeypatch, lang, words):
+    plain = LiveSession.snapshot
+    reference = {"source": "garage61", "driver": "Maximilian Mustermann-Beispiel", "lap_time": 89.529, "differs": {"temp": 8, "fuel": -20}}
+    monkeypatch.setattr(LiveSession, "snapshot", lambda self: {**plain(self), "reference": dict(reference)})
+    page, errors = opened({"display": {"lang": lang}})
+    page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start', scenario: 'battle'})})")
+    page.wait_for_function("document.getElementById('live-reference').textContent.includes('Maximilian')", timeout=20_000)
+    assert page.inner_text("#live-ref-now") == words and page.get_attribute("#live-ref-now", "title")
+    assert height(page) <= SCREEN["height"]
+    del reference["differs"]  # ein älterer Server schickt es nicht
+    page.wait_for_selector("#live-ref-now", state="hidden", timeout=5000)
     assert errors == []

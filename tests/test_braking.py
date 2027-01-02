@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 
 from myraceengineer.analysis import LapTrace, brake_point, corner_exit
+from myraceengineer.conditions import Conditions
 from myraceengineer.controller import LiveController
 from myraceengineer.callouts.coaching import _main_gear
 from myraceengineer.engineer import RaceEngineer
@@ -300,8 +301,11 @@ def test_gears_of_another_car_are_dropped(lap, file_car, known):
     class Garage:
         has_imports = True
 
-        def chosen_reference(self, meta, g61):
+        def chosen_reference(self, meta, g61, now=None):
             return {"id": "import-1", "driver": "Ana", "lap_time": lap.lap_time, "file_car": file_car}, lap
+
+        def conditions(self, entry, meta):
+            return Conditions()
 
     store = SettingsStore(None)
     store.update({"voice": {"enabled": False}, "garage61": {"reference": "garage61"}})

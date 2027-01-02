@@ -307,9 +307,10 @@ class TrackMap:
             lap = self._store.load_lap(sid, entry["number"])
             driven = self._line(sid, lap, meta.get("started"))
             external, info = (live.external, live.external_info) if recorder is not None and recorder.path.name == sid else (None, None)
-            wanted = (sid, *((settings or {}).get(k) for k in ("reference", "lap_id", "drivers", "team")), (info or {}).get("lap_id"))
+            wanted = (sid, *((settings or {}).get(k) for k in ("reference", "lap_id", "drivers", "team")), (info or {}).get("lap_id"), (info or {}).get("session"), (info or {}).get("lap_number"))
             running = Reference(external.lap, {"source": "garage61", **(info or {})}) if external is not None and (info or {}).get("source") != "alltime" else None
-            ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running)
+            chosen = {**info, "lap_time": external.lap_time} if external is not None and info and info.get("source") == "alltime" else None
+            ref, error = self._find_reference(wanted, meta, garage61, settings or {}, running, chosen)
             if ref is None or (ref.info.get("session"), ref.info.get("number")) == (sid, entry["number"]):
                 ref = self._own_best(sid, meta, entry)
             surface, waiting = self._surface(meta, (sid, entry["number"], bool(driven)))
@@ -396,8 +397,11 @@ class TrackMap:
             self._lines[key] = line
         return self._lines.get(key)
 
-    def _find_reference(self, wanted: tuple, meta: dict, garage61: Any, settings: dict, running: Reference | None) -> tuple[Reference | None, str | None]:
-        """Referenz nach den Einstellungen; gemerkt, damit Garage61 nicht nach jeder Runde gefragt wird."""
+    def _find_reference(self, wanted: tuple, meta: dict, garage61: Any, settings: dict, running: Reference | None, chosen: dict | None = None) -> tuple[Reference | None, str | None]:
+        """Referenz nach den Einstellungen; gemerkt, damit Garage61 nicht nach jeder Runde gefragt wird.
+
+        chosen: die eigene Runde, mit der beim Fahren gerade verglichen wird. Sie ist nicht immer die schnellste, siehe conditions.fairest().
+        """
         if self._reference is not None and self._reference[0] == wanted:
             return self._reference[1:]
         ref, error = running, None
@@ -407,6 +411,8 @@ class TrackMap:
                 ref = Reference(found[1], {"source": "garage61", "driver": found[0].get("driver")}) if found else None
             except Garage61Error as exc:
                 error = str(exc)
+        if ref is None and chosen is not None:
+            ref = self._own(chosen["session"], chosen["lap_number"], chosen.get("started"), chosen["lap_time"], "alltime")
         if ref is None and settings.get("reference") != "own" and (best := self._store.personal_best(meta)):
             ref = self._own(best["session"], best["number"], best["started"], best["lap_time"], "alltime")
         self._reference = (wanted, ref, error)

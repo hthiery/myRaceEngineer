@@ -89,6 +89,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         gear_feedback: bool | None = None,
         straight_feedback: bool | None = None,
         straight_min_diff: float | None = None,
+        fair_reference: bool | None = None,
         corner_names: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
@@ -124,6 +125,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
                 self._forget_tips()
         if mode is not None and mode != self.mode:
             self.mode, self._ranking_said = mode, None
+        if fair_reference is not None:
+            self.fair_reference = fair_reference
         if min_corner_loss is not None:
             self.min_corner_loss = min_corner_loss
         if brake_lead is not None:
@@ -203,22 +206,24 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
     def on_lap(
         self, lap: Lap, previous_best: ReferenceLap | None, reference: ReferenceLap | None = None,
         personal_best: float | None = None,
-        fuel: dict | None = None,
+        fuel: dict | None = None, other_weather: bool = False, own_best: ReferenceLap | None = None,
     ) -> None:
         """Aufruf nach jeder abgeschlossenen Runde.
 
         previous_best: eigene Bestzeit *vor* dieser Runde (für die Rundenansage).
         reference:     Vergleichsrunde für Kurven (z. B. Garage61); Standard = previous_best.
+        other_weather: previous_best passt nicht zur Nässe von jetzt; für die Kurven zählt dann own_best (None = noch keine).
         """
+        mine = own_best if other_weather else previous_best
         given, results = self._end_corners(lap)
         if results and not (lap.valid and "laps" in self.callouts):
             self._say(results, PRIO_CORNER, "result")
         if not lap.valid:
-            self._tips_after_incident(lap, previous_best, reference or previous_best, given)
+            self._tips_after_incident(lap, mine, reference or mine, given)
             return
         if "laps" in self.callouts:
             self._lap_callout(lap, previous_best, personal_best, results)
-        self._tips_after_lap(lap, previous_best, reference or previous_best, given)
+        self._tips_after_lap(lap, mine, reference or mine, given)
         if fuel:
             self.on_fuel(lap.number, fuel)
 

@@ -13,6 +13,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from myraceengineer.conditions import Conditions, fairest
 from myraceengineer.files import write_json
 from myraceengineer.laps import Lap, sector_cuts
 from myraceengineer.recorder import is_overwritten, lap_entry, load_lap, read_session
@@ -310,13 +311,20 @@ def _throttle_point(trace: LapTrace, apex: float, end: float, threshold: float =
 
 
 def compare_corners(
-    reference: LapTrace, lap: LapTrace, corners: list[Corner], track_length_m: float | None
+    reference: LapTrace, lap: LapTrace, corners: list[Corner], track_length_m: float | None, slower: float = 0.0
 ) -> list[CornerComparison]:
-    """Vergleicht eine Runde Kurve für Kurve mit der Referenz."""
+    """Vergleicht eine Runde Kurve für Kurve mit der Referenz.
+
+    slower: um diesen Anteil ist die Strecke langsamer als bei der Referenz; so viel Rückstand zählt nicht.
+    """
     result = []
     for c in corners:
         ref_t = reference.time_at(c.end_pct) - reference.time_at(c.start_pct)
         lap_t = lap.time_at(c.end_pct) - lap.time_at(c.start_pct)
+        ref_speed = _corner_speed(reference, c)
+        speed_diff = _corner_speed(lap, c) - ref_speed
+        if speed_diff < 0:
+            speed_diff = min(0.0, speed_diff + slower * ref_speed)
         brake_diff = throttle_diff = None
         bp_ref = brake_point(reference.pct, reference.channels["brake"], c.start_pct, c.apex_pct)
         if track_length_m:
@@ -330,8 +338,8 @@ def compare_corners(
         result.append(
             CornerComparison(
                 corner=c,
-                time_loss=lap_t - ref_t,
-                min_speed_diff=_corner_speed(lap, c) - _corner_speed(reference, c),
+                time_loss=lap_t - ref_t * (1 + slower),
+                min_speed_diff=speed_diff,
                 brake_diff_m=brake_diff,
                 throttle_diff_m=throttle_diff,
                 ref_brake_pct=bp_ref,
@@ -372,6 +380,11 @@ class _Recent:
             while len(self._items) > self._size:
                 self._items.popitem(last=False)
         return value
+
+
+def _conditions(entry: dict) -> Conditions:
+    """Laut session.json; der Sprit steht erst in der Runde selbst."""
+    return Conditions(temp=entry.get("track_temp"), wet=entry.get("wet"))
 
 
 class SessionStore:
@@ -438,6 +451,17 @@ class SessionStore:
             best = {k: saved[k] for k in ("session", "number", "lap_time", "started")}  # Session gibt es nicht mehr
         return best
 
+    def fair_best(self, meta: dict, now: Conditions, exclude: str | None = None) -> dict | None:
+        """Wie personal_best(), aber die Runde, die zu den Bedingungen von jetzt am besten passt, siehe conditions.fairest()."""
+        laps = [{"session": s["id"], "number": lap["number"], "lap_time": lap["lap_time"], "started": other.get("started"), "conditions": _conditions(lap)}
+                for s in self.list_sessions() if s["id"] != exclude
+                for other in [read_session(self.base_dir / s["id"])] if _same_combo(meta, other)
+                for lap in other.get("laps", []) if lap.get("valid") and not is_overwritten(other, lap)]
+        saved = self._saved_best(meta)
+        if saved is not None and saved["source"] != exclude:  # vielleicht gibt es ihre Session nicht mehr
+            laps.append({k: saved[k] for k in ("session", "number", "lap_time", "started", "conditions")})
+        return fairest(laps, now, lambda x: (x["lap_time"], x["conditions"]))
+
     def _saved_best(self, meta: dict) -> dict | None:
         """Dauerhaft gespeicherte Allzeit-Bestzeit; unlesbare Einträge zählen als nicht vorhanden."""
         base = self.base_dir / ALLTIME_DIR
@@ -448,7 +472,7 @@ class SessionStore:
                 if lap.get("valid") and _same_combo(meta, other) and (file.parent / lap["file"]).is_file():
                     return {"session": f"{ALLTIME_DIR}/{file.parent.name}", "number": lap["number"],
                             "lap_time": lap["lap_time"], "started": other.get("started"),
-                            "source": other.get("source"), "dir": file.parent}
+                            "conditions": _conditions(lap), "source": other.get("source"), "dir": file.parent}
             except (OSError, ValueError, KeyError, IndexError):
                 continue
         return None

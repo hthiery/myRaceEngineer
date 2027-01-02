@@ -9,6 +9,7 @@ from dataclasses import replace
 
 from myraceengineer import friends, pitorders
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, sector_summary
+from myraceengineer.conditions import Conditions, difference, other_weather
 from myraceengineer.engineer import RaceEngineer
 from myraceengineer.events import FriendLap, NeighbourPit, RaceSummary, Side
 from myraceengineer.laplog import LapLog
@@ -70,6 +71,9 @@ class LiveSession:
         if engineer is not None:
             engineer.configure(sectors=self.sectors)
         self.best: ReferenceLap | None = None
+        self.fair = True  # Bedingungen der Referenz berücksichtigen; setzt der LiveController
+        self._best_in: dict[bool, ReferenceLap] = {}  # eigene Bestzeit im Nassen (True) und im Trockenen
+        self._now = Conditions()  # Bedingungen, seit der letzten Linie; mitten in der Runde wechselt die Referenz nicht
         self.external: ReferenceLap | None = None
         self.external_info: dict | None = None
         self.last_lap: Lap | None = None
@@ -144,11 +148,29 @@ class LiveSession:
 
     @property
     def reference(self) -> ReferenceLap | None:
-        """Externe Referenz; eine persönliche Bestzeit (alle Sessions) gilt nur, solange sie schneller ist."""
-        ext = self.external
-        if ext is not None and self._external_source() == "alltime" and self.best is not None:
-            return self.best if self.best.lap_time < ext.lap_time else ext
-        return ext or self.best
+        """Externe Referenz; eine persönliche Bestzeit (alle Sessions) gilt nur, solange sie schneller ist.
+
+        Ist es inzwischen nass und die Referenz im Trockenen gefahren (oder umgekehrt), zählen die eigenen Runden von jetzt.
+        """
+        ext, own = self.external, self.own_reference
+        if ext is not None and self._unfit(ext):
+            return own
+        if ext is not None and self._external_source() == "alltime" and own is not None:
+            return own if own.lap_time < ext.lap_time else ext
+        return ext or own
+
+    @property
+    def own_reference(self) -> ReferenceLap | None:
+        """Eigene Bestzeit dieser Session bei dieser Nässe; None, solange es dazu keine Runde gibt."""
+        if self.best is None or not self._unfit(self.best):
+            return self.best
+        return self._best_in.get(bool(self._now.wet))
+
+    def _unfit(self, ref: ReferenceLap) -> bool:
+        return self.fair and other_weather(ref.lap.conditions, self._now)
+
+    def _conditions(self, s: TelemetrySample) -> Conditions:
+        return Conditions(self.setups.in_car.get("track_temp"), s.fuel_level, self.setups.in_car.get("wet"))
 
     def _external_source(self) -> str | None:
         if self.external is None:
@@ -167,6 +189,8 @@ class LiveSession:
                 self.stop.clear()
             if finished is not None:
                 self._finish_lap(finished)
+            elif self._now.wet is None or self._now.temp is None:  # gerade erst verbunden
+                self._now = self._conditions(s)
             self.setups.on_sample(s)
             self.position.feed(s)
             straight = self.straights.feed(s, self._length)
@@ -211,6 +235,10 @@ class LiveSession:
     def _finish_lap(self, lap: Lap) -> None:
         self.last_lap = lap
         self._delta_trace = []
+        if lap.samples:
+            lap.conditions = self._conditions(lap.samples[0])
+            self._now = self._conditions(lap.samples[-1])
+        own_before = self.own_reference  # passt zur Nässe von jetzt
         extra = self.setups.on_lap()
         if self.recorder is not None and len(lap.samples) > 1:
             self.recorder.save_lap(lap, extra, saved=lambda: self._on_saved(lap), session_type=self.session_type)
@@ -235,14 +263,21 @@ class LiveSession:
         previous_best = self.best
         if lap.valid and lap.lap_time is not None and (self.best is None or lap.lap_time < self.best.lap_time):
             self.best = ReferenceLap(lap)
+        if lap.valid and lap.lap_time is not None and lap.conditions is not None and (wet := lap.conditions.wet) is not None:
+            if wet not in self._best_in or lap.lap_time < self._best_in[wet].lap_time:
+                self._best_in[wet] = self.best if self.best is not None and self.best.lap is lap else ReferenceLap(lap)
         if self.engineer is not None:
-            alltime = self.external.lap_time if self.external is not None and self._external_source() == "alltime" else None
+            alltime = None
+            if self.external is not None and self._external_source() == "alltime":  # die faire Runde ist nicht immer die schnellste
+                alltime = (self.external_info or {}).get("personal_best") or self.external.lap_time
             corner_ref = self.reference if self.external is not None else None
-            if corner_ref is self.best and previous_best is not None:
-                corner_ref = previous_best  # nicht mit sich selbst vergleichen
+            if corner_ref is self.own_reference and own_before is not None:
+                corner_ref = own_before  # nicht mit sich selbst vergleichen
+            if self.external is not None and self.fair:
+                self.engineer.on_reference(self.external, self._now)
             fuel = self.fuel.status(lap.samples[-1] if lap.samples else None)
             to_go = (fuel or {}).get("laps_to_go")
-            self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime,
+            self.engineer.on_lap(lap, previous_best, corner_ref, personal_best=alltime, other_weather=own_before is not previous_best, own_best=own_before,
                                  fuel=None if to_go is not None and to_go < 0.05 else fuel)  # im Ziel egal
 
     def _on_saved(self, lap: Lap) -> None:
@@ -831,10 +866,12 @@ class LiveSession:
             ref = self.reference
             if ref is not None and ref is self.external:
                 reference = {"source": "garage61", **(self.external_info or {}), "lap_time": ref.lap_time}
-            elif self.best is not None:
-                reference = {"source": "own", "lap_time": self.best.lap_time}
+            elif ref is not None:
+                reference = {"source": "own", "lap_time": ref.lap_time}
             else:
                 reference = None
+            if reference is not None and ref is not None and self.fair:
+                reference["differs"] = difference(ref.lap.conditions, self._now)
             return {
                 "connected": s is not None,
                 "track": info.track if info else None,
