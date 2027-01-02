@@ -3,6 +3,7 @@
 API:
   GET  /api/sessions                              Liste aller Sessions
   GET  /api/sessions/<id>?sectors=3               Runden, Sektorzeiten, theoretische Bestzeit
+  GET  /api/sessions/<id>/debrief?lang=de|en      Zusammenfassung: besser geworden, hier liegt noch Zeit, Schwankung; null = zu wenige Runden
   GET  /api/sessions/<id>/laps/<n>?points=500     Kanäle einer Runde über die Distanz
   GET  /api/compare?session=<id>&a=<n>&b=<n>[&session_b=<id>]   Delta-Kurve b gegen a
   GET  /api/setups[?session=<id>]                 Setups für Auto/Strecke der Session mit Rundenzeiten und Reifen
@@ -76,7 +77,7 @@ from dataclasses import asdict, dataclass, field
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from myraceengineer import about, asetek, folderpick, friends, iracing_check, stintfile, teams, updates
+from myraceengineer import about, asetek, debrief, folderpick, friends, iracing_check, stintfile, teams, updates
 from myraceengineer.analysis import DEFAULT_SECTORS, LapTrace, compare
 from myraceengineer.buttons import ACTIONS, HOLD, ButtonWatcher, describe
 from myraceengineer.demo import FULL_RACE, SCENARIOS, DemoUnavailable
@@ -86,7 +87,8 @@ from myraceengineer.listening import Listener
 from myraceengineer.samples import KINDS, kind_sample
 from myraceengineer.profile import in_plan
 from myraceengineer.phrasebook import SENTENCES, PhraseError, forget, learn
-from myraceengineer.settings import CALLOUT_KINDS, SettingsError, SettingsStore, public_view, setup_patterns, validate
+from myraceengineer.phrases import TEXT
+from myraceengineer.settings import CALLOUT_KINDS, DEFAULTS, SettingsError, SettingsStore, public_view, setup_patterns, validate
 from myraceengineer.setups import compare_setups, newest_session, overview
 from myraceengineer.setupsync import iracing_setups
 from myraceengineer.understanding import INTENTS
@@ -250,6 +252,15 @@ def _sessions(srv: DashboardServer, req: Request) -> object:
 def _session(srv: DashboardServer, req: Request) -> object:
     sectors = _int_param(req.query, "sectors", DEFAULT_SECTORS, 1, 20) if "sectors" in req.query else None
     return srv.store.session_detail(req.args[0], sectors)
+
+
+@route("GET", "sessions/*/debrief")
+def _debrief(srv: DashboardServer, req: Request) -> object:
+    settings = srv.settings.get() if srv.settings else DEFAULTS
+    lang = req.query.get("lang", ["de"])[0]
+    if lang not in TEXT:
+        raise ApiError(HTTPStatus.BAD_REQUEST, "lang: de oder en")
+    return debrief.recorded(srv.store, req.args[0], lang, settings["engineer"]["min_corner_loss"], settings["garage61"]["fair"])
 
 
 @route("GET", "sessions/*/laps/*")

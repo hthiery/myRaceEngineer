@@ -13,6 +13,7 @@ import pytest
 
 from myraceengineer.garage61 import Garage61Service
 from myraceengineer.imports import ImportStore
+from myraceengineer.controller import LiveController
 from myraceengineer.live import LiveSession
 from myraceengineer.persontest import TASKS
 from myraceengineer.runtime import Runtime
@@ -992,4 +993,35 @@ def test_coaching_in_the_live_view(opened, monkeypatch, lang, better, waiting):
     shown.clear()
     page.wait_for_selector("#live-coach", state="hidden", timeout=5000)
     assert page.inner_text("#live-callouts-title") != "Coaching"
+    assert errors == []
+
+
+@pytest.mark.parametrize("lang, title, none", [("de", "Deine Fahrt", "Keine Kurve wurde eindeutig schneller."), ("en", "Your drive", "No corner got clearly faster.")])
+def test_summary_after_the_drive(opened, monkeypatch, lang, title, none):
+    plain = LiveSession.snapshot
+    shown = {"debrief": {"laps": 12, "best": 90.1, "trend": True, "better": [],
+                         "work": [{"corner": f"Jochen-Rindt-Kurve {n}", "loss": 0.3, "tip": "erst mal 3 km/h mehr am Scheitel, mit dem Gas warten, bis du nicht mehr lupfen musst"} for n in range(3)],
+                         "spread": [{"corner": "Kurve 8", "seconds": 0.37}]}}
+    monkeypatch.setattr(LiveSession, "snapshot", lambda self: {**plain(self), **shown})
+    monkeypatch.setattr("myraceengineer.controller.LiveController.status", lambda self, real=LiveController.status: {k: v for k, v in real(self).items() if k != "debrief"})
+    page, errors = opened({"display": {"lang": lang}})
+    page.evaluate("fetch('/api/demo', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'start', scenario: 'battle'})})")
+    page.wait_for_selector("#live-debrief:visible", timeout=20_000)
+    text = page.inner_text("#live-debrief")
+    assert title in text and none in text and ("0,37 s" if lang == "de" else "0.37 s") in text
+    assert not page.is_visible(".live-track") and height(page) <= SCREEN["height"]
+    shown.clear()
+    page.wait_for_selector("#live-debrief", state="hidden", timeout=5000)
+    assert page.is_visible(".live-track") and errors == []
+
+
+def test_summary_in_the_analysis(opened, tmp_path):
+    from test_debrief import _stored
+    from test_engineer import run_laps
+
+    sid = _stored(tmp_path / "sessions", run_laps(1, 4)[0])
+    page, errors = opened({"display": {"lang": "de"}}, f"#analysis/{sid}")
+    page.wait_for_selector("#an-debrief:visible", timeout=10_000)
+    text = page.inner_text("#an-debrief")
+    assert "Deine Fahrt" in text and "Kurve 3" in text and "erst ab 8 Runden" in text
     assert errors == []

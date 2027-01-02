@@ -85,6 +85,7 @@ DEFAULTS: dict = {  # in der Datei steht davor noch "version", siehe migrations.
         "gear_feedback": True,  # nach der Kurve: der Gang der Referenz, wenn es ein anderer war (Coaching)
         "straight_feedback": True,  # nach einer längeren Geraden: wie viel schneller oder langsamer als in der Runde davor (Coaching)
         "straight_min_diff": 3,  # km/h, darunter bleibt es still
+        "debrief": True,  # beim Aussteigen im Coaching: was besser wurde und wo noch am meisten Zeit liegt
         "corner_names": False,  # vor jeder Kurve ihren Namen ansagen; auch der Knopf corner_name_button schaltet das um
         "ask_button": "",  # Knopf/Taste: Ansage für die nächste Kurve abfragen (siehe buttons.py)
         "corner_name_button": "",  # ebenso: Kurvennamen ansagen, an und aus
@@ -628,7 +629,7 @@ def _check_engineer(e: dict) -> None:
     if e["corner_timing"] not in ("before", "after"):
         raise SettingsError("engineer.corner_timing: before oder after")
     e["corner_tips"] = _int(e["corner_tips"], "engineer.corner_tips", 1, 5)
-    _bools(e, "engineer", ("brake_feedback", "gear_feedback", "straight_feedback", "corner_names", "pit_orders"))
+    _bools(e, "engineer", ("brake_feedback", "gear_feedback", "straight_feedback", "debrief", "corner_names", "pit_orders"))
     e["straight_min_diff"] = _int(e["straight_min_diff"], "engineer.straight_min_diff", 1, 20)
     if e["brake_cue"] not in ("voice", "tone", "off"):
         raise SettingsError("engineer.brake_cue: voice, tone oder off")

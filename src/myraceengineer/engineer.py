@@ -18,7 +18,8 @@ from myraceengineer.callouts.base import (
     PRIO_SECTOR,
     address,
 )
-from myraceengineer.callouts.coaching import CORNER_TIMINGS, MIN_CORNER_LOSS, SPEECH_CHARS_PER_S, CoachingCallouts
+from myraceengineer.callouts.coaching import CORNER_TIMINGS, MIN_CORNER_LOSS, SPEECH_CHARS_PER_S
+from myraceengineer.callouts.debrief import DebriefCallouts
 from myraceengineer.callouts.friends import FriendCallouts
 from myraceengineer.callouts.pit import PitCallouts
 from myraceengineer.callouts.questions import QuestionCallouts
@@ -40,7 +41,7 @@ ALL_CALLOUTS = frozenset({"sectors", "laps", "corners", "fuel", "incidents", "co
 LOST_LAP_DELTA = 5.0  # s, ab diesem Rückstand ist die laufende Runde verloren: Ruhe im Funk
 
 
-class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts,
+class RaceEngineer(DebriefCallouts, NeighbourCallouts, FriendCallouts, PitCallouts, StintCallouts, RaceCallouts, IncidentCallouts, BriefingCallouts,
                    TeamCallouts, SetupCallouts, QuestionCallouts):
     def __init__(
         self,
@@ -91,6 +92,7 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
         straight_min_diff: float | None = None,
         fair_reference: bool | None = None,
         corner_names: bool | None = None,
+        debrief: bool | None = None,
         contact_comments: str | None = None,
         contact_texts: list[str] | None = None,
         briefing_parts: dict[str, bool] | None = None,
@@ -141,6 +143,8 @@ class RaceEngineer(CoachingCallouts, NeighbourCallouts, FriendCallouts, PitCallo
             self.straight_min_diff = straight_min_diff
         if corner_names is not None:
             self.naming = corner_names
+        if debrief is not None:
+            self.debrief_spoken = debrief
         if briefing_parts is not None:
             self.briefing_parts = dict(briefing_parts)
         if contact_comments is not None:

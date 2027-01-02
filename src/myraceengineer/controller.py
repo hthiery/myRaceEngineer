@@ -93,6 +93,8 @@ class LiveController:
         self._weather_watch = WeatherWatcher()
         self.weather: dict | None = None  # Wetter und Reifen-Urteil für das Dashboard
         self.briefing: dict | None = None
+        self.debrief: dict | None = None  # Zusammenfassung, solange der Fahrer nicht im Auto sitzt
+        self._in_car = False
         self.race_length: float | None = None  # s, auch schon im Training bekannt; für die Vorschau des Stintplans
         self.tank_time: float | None = None  # s, so lange reicht ein voller Tank
         self._usual: tuple[float | None, float | None] | None = None  # Verbrauch und Rundenzeit früherer Sessions
@@ -145,6 +147,7 @@ class LiveController:
 
     def on_enter_car(self) -> None:
         """Der Fahrer ist eingestiegen; wer direkt mit der Session startet, hört die Ansage nicht doppelt."""
+        self._in_car, self.debrief = True, None
         self.learn_friends()  # vor den ersten Autos, damit alle Freunde in einer Ansage stehen
         if time.monotonic() - self._preset_said >= PRESET_AGAIN_S:
             self.announce_preset()
@@ -165,6 +168,7 @@ class LiveController:
             "incident_limit": self.engineer.incident_status(),
             "race_length": self.race_length, "event_ids": self.event_ids, "event": self._planned_event(), "tank_time": self.tank_time, "user": self.user,
             "stints_ahead": self._stints_ahead(),
+            "debrief": self.debrief,
             "briefing": self.briefing,
             "briefing_text": self.briefing_text(),
             "asetek": asetek.judge(self.store.get()["asetek"], self.info.car),
@@ -316,6 +320,7 @@ class LiveController:
         self.session_type = self.session.session_type = session_type
         self.session.race = briefing.is_race(session_type)
         self.session.alone = briefing.is_alone(session_type)
+        self.engineer.new_session()
         self._update_mode(self.store.get())
         if self._preset_waits:
             self.announce_preset()
@@ -325,6 +330,10 @@ class LiveController:
         if not raw:
             return
         self._watch_end(raw, driving=False)
+        if self._in_car:
+            self._in_car = False
+            self.engineer.announce_debrief(self.session.reference)
+        self.debrief = self.engineer.debrief_view(self.session.reference)
         self._watch_conditions(raw)
         self.session.update_remaining(raw.get("time_remain"), raw.get("laps_remain"))
         self.weather = self._weather_watch.status(raw)
@@ -547,7 +556,7 @@ class LiveController:
             lang=v["lang"], callouts=callouts_for(self.mode, settings), min_corner_loss=e["min_corner_loss"], sectors=self.session.sectors,
             corner_timing=e["corner_timing"], corner_tips=e["corner_tips"],
             speech_rate=v["rate"], varied=v["varied"], mode=self.mode, driver=v["driver"], engineer_name=v["engineer_name"], brake_lead=e["brake_lead"], brake_feedback=e["brake_feedback"],
-            gear_feedback=e["gear_feedback"], straight_feedback=e["straight_feedback"], straight_min_diff=e["straight_min_diff"], corner_names=e["corner_names"], fair_reference=settings["garage61"]["fair"],
+            gear_feedback=e["gear_feedback"], straight_feedback=e["straight_feedback"], straight_min_diff=e["straight_min_diff"], corner_names=e["corner_names"], debrief=e["debrief"], fair_reference=settings["garage61"]["fair"],
             contact_comments=e["contact_comments"], contact_texts=e["contact_texts"], briefing_parts=settings["briefing"],
         )
 

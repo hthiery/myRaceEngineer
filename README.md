@@ -67,6 +67,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Runden- und Sektoranalyse, Vergleich zweier Runden, Kurve für Kurve
 - Streckenkarte: deine letzte Runde und die Referenz als Linien auf der Fahrbahn mit Randsteinen, je Kurve mit Bremspunkt und Metern weiter außen oder innen; beim Fahren folgt sie dem Auto wie ein Navi, mit der nächsten Kurve voraus
 - Statistik je Session: Durchschnitt, Konstanz, Potenzial
+- Zusammenfassung nach der Fahrt: was eindeutig besser wurde, wo noch am meisten Zeit liegt (mit Tipp) und in welchen Kurven deine Runden schwanken; im Coaching auch angesagt
 - Setup-Seite: geladenes Setup live, aufgebaut wie in der Garage von iRacing, mit markierten Änderungen, Reifenwerte nach dem Stint, Vergleich zweier Setups mit Rundenzeiten
 - Setup-Assistent: erkennt aus mindestens 3 sauberen Runden Unter- und Übersteuern je Kurve, Rutscher und Dreher, schlägt bis zu drei kleine Änderungen vor, färbt sie im geladenen Setup grün, sobald sie in iRacing eingestellt sind, und zeigt danach, ob sie geholfen haben; wenn nicht, nennt er den nächsten Schritt, ebenso wenn du meldest, dass sich ein Wert in iRacing nicht weiter verstellen lässt. Verglichen werden nur Runden mit ähnlicher Streckentemperatur und Tankfüllung, nasse Runden getrennt. Aus Reifentemperaturen und ABS leitet er Vorschläge zu Sturz, Reifendruck und ABS ab, und die Reihenfolge der Schritte richtet sich nach dem Auto. Im Training und Coaching sagt der Renningenieur das Ergebnis an
 - Setup-Dateien: alle `.sto` im Ordner von iRacing nach Anbieter (Coach Dave, GO, HYMO, …), Auto, Strecke, Saison und Art (Quali, Sprint, Endurance, Wet, Safe, …) filtern und sortieren, doppelte finden; geändert wird nichts
@@ -278,6 +279,7 @@ src/myraceengineer/
     callouts/questions.py   Antworten auf Fragen des Fahrers und Rückfragen
     callouts/incidents.py   Ansagen zu Incidents, Strafen und Kontakten
     callouts/coaching.py    Coaching: Tipps zu Kurven, Ergebnis danach, Bremssignal und Urteil
+    callouts/debrief.py     Zusammenfassung nach der Fahrt
     callouts/briefing.py    Start-Briefing und Wetter
     callouts/neighbours.py  Ansagen zu Abständen, Verkehr und Platz nach Bestzeit
     phrases.py              Ansagetexte DE/EN
@@ -298,6 +300,7 @@ src/myraceengineer/
     folderpick.py           Ordner im Auswahlfenster von Windows aussuchen
     files.py                Dateien sicher schreiben: erst daneben, dann ersetzen
     analysis.py             Sektoren, Rundenvergleich, Kurvenerkennung
+    debrief.py              dieselbe Zusammenfassung für aufgezeichnete Sessions
     conditions.py           Asphalttemperatur, Sprit und Nässe: wie fair ist der Vergleich mit der Referenz
     voice/cornerspeech.py  Lautschrift für Kurvennamen, die Piper falsch liest
     cornernames.py          Kurvennamen; die Daten stehen in corner_names.json (lovely-track-data, CC BY-NC-SA 4.0)
