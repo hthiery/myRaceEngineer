@@ -52,7 +52,7 @@ API:
   GET  /api/team                                  Verbindung zum MQTT-Broker des Teams, wer verbunden ist und Stand des Stintplans
   POST /api/next-corner                           Tipp für die nächste Kurve ansagen
   POST /api/practise                              Im Coaching nur eine Kurve üben: {"at": Scheitel 0..1}, null = wieder alle
-  POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"coaching"|"ahead"|"behind"|"quiet"|"tyres"|"no_tyres"}
+  POST /api/button                                Abfrage auslösen: {"action": "corner"|"corner_name"|"coaching"|"practise"|"ahead"|"behind"|"quiet"|"tyres"|"no_tyres"}
   POST /api/button/learn                          Nächsten gedrückten Knopf für diese Abfrage festlegen; {"cancel": true} bricht ab
   GET  /api/listen[?microphones=1]                Spracheingabe: Zustand, zuletzt Gehörtes, Sprachmodell
   GET  /api/microphone                            Mikrofontest: Pegel 0 bis 100 und ob etwas ankommt

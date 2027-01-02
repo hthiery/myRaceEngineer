@@ -105,12 +105,12 @@ def test_button_api(tmp_path):
         assert post("button", b'{"action": ["ahead"]}')[0] == 400
         src.after_read = lambda: src.down.add("key:120")
         status, view = post("button/learn")
-        assert status == 200 and view["button_labels"] == {"corner": "F9", "corner_name": "", "coaching": "", "ahead": "", "behind": "", "quiet": "", "tyres": "", "no_tyres": "", "talk": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "F9", "corner_name": "", "coaching": "", "practise": "", "ahead": "", "behind": "", "quiet": "", "tyres": "", "no_tyres": "", "talk": ""}
         assert store.get()["engineer"]["ask_button"] == "key:120"
         src.down.clear()
         src.after_read = lambda: src.down.add("key:120")  # derselbe Knopf wandert zur neuen Ansage
         status, view = post("button/learn", b'{"action": "ahead"}')
-        assert status == 200 and view["button_labels"] == {"corner": "", "corner_name": "", "coaching": "", "ahead": "F9", "behind": "", "quiet": "", "tyres": "", "no_tyres": "", "talk": ""}
+        assert status == 200 and view["button_labels"] == {"corner": "", "corner_name": "", "coaching": "", "practise": "", "ahead": "F9", "behind": "", "quiet": "", "tyres": "", "no_tyres": "", "talk": ""}
         assert post("button/learn", b'{"action": "quatsch"}')[0] == 400
         assert post("button", b'{"action": "ahead"}')[0] == 409  # keine Session
         watcher._on_press = lambda action: f"Ansage {action}"

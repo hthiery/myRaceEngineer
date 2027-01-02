@@ -28,7 +28,7 @@ from myraceengineer.laps import Lap
 from myraceengineer.listening import Listener
 from myraceengineer.live import LiveSession
 from myraceengineer.maira import MairaLink
-from myraceengineer import pitorders, switches
+from myraceengineer import pitorders, practice, switches
 from myraceengineer.phrases import TEXT, Phrases, speak_clock, speak_ffb, speak_small_talk, speak_start
 from myraceengineer.pitlanes import PitLanes
 from myraceengineer.recorder import BackgroundRecorder, SessionRecorder
@@ -310,7 +310,8 @@ class Runtime:
             voice = settings["voice"]
             own = settings["listen"]["phrases"][voice["lang"]]
             switch = None if learned(text, voice["lang"], own) else switches.parse(words(text), voice["lang"])
-            heard = Heard("sure", ("switch",), 1.0) if switch is not None and switch.sure else understand(text, voice["lang"], own, call_names(settings["friends"]["list"]))
+            wish = None if learned(text, voice["lang"], own) else practice.parse(words(text), voice["lang"])
+            heard = Heard("sure", ("switch",), 1.0) if switch is not None and switch.sure else Heard("sure", ("practise",), 1.0) if wish is not None else understand(text, voice["lang"], own, call_names(settings["friends"]["list"]))
             answer = "" if trial else self._switch_idle(switch, settings) if switch is not None and switch.sure else self._answer_idle(heard, settings, text)
             if answer and voice["enabled"]:
                 self.voice_test(answer)

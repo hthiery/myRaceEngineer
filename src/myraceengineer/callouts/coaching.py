@@ -31,6 +31,7 @@ from myraceengineer.analysis import (
     detect_corners,
 )
 from myraceengineer.callouts.base import EVEN_THRESHOLD, PRIO_CORNER, PRIO_LAP, PRIO_SECTOR, Announcer
+from myraceengineer import practice
 from myraceengineer.cornernames import NamedCorner, corner_at, next_corner
 from myraceengineer.events import StraightSpeed
 from myraceengineer.conditions import Conditions, difference, other_weather, slower
@@ -410,6 +411,43 @@ class CoachingCallouts(Announcer):
         text = self._about("practice_on", corner) if corner is not None else self._t["practice_off"]
         self._say(text, PRIO_LAP, "info", answer=True)
         return text
+
+    def practise_wish(self, wish: practice.Wish) -> str:
+        """Kurve zum Üben beim Fahren wählen, per Sprache oder Knopf; antwortet auch, wenn es nicht geht."""
+        corners, pct = self._known_corners(), self._prev_pct
+        if wish == practice.ALL:
+            return self.practise(None)
+        if self.mode != "coaching" or "corners" not in self.callouts:
+            key = "practice_coaching"
+        elif not corners or pct is None:
+            key = "ask_no_data"
+        elif (corner := self._wished(wish, corners, pct)) is None:
+            key = "practice_unknown"
+        else:
+            return self.practise(corner.apex_pct)
+        self._say(self._t[key], PRIO_LAP, "info", answer=True)
+        return self._t[key]
+
+    def toggle_practice(self) -> str:
+        """Auf Knopfdruck: die Kurve üben, die man gerade gefahren ist; beim nächsten Druck wieder alle."""
+        return self.practise_wish(practice.ALL if self._practising else practice.LAST)
+
+    def _wished(self, wish: practice.Wish, corners: list[Corner], pct: float) -> Corner | None:
+        if isinstance(wish, int):  # dieselbe Nummer, die auch die Tipps nennen; bei Kurven mit Namen gibt es keine
+            numbers = [(named.number if (named := corner_at(self.named_corners, c.apex_pct)) else "") if self.named_corners else str(c.number) for c in corners]
+            wanted = str(wish)
+            at = next((i for i, n in enumerate(numbers) if n == wanted), None)
+            return corners[at] if at is not None else next((c for c, n in zip(corners, numbers) if n.rstrip("abcd") == wanted), None)
+        ahead = min(corners, key=lambda c: (c.apex_pct - pct) % 1.0)
+        if wish == practice.NEXT:
+            return ahead
+        # "Diese": ab dem Bremspunkt die, in der man steckt, sonst die letzte
+        if self._corner_cache is not None:
+            ref = self._corner_cache[1]
+            entry = ahead.span[0] if ahead.span is not None else brake_point(ref.pct, ref.channels["brake"], ahead.start_pct, ahead.apex_pct)
+            if entry is not None and entry <= pct <= ahead.apex_pct:
+                return ahead
+        return min(corners, key=lambda c: (pct - c.apex_pct) % 1.0)
 
     @property
     def _practising(self) -> bool:
