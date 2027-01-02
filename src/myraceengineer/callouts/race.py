@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from myraceengineer.callouts.base import (
     PRIO_DAMAGE,
     PRIO_FLAG,
@@ -20,10 +18,6 @@ SPOTTER_TTL_S = 1.5  # s: älter stimmt die Lage neben dir nicht mehr
 
 
 class RaceCallouts(Announcer):
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, **kwargs)
-        self._finish_told = False  # die Zusammenfassung im Ziel sagt schon, dass das Rennen beendet ist
-
     def on_spotter(self, events: list[str]) -> None:
         """Wer neben dir fährt, siehe spotter.Spotter. Veraltetes wird nicht mehr gesprochen."""
         if "spotter" in self.callouts:
@@ -56,7 +50,6 @@ class RaceCallouts(Announcer):
             mood = ""
             if isinstance(e, RaceSummary):
                 text = self._summary(e, best, incidents)
-                self._finish_told = True
             elif isinstance(e, HalfTime):
                 left, n = ("laps", e.laps) if e.laps else ("minutes", e.minutes)
                 text = t["prog_half"] + (" " + self._left(left, n) if n else "")
@@ -92,8 +85,7 @@ class RaceCallouts(Announcer):
 
     def on_session_end(self, kind: SessionKind) -> None:
         """Training, Qualifying oder Rennen ist vorbei, siehe session_end.SessionEndWatcher."""
-        told, self._finish_told = self._finish_told and kind == "race", False
-        if "session" in self.callouts and not told:
+        if "session" in self.callouts:
             self._say(self._t[f"se_{kind}"], PRIO_LAP, "session", ttl=20)
 
     def on_time_left(self, e: SessionTimeLeft) -> None:

@@ -65,6 +65,7 @@ YELLOW_S = 16.0
 LAUNCH_S = 9.5  # so lange beschleunigen alle nach Grün aus dem Stand auf Renntempo
 LINE_GAP = 0.004  # so weit (in Runden) steht der Erste im Grid vor der Linie
 FINISH_EXTRA_S = 4.0  # so lange läuft die Demo nach der Zielflagge weiter
+RACE_OVER_S = 3.0  # so lange nach dir kommen die Letzten ins Ziel; in iRacing meist ein bis zwei Minuten
 _FLAG_BITS = {name: mask & -mask for name, mask, _ in FLAGS}
 ENGINE_BITS: dict[str, int] = {kind: mask for kind, mask, _, _ in WARNINGS}
 
@@ -277,6 +278,7 @@ class SimulatedSource:
         self._my_lap: tuple[int, float] | None = None  # dasselbe, solange du fährst
         self._car_times: list[float] = []  # Rundenzeiten des Autos, egal wer fuhr
         self._idle_due = 0.0
+        self._finished_at = math.inf  # s, im Ziel des Rennens
         self._exits = deque(exits)
         self._quit_at = math.inf if exits else None  # s, nach der letzten geplanten Ausfahrt; None = nach Runden
         self._limiter_late, self._limiter_until = limiter_late, 0.0
@@ -844,11 +846,13 @@ class SimulatedSource:
         return "track" if self._state[0] < self._safety_car[1] else "pits", pct
 
     def _session_state(self) -> int:
-        """Wie SessionState von iRacing: 1 = Startaufstellung, 2 = gleich kommt Grün, 4 = läuft, 5 = Zielflagge."""
+        """Wie SessionState von iRacing: 1 = Startaufstellung, 2 = gleich kommt Grün, 4 = läuft, 5 = Zielflagge, 6 = das Rennen ist für alle vorbei."""
         t, lap, _ = self._state
         if t < self._start_at:
             return 1 if t < self._start_at - self.LIGHTS_SECONDS else 2
         if "race" in self._session_type.lower():
+            if t >= self._finished_at + RACE_OVER_S:
+                return 6
             return 5 if self._finish and self._laps is not None and lap > self._laps else 4
         return 5 if self._time_up(t) else 4
 
@@ -888,7 +892,10 @@ class SimulatedSource:
         """Wann die Demo endet; None, solange noch Runden zu fahren sind."""
         if self._laps is None or lap <= self._laps:
             return None
-        return t + FINISH_EXTRA_S if self._finish or self._time_up(t) and "race" not in self._session_type.lower() else t
+        if self._finish:
+            self._finished_at = t
+            return t + RACE_OVER_S + FINISH_EXTRA_S
+        return t + FINISH_EXTRA_S if self._time_up(t) and "race" not in self._session_type.lower() else t
 
     def _over(self, t: float, end: float | None) -> bool:
         return end is not None and t >= end or self._quit_at is not None and t >= self._quit_at

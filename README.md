@@ -28,7 +28,7 @@ Live-Telemetrie-Analyse für iRacing, geschrieben in Python.
 - Funkstille per Lenkradknopf: nur noch Spotter, Flaggen, Schäden, Box, Nachrichten aus dem Team und Antworten
 - Spracheingabe (ab Werk aus): Sprechtaste halten und frei fragen, z. B. „Reicht der Sprit?“, „Wer ist hinter mir?“ oder „Wo liegt Max?“ für Freunde; alles läuft auf dem eigenen Rechner. Ein Sprachtest zeigt, was ankommt; falsch Verstandenes lässt sich zuordnen und gilt ab sofort. Ein Mikrofontest zeigt den Pegel
 - Vier Modi: Training, Qualifying und Rennen automatisch nach Sessionart, Coaching im Training per Schalter
-- Ansage, wenn das Training noch 10 oder das Qualifying noch 5 Minuten läuft und wenn Training, Qualifying oder Rennen beendet ist
+- Ansage, wenn das Training noch 10 oder das Qualifying noch 5 Minuten läuft und wenn Training, Qualifying oder Rennen beendet ist (das Rennen erst, wenn es für alle vorbei ist)
 - Spotter: wer links oder rechts neben dir fährt
 - Flaggen, bei Gelb mit Entfernung zur Gefahrenstelle; Schäden und Motorwarnungen
 - Je Modus wählbar, was angesagt wird, mit einem Hauptschalter je Ansage für alle Modi; jede Ansage lässt sich in den Einstellungen anhören
